@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && pnpm -r --if-present run typecheck",
     "lint": "eslint . && pnpm lint:openapi",
-    "lint:openapi": "redocly lint contracts/openapi.json",
+    "lint:openapi": "node contracts/generate-scene-schema.mjs --check && redocly lint contracts/openapi.json",
+    "generate:scene-schema": "node contracts/generate-scene-schema.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --configLoader runner",

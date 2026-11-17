@@ -22,3 +22,5 @@ Agent 从 [AGENTS.md](AGENTS.md) 和 [Phase 0 任务索引](TASKS.md) 接手。
 - [工作流任务单](docs/phase-0-tasks.md)
 
 三件套经用户审阅后冻结为 v0.1。冻结后的共享契约变更通过 PR 提交，附变更和迁移说明，并通知受影响的工作流。
+
+场景结构调整后运行 `pnpm generate:scene-schema`，从 Zod 重新生成 OpenAPI 引用的 JSON Schema。`pnpm lint:openapi` 会检查生成结果是否一致。

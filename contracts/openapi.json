@@ -905,8 +905,7 @@
     },
     "schemas": {
       "Scene": {
-        "type": "object",
-        "description": "TODO(CONFIRM) 外部 Scene JSON Schema 引用的实际字段和约束待审阅。"
+        "$ref": "./scene.schema.json"
       },
       "SceneWrite": {
         "type": "object",
