@@ -16,7 +16,11 @@ const scene = migrateScene(JSON.parse(snapshotJson));
 console.log(scene.cameras.landscape.bookmarks.length);
 ```
 
-从仓库根目录运行 `pnpm --filter @sketch/scene-schema typecheck` 和 `pnpm exec vitest run packages/scene-schema`。
+从仓库根目录运行 `pnpm --filter @sketch/scene-schema typecheck` 和 `pnpm exec vitest run --configLoader runner packages/scene-schema`。
+
+完整的 [双画幅 JSON 样例](examples/dual-camera.scene.json) 可用于联调。单测直接读取同一份 JSON，覆盖两个画幅各自的活动相机和当前版本的迁移入口。样例参数仅供审阅。
+
+冻结前对照 §4 确认 8 个相机机位的上限按画幅还是按整个场景计算。结构校验与提交规则分层。草稿须包含两个画幅的相机集合，允许空书签，双画幅提交要求由验收规则处理。
 
 ## 审阅中的 wire 约定
 
