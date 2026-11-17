@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+
+# 本地课程资料，包含带访问参数的内部资源链接。
+/2024-2025高校合作计划.md

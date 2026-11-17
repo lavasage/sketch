@@ -1,0 +1,391 @@
+{
+  "version": "0.1.0-draft",
+  "source": "方案 §6.7",
+  "transport": "Socket.IO",
+  "room": "class:{classId}:session:{sessionId}",
+  "payloadDialect": "https://json-schema.org/draft/2020-12/schema",
+  "status": "TODO(CONFIRM) 除方案明确字段外，字段名、类型、可选性、鉴权细节及恢复语义均为候选。",
+  "events": {
+    "session:start": {
+      "direction": {
+        "sender": "teacher",
+        "through": "server",
+        "recipients": ["class_members"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["sessionId"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "session:end": {
+      "direction": {
+        "sender": "teacher",
+        "through": "server",
+        "recipients": ["class_members"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["sessionId"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "broadcast:task": {
+      "direction": {
+        "sender": "teacher",
+        "through": "server",
+        "recipients": ["class_members"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "countdownSeconds": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["taskId", "countdownSeconds"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "student:thumbnail": {
+      "direction": {
+        "sender": "student",
+        "through": "server",
+        "recipients": ["teacher"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "imageUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["studentId", "imageUrl", "timestamp"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "student:status": {
+      "direction": {
+        "sender": "student",
+        "through": "server",
+        "recipients": ["teacher"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "completion": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": ["taskId", "completion"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "hand:raise": {
+      "direction": {
+        "sender": "student",
+        "through": "server",
+        "recipients": ["teacher"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sceneSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": ["studentId", "sceneSnapshotId"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "hand:lower": {
+      "direction": {
+        "sender": "student",
+        "through": "server",
+        "recipients": ["teacher"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sceneSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": ["studentId", "sceneSnapshotId"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "contract-only"
+    },
+    "follow:camera": {
+      "direction": {
+        "sender": "teacher",
+        "through": "server",
+        "recipients": ["student"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": ["position", "target"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "specified",
+        "maxHz": 10
+      },
+      "recovery": "ephemeral",
+      "delivery": "contract-only"
+    },
+    "vote:open": {
+      "direction": {
+        "sender": "teacher",
+        "through": "server",
+        "recipients": ["class_members"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "object",
+            "properties": {
+              "maxVotes": {
+                "const": 3
+              },
+              "allowSelfVote": {
+                "const": false
+              }
+            },
+            "required": ["maxVotes", "allowSelfVote"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["rules"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "later"
+    },
+    "vote:close": {
+      "direction": {
+        "sender": "teacher",
+        "through": "server",
+        "recipients": ["class_members"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "rules": {
+            "type": "object",
+            "properties": {
+              "maxVotes": {
+                "const": 3
+              },
+              "allowSelfVote": {
+                "const": false
+              }
+            },
+            "required": ["maxVotes", "allowSelfVote"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["rules"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "snapshot",
+      "delivery": "later"
+    },
+    "vote:cast": {
+      "direction": {
+        "sender": "student",
+        "through": "server",
+        "recipients": ["server"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "workId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["workId"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "private_snapshot",
+      "delivery": "later"
+    },
+    "wall:word": {
+      "direction": {
+        "sender": "student",
+        "through": "server",
+        "recipients": ["class_members"]
+      },
+      "payload": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["word"],
+        "additionalProperties": false
+      },
+      "throttle": {
+        "status": "TODO(CONFIRM)",
+        "note": "方案未给数值。按课堂负载决定服务端上限与超限处理。"
+      },
+      "recovery": "ephemeral",
+      "delivery": "contract-only"
+    }
+  },
+  "authorization": {
+    "identity": "从已鉴权会话解析用户、班级、角色。校验房间归属，不以载荷 studentId 作为授权来源。",
+    "serverValidation": ["投票上限", "禁止自投", "缩略图仅传预签名上传后取得的引用"]
+  },
+  "reconnect": {
+    "source": "Redis room state",
+    "procedure": [
+      "重连后重新鉴权并验证房间资格。",
+      "客户端请求最新授权视图，服务端按角色过滤。",
+      "仅应用较新的快照或增量，避免快照覆盖重连期间的新状态。",
+      "短时姿态和词墙事件按候选策略不补发。"
+    ],
+    "candidateSnapshot": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state": {
+          "type": "object"
+        }
+      },
+      "required": ["sessionId", "revision", "state"],
+      "additionalProperties": false
+    },
+    "open": "TODO(CONFIRM) 快照请求走 Socket.IO ack 或 HTTP、原子快照与增量顺序、状态字段和成员过滤、版本标识、Redis 过期策略；投票看板与本人选票分别恢复。"
+  }
+}

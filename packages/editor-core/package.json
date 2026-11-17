@@ -1,0 +1,5 @@
+{
+  "name": "@sketch/editor-core",
+  "private": true,
+  "type": "module"
+}
