@@ -1,5 +1,12 @@
 {
   "name": "@sketch/rules",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@sketch/scene-schema": "workspace:*"
+  }
 }

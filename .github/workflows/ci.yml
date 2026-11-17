@@ -7,6 +7,7 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,3 +17,24 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Skip while e2e/ has no specs
+        if: ${{ hashFiles('e2e/**/*.spec.ts') == '' }}
+        run: echo "e2e/ has no specs yet; skipping Chromium install and Playwright run."
+      - name: Install Chromium
+        if: ${{ hashFiles('e2e/**/*.spec.ts') != '' }}
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run Playwright
+        if: ${{ hashFiles('e2e/**/*.spec.ts') != '' }}
+        run: pnpm test:e2e
