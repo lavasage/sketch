@@ -11,6 +11,28 @@ const Vec3Schema = z
   .tuple([ScalarSchema, ScalarSchema, ScalarSchema])
   .meta({ minItems: 3, maxItems: 3 });
 
+// Keep the v3 rule for this own JSON key: validate its value before the record omits it.
+function snapshotRecord<ValueSchema extends z.ZodType>(valueSchema: ValueSchema) {
+  return z.preprocess(
+    (input, context) => {
+      if (
+        typeof input === "object" &&
+        input !== null &&
+        Object.prototype.propertyIsEnumerable.call(input, "__proto__")
+      ) {
+        const result = valueSchema.safeParse(Reflect.get(input, "__proto__"));
+        if (!result.success) {
+          for (const issue of result.error.issues) {
+            context.addIssue({ ...issue, path: ["__proto__", ...issue.path] });
+          }
+        }
+      }
+      return input;
+    },
+    z.record(z.string(), valueSchema),
+  );
+}
+
 export const PrimitiveTypeSchema = z.enum([
   "box",
   "sphere",
@@ -29,7 +51,7 @@ export const TransformSchema = z
   .strict();
 
 const PrimitiveSchema = z
-  .object({ type: PrimitiveTypeSchema, params: z.record(z.string(), ScalarSchema) })
+  .object({ type: PrimitiveTypeSchema, params: snapshotRecord(ScalarSchema) })
   .strict();
 
 const SharedObjectFields = {
@@ -133,7 +155,7 @@ export const RenderSettingsSchema = z
   })
   .strict();
 
-export const TimelineSchema = z.record(z.string(), z.never());
+export const TimelineSchema = snapshotRecord(z.never());
 
 export const SceneSchema = z
   .object({
@@ -150,10 +172,10 @@ export const SceneSchema = z
           .optional(),
       })
       .strict(),
-    objects: z.record(z.string(), SceneObjectSchema),
+    objects: snapshotRecord(SceneObjectSchema),
     rootOrder: z.array(IdSchema),
-    lights: z.record(z.string(), LightSchema),
-    materials: z.record(z.string(), MaterialSchema),
+    lights: snapshotRecord(LightSchema),
+    materials: snapshotRecord(MaterialSchema),
     cameras: z.object({ landscape: CameraSetSchema, portrait: CameraSetSchema }).strict(),
     environment: EnvironmentSchema,
     renderSettings: RenderSettingsSchema,
@@ -163,7 +185,7 @@ export const SceneSchema = z
 
 /** Generates the JSON encoding of the current scene snapshot draft. */
 export function createSceneJsonSchema() {
-  return z.toJSONSchema(SceneSchema, { target: "draft-2020-12", io: "input" });
+  return z.toJSONSchema(SceneSchema, { target: "draft-2020-12", io: "output" });
 }
 
 export type PrimitiveType = z.infer<typeof PrimitiveTypeSchema>;

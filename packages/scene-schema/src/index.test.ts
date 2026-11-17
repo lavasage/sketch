@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
   createSceneJsonSchema,
@@ -7,6 +7,8 @@ import {
   migrateScene,
   SceneSchema,
 } from "./index.js";
+
+import type { Scene, SceneObject } from "./index.js";
 
 const snapshot: unknown = JSON.parse(
   readFileSync(new URL("../examples/dual-camera.scene.json", import.meta.url), "utf8"),
@@ -31,6 +33,29 @@ describe("SceneSchema", () => {
         cameras: { landscape: { bookmarks: [] }, portrait: { bookmarks: [] } },
       }).success,
     ).toBe(true);
+  });
+
+  it("keeps typed map entries and validates the reserved own key before omitting it", () => {
+    expectTypeOf<Scene["objects"]>().toEqualTypeOf<Record<string, SceneObject>>();
+    expectTypeOf<Scene["animation"]>().toEqualTypeOf<Record<string, never> | undefined>();
+    const block = scene.objects.block;
+    if (block?.kind !== "primitive") throw new Error("Expected a primitive in the sample");
+    const withParams = (params: unknown) => ({
+      ...scene,
+      objects: { block: { ...block, primitive: { ...block.primitive, params } } },
+    });
+
+    const params = SceneSchema.parse(withParams(JSON.parse('{"size":2,"__proto__":1}'))).objects
+      .block;
+    if (params?.kind !== "primitive") throw new Error("Expected a parsed primitive");
+    expect(params.primitive.params).toEqual({ size: 2 });
+    expect(Object.hasOwn(params.primitive.params, "__proto__")).toBe(false);
+    expect(SceneSchema.safeParse(withParams(JSON.parse('{"__proto__":"invalid"}'))).success).toBe(
+      false,
+    );
+    expect(
+      SceneSchema.safeParse({ ...scene, animation: JSON.parse('{"__proto__":1}') }).success,
+    ).toBe(false);
   });
 
   it("rejects unknown fields, non-finite values and timeline content", () => {
