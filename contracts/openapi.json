@@ -20,6 +20,7 @@
       "post": {
         "operationId": "exchangeSso",
         "summary": "换取会话",
+        "description": "TODO(CONFIRM) Phase 0 仅建议在本地开发模式开放 mock 换会话，映射到服务端固定的匿名学生夹具。正式宿主的 JWT/OIDC 握手待审。",
         "x-roles": ["external_identity"],
         "x-delivery": "phase-0-candidate",
         "security": [],
@@ -210,7 +211,7 @@
         "summary": "读取场景并恢复",
         "x-roles": ["student", "teacher"],
         "x-delivery": "phase-0-candidate",
-        "x-todo-confirm": "方案 §6.9 未列，本草案为刷新后恢复提出读取接口。",
+        "x-todo-confirm": "方案 §6.9 未列，本草案为刷新后恢复提出读取接口。切片建议只放开场景所有者，教师同班只读策略待后续确认。",
         "parameters": [
           {
             "name": "id",
@@ -258,6 +259,7 @@
       "patch": {
         "operationId": "saveScene",
         "summary": "保存场景",
+        "description": "TODO(CONFIRM) 建议在所有者权限校验后原子比对强 ETag 并写入快照。响应返回新 ETag；缺少 If-Match 返回 428，修订已过期返回 412。",
         "x-roles": ["student"],
         "x-delivery": "phase-0-candidate",
         "parameters": [
@@ -1057,11 +1059,29 @@
       },
       "SsoRequest": {
         "type": "object",
-        "description": "TODO(CONFIRM) 换取会话请求的实际字段和约束待审阅。"
+        "description": "TODO(CONFIRM) 本地开发候选请求。正式宿主的请求格式待审。",
+        "properties": {
+          "mode": {
+            "const": "mock"
+          }
+        },
+        "required": ["mode"],
+        "additionalProperties": false
       },
       "SsoSession": {
         "type": "object",
-        "description": "TODO(CONFIRM) 换取会话响应的实际字段和约束待审阅。"
+        "description": "TODO(CONFIRM) 本地开发候选响应。后续请求使用 Authorization: Bearer <accessToken>。",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tokenType": {
+            "const": "Bearer"
+          }
+        },
+        "required": ["accessToken", "tokenType"],
+        "additionalProperties": false
       },
       "Stages": {
         "type": "object",
