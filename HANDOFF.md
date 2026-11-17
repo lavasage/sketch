@@ -12,4 +12,3 @@
 - Playwright 内置 Chromium 无法直连下载（CFT 包走 `storage.googleapis.com`，30s 超时；`PLAYWRIGHT_DOWNLOAD_HOST` 对其无效）。已按镜像 `cdn.npmmirror.com/binaries/chrome-for-testing/159.0.8154.6/win64/` 手动补好 `chromium-1255` 与 `chromium_headless_shell-1255`，chromium 159.0.8154.6 实跑通过；系统 Chrome／Edge 可用 `channel` 兜底。
 - `e2e/` 与 `webServer` 仍未建，`pnpm test:e2e` 报 `No tests found`，由 P0-11 补齐。
 - PostgreSQL、Docker、Blender 均未安装；3000/3001/4000/5173/5432/6379/8080 端口空闲。P0-10 需先备 PostgreSQL 实例，P0-07 仍等 Blender。
-
