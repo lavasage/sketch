@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "meta": {
+    "title": "构成练习",
+    "theme": {
+      "type": "mood",
+      "value": "平静"
+    }
+  },
+  "objects": {
+    "block": {
+      "id": "block",
+      "kind": "primitive",
+      "name": "方体",
+      "primitive": {
+        "type": "box",
+        "params": {}
+      },
+      "transform": {
+        "position": [0, 0, 0],
+        "rotation": [0, 0, 0],
+        "scale": [1, 1, 1]
+      },
+      "visible": true,
+      "locked": false,
+      "materialId": "gray"
+    }
+  },
+  "rootOrder": ["block"],
+  "lights": {
+    "key": {
+      "id": "key",
+      "name": "主光",
+      "type": "directional",
+      "role": "key",
+      "intensity": 1,
+      "temperatureKelvin": 5600,
+      "position": [3, 4, 5],
+      "castShadow": true
+    }
+  },
+  "materials": {
+    "gray": {
+      "id": "gray",
+      "name": "浅灰",
+      "mode": "mono",
+      "color": "#aaaaaa",
+      "valueStep": 7
+    }
+  },
+  "cameras": {
+    "landscape": {
+      "bookmarks": [
+        {
+          "id": "wide",
+          "name": "横幅",
+          "position": [4, 3, 2],
+          "target": [0, 0, 0],
+          "focalLengthMm": 35
+        }
+      ],
+      "activeCameraId": "wide"
+    },
+    "portrait": {
+      "bookmarks": [
+        {
+          "id": "tall",
+          "name": "竖幅",
+          "position": [5, 3, 1],
+          "target": [0, 0, 0],
+          "focalLengthMm": 50
+        }
+      ],
+      "activeCameraId": "tall"
+    }
+  },
+  "environment": {
+    "bg": {
+      "kind": "solid",
+      "color": "#ffffff"
+    },
+    "ground": {
+      "enabled": true
+    }
+  },
+  "renderSettings": {
+    "mode": "mono",
+    "shadow": "soft",
+    "exposure": 0
+  }
+}

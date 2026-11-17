@@ -16,7 +16,25 @@ const scene = migrateScene(JSON.parse(snapshotJson));
 console.log(scene.cameras.landscape.bookmarks.length);
 ```
 
-从仓库根目录运行 `pnpm --filter @sketch/scene-schema typecheck` 和 `pnpm exec vitest run packages/scene-schema`。
+从仓库根目录运行 `pnpm --filter @sketch/scene-schema typecheck` 和 `pnpm exec vitest run --configLoader runner packages/scene-schema`。
+
+完整的 [双画幅 JSON 样例](examples/dual-camera.scene.json) 可用于联调。单测直接读取同一份 JSON，覆盖两个画幅各自的活动相机和当前版本的迁移入口。样例参数仅供审阅。
+
+冻结前对照 §4 确认 8 个相机机位的上限按画幅还是按整个场景计算。结构校验与提交规则分层。草稿须包含两个画幅的相机集合，允许空书签，双画幅提交要求由验收规则处理。
+
+## 生成 JSON Schema（审阅草案）
+
+`createSceneJsonSchema()` 从当前 Zod 校验器返回 JSON Schema Draft 2020-12 对象。生成用现有依赖的 `zod/v4` 子路径，沿用锁文件。版本迁移和 Zod 运行时错误由 `migrateScene` 管理。JSON Schema 表达当前版本的 JSON 结构约束。
+
+在 Node.js 24 和已安装依赖的仓库根目录预览生成结果：
+
+```sh
+node --input-type=module -e 'import { createSceneJsonSchema } from "./packages/scene-schema/src/index.ts"; console.log(JSON.stringify(createSceneJsonSchema(), null, 2));'
+```
+
+输出文件位置和 OpenAPI 引用由传输契约审阅决定。生成物接入后，CI 应从校验器重新生成并检查差异。
+
+Draft 2020-12 三元组显式生成长度为 3 的约束。Zod v4 校验映射前会略过名为 `__proto__` 的自有键。为保持 v3 对 JSON 快照的行为，映射先用同一 value schema 校验该键的值，再交给 record 清理该键。生成器使用校验器的输出结构，映射的 `additionalProperties` 仍引用同一 value schema。局部 AJV 实验对比了 19 组 v3、v4 和生成 Schema 的接受结果，也核对了两版运行时解析值和迁移错误类型。采用新版 Zod 的调用方应避免依赖详细异常文本和 ZodError 运行时类的身份。
 
 ## 审阅中的 wire 约定
 

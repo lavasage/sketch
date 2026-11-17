@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v4";
 
 // TODO(CONFIRM): See README.md for the proposed version and wire encodings.
 export const CURRENT_SCHEMA_VERSION = 1;
@@ -7,7 +7,31 @@ const IdSchema = z.string().min(1);
 const ScalarSchema = z.number().finite();
 const UnitIntervalSchema = ScalarSchema.min(0).max(1);
 const ColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-const Vec3Schema = z.tuple([ScalarSchema, ScalarSchema, ScalarSchema]);
+const Vec3Schema = z
+  .tuple([ScalarSchema, ScalarSchema, ScalarSchema])
+  .meta({ minItems: 3, maxItems: 3 });
+
+// Keep the v3 rule for this own JSON key: validate its value before the record omits it.
+function snapshotRecord<ValueSchema extends z.ZodType>(valueSchema: ValueSchema) {
+  return z.preprocess(
+    (input, context) => {
+      if (
+        typeof input === "object" &&
+        input !== null &&
+        Object.prototype.propertyIsEnumerable.call(input, "__proto__")
+      ) {
+        const result = valueSchema.safeParse(Reflect.get(input, "__proto__"));
+        if (!result.success) {
+          for (const issue of result.error.issues) {
+            context.addIssue({ ...issue, path: ["__proto__", ...issue.path] });
+          }
+        }
+      }
+      return input;
+    },
+    z.record(z.string(), valueSchema),
+  );
+}
 
 export const PrimitiveTypeSchema = z.enum([
   "box",
@@ -27,7 +51,7 @@ export const TransformSchema = z
   .strict();
 
 const PrimitiveSchema = z
-  .object({ type: PrimitiveTypeSchema, params: z.record(ScalarSchema) })
+  .object({ type: PrimitiveTypeSchema, params: snapshotRecord(ScalarSchema) })
   .strict();
 
 const SharedObjectFields = {
@@ -131,7 +155,7 @@ export const RenderSettingsSchema = z
   })
   .strict();
 
-export const TimelineSchema = z.record(z.never());
+export const TimelineSchema = snapshotRecord(z.never());
 
 export const SceneSchema = z
   .object({
@@ -148,16 +172,21 @@ export const SceneSchema = z
           .optional(),
       })
       .strict(),
-    objects: z.record(SceneObjectSchema),
+    objects: snapshotRecord(SceneObjectSchema),
     rootOrder: z.array(IdSchema),
-    lights: z.record(LightSchema),
-    materials: z.record(MaterialSchema),
+    lights: snapshotRecord(LightSchema),
+    materials: snapshotRecord(MaterialSchema),
     cameras: z.object({ landscape: CameraSetSchema, portrait: CameraSetSchema }).strict(),
     environment: EnvironmentSchema,
     renderSettings: RenderSettingsSchema,
     animation: TimelineSchema.optional(),
   })
   .strict();
+
+/** Generates the JSON encoding of the current scene snapshot draft. */
+export function createSceneJsonSchema() {
+  return z.toJSONSchema(SceneSchema, { target: "draft-2020-12", io: "output" });
+}
 
 export type PrimitiveType = z.infer<typeof PrimitiveTypeSchema>;
 export type Transform = z.infer<typeof TransformSchema>;
@@ -173,7 +202,9 @@ export type RenderSettings = z.infer<typeof RenderSettingsSchema>;
 export type Timeline = z.infer<typeof TimelineSchema>;
 export type Scene = z.infer<typeof SceneSchema>;
 
-const VersionEnvelopeSchema = z.object({ schemaVersion: z.number().int().positive() });
+const VersionEnvelopeSchema = z.object({
+  schemaVersion: z.number().positive().refine(Number.isInteger),
+});
 type Migration = (snapshot: unknown) => unknown;
 const migrations = new Map<number, Migration>();
 
