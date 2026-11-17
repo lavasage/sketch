@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v4";
 
 // TODO(CONFIRM): See README.md for the proposed version and wire encodings.
 export const CURRENT_SCHEMA_VERSION = 1;
@@ -7,7 +7,9 @@ const IdSchema = z.string().min(1);
 const ScalarSchema = z.number().finite();
 const UnitIntervalSchema = ScalarSchema.min(0).max(1);
 const ColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-const Vec3Schema = z.tuple([ScalarSchema, ScalarSchema, ScalarSchema]);
+const Vec3Schema = z
+  .tuple([ScalarSchema, ScalarSchema, ScalarSchema])
+  .meta({ minItems: 3, maxItems: 3 });
 
 export const PrimitiveTypeSchema = z.enum([
   "box",
@@ -27,7 +29,7 @@ export const TransformSchema = z
   .strict();
 
 const PrimitiveSchema = z
-  .object({ type: PrimitiveTypeSchema, params: z.record(ScalarSchema) })
+  .object({ type: PrimitiveTypeSchema, params: z.record(z.string(), ScalarSchema) })
   .strict();
 
 const SharedObjectFields = {
@@ -131,7 +133,7 @@ export const RenderSettingsSchema = z
   })
   .strict();
 
-export const TimelineSchema = z.record(z.never());
+export const TimelineSchema = z.record(z.string(), z.never());
 
 export const SceneSchema = z
   .object({
@@ -148,16 +150,21 @@ export const SceneSchema = z
           .optional(),
       })
       .strict(),
-    objects: z.record(SceneObjectSchema),
+    objects: z.record(z.string(), SceneObjectSchema),
     rootOrder: z.array(IdSchema),
-    lights: z.record(LightSchema),
-    materials: z.record(MaterialSchema),
+    lights: z.record(z.string(), LightSchema),
+    materials: z.record(z.string(), MaterialSchema),
     cameras: z.object({ landscape: CameraSetSchema, portrait: CameraSetSchema }).strict(),
     environment: EnvironmentSchema,
     renderSettings: RenderSettingsSchema,
     animation: TimelineSchema.optional(),
   })
   .strict();
+
+/** Generates the JSON encoding of the current scene snapshot draft. */
+export function createSceneJsonSchema() {
+  return z.toJSONSchema(SceneSchema, { target: "draft-2020-12", io: "input" });
+}
 
 export type PrimitiveType = z.infer<typeof PrimitiveTypeSchema>;
 export type Transform = z.infer<typeof TransformSchema>;
@@ -173,7 +180,9 @@ export type RenderSettings = z.infer<typeof RenderSettingsSchema>;
 export type Timeline = z.infer<typeof TimelineSchema>;
 export type Scene = z.infer<typeof SceneSchema>;
 
-const VersionEnvelopeSchema = z.object({ schemaVersion: z.number().int().positive() });
+const VersionEnvelopeSchema = z.object({
+  schemaVersion: z.number().positive().refine(Number.isInteger),
+});
 type Migration = (snapshot: unknown) => unknown;
 const migrations = new Map<number, Migration>();
 

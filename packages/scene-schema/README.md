@@ -22,6 +22,20 @@ console.log(scene.cameras.landscape.bookmarks.length);
 
 冻结前对照 §4 确认 8 个相机机位的上限按画幅还是按整个场景计算。结构校验与提交规则分层。草稿须包含两个画幅的相机集合，允许空书签，双画幅提交要求由验收规则处理。
 
+## 生成 JSON Schema（审阅草案）
+
+`createSceneJsonSchema()` 从当前 Zod 校验器返回 JSON Schema Draft 2020-12 对象。生成用现有依赖的 `zod/v4` 子路径，沿用锁文件。版本迁移和 Zod 运行时错误由 `migrateScene` 管理。JSON Schema 表达当前版本的 JSON 结构约束。
+
+在 Node.js 24 和已安装依赖的仓库根目录预览生成结果：
+
+```sh
+node --input-type=module -e 'import { createSceneJsonSchema } from "./packages/scene-schema/src/index.ts"; console.log(JSON.stringify(createSceneJsonSchema(), null, 2));'
+```
+
+输出文件位置和 OpenAPI 引用由传输契约审阅决定。生成物接入后，CI 应从校验器重新生成并检查差异。
+
+本分支为受阻候选。Draft 2020-12 的三元组需显式生成 minItems/maxItems 以保留向量长度。已用独立校验器验证长度 2、3、4 分别拒绝、接受、拒绝。Zod v4 的 record 会在校验前跳过 `__proto__`。带无效值的形体参数或时间轴条目在 v3 和生成的 JSON Schema 被拒绝，在 v4 校验器中被接受。可继续沿用 v3 并选用兼容转换器，或先审阅映射保留键约定和兼容策略，再采用 v4 生成。
+
 ## 审阅中的 wire 约定
 
 | 待确认                             | 当前草案                                                                                                                                                                              |

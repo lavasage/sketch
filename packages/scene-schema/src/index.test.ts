@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { CURRENT_SCHEMA_VERSION, migrateScene, SceneSchema } from "./index.js";
+import {
+  createSceneJsonSchema,
+  CURRENT_SCHEMA_VERSION,
+  migrateScene,
+  SceneSchema,
+} from "./index.js";
 
 const snapshot: unknown = JSON.parse(
   readFileSync(new URL("../examples/dual-camera.scene.json", import.meta.url), "utf8"),
@@ -41,6 +46,30 @@ describe("SceneSchema", () => {
   });
 });
 
+describe("createSceneJsonSchema", () => {
+  it("describes the same version and required camera sets as the snapshot parser", () => {
+    expect(createSceneJsonSchema()).toMatchObject({
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      additionalProperties: false,
+      required: expect.arrayContaining(["schemaVersion", "cameras"]),
+      properties: {
+        schemaVersion: { const: CURRENT_SCHEMA_VERSION },
+        cameras: {
+          additionalProperties: false,
+          required: ["landscape", "portrait"],
+          properties: {
+            landscape: {
+              properties: {
+                bookmarks: { items: { properties: { position: { minItems: 3, maxItems: 3 } } } },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+});
+
 describe("migrateScene", () => {
   it("validates and preserves the example as a current snapshot", () => {
     expect(migrateScene(snapshot)).toEqual(snapshot);
@@ -50,6 +79,12 @@ describe("migrateScene", () => {
     expect(() => migrateScene({ ...scene, schemaVersion: 0 })).toThrow();
     expect(() => migrateScene({ meta: scene.meta })).toThrow();
     expect(() => migrateScene({ ...scene, schemaVersion: CURRENT_SCHEMA_VERSION + 1 })).toThrow(
+      RangeError,
+    );
+  });
+
+  it("classifies an integer beyond the safe range as a future version", () => {
+    expect(() => migrateScene({ ...scene, schemaVersion: Number.MAX_SAFE_INTEGER + 1 })).toThrow(
       RangeError,
     );
   });
