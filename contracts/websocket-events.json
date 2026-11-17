@@ -1,10 +1,10 @@
 {
-  "version": "0.1.0-draft",
+  "version": "0.1.0",
   "source": "方案 §6.7",
   "transport": "Socket.IO",
   "room": "class:{classId}:session:{sessionId}",
   "payloadDialect": "https://json-schema.org/draft/2020-12/schema",
-  "status": "TODO(CONFIRM) 除方案明确字段外，字段名、类型、可选性、鉴权细节及恢复语义均为候选。",
+  "status": "冻结方案明确的角色、事件方向和约束，含 10 Hz 相机跟随。载荷中未确认的字段和重连细节为预留，课堂服务留待后续。",
   "events": {
     "session:start": {
       "direction": {
