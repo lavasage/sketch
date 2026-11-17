@@ -42,11 +42,25 @@ importers:
 
   packages/api-client: {}
 
-  packages/editor-core: {}
+  packages/editor-core:
+    dependencies:
+      '@sketch/scene-schema':
+        specifier: workspace:*
+        version: link:../scene-schema
+      immer:
+        specifier: 10.1.1
+        version: 10.1.1
+      zustand:
+        specifier: 5.0.8
+        version: 5.0.8(immer@10.1.1)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
 
   packages/exporters: {}
 
-  packages/rules: {}
+  packages/rules:
+    dependencies:
+      '@sketch/scene-schema':
+        specifier: workspace:*
+        version: link:../scene-schema
 
   packages/scene-schema:
     dependencies:
@@ -1130,6 +1144,9 @@ packages:
     resolution: {integrity: sha512-wCBiZ77u1tuWde6G/nfOtLaCTYcFDU5yCzARzK10y+rLhzYoL7a7yEemcopcc2Mzow7gZOIjnV2ym1NYmdiJOQ==}
     engines: {node: '>= 4'}
 
+  immer@10.1.1:
+    resolution: {integrity: sha512-s2MPrmjovJcoMaHtx6K11Ra7oD05NT97w1IC5zpMkT6Atjr7H8LjaDd81iIxUYpMKSRRNMJE703M1Fhr/TctHw==}
+
   import-fresh@3.3.1:
     resolution: {integrity: sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==}
     engines: {node: '>=6'}
@@ -1900,6 +1917,24 @@ packages:
 
   zod@3.25.76:
     resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+
+  zustand@5.0.8:
+    resolution: {integrity: sha512-gyPKpIaxY9XcO2vSMrLbiER7QMAMGOQZVRdJ6Zi782jkbzZygq5GI9nG8g+sMgitRtndwaBSl7uiqC49o1SSiw==}
+    engines: {node: '>=12.20.0'}
+    peerDependencies:
+      '@types/react': '>=18.0.0'
+      immer: '>=9.0.6'
+      react: '>=18.0.0'
+      use-sync-external-store: '>=1.2.0'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      immer:
+        optional: true
+      react:
+        optional: true
+      use-sync-external-store:
+        optional: true
 
 snapshots:
 
@@ -2929,6 +2964,8 @@ snapshots:
 
   ignore@7.0.14: {}
 
+  immer@10.1.1: {}
+
   import-fresh@3.3.1:
     dependencies:
       parent-module: 1.0.1
@@ -3660,3 +3697,9 @@ snapshots:
   yocto-queue@0.1.0: {}
 
   zod@3.25.76: {}
+
+  zustand@5.0.8(immer@10.1.1)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1)):
+    optionalDependencies:
+      immer: 10.1.1
+      react: 19.3.1
+      use-sync-external-store: 1.7.0(react@19.3.1)
