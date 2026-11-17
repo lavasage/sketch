@@ -9,7 +9,36 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-`pnpm check` 运行包级类型检查、ESLint、OpenAPI 检查和 Vitest。Playwright 项目已配置，垂直切片接通后补齐浏览器安装、启动入口和端到端测试。
+`pnpm check` 运行包级类型检查、ESLint、OpenAPI 检查、Prettier 格式检查和 Vitest。Playwright 项目已配置，垂直切片接通后补齐浏览器安装、启动入口和端到端测试。
+
+## 本地环境准备
+
+Node 版本与包管理器版本需与 `package.json` 的 `engines` 和 `packageManager` 一致，否则冻结锁安装和端到端测试结果不可比。
+
+```sh
+node -v                      # 需为 v24.x
+pnpm -v                      # 需为 11.25.0
+```
+
+系统里若同时装有其他 Node 版本，`node -v` 可能不是 24。此时先确认 PATH，再用 corepack 激活与 `packageManager` 对应的 pnpm：
+
+```sh
+corepack enable pnpm
+pnpm -v
+```
+
+Windows 上 `corepack enable` 需要写入 Node 安装目录；无管理员权限时改用 `corepack enable --install-directory <可写目录> pnpm`，并把该目录加入 PATH。
+
+端到端测试的浏览器依赖在首次运行或 Playwright 升级后安装，当前项目只用 Chromium：
+
+```sh
+pnpm exec playwright install --dry-run    # 列出本机缺失的浏览器
+pnpm exec playwright install chromium
+```
+
+Chromium 从 `storage.googleapis.com` 取包，该域名不可达时安装会超时。此时用 `pnpm exec playwright install --dry-run` 读出所需版本号，改从 `https://cdn.npmmirror.com/binaries/chrome-for-testing/<version>/win64/` 取 `chrome-win64.zip` 和 `chrome-headless-shell-win64.zip`，解压到 `%LOCALAPPDATA%\ms-playwright\chromium-<build>` 与 `chromium_headless_shell-<build>`，再在各自目录写入空的 `INSTALLATION_COMPLETE` 文件。`PLAYWRIGHT_DOWNLOAD_HOST` 只改写 `cdn.playwright.dev`，对 Chromium 的 CFT 包不起作用。
+
+仓库尚无 `e2e/` 用例，`pnpm test:e2e` 要等切片任务补齐用例后才能跑通。CI 只在检测到 `e2e/**/*.spec.ts` 时安装浏览器。
 
 ## 契约审阅
 
