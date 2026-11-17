@@ -11,6 +11,8 @@ pnpm check
 
 `pnpm check` 运行包级类型检查、ESLint、OpenAPI 检查和 Vitest。Playwright 项目已配置，垂直切片接通后补齐浏览器安装、启动入口和端到端测试。
 
+Agent 从 [AGENTS.md](AGENTS.md) 和 [Phase 0 任务索引](TASKS.md) 接手。
+
 ## 契约审阅
 
 - [场景模型与迁移](packages/scene-schema/README.md)
