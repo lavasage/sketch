@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { blenderLessons, type LessonId } from "./i18n/blender-zh-CN";
 import { sketchLecture, sourcePages } from "./i18n/sketch-lecture-zh-CN";
-import { copy } from "./i18n/zh-CN";
 import "./sketch-paper.css";
 import "./blender-lessons.css";
 
@@ -16,6 +15,28 @@ function SourceIndex({ onNavigate }: { onNavigate: (id: LessonId) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState(5);
   const page = sourcePages[selected]!;
+
+  // Esc 与点击弹层外部都关闭；原生 dialog 之外显式处理，避免漏掉遮罩点击。
+  useEffect(() => {
+    const panel = dialog.current;
+    if (!panel) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && panel?.open) {
+        event.preventDefault();
+        panel.close();
+      }
+    }
+    function onOutsideClick(event: MouseEvent) {
+      if (panel?.open && event.target === panel) panel.close();
+    }
+    panel.addEventListener("keydown", onKeyDown);
+    panel.addEventListener("click", onOutsideClick);
+    return () => {
+      panel.removeEventListener("keydown", onKeyDown);
+      panel.removeEventListener("click", onOutsideClick);
+    };
+  }, []);
+
   return (
     <>
       <button className="lecture-index-button" onClick={() => dialog.current?.showModal()}>
@@ -124,7 +145,7 @@ export function BlenderLessons() {
   }).length;
 
   useEffect(() => {
-    document.title = `${copy.blenderLessons} · ${copy.product}`;
+    document.title = "素描资料库 · 素描场景";
     function navigate() {
       setObservation(0);
       setLesson(currentLesson());

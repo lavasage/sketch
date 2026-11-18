@@ -16,15 +16,9 @@ import "./blender-classroom.css";
 const assets = "/blender-lessons";
 const api = "/local-blender/v1";
 const { levels } = catalog;
-// Captured start and reference scores are from P0-28. Intermediate frames only preview the display.
-const previewFrames = [
-  [0, 49, 90, 100],
-  [24, 52, 74, 100],
-  [0, 49, 81, 100],
-];
 
 type Level = (typeof levels)[number];
-type View = { page: "map" | "prepare" } | { page: "level" | "preview"; index: number };
+type View = { page: "map" | "prepare" } | { page: "level"; index: number };
 type Connection = {
   protocolVersion: string;
   blender: { state: string; version?: string | null };
@@ -35,9 +29,8 @@ type PairCode = { code: string; expiresAt: string };
 function readView(): View {
   const hash = window.location.hash;
   if (hash === "#prepare") return { page: "prepare" };
-  const match = /^#(level|preview)\/([1-3])$/.exec(hash);
-  if (match)
-    return { page: match[1] === "level" ? "level" : "preview", index: Number(match[2]) - 1 };
+  const match = /^#level\/([1-3])$/.exec(hash);
+  if (match) return { page: "level", index: Number(match[1]) - 1 };
   return { page: "map" };
 }
 
@@ -265,14 +258,8 @@ function PrepareTools({
       </div>
       <details className="game-support">
         <summary>外部 AI 工具的 MCP 配置</summary>
-        <p>
-          先启用课堂插件并配对。MCP
-          服务发布后，由连接器提供对应的配置。首次练习可在下方试玩关卡页面。
-        </p>
+        <p>先启用课堂插件并配对。MCP 服务发布后，由连接器提供对应的配置。</p>
       </details>
-      <p className="game-support">
-        <a href="#preview/1">在浏览器试玩界面</a> · 示例进度和实机进度分别记录。
-      </p>
     </>
   );
 }
@@ -386,25 +373,20 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
                   <span className="game-index">{String(level.index).padStart(2, "0")}</span>
                   <div>
                     <h2>{level.title}</h2>
-                    <p>{level.mode === "agent" ? "指挥 AI" : "亲手操作"}</p>
+                    <p>亲手操作</p>
                   </div>
                 </div>
-                {state === "current" && (
-                  <>
-                    <p className="game-annotation">从这里开始</p>
-                    <a
-                      className="game-primary"
-                      href={index === 0 ? "#level/1" : `#preview/${index + 1}`}
-                    >
-                      {index === 0 ? "进入实练" : "试玩下一关"}
-                    </a>
-                  </>
+                {state === "current" && <p className="game-annotation">从这里开始</p>}
+                {state === "current" && index === 0 && (
+                  <a className="game-primary" href="#level/1">
+                    进入实练
+                  </a>
                 )}
                 {state === "locked" && <p className="game-annotation game-locked">未解锁</p>}
                 {state === "done" && (
                   <div className="game-node-complete">
                     <Stamp count={stars} />
-                    <a href={index === 0 ? "#level/1" : `#preview/${index + 1}`}>打开已保存练习</a>
+                    {index === 0 && <a href="#level/1">打开已保存练习</a>}
                   </div>
                 )}
               </li>
@@ -412,253 +394,6 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
           })}
         </ol>
       </section>
-    </>
-  );
-}
-
-function PromptCard({ card }: { card: NonNullable<Level["promptCard"]> }) {
-  const [message, setMessage] = useState("");
-  return (
-    <div className="game-prompt game-sheet">
-      <h3>{card.title}</h3>
-      <p className="game-prompt-text">{card.text}</p>
-      <ul>
-        {card.constraints.map((constraint) => (
-          <li key={constraint}>{constraint}</li>
-        ))}
-      </ul>
-      <button
-        className="game-secondary"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(card.text);
-            setMessage("已复制提示词");
-          } catch {
-            setMessage("请选中文字后手动复制。");
-          }
-        }}
-      >
-        复制提示词
-      </button>
-      <span role="status"> {message}</span>
-    </div>
-  );
-}
-
-function LevelPage({
-  index,
-  preview,
-  sound,
-  onComplete,
-}: {
-  index: number;
-  preview: boolean;
-  sound: boolean;
-  onComplete: (stars: number) => void;
-}) {
-  const level = levels[index]!;
-  const frames = previewFrames[index]!;
-  const [startedAt, setStartedAt] = useState(() => Date.now());
-  const [elapsed, setElapsed] = useState(0);
-  const [frame, setFrame] = useState(0);
-  const [hint, setHint] = useState(false);
-  const [skipped, setSkipped] = useState(false);
-  const [showPrompt, setShowPrompt] = useState(level.mode === "agent");
-  const revealed = preview && frame === frames.length - 1;
-  const expired = elapsed >= level.durationSec && !revealed;
-  const score = frames[frame]!;
-  const grade = level.scoring.stars.filter(({ minScore }) => score / 100 >= minScore).at(-1);
-  const feedback = level.feedback.find(({ minScore }) => score / 100 >= minScore);
-  const nextHint = level.hints.find(({ afterSec }) => elapsed < afterSec);
-  const max = level.limits.maxAgentTurns ?? level.limits.maxSteps;
-
-  useEffect(() => {
-    if (!preview || revealed || expired) return;
-    const timer = window.setInterval(
-      () => setElapsed(Math.floor((Date.now() - startedAt) / 1000)),
-      250,
-    );
-    return () => window.clearInterval(timer);
-  }, [preview, revealed, expired, startedAt]);
-
-  function advance() {
-    const next = frame + 1;
-    setFrame(next);
-    if (next === frames.length - 1) {
-      const stars = level.scoring.stars.filter(
-        ({ minScore }) => frames[next]! / 100 >= minScore,
-      ).length;
-      onComplete(stars);
-      if (sound) soundEffect("stamp");
-    } else if (sound) soundEffect("pencil");
-  }
-
-  function reset() {
-    setStartedAt(Date.now());
-    setElapsed(0);
-    setFrame(0);
-    setHint(false);
-    setSkipped(false);
-  }
-
-  return (
-    <>
-      <nav className="game-breadcrumb" aria-label="当前位置">
-        <a href="#map">光影</a>
-        <span>
-          {" "}
-          / {level.index} · {level.title}
-        </span>
-        {preview && <span> / 界面试玩（示例）</span>}
-      </nav>
-      <div className="game-level-grid">
-        <article className="game-task game-sheet">
-          <header>
-            <h1>{level.title}</h1>
-            <p>{level.goal}</p>
-          </header>
-          <figure className="game-task-figure">
-            <div className="game-task-image">
-              <img
-                src={imageFor(level, revealed || !preview ? "solved" : "start")}
-                alt={`${level.title}：${revealed || !preview ? "目标构图" : "起始构图"}`}
-              />
-              {level.index === 1 && (
-                <svg className="game-target-guide" viewBox="0 0 800 450" aria-hidden="true">
-                  <path d="M179 325l26-40 83 5-24 37z" />
-                </svg>
-              )}
-            </div>
-            <figcaption>
-              {revealed || !preview ? "目标构图" : "起始构图"} · Blender 灰度渲染
-            </figcaption>
-          </figure>
-          <ul className="game-constraints">
-            <li>{formatTime(level.durationSec)} 内</li>
-            <li>
-              {max} {level.mode === "agent" ? "轮指令" : "步"}内
-            </li>
-            <li>{level.mode === "agent" ? "动手改动记为人工" : "机位与物体固定"}</li>
-          </ul>
-          <div className="game-mode">
-            <button
-              aria-pressed={!showPrompt}
-              disabled={level.mode === "agent"}
-              onClick={() => setShowPrompt(false)}
-            >
-              亲手操作
-            </button>
-            <button
-              aria-pressed={showPrompt}
-              disabled={!level.promptCard}
-              onClick={() => setShowPrompt(true)}
-            >
-              指挥 AI
-            </button>
-          </div>
-          {showPrompt && level.promptCard && <PromptCard card={level.promptCard} />}
-          <div className="game-actions">
-            {preview ? (
-              <button className="game-primary" disabled={revealed || expired} onClick={advance}>
-                演示下一步
-              </button>
-            ) : (
-              <a className="game-primary" href="#prepare">
-                准备 Blender
-              </a>
-            )}
-            {preview && (
-              <button className="game-secondary" onClick={reset}>
-                重置试玩
-              </button>
-            )}
-            {preview && (
-              <button
-                className="game-text-button"
-                aria-expanded={hint}
-                onClick={() => {
-                  if (sound && !hint) soundEffect("paper");
-                  setHint(!hint);
-                }}
-              >
-                {hint ? "合上提示" : "翻看提示"}
-              </button>
-            )}
-          </div>
-          {!preview && (
-            <p className="game-annotation">正式关卡待实机联调。可到准备工具页试玩界面。</p>
-          )}
-          {hint && (
-            <aside className="game-hints game-annotation" aria-label="提示卡">
-              {level.hints
-                .filter(({ afterSec }, index) => index === 0 || elapsed >= afterSec)
-                .map(({ text }) => (
-                  <p key={text}>{text}</p>
-                ))}
-              {nextHint && <small>后续提示在指定时间出现。</small>}
-            </aside>
-          )}
-        </article>
-        <aside className="game-tracker" aria-labelledby="game-tracker-title">
-          <h2 id="game-tracker-title">关卡反馈</h2>
-          <div className="game-score">
-            <span>命中度</span>
-            <strong>{preview ? `${score}%` : "—"}</strong>
-          </div>
-          <div
-            className="game-hatch-meter"
-            role="progressbar"
-            aria-label={preview ? "示例命中度" : "命中度"}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={preview ? score : undefined}
-          >
-            {preview && <span style={{ width: `${score}%` }} />}
-          </div>
-          <dl className="game-run-stats">
-            <div>
-              <dt>剩余时间</dt>
-              <dd>{preview ? formatTime(Math.max(0, level.durationSec - elapsed)) : "—"}</dd>
-            </div>
-            <div>
-              <dt>{level.mode === "agent" ? "AI 轮次" : "操作次数"}</dt>
-              <dd>{preview ? `${frame} / ${max}` : "—"}</dd>
-            </div>
-          </dl>
-          {preview && <p className="game-annotation">{feedback?.text}</p>}
-          {expired && <p role="status">试玩时间到。重置后可再试。</p>}
-          {revealed && (
-            <section
-              className="game-reward game-sheet"
-              data-skip={skipped}
-              aria-labelledby="game-reward-title"
-            >
-              <h3 id="game-reward-title">{grade?.title}</h3>
-              <Stamp count={grade?.stars ?? 0} />
-              <figure>
-                <img src={`${assets}/${level.reveal.image}`} alt={level.reveal.work} />
-                <figcaption>
-                  {level.reveal.work} · {level.reveal.slide}
-                </figcaption>
-              </figure>
-              <p className="game-annotation">{level.reveal.caption}</p>
-              <div className="game-actions">
-                <a
-                  className="game-secondary"
-                  href={index < levels.length - 1 ? `#preview/${index + 2}` : "#map"}
-                >
-                  {index < levels.length - 1 ? "试玩下一关" : "返回地图"}
-                </a>
-                {!skipped && (
-                  <button className="game-text-button" onClick={() => setSkipped(true)}>
-                    跳过揭晓动效
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-        </aside>
-      </div>
     </>
   );
 }
@@ -955,25 +690,54 @@ function LiveShadowLevel({ sound, onSaved }: { sound: boolean; onSaved: (stars: 
   );
 }
 
+const CONNECTION_RETRY_DELAYS = [3_000, 8_000, 20_000];
+
 export function BlenderClassroom() {
   const [view, setView] = useState(readView);
-  const [awards, setAwards] = useState<number[]>([]);
   const [savedStars, setSavedStars] = useState(0);
   const [status, setStatus] = useState<Connection>();
+  const [needsManualCheck, setNeedsManualCheck] = useState(false);
+  const [checkNonce, setCheckNonce] = useState(0);
 
+  // 连接器不在时按 3、8、20 秒退避检测三次，之后停手，改为手动重新检测。
   useEffect(() => {
     let active = true;
-    void classroomStatus()
-      .then(async (current) => {
-        if (active) setStatus(current);
-        const savedStars = await bestSavedShadowStars();
-        if (active) setSavedStars((previous) => Math.max(previous, savedStars));
-      })
-      .catch(() => {});
+    const timers: number[] = [];
+
+    async function check() {
+      try {
+        const current = await classroomStatus();
+        if (!active) return false;
+        setStatus(current);
+        setNeedsManualCheck(false);
+        const stars = await bestSavedShadowStars();
+        if (active) setSavedStars((previous) => Math.max(previous, stars));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function detect() {
+      if (await check()) return;
+      let waited = 0;
+      for (const delay of CONNECTION_RETRY_DELAYS) {
+        await new Promise<void>((resolve) => {
+          timers.push(window.setTimeout(resolve, delay - waited));
+        });
+        waited = delay;
+        if (!active) return;
+        if (await check()) return;
+      }
+      if (active) setNeedsManualCheck(true);
+    }
+
+    void detect();
     return () => {
       active = false;
+      timers.forEach((timer) => window.clearTimeout(timer));
     };
-  }, []);
+  }, [checkNonce]);
   const [sound, setSound] = useState(false);
   const scene = new URLSearchParams(window.location.search).get("scene");
   const library = `/blender?view=library${scene ? `&scene=${encodeURIComponent(scene)}` : ""}`;
@@ -987,11 +751,7 @@ export function BlenderClassroom() {
     window.addEventListener("hashchange", updateView);
     return () => window.removeEventListener("hashchange", updateView);
   }, []);
-  const canEnter =
-    "index" in view &&
-    (view.index === 0 ||
-      (view.page === "preview" &&
-        (Boolean(awards[view.index - 1]) || (view.index === 1 && savedStars > 0))));
+  const canEnter = view.page === "level" && view.index === 0;
   return (
     <main className="blender-game">
       <header className="game-header">
@@ -1008,6 +768,14 @@ export function BlenderClassroom() {
               准备工具
             </a>
           </nav>
+          {needsManualCheck && (
+            <button
+              className="game-text-button"
+              onClick={() => setCheckNonce((value) => value + 1)}
+            >
+              重新检测连接
+            </button>
+          )}
           <button
             className="game-text-button game-sound"
             aria-pressed={sound}
@@ -1022,33 +790,17 @@ export function BlenderClassroom() {
           <LevelMap status={status} savedStars={savedStars} />
         ) : view.page === "prepare" ? (
           <PrepareTools status={status} onStatus={setStatus} />
-        ) : view.page === "level" && view.index === 0 ? (
+        ) : canEnter ? (
           <LiveShadowLevel
             sound={sound}
             onSaved={(stars) => setSavedStars((previous) => Math.max(previous, stars))}
           />
-        ) : "index" in view && canEnter ? (
-          <LevelPage
-            key={`${view.page}-${view.index}`}
-            preview={view.page === "preview"}
-            index={view.index}
-            sound={sound}
-            onComplete={(stars) => {
-              setAwards((previous) => {
-                const next = [...previous];
-                next[view.index] = Math.max(next[view.index] ?? 0, stars);
-                return next;
-              });
-            }}
-          />
         ) : (
           <section className="game-page-heading">
-            <h1>这关尚未解锁</h1>
-            <p>
-              {view.page === "preview" ? "先完成上一关的界面试玩。" : "正式关卡解锁待实机联调。"}
-            </p>
+            <h1>这关尚未开放</h1>
+            <p>请在真实 Blender 中完成当前实练后再进入下一关。</p>
             <a className="game-primary" href="#map">
-              返回关卡地图
+              返回关卡
             </a>
           </section>
         )}
