@@ -154,9 +154,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
 
   const threeViews = compare.mine === "three-views";
   const mineLabel = threeViews ? "我的三张观察位置" : "我的取景画面";
-  const emptyHint = threeViews
-    ? "在真实 Blender 中绕静物拍下三个观察位置后，画面会回传到这里。"
-    : "在真实 Blender 中完成一次「检查」后，画面会回传到这里。";
+  const emptyHint =
+    unit.id === "light" && (anchor || (progress.passedLessons ?? []).includes("light-01-shadow-tile"))
+      ? "已有评分，这次没有收到 Blender 画面。请在准备工具页确认已安装最新版课堂插件，下一次检查会重新取图。"
+      : threeViews
+        ? "在真实 Blender 中绕静物拍下三个观察位置后，画面会回传到这里。"
+        : "在真实 Blender 中完成一次「检查」后，画面会回传到这里。";
   const currentIndex = frames.length ? Math.min(active, frames.length - 1) : 0;
   const current = frames[currentIndex];
   const isThisCheck = (commandId: string) => Boolean(anchor && commandId === anchor.commandId);
