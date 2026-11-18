@@ -121,22 +121,69 @@ function LookStep({ unit }: { unit: Unit }) {
 
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
+  const frames = progress.frames;
+  const [active, setActive] = useState(0);
+  const [zoomed, setZoomed] = useState(false);
+
+  useEffect(() => {
+    if (!zoomed) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setZoomed(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomed]);
+
   if (!compare) return <p className="course-note">这一单元的对照素材尚未接入。</p>;
+
+  const currentIndex = frames.length ? Math.min(active, frames.length - 1) : 0;
+  const current = frames[currentIndex];
+
   return (
     <section className="unit-step-panel" aria-labelledby="unit-compare-title">
       <h2 id="unit-compare-title">比 · 把画摆在一起</h2>
       <p className="unit-prompt">{compare.prompt}</p>
       <div className="unit-compare-grid">
         <figure className="unit-frame course-sheet">
-          {progress.frameUrl ? (
-            <img src={progress.frameUrl} alt="我的画面" />
+          {current ? (
+            <>
+              <button
+                type="button"
+                className="unit-frame-image"
+                onClick={() => setZoomed(true)}
+                aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
+              >
+                <img src={current.url} alt="我的画面" />
+                <span className="unit-frame-zoomhint">点图放大</span>
+              </button>
+              {frames.length > 1 && (
+                <div className="unit-frame-strip" role="group" aria-label="过关前后画面切换">
+                  {frames.map((frame, index) => (
+                    <button
+                      type="button"
+                      key={frame.commandId}
+                      className="unit-frame-thumb"
+                      aria-pressed={index === currentIndex}
+                      aria-label={`第 ${index + 1} 次检查的画面`}
+                      onClick={() => setActive(index)}
+                    >
+                      <img src={frame.url} alt="" />
+                      <span>{index + 1}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <figcaption>我的画面 · 第 {currentIndex + 1} 次检查</figcaption>
+            </>
           ) : (
-            <div className="unit-frame-empty">
-              <span>我的画面</span>
-              <p>在真实 Blender 中完成一次「检查」后，画面会回传到这里。</p>
-            </div>
+            <>
+              <div className="unit-frame-empty">
+                <span>我的画面</span>
+                <p>在真实 Blender 中完成一次「检查」后，画面会回传到这里。</p>
+              </div>
+              <figcaption>我的画面</figcaption>
+            </>
           )}
-          <figcaption>我的画面</figcaption>
         </figure>
         {compare.references.map((reference) => (
           <figure className="unit-frame course-sheet" key={reference.image}>
@@ -154,6 +201,45 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           </figure>
         )}
       </div>
+      {zoomed && current && (
+        <div
+          className="frame-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="放大的我的画面"
+          onClick={() => setZoomed(false)}
+        >
+          <div className="frame-lightbox-paper course-sheet" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <p>我的画面 · 第 {currentIndex + 1} 次检查</p>
+              <button type="button" className="course-secondary" onClick={() => setZoomed(false)}>
+                收起
+              </button>
+            </header>
+            <img src={current.url} alt="放大的我的画面" />
+            {frames.length > 1 && (
+              <div className="frame-lightbox-nav" role="group" aria-label="前后画面切换">
+                <button
+                  type="button"
+                  className="course-secondary"
+                  disabled={currentIndex === 0}
+                  onClick={() => setActive(Math.max(0, currentIndex - 1))}
+                >
+                  前一张
+                </button>
+                <button
+                  type="button"
+                  className="course-secondary"
+                  disabled={currentIndex === frames.length - 1}
+                  onClick={() => setActive(Math.min(frames.length - 1, currentIndex + 1))}
+                >
+                  后一张
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -296,7 +382,7 @@ export function UnitPage({
                 ledger: [],
                 stageIndex: -1,
                 stageId: null,
-                frameUrl: null,
+                frames: [],
               }
             }
           />
@@ -310,7 +396,7 @@ export function UnitPage({
                 ledger: [],
                 stageIndex: -1,
                 stageId: null,
-                frameUrl: null,
+                frames: [],
               }
             }
           />
