@@ -94,6 +94,10 @@ export interface AttemptView {
   attemptId: string;
   templateId: typeof TEMPLATE_ID;
   templateVersion: typeof TEMPLATE_VERSION;
+  /** 请求里给的关卡 ID；省略时不下发。 */
+  lessonId?: string;
+  /** 这份副本属于哪个单元。三份副本的 `templateId` 都是 `light`，靠它区分。 */
+  unit?: "light" | "studio" | "composition";
   state: AttemptState;
   initialSnapshot: Snapshot | null;
   submissionId: string | null;

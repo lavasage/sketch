@@ -81,6 +81,24 @@ const API_PREFIX = "/local-blender/v1";
 const knownLessons = new Set(["volume", "perspective", "light", "material"]);
 const shadowTileTemplate = "light-01-shadow-tile";
 
+type UnitName = "light" | "studio" | "composition";
+
+/**
+ * 关卡 → 练习副本。键是 `docs/design/levels/*.levels.json` 里的关卡 ID，值是
+ * `templatesDir` 下的模板文件名（不含扩展名）与所属单元。
+ *
+ * 没列出的关卡走默认模板：`POST /attempts` 省略 `lessonId` 时行为与 v0.1 一字不差，
+ * 明暗三关的老流程不受影响。构图两关共用一份副本，起始机位由关卡配置的 `start` 决定。
+ */
+const lessonTemplates: Record<string, { template: string; unit: UnitName }> = {
+  "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light" },
+  "light-02-rembrandt-key": { template: shadowTileTemplate, unit: "light" },
+  "light-03-ask-the-agent": { template: shadowTileTemplate, unit: "light" },
+  "studio-01-walk-around": { template: "unit-studio", unit: "studio" },
+  "composition-01-how-big": { template: "unit-composition", unit: "composition" },
+  "composition-02-where": { template: "unit-composition", unit: "composition" },
+};
+
 export interface ConnectorHooks {
   now(): Date;
   newId(): string;
@@ -465,7 +483,8 @@ export class Connector {
     await this.sweep();
 
     if (path === "/status" && method === "GET") {
-      this.sendJson(response, 200, this.statusView(sessionId));
+      // 不带 `lessonId` 时只看默认模板槽，与 v0.1 一致；带上学区就按关卡找那一份。
+      this.sendJson(response, 200, this.statusView(sessionId, url.searchParams.get("lessonId")));
       await this.touchSession(sessionId);
       return;
     }
@@ -497,7 +516,7 @@ export class Connector {
 
     if (path === "/submissions" && method === "GET") {
       const lessonId = url.searchParams.get("lessonId");
-      if (lessonId !== null && lessonId !== shadowTileTemplate) {
+      if (lessonId !== null && lessonTemplates[lessonId] === undefined) {
         fail(400, "invalid_request", "没有这门课的提交列表。");
       }
       this.sendJson(response, 200, this.submissionList(lessonId));
@@ -743,11 +762,16 @@ export class Connector {
   }
 
   private attemptView(attempt: AttemptRecord, sessionId: string): AttemptView {
+    // 网页要知道这份实练开的是哪个单元的副本：三份副本的 `templateId` 都是 `light`
+    // （扩展只认这一个身份），只靠模板 ID 分不出来。
+    const lesson = attempt.lessonId === undefined ? null : (lessonTemplates[attempt.lessonId] ?? null);
     return {
       sessionId,
       attemptId: attempt.attemptId,
       templateId: attempt.templateId,
       templateVersion: attempt.templateVersion,
+      ...(attempt.lessonId === undefined ? {} : { lessonId: attempt.lessonId }),
+      ...(lesson === null ? {} : { unit: lesson.unit }),
       state: this.attemptState(attempt),
       initialSnapshot: attempt.initialSnapshot,
       submissionId: attempt.submissionId,
@@ -755,15 +779,31 @@ export class Connector {
     };
   }
 
-  private currentAttempt(): AttemptRecord | null {
+  /** 每个模板槽各留一份当前练习；状态接口要给"最近在动的那一份"。 */
+  private attemptForTemplate(templateKey: string): AttemptRecord | null {
     const state = this.store.read();
-    const attemptId = state.attemptByTemplate[this.exerciseTemplateKey];
+    const attemptId = state.attemptByTemplate[templateKey];
     if (!attemptId) return null;
     return state.attempts[attemptId] ?? null;
   }
 
-  private statusView(sessionId: string): object {
-    const attempt = this.currentAttempt();
+  /**
+   * 当前练习。`lessonId` 缺省时只看默认模板槽（v0.1 口径：换了模板，旧练习就不再是
+   * "当前"）；带上学区就按关卡找对应副本那一槽，多个单元并行时才分得清。
+   */
+  private currentAttempt(lessonId?: string | null): AttemptRecord | null {
+    const templateKey =
+      lessonId === undefined || lessonId === null
+        ? this.exerciseTemplateKey
+        : this.resolveLesson(lessonId).templateKey;
+    const state = this.store.read();
+    const attemptId = state.attemptByTemplate[templateKey];
+    if (!attemptId) return null;
+    return state.attempts[attemptId] ?? null;
+  }
+
+  private statusView(sessionId: string, lessonId?: string | null): object {
+    const attempt = this.currentAttempt(lessonId);
     const state = this.store.read();
     return {
       protocolVersion: PROTOCOL_VERSION,
@@ -1016,39 +1056,49 @@ export class Connector {
     if (restartFromAttemptId !== undefined && !isUuid(restartFromAttemptId)) {
       fail(400, "invalid_request", "字段 restartFromAttemptId 必须是 UUID。");
     }
+    const lesson = this.resolveLesson(body["lessonId"]);
 
     const state = this.store.read();
     const previousRequest = state.requestIds[requestId];
     if (previousRequest) {
       if (
         previousRequest.templateId !== TEMPLATE_ID ||
-        previousRequest.restartFromAttemptId !== restartFromAttemptId
+        previousRequest.restartFromAttemptId !== restartFromAttemptId ||
+        previousRequest.lessonId !== (lesson.lessonId ?? undefined)
       ) {
         fail(409, "request_conflict", "同一 requestId 已用于另一项练习操作。");
       }
       const previousAttempt = state.attempts[previousRequest.attemptId];
       if (previousAttempt) return this.attemptView(previousAttempt, sessionId);
     }
-    const existing = this.currentAttempt();
+    const existing = this.attemptForTemplate(lesson.templateKey);
     if (restartFromAttemptId !== undefined && existing?.attemptId !== restartFromAttemptId) {
       fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
     }
     if (existing && restartFromAttemptId === undefined) {
       await this.store.mutate((next) => {
-        next.requestIds[requestId] = { templateId: TEMPLATE_ID, attemptId: existing.attemptId };
+        next.requestIds[requestId] = {
+          templateId: TEMPLATE_ID,
+          attemptId: existing.attemptId,
+          ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
+        };
       });
       return this.attemptView(existing, sessionId);
     }
 
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
-    const exercise = await this.copyTemplate(attemptId);
+    const exercise = await this.copyTemplate(attemptId, lesson.templateKey);
     const record: AttemptRecord = {
       attemptId,
       ownerSessionId: sessionId,
       templateId: TEMPLATE_ID,
       templateVersion: TEMPLATE_VERSION,
-      ...(this.exerciseTemplateKey === shadowTileTemplate ? { lessonId: shadowTileTemplate } : {}),
+      ...(lesson.lessonId === null
+        ? lesson.templateKey === shadowTileTemplate
+          ? { lessonId: shadowTileTemplate }
+          : {}
+        : { lessonId: lesson.lessonId }),
       state: "created",
       exercisePath: exercise.path,
       templateDigest: exercise.digest,
@@ -1069,19 +1119,37 @@ export class Connector {
     };
     await this.store.mutate((next) => {
       next.attempts[attemptId] = record;
-      next.attemptByTemplate[this.exerciseTemplateKey] = attemptId;
+      next.attemptByTemplate[lesson.templateKey] = attemptId;
       next.requestIds[requestId] = {
         templateId: TEMPLATE_ID,
         attemptId,
         ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
+        ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
       };
     });
     return this.attemptView(record, sessionId);
   }
 
+  /**
+   * 关卡 ID → 副本槽。`lessonId` 缺省时沿用启动时选定的默认模板（明暗老流程）。
+   * 给了但不在表里就报 404，别拿别的单元的副本顶替——学生会看到不相干的静物。
+   */
+  private resolveLesson(raw: unknown): { templateKey: string; lessonId: string | null } {
+    if (raw === undefined || raw === null) {
+      return { templateKey: this.exerciseTemplateKey, lessonId: null };
+    }
+    if (typeof raw !== "string") fail(400, "invalid_request", "字段 lessonId 必须是字符串。");
+    const entry = lessonTemplates[raw];
+    if (entry === undefined) fail(404, "template_not_found", "没有这个关卡对应的练习副本。");
+    return { templateKey: entry.template, lessonId: raw };
+  }
+
   /** 个人副本放在连接器数据目录里，模板保持只读；摘要用于证明副本来源。 */
-  private async copyTemplate(attemptId: string): Promise<{ path: string; digest: string }> {
-    const source = join(this.options.templatesDir, `${this.exerciseTemplateKey}.blend`);
+  private async copyTemplate(
+    attemptId: string,
+    templateKey: string,
+  ): Promise<{ path: string; digest: string }> {
+    const source = join(this.options.templatesDir, `${templateKey}.blend`);
     const info = await stat(source).catch(() => null);
     if (info === null || !info.isFile()) {
       fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");

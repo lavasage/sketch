@@ -179,6 +179,10 @@
         "restartFromAttemptId": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -209,6 +213,13 @@
         },
         "templateVersion": {
           "const": 1
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "enum": ["light", "studio", "composition"]
         },
         "state": {
           "enum": [

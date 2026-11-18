@@ -391,6 +391,64 @@ describe("断网可开课", () => {
     expect(conflict.status).toBe(409);
   });
 
+  it("按 lessonId 打开对应单元的副本，省略时仍走默认模板", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const templatesDir = join(test.dataDir, "..", "templates");
+    const studioBytes = Buffer.from("走进画室副本");
+    const compositionBytes = Buffer.from("构图副本");
+    await writeFile(join(templatesDir, "unit-studio.blend"), studioBytes);
+    await writeFile(join(templatesDir, "unit-composition.blend"), compositionBytes);
+
+    const studio = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "studio-01-walk-around",
+    });
+    expect(studio.status).toBe(200);
+    expect(studio.body["unit"]).toBe("studio");
+    expect(studio.body["lessonId"]).toBe("studio-01-walk-around");
+    const studioId = studio.body["attemptId"] as string;
+    expect(await readFile(join(test.dataDir, "attempts", studioId, "exercise.blend"))).toEqual(
+      studioBytes,
+    );
+
+    // 三个单元各占一个模板槽，互相不顶掉。
+    const composition = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-01-how-big",
+    });
+    expect(composition.body["unit"]).toBe("composition");
+    expect(composition.body["attemptId"]).not.toBe(studioId);
+
+    // 同一关卡再要一次拿到同一份，不重复建。
+    const again = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "studio-01-walk-around",
+    });
+    expect(again.body["attemptId"]).toBe(studioId);
+
+    // 按关卡查状态，拿到的是那一槽的练习。
+    const status = await test.browser.call(
+      "GET",
+      "/local-blender/v1/status?lessonId=studio-01-walk-around",
+    );
+    const attempt = status.body["attempt"] as Record<string, unknown>;
+    expect(attempt["attemptId"]).toBe(studioId);
+    expect(attempt["unit"]).toBe("studio");
+
+    // 不认的关卡直接拒，不拿别的单元的副本顶替。
+    const unknown = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-99-nope",
+    });
+    expect(unknown.status).toBe(404);
+    expect((unknown.body["error"] as Record<string, unknown>)["code"]).toBe("template_not_found");
+  });
+
   it("拒绝越出静态目录的路径", async () => {
     const test = await harness();
     const response = await fetch(`${test.base}/..%2f..%2fpackage.json`);

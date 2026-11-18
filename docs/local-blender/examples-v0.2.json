@@ -4,7 +4,8 @@
     "只覆盖 v0.2 新增的检查画面回传（protocol-v0.2.md 第 4 节）。配对、打开、选中主光、保存提交等其余交换仍以 examples-v0.1.json 为准，这里不重复。",
     "Mock payloads and synthetic credentials. Omitted Cookie, Set-Cookie, Authorization and Origin headers are still required as specified.",
     "列表里的 commandId 就是那次 read_scene 的指令 ID；result.frame 只出现在扩展回执里，网页读的指令视图只有 snapshot。",
-    "第 5 条取图返回二进制 PNG，样例里只写状态与响应头，不放图体。"
+    "第 5 条取图返回二进制 PNG，样例里只写状态与响应头，不放图体。",
+    "第 11、12 条是 v0.2 的可选 lessonId：关卡 ID 决定打开哪份副本，回执里的 unit 说明是哪个单元；不认的关卡回 404，不拿别的单元的副本顶替。"
   ],
   "cases": [
     {
@@ -366,6 +367,60 @@
           "error": {
             "code": "attempt_not_found",
             "message": "没有这份练习。"
+          }
+        }
+      }
+    },
+    {
+      "name": "create-attempt-by-lesson-id",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts",
+        "definition": "createAttempt",
+        "body": {
+          "requestId": "44ca3000-0700-4000-8000-000000000019",
+          "templateId": "light",
+          "lessonId": "studio-01-walk-around"
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "attempt",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000020",
+          "templateId": "light",
+          "templateVersion": 1,
+          "lessonId": "studio-01-walk-around",
+          "unit": "studio",
+          "state": "created",
+          "initialSnapshot": null,
+          "submissionId": null,
+          "problem": null
+        }
+      }
+    },
+    {
+      "name": "create-attempt-unknown-lesson",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts",
+        "definition": "createAttempt",
+        "body": {
+          "requestId": "44ca3000-0700-4000-8000-000000000021",
+          "templateId": "light",
+          "lessonId": "composition-99-nope"
+        }
+      },
+      "response": {
+        "status": 404,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "template_not_found",
+            "message": "没有这个关卡对应的练习副本。"
           }
         }
       }

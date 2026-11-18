@@ -148,6 +148,8 @@ export interface ConnectorState {
       templateId: string;
       attemptId: string;
       restartFromAttemptId?: string;
+      /** 建这份练习时用的关卡 ID；同一 requestId 换了关卡要报 409。 */
+      lessonId?: string;
     }
   >;
 }

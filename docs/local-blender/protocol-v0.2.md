@@ -2,7 +2,7 @@
 
 v0.2 只**加**，不改：v0.1 的配对、指令、回执、快照与错误码一字未动。连接器同时接受 `protocolVersion` 为 `0.1` 与 `0.2` 的扩展，装着旧插件的机器照常上课；`9.9` 这类未知版本仍按 `version_mismatch`（426）拒绝。
 
-新增五件事：扩展上报能力事件、网页回填判分结果、两个账本读取接口，以及「检查」顺带回传一张画面（第 4 节）。
+新增五件事：扩展上报能力事件、网页回填判分结果、两个账本读取接口，以及「检查」顺带回传一张画面（第 4 节）。另加一个可选的 `lessonId`（第 5 节），让同一个连接器按关卡打开不同单元的副本。
 
 ## 为什么要记
 
@@ -202,6 +202,29 @@ GET /local-blender/v1/attempts/{attemptId}/frames/{commandId}.png
 | v0.1 网页 + 新连接器 | 不调 frames 接口，只读快照，行为不变                                                 |
 | 新网页 + 旧连接器    | 指令没有 `framePath`，frames 接口不存在（404）；网页按「这次没有画面」降级，判分照常 |
 | 旧扩展 + 新连接器    | 多给的 `framePath` 被忽略，回执没有 `frame`，列表为空                                |
+
+## 5. 按关卡选副本
+
+「走进画室」「构图」「明暗」三个单元的练习副本，`templateId` 都是 `light`（扩展只认这一个身份），光看模板 ID 分不出打开的是哪个单元。`POST /attempts` 加一个可选 `lessonId`，值是关卡 ID：
+
+| `lessonId`                                        | 副本文件                     | `unit`        |
+| ------------------------------------------------- | ---------------------------- | ------------- |
+| `light-01-shadow-tile` / `-02-` / `-03-`          | `light-01-shadow-tile.blend` | `light`       |
+| `studio-01-walk-around`                           | `unit-studio.blend`          | `studio`      |
+| `composition-01-how-big` / `composition-02-where` | `unit-composition.blend`     | `composition` |
+
+- **省略 `lessonId`**：走连接器启动时选定的默认模板，行为与 v0.1 一字不差。明暗三关的老流程不受影响。
+- **给了但不认识**：`404 template_not_found`。不拿别的单元的副本顶替——学生会看到不相干的静物。
+- 每个副本占一个**模板槽**：三个单元各自的当前练习互不顶掉。同一关卡再要一次，拿回同一份。
+- 回执里的 `attempt` 多两个可选字段：`lessonId`（请求里给的值）与 `unit`（哪个单元）。网页按 `unit` 选判分口径，不用猜。
+- `GET /status?lessonId=…` 按关卡取当前练习；不带参数仍是默认模板槽。
+
+```json
+POST /local-blender/v1/attempts
+{ "requestId": "…", "templateId": "light", "lessonId": "studio-01-walk-around" }
+→ 200 { "attemptId": "…", "templateId": "light", "templateVersion": 1,
+        "lessonId": "studio-01-walk-around", "unit": "studio", "state": "created", … }
+```
 
 ## 判定口径
 
