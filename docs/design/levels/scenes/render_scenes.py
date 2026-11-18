@@ -1,0 +1,406 @@
+"""出图：主页五阶段素描图与构图看图题。
+
+用法（Windows，Git Bash）：
+
+  blender -b <still-life.blend> --factory-startup --python render_scenes.py -- \
+      --out <dir> --set stages
+
+  blender -b <composition.blend> --factory-startup --python render_scenes.py -- \
+      --out <dir> --set composition
+
+两件事：
+
+1. **五阶段**：起稿、结构、明暗、空间、完成。每张都从同一场景出两遍——一遍 EEVEE 灰度
+   着色，一遍 Freestyle 线稿（film_transparent，线落在 alpha 里），再按阶段用不同的合成
+   配方叠到纸色底上。全流程不需要手绘，重跑得到同样的图。
+2. **构图看图题**：同一机位换焦距出三张，主体很小 / 约占一半 / 顶到纸边。
+
+合成配方集中在 `STAGES` 里，改画面观感先改那张表。
+"""
+
+import json
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
+
+# 纸色与铅笔色。纸偏暖、铅笔偏冷，两者一压才有"画在纸上"的意思。
+PAPER = np.array([0.955, 0.945, 0.915], dtype=np.float32)
+GRAPHITE = np.array([0.16, 0.16, 0.18], dtype=np.float32)
+CONSTRUCTION = np.array([0.52, 0.57, 0.63], dtype=np.float32)
+
+STAGES = [
+    # id, 中文名, 着色权重, 线稿深度, 纸纹强度, 空间虚实, 调子曲线
+    ("outline", "起稿", 0.22, 0.55, 0.35, 0.0, 1.0),
+    ("structure", "结构", 0.34, 0.50, 0.35, 0.0, 1.0),
+    ("value", "明暗", 1.00, 0.30, 0.30, 0.0, 1.55),
+    ("space", "空间", 0.92, 0.26, 0.30, 1.0, 1.45),
+    ("finish", "完成", 1.00, 0.34, 0.25, 0.35, 1.70),
+]
+
+
+def args():
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    parsed = {"out": ".", "set": "stages", "width": "1200"}
+    index = 0
+    while index < len(argv):
+        parsed[argv[index].lstrip("-")] = argv[index + 1]
+        index += 2
+    return parsed
+
+
+# ---------------------------------------------------------------- 渲染通道
+
+
+def setup(width, height, samples=48):
+    scene = bpy.context.scene
+    scene.render.resolution_x = width
+    scene.render.resolution_y = height
+    scene.render.resolution_percentage = 100
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.film_transparent = False
+    scene.render.use_freestyle = False
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "8"
+    try:
+        scene.eevee.taa_render_samples = samples
+    except Exception:
+        pass
+    return scene
+
+
+def render_to(path):
+    bpy.context.scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+def read_png(path):
+    """把渲染结果读成 0..1 的 float 数组。走 bpy 读图，避免依赖外部图像库。"""
+    image = bpy.data.images.load(path, check_existing=False)
+    try:
+        width, height = image.size
+        buffer = np.empty(width * height * 4, dtype=np.float32)
+        image.pixels.foreach_get(buffer)
+        return buffer.reshape(height, width, 4)[::-1]  # Blender 自下而上，翻成图像顺序
+    finally:
+        bpy.data.images.remove(image)
+
+
+def shading_pass(path, width, height):
+    scene = setup(width, height)
+    scene.render.film_transparent = False
+    scene.render.use_freestyle = False
+    render_to(path)
+    return read_png(path)
+
+
+def line_pass(path, width, height, thickness):
+    """线稿：同一场景再出一遍，只多开 Freestyle。
+
+    不靠 alpha 取线——EEVEE 存出来的 RGBA 是整片不透明的（实测 alpha 恒为 1），
+    所以改成把这一遍与纯着色那遍相减：被线压暗的像素就是线。
+    """
+    # 采样数与着色那遍保持一致：两遍若差一个采样，阴影里的噪点会被当成线。
+    scene = setup(width, height, samples=48)
+    scene.render.film_transparent = False
+    scene.render.use_freestyle = True
+    view_layer = bpy.context.view_layer
+    view_layer.use_freestyle = True
+    settings = view_layer.freestyle_settings
+    if not settings.linesets:
+        settings.linesets.new("Sketch")
+    lineset = settings.linesets[0]
+    if lineset.linestyle is None:
+        lineset.linestyle = bpy.data.linestyles.new("SketchLine")
+    for flag in ("select_silhouette", "select_border", "select_crease"):
+        setattr(lineset, flag, True)
+    lineset.select_edge_mark = False
+    # 只认硬折边（立方体的棱）。衬布上的软褶约 170°，不该被画成线。
+    settings.crease_angle = math.radians(135.0)
+    lineset.linestyle.color = (0.0, 0.0, 0.0)
+    lineset.linestyle.thickness = thickness
+    render_to(path)
+    return luma(read_png(path))
+
+
+def line_weight(shade, lined, depth=0.32):
+    """两遍相减得到线：着色被压暗的地方就是线，再按深度拉成 0..1 的权重。"""
+    drop = np.clip((shade - lined) / depth, 0.0, 1.0)
+    # 线通常只有一两个像素，先模糊一点再抬高对比，避免锯齿，也不至于糊成灰雾。
+    soft = box_blur(drop, 1)
+    return np.clip(soft * 1.35, 0.0, 1.0)
+
+
+# ---------------------------------------------------------------- 合成工具
+
+
+def luma(rgba):
+    return rgba[:, :, :3] @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+
+def normalize(field, bright=0.92):
+    """把着色按亮部归一：受光面当成纸白，暗部才往下压，整张纸不会被罩成灰。"""
+    reference = float(np.quantile(field, bright))
+    if reference <= 1e-6:
+        return field
+    return np.clip(field / reference, 0.0, 1.0)
+
+
+def box_blur(field, radius):
+    """积分图版方框模糊，半径按像素给。够用且不引第三方库。"""
+    if radius <= 0:
+        return field
+    padded = np.pad(field, radius, mode="edge")
+    integral = padded.cumsum(0).cumsum(1)
+    integral = np.pad(integral, ((1, 0), (1, 0)), mode="constant")
+    height, width = field.shape
+    size = 2 * radius + 1
+    total = (
+        integral[size : size + height, size : size + width]
+        - integral[0:height, size : size + width]
+        - integral[size : size + height, 0:width]
+        + integral[0:height, 0:width]
+    )
+    return total / (size * size)
+
+
+def paper_grain(shape, strength, seed=20261118):
+    """纸纹：低频起伏加一点细颗粒。固定种子，重跑完全一样。"""
+    rng = np.random.default_rng(seed)
+    coarse = rng.normal(0.0, 1.0, (shape[0] // 8 + 2, shape[1] // 8 + 2)).astype(np.float32)
+    coarse = np.kron(coarse, np.ones((8, 8), dtype=np.float32))[: shape[0], : shape[1]]
+    fine = rng.normal(0.0, 1.0, shape).astype(np.float32)
+    grain = 0.7 * box_blur(coarse, 2) + 0.3 * fine
+    grain = grain / (np.abs(grain).max() + 1e-6)
+    return 1.0 + grain * strength * 0.06
+
+
+def draw_line(canvas, start, end, color, width=1.0, alpha=0.5, dashed=False):
+    """在画布上画一条抗锯齿感很弱的细线，够表达辅助线。"""
+    height, width_px = canvas.shape[:2]
+    length = math.hypot(end[0] - start[0], end[1] - start[1])
+    steps = max(2, int(length * 2))
+    for index in range(steps + 1):
+        t = index / steps
+        if dashed and (t * 100) % 14 > 8:
+            continue
+        x = start[0] + (end[0] - start[0]) * t
+        y = start[1] + (end[1] - start[1]) * t
+        if not (0 <= x < width_px and 0 <= y < height):
+            continue
+        radius = max(0, int(round(width / 2.0)))
+        x0, x1 = max(0, int(x) - radius), min(width_px, int(x) + radius + 1)
+        y0, y1 = max(0, int(y) - radius), min(height, int(y) + radius + 1)
+        canvas[y0:y1, x0:x1] = canvas[y0:y1, x0:x1] * (1 - alpha) + color * alpha
+
+
+def project(scene, point, width, height):
+    """世界坐标 → 像素坐标。返回 (x, y)，y 从上往下。"""
+    camera = scene.camera
+    coords = world_to_camera_view(scene, camera, point)
+    return (coords.x * width, (1.0 - coords.y) * height)
+
+
+def construction_overlay(scene, width, height):
+    """结构阶段的辅助线：形体中轴、球体等分椭圆、接触线、竖向延长线。
+
+    画布是"线的覆盖度"，所以从 0 起画；画成 1 再往上叠，会让整张图被辅助色糊满。
+    """
+    canvas = np.zeros((height, width), dtype=np.float32)
+    from mathutils import Vector
+
+    def role(name):
+        for obj in scene.objects:
+            if obj.get("sketch_role") == name:
+                return obj
+        return None
+
+    def axis_mark(obj, top_extra=0.0):
+        location = obj.matrix_world.translation
+        half = obj.dimensions.z / 2.0
+        low = project(scene, Vector((location.x, location.y, location.z - half)), width, height)
+        high = project(scene, Vector((location.x, location.y, location.z + half + top_extra)), width, height)
+        draw_line(canvas, low, high, 1.0, 1.4, 0.55, dashed=True)
+
+    for name, extra in (("shape-cone", 0.35), ("shape-cylinder", 0.2), ("shape-cube", 0.25)):
+        obj = role(name)
+        if obj is not None:
+            axis_mark(obj, extra)
+
+    sphere = role("shape-sphere")
+    if sphere is not None:
+        centre = sphere.matrix_world.translation
+        radius = sphere.dimensions.x / 2.0
+        points = []
+        for step in range(25):
+            angle = step / 24.0 * math.tau
+            point = (
+                centre.x + math.cos(angle) * radius,
+                centre.y,
+                centre.z + math.sin(angle) * radius,
+            )
+            points.append(project(scene, Vector(point), width, height))
+        for index in range(len(points) - 1):
+            draw_line(canvas, points[index], points[index + 1], 1.0, 1.4, 0.50)
+        axis_mark(sphere, radius * 0.4)
+
+    # 落点横线：只在每件物体的接触点两侧拉一小段。整幅拉通会从球体中间穿过去，
+    # 反而看不出"谁站在哪里"。
+    for name, half in (("shape-cone", 0.85), ("shape-cube", 1.05), ("shape-sphere", 1.15), ("shape-cylinder", 0.7)):
+        obj = role(name)
+        if obj is None:
+            continue
+        centre = obj.matrix_world.translation
+        left = project(scene, Vector((centre.x - half, centre.y, 0.0)), width, height)
+        right = project(scene, Vector((centre.x + half, centre.y, 0.0)), width, height)
+        draw_line(canvas, left, right, 1.0, 1.4, 0.45)
+    return canvas
+
+
+def compose(stage_id, shade, lines, construction, paper_strength, space_mix, gamma=1.0):
+    """按阶段配方合成。返回 0..1 的 RGB。
+
+    `gamma` 是调子曲线：素描靠明暗层次说话，一张高亮无灰的渲染直接当明暗图会显得脸色发白，
+    所以明暗／空间／完成三张用大于 1 的指数把暗部压下去，亮部保持纸白。
+    """
+    height, width = lines.shape
+
+    value = np.clip(shade, 0.0, 1.0) ** gamma
+    value = 0.18 + value * 0.82
+    if space_mix > 0.0:
+        # 空间：越往上（越远）越糊越亮，前面的形体保持深、实。
+        depth = np.linspace(1.0, 0.0, height, dtype=np.float32)[:, None]
+        far = box_blur(value, 6)
+        value = value * (1.0 - space_mix * depth * 0.55) + far * (space_mix * depth * 0.55)
+        value = value * (1.0 - space_mix * depth * 0.10) + (space_mix * depth * 0.10)
+
+    base = PAPER[None, None, :] * value[:, :, None]
+    stroke = lines[:, :, None] if lines.ndim == 2 else lines
+    image = base * (1.0 - stroke * 0.88) + GRAPHITE[None, None, :] * (stroke * 0.88)
+
+    if construction is not None:
+        overlay = construction[:, :, None]
+        image = image * (1.0 - overlay * 0.55) + CONSTRUCTION[None, None, :] * (overlay * 0.55)
+
+    grain = paper_grain((height, width), paper_strength)
+    image = image * grain[:, :, None]
+    return np.clip(image, 0.0, 1.0)
+
+
+def write_png(path, image):
+    height, width = image.shape[:2]
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    rgba[:, :, :3] = image
+    buffer = rgba[::-1].reshape(-1)  # 翻回 Blender 的自下而上
+    out = bpy.data.images.new("out", width=width, height=height, alpha=False)
+    out.pixels.foreach_set(buffer)
+    out.file_format = "PNG"
+    out.filepath_raw = path
+    out.save()
+    bpy.data.images.remove(out)
+
+
+def write_jpg(path, image, quality=92):
+    height, width = image.shape[:2]
+    rgba = np.ones((height, width, 4), dtype=np.float32)
+    rgba[:, :, :3] = image
+    buffer = rgba[::-1].reshape(-1)
+    out = bpy.data.images.new("out", width=width, height=height, alpha=False)
+    out.pixels.foreach_set(buffer)
+    out.file_format = "JPEG"
+    out.filepath_raw = path
+    scene = bpy.context.scene
+    previous = scene.render.image_settings.file_format
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = quality
+    out.save()
+    scene.render.image_settings.file_format = previous
+    bpy.data.images.remove(out)
+
+
+# ---------------------------------------------------------------- 两套图
+
+
+def render_stages(out_dir, width=1200, height=900):
+    scene = bpy.context.scene
+    record = []
+    shading_path = os.path.join(out_dir, "_shading.png")
+    lines_path = os.path.join(out_dir, "_lines.png")
+
+    raw_shade = luma(shading_pass(shading_path, width, height))
+    raw_lines = line_pass(lines_path, width, height, thickness=1.8)
+    shade = normalize(raw_shade)
+    lines = line_weight(raw_shade, raw_lines)
+    construction = construction_overlay(scene, width, height)
+
+    for index, (stage_id, title, shade_mix, line_depth, paper, space, gamma) in enumerate(STAGES):
+        # 起稿与结构这两张，形体只留很淡的着色，靠线立住形。
+        value = 1.0 - (1.0 - shade) * shade_mix
+        line_field = lines * line_depth
+        image = compose(
+            stage_id,
+            value,
+            line_field,
+            construction if stage_id == "structure" else None,
+            paper,
+            space,
+            gamma,
+        )
+        image = np.clip(image, 0.0, 1.0)
+        path = os.path.join(out_dir, "still-life-%s.jpg" % stage_id)
+        write_jpg(path, image)
+        record.append({"stage": stage_id, "title": title, "file": os.path.basename(path), "order": index})
+
+    for temporary in (shading_path, lines_path):
+        try:
+            os.remove(temporary)
+        except OSError:
+            pass
+    return record
+
+
+def render_composition(out_dir, width=1200, height=900):
+    """三张看图题：24 / 57 / 85 毫米。57 是关卡配置里"约占一半"的参考解。"""
+    scene = bpy.context.scene
+    camera = scene.camera
+    origin = camera.data.lens
+    record = []
+    for suffix, lens, note in (
+        ("small", 24.0, "主体很小"),
+        ("fit", 57.0, "主体约占一半"),
+        ("full", 85.0, "顶到纸边"),
+    ):
+        camera.data.lens = lens
+        path = os.path.join(out_dir, "_composition-%s.png" % suffix)
+        shading_pass(path, width, height)
+        image = read_png(path)
+        value = np.clip(luma(image), 0.0, 1.0)
+        write_jpg(os.path.join(out_dir, "composition-%s.jpg" % suffix), image[:, :, :3])
+        record.append(
+            {"id": "composition-%s" % suffix, "lens": lens, "note": note, "file": "composition-%s.jpg" % suffix, "meanValue": float(value.mean())}
+        )
+        os.remove(path)
+    camera.data.lens = origin
+    return record
+
+
+def main():
+    options = args()
+    out_dir = os.path.abspath(options["out"])
+    os.makedirs(out_dir, exist_ok=True)
+    others = []
+    if options["set"] in ("stages", "all"):
+        others.append(render_stages(out_dir))
+    if options["set"] in ("composition", "all"):
+        others.append(render_composition(out_dir))
+    print("RENDER_JSON_BEGIN")
+    print(json.dumps(others, ensure_ascii=False))
+    print("RENDER_JSON_END")
+
+
+if __name__ == "__main__":
+    main()
