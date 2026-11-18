@@ -91,7 +91,8 @@ export async function runClassroomCommand(
     receipt = await requestLocal<Receipt>(`${root}/commands/${commandId}`);
   }
   if (receipt.state !== "succeeded") throw commandError(receipt.error);
-  return receipt.result;
+  // 带上本次指令 ID：网页据此把「比」页的画面与这一次检查回执对齐。
+  return { ...(receipt.result ?? {}), commandId };
 }
 
 function preservedTransform(before: WorldTransform, after: WorldTransform) {

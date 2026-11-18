@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { LiveShadowLevel } from "../blender-classroom";
+import { getCheckAnchor } from "./check-anchor";
 import {
   findSkill,
   findUnit,
@@ -122,8 +123,23 @@ function LookStep({ unit }: { unit: Unit }) {
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
   const frames = progress.frames;
-  const [active, setActive] = useState(0);
+  const anchor = getCheckAnchor();
+  // 有本次检查锚点时，默认定位到 commandId 匹配的画面，而不是列表首张。
+  const anchorIndex = anchor
+    ? frames.findIndex((frame) => frame.commandId === anchor.commandId)
+    : -1;
+  const [active, setActive] = useState(anchorIndex >= 0 ? anchorIndex : 0);
   const [zoomed, setZoomed] = useState(false);
+  const [broken, setBroken] = useState<Record<string, boolean>>({});
+  const anchoredOnce = useRef(false);
+
+  // frames 是异步刷新的：锚点对应图出现时定位过去一次，之后尊重手动切换。
+  useEffect(() => {
+    if (anchorIndex >= 0 && !anchoredOnce.current) {
+      anchoredOnce.current = true;
+      setActive(anchorIndex);
+    }
+  }, [anchorIndex]);
 
   useEffect(() => {
     if (!zoomed) return;
@@ -143,43 +159,80 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
     : "在真实 Blender 中完成一次「检查」后，画面会回传到这里。";
   const currentIndex = frames.length ? Math.min(active, frames.length - 1) : 0;
   const current = frames[currentIndex];
+  const isThisCheck = (commandId: string) => Boolean(anchor && commandId === anchor.commandId);
+  // 锚点存在但列表里没有那张图（已被轮转掉）：明确报状态，不拿别的图冒充本次。
+  const anchoredMissing = Boolean(anchor && frames.length > 0 && anchorIndex < 0);
+  const frameUnavailable = (url: string) => Boolean(broken[url]);
 
   return (
     <section className="unit-step-panel" aria-labelledby="unit-compare-title">
       <h2 id="unit-compare-title">比 · 把画摆在一起</h2>
       <p className="unit-prompt">{compare.prompt}</p>
+      {anchoredMissing && (
+        <p className="unit-feedback" role="status">
+          这次检查的画面已不在本机（只保留最近 12 张）。分数仍然有效，下面显示的是其它检查的画面。
+        </p>
+      )}
       <div className="unit-compare-grid">
         <figure className="unit-frame course-sheet">
           {current ? (
             <>
-              <button
-                type="button"
-                className="unit-frame-image"
-                onClick={() => setZoomed(true)}
-                aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
-              >
-                <img src={current.url} alt={mineLabel} />
-                <span className="unit-frame-zoomhint">点图放大</span>
-              </button>
+              {frameUnavailable(current.url) ? (
+                <div className="unit-frame-empty">
+                  <span>画面缺失</span>
+                  <p>这张画面已不在本机。分数仍然有效。</p>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="unit-frame-image"
+                  onClick={() => setZoomed(true)}
+                  aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
+                >
+                  <img
+                    src={current.url}
+                    alt={mineLabel}
+                    onError={() => setBroken((previous) => ({ ...previous, [current.url]: true }))}
+                  />
+                  <span className="unit-frame-zoomhint">点图放大</span>
+                </button>
+              )}
               {frames.length > 1 && (
-                <div className="unit-frame-strip" role="group" aria-label={`${mineLabel} · 前后切换`}>
+                <div
+                  className="unit-frame-strip"
+                  role="group"
+                  aria-label={`${mineLabel} · 前后切换`}
+                >
                   {frames.map((frame, index) => (
                     <button
                       type="button"
                       key={frame.commandId}
                       className="unit-frame-thumb"
                       aria-pressed={index === currentIndex}
-                      aria-label={`第 ${index + 1} 次检查的画面`}
+                      aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
                       onClick={() => setActive(index)}
                     >
-                      <img src={frame.url} alt="" />
+                      {frameUnavailable(frame.url) ? (
+                        <span className="unit-frame-thumb-missing" aria-hidden="true">
+                          ×
+                        </span>
+                      ) : (
+                        <img
+                          src={frame.url}
+                          alt=""
+                          onError={() =>
+                            setBroken((previous) => ({ ...previous, [frame.url]: true }))
+                          }
+                        />
+                      )}
                       <span>{index + 1}</span>
                     </button>
                   ))}
                 </div>
               )}
               <figcaption>
-                {mineLabel} · 第 {currentIndex + 1} 次检查
+                {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
+                {currentIndex + 1} 张
               </figcaption>
             </>
           ) : (
@@ -208,7 +261,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           </figure>
         )}
       </div>
-      {zoomed && current && (
+      {zoomed && current && !frameUnavailable(current.url) && (
         <div
           className="frame-lightbox"
           role="dialog"
@@ -216,10 +269,14 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           aria-label={`放大的${mineLabel}`}
           onClick={() => setZoomed(false)}
         >
-          <div className="frame-lightbox-paper course-sheet" onClick={(event) => event.stopPropagation()}>
+          <div
+            className="frame-lightbox-paper course-sheet"
+            onClick={(event) => event.stopPropagation()}
+          >
             <header>
               <p>
-                {mineLabel} · 第 {currentIndex + 1} 次检查
+                {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
+                {currentIndex + 1} 张
               </p>
               <button type="button" className="course-secondary" onClick={() => setZoomed(false)}>
                 收起
@@ -302,6 +359,8 @@ export function UnitPage({
   const [toolSkillId, setToolSkillId] = useState<string>();
   const toolShown = useRef(false);
 
+  // 进入单元与每次切到「比」时重新取画面：检查发生在「做」步，
+  // 若不刷新，「比」页会停在进入单元时的旧 frames，无法与本次检查对齐。
   useEffect(() => {
     let active = true;
     void loadProgress().then((value) => {
@@ -310,7 +369,7 @@ export function UnitPage({
     return () => {
       active = false;
     };
-  }, []);
+  }, [step === "compare"]);
 
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";

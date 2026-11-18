@@ -550,6 +550,14 @@
 .unit-frame-thumb[aria-pressed="true"] span {
   color: var(--blue-pencil);
 }
+.unit-frame-thumb-missing {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--vermilion);
+  font: 700 22px / 32px var(--font-display);
+}
 
 /* 放大画面：非模态浮层，不用 showModal，避免 ::backdrop 吞整页点击。 */
 .frame-lightbox {

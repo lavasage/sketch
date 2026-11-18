@@ -10,6 +10,7 @@ import {
   submitOutcome,
   type ShadowGrade,
 } from "./blender-classroom-live";
+import { setCheckAnchor } from "./course/check-anchor";
 import catalog from "./light-unit.levels.json";
 import "./sketch-paper.css";
 import "./blender-classroom.css";
@@ -480,6 +481,12 @@ export function LiveShadowLevel({
       const next = gradeShadow(attempt.initialSnapshot, result?.snapshot);
       setGrade(next);
       if (sound && next.passed) soundEffect("stamp");
+      // 记下同次锚点，供「比」页按 commandId 定位这次检查的画面。
+      setCheckAnchor({
+        attemptId: attempt.attemptId,
+        commandId: result.commandId,
+        passed: next.passed,
+      });
       // 把本次评分回填到连接器，v0.2 账本据此把用过的操作记为「掌握」。
       // 回填失败不抹掉分数，只提示——账本晚一次同步不影响这一次的判分显示。
       try {
