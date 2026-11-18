@@ -1,5 +1,16 @@
 {
   "name": "@sketch/exporters",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "spike:s3": "vite --config s3/vite.config.ts",
+    "spike:s3:measure": "node s3/measure.mjs",
+    "spike:s1:glb": "node s1/create-glb.mjs"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "three": "0.187.0",
+    "vite": "7.3.8"
+  }
 }

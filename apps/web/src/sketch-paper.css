@@ -1,0 +1,107 @@
+@import "./paper-fonts/paper-fonts.css";
+
+:is(.blender-game, .blender-course) {
+  --paper: #f4efe6;
+  --paper-shade: #e8e1d4;
+  --pencil-2h: #cfc8bb;
+  --pencil-hb: #9c958a;
+  --pencil-2b: #6e685f;
+  --pencil-4b: #4a453f;
+  --pencil-8b: #23201d;
+  --vermilion: #c8402b;
+  --blue-pencil: #36598c;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", serif;
+  --font-body: "Noto Sans SC", "Source Han Sans SC", sans-serif;
+  --font-note: "LXGW WenKai", "Noto Serif SC", serif;
+  --radius-0: 0;
+  --radius-cut: 2px;
+  --radius-dot: 50%;
+  --line: 1.5px;
+  --shadow-paper: 4px 4px 0 var(--paper-shade);
+  --dur-stroke: 450ms;
+  --dur-stamp: 120ms;
+  --ease-draw: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --hatch: url("/blender-lessons/levels/pencil-hatch.svg");
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  color-scheme: light;
+  color: var(--pencil-4b);
+  background: var(--paper);
+  font: 400 17px / 1.76 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+:is(.blender-game, .blender-course)::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: url("/blender-lessons/levels/paper-grain.svg");
+  opacity: 0.035;
+  pointer-events: none;
+}
+:is(.blender-game, .blender-course) :is(h1, h2, h3) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--pencil-8b);
+  letter-spacing: 0;
+}
+:is(.blender-game, .blender-course) h1 {
+  font-size: 44px;
+  line-height: 56px;
+}
+:is(.blender-game, .blender-course) h2 {
+  font-size: 30px;
+  line-height: 40px;
+}
+:is(.blender-game, .blender-course) h3 {
+  font-size: 22px;
+  line-height: 32px;
+}
+:is(.blender-game, .blender-course) a {
+  color: var(--pencil-8b);
+  text-underline-offset: 0.23em;
+}
+:is(.blender-game, .blender-course) :focus-visible {
+  outline: 2px dashed var(--blue-pencil);
+  outline-offset: 3px;
+}
+:is(.blender-game, .blender-course) button {
+  min-height: 44px;
+  border: var(--line) solid var(--pencil-8b);
+  border-radius: var(--radius-cut);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 500 16px / 22px var(--font-body);
+}
+:is(.blender-game, .blender-course) button:hover:not(:disabled) {
+  background: var(--paper-shade);
+}
+:is(.blender-game, .blender-course) button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:is(.blender-game, .blender-course) :is(button.accent, .game-primary) {
+  background: var(--pencil-8b);
+  color: var(--paper);
+  border-color: var(--pencil-8b);
+  box-shadow: var(--shadow-paper);
+}
+:is(.blender-game, .blender-course) :is(button.accent, .game-primary):hover:not(:disabled) {
+  background: var(--pencil-4b);
+}
+:is(.blender-game, .blender-course) :is(button.accent, .game-primary):active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--paper-shade);
+}
+
+@media (max-width: 600px) {
+  :is(.blender-game, .blender-course) h1 {
+    font-size: 38px;
+    line-height: 1.25;
+  }
+  :is(.blender-game, .blender-course) h2 {
+    font-size: 25px;
+    line-height: 1.4;
+  }
+}

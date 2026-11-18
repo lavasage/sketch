@@ -1,0 +1,288 @@
+/**
+ * 连接器的本机持久化。
+ *
+ * 一个 Windows 用户一份状态目录（默认 `%LOCALAPPDATA%\Sketch\BlenderClassroom`）。
+ * 写入串行、临时文件落盘后原子替换，替换后回读校验，避免崩溃留下半份状态。
+ */
+
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
+import {
+  type AttemptState,
+  type CommandState,
+  type CommandType,
+  type ProtocolErrorBody,
+  type Snapshot,
+  TEMPLATE_ID,
+  TEMPLATE_VERSION,
+} from "./protocol.ts";
+
+export interface SessionRecord {
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface AttemptRecord {
+  attemptId: string;
+  /** 创建该练习的本机会话；恢复时返回的是当前会话，这里只留档。 */
+  ownerSessionId: string;
+  templateId: typeof TEMPLATE_ID;
+  templateVersion: typeof TEMPLATE_VERSION;
+  /** 课程关卡的内部标识，旧版记录可由当前练习槽与模板摘要确认。 */
+  lessonId?: string;
+  state: AttemptState;
+  /** 个人副本的绝对路径，只在连接器与扩展之间流通。 */
+  exercisePath: string;
+  /** 模板内容摘要，用来证明副本来自哪一份模板。 */
+  templateDigest: string;
+  /** 保存提交时另存的制品路径；提交成功后即 submission 的文件。 */
+  artifactPath: string | null;
+  initialSnapshot: Snapshot | null;
+  lastSnapshot: Snapshot | null;
+  submissionId: string | null;
+  problem: ProtocolErrorBody | null;
+  commands: string[];
+  /** 能力账本：这项操作在这份实练里用过几次、计了几步。v0.2 起写入。 */
+  capabilityUsage: Record<string, CapabilityUsageRecord>;
+  /** 已收下的能力事件 ID，用于重发去重。 */
+  capabilityEventIds: string[];
+  /** 网页回填：这份实练是否达成画面目标；未回填前为 null。 */
+  achievedAt: string | null;
+  /** 网页每次判分的结果留档，便于复盘「过了但没记上」这类问题。 */
+  outcomes: AttemptOutcome[];
+  /** 每次「检查」回传的视口图，与回执一一对应。v0.2 起写入。 */
+  frames: FrameRecord[];
+  createdAt: string;
+  updatedAt: string;
+  launchStartedAt: string | null;
+}
+
+export interface CapabilityUsageRecord {
+  events: number;
+  steps: number;
+  firstAt: string;
+  lastAt: string;
+}
+
+/** 一张从练习相机出的灰度视口图。文件留在本机 dataDir 的 frames/ 下。 */
+export interface FrameRecord {
+  commandId: string;
+  filePath: string;
+  width: number;
+  height: number;
+  bytes: number;
+  /** 出图耗时（毫秒），用来盯 1 秒预算。 */
+  captureMs: number;
+  capturedAt: string;
+}
+
+export interface AttemptOutcome {
+  achieved: boolean;
+  score: number | null;
+  at: string;
+}
+
+export interface CommandRecord {
+  commandId: string;
+  attemptId: string;
+  type: CommandType;
+  /** 提交指令的解释文本；其余指令为 null。 */
+  explanation: string | null;
+  state: CommandState;
+  queuedAt: string;
+  dispatchedAt: string | null;
+  leaseId: string | null;
+  leaseExpiresAt: string | null;
+  result: Record<string, unknown> | null;
+  error: ProtocolErrorBody | null;
+  submissionId: string | null;
+}
+
+export interface SubmissionRecord {
+  submissionId: string;
+  sessionId: string;
+  attemptId: string;
+  templateId: typeof TEMPLATE_ID;
+  templateVersion: typeof TEMPLATE_VERSION;
+  savedAt: string;
+  explanation: string;
+  initialSnapshot: Snapshot;
+  finalSnapshot: Snapshot;
+  artifactPath: string;
+  artifactBytes: number;
+}
+
+export interface PairingCredentials {
+  /** 只存 bearer 的 SHA-256，明文只在配对响应里出现一次。 */
+  tokenHash: string;
+  instanceId: string;
+  blenderVersion: string;
+  pairedAt: string;
+}
+
+export interface PendingPairing {
+  code: string;
+  expiresAt: string;
+  failedAttempts: number;
+}
+
+export interface ConnectorState {
+  version: 1;
+  sessions: Record<string, SessionRecord>;
+  pairing: PairingCredentials | null;
+  pendingPairing: PendingPairing | null;
+  blenderPath: string | null;
+  blenderVersion: string | null;
+  attempts: Record<string, AttemptRecord>;
+  /** 每个课程模板保留一份当前练习，旧的尝试与提交仍按 ID 留档。 */
+  attemptByTemplate: Record<string, string>;
+  commands: Record<string, CommandRecord>;
+  submissions: Record<string, SubmissionRecord>;
+  /** 记录了指令但制品未确认的提交，重启后不得作为已提交列出。 */
+  quarantined: { commandId: string; artifactPath: string | null; notedAt: string }[];
+  /** requestId 去重：同 ID 同参数复用，同 ID 不同参数报 409。 */
+  requestIds: Record<
+    string,
+    {
+      templateId: string;
+      attemptId: string;
+      restartFromAttemptId?: string;
+    }
+  >;
+}
+
+export function emptyState(): ConnectorState {
+  return {
+    version: 1,
+    sessions: {},
+    pairing: null,
+    pendingPairing: null,
+    blenderPath: null,
+    blenderVersion: null,
+    attempts: {},
+    attemptByTemplate: {},
+    commands: {},
+    submissions: {},
+    quarantined: [],
+    requestIds: {},
+  };
+}
+
+/** 去重 ID 只留最近这批，防止长实练把状态文件撑大。 */
+const MAX_EVENT_IDS = 4000;
+
+const stateFileName = "state.json";
+const lockFileName = "connector.lock";
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 状态目录：同一目录只能有一个连接器在写，否则同一练习会出现两份副本。
+ * 端口独占是第一道锁，这个锁文件负责在端口被改动时仍然拦住第二个写者。
+ */
+export async function acquireDataDir(dir: string): Promise<void> {
+  await mkdir(dir, { recursive: true });
+  const lockPath = join(dir, lockFileName);
+  const existing = await readFile(lockPath, "utf8").catch(() => null);
+  if (existing !== null) {
+    const pid = Number(existing.trim());
+    if (Number.isInteger(pid) && pid > 0 && pid !== process.pid && isAlive(pid)) {
+      throw new Error(`状态目录已被连接器进程 ${pid} 占用：${dir}`);
+    }
+    await rm(lockPath, { force: true });
+  }
+  await writeFile(lockPath, `${process.pid}\n`, "utf8");
+}
+
+/**
+ * 补齐 v0.1 时代写下的记录字段。
+ *
+ * 老状态文件没有能力账本字段，直接读会得到 undefined，账本与判分会当场炸；
+ * 这里统一补默认值，保证升级连接器不用清数据目录。
+ */
+export function normalizeState(state: ConnectorState): ConnectorState {
+  for (const attempt of Object.values(state.attempts ?? {})) {
+    if (!attempt.capabilityUsage) attempt.capabilityUsage = {};
+    if (!attempt.capabilityEventIds) attempt.capabilityEventIds = [];
+    if (attempt.achievedAt === undefined) attempt.achievedAt = null;
+    if (!attempt.outcomes) attempt.outcomes = [];
+    if (!attempt.frames) attempt.frames = [];
+  }
+  return state;
+}
+
+export class StateStore {
+  readonly dir: string;
+  readonly file: string;
+  private current: ConnectorState;
+  private chain: Promise<void> = Promise.resolve();
+
+  private constructor(dir: string, current: ConnectorState) {
+    this.dir = dir;
+    this.file = join(dir, stateFileName);
+    this.current = current;
+  }
+
+  static async open(dir: string): Promise<StateStore> {
+    await acquireDataDir(dir);
+    const file = join(dir, stateFileName);
+    const raw = await readFile(file, "utf8").catch(() => null);
+    if (raw === null) return new StateStore(dir, emptyState());
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`状态文件不是合法 JSON，拒绝启动：${file}`);
+    }
+    if (
+      typeof parsed !== "object" ||
+      parsed === null ||
+      (parsed as { version?: unknown }).version !== 1
+    ) {
+      throw new Error(`状态文件版本不受支持，拒绝启动：${file}`);
+    }
+    return new StateStore(dir, normalizeState(parsed as ConnectorState));
+  }
+
+  read(): ConnectorState {
+    return this.current;
+  }
+
+  /**
+   * 就地修改并落盘。传入函数必须是同步的，保证同一状态快照内的一致性；
+   * 落盘排队串行，调用方 await 后状态一定已经写入成功。
+   */
+  async mutate<T>(change: (state: ConnectorState) => T): Promise<T> {
+    const result = change(this.current);
+    await this.flush();
+    return result;
+  }
+
+  /** 不做修改地把当前状态写下去，用于定时维护（过期租约、失联降级）。 */
+  async flush(): Promise<void> {
+    const snapshot = JSON.stringify(this.current, null, 2);
+    const run = this.chain.then(async () => {
+      const temporary = `${this.file}.tmp`;
+      await writeFile(temporary, snapshot, "utf8");
+      await rename(temporary, this.file);
+      const readBack = await readFile(this.file, "utf8");
+      JSON.parse(readBack);
+    });
+    this.chain = run.catch(() => undefined);
+    await run;
+  }
+
+  /** 释放锁文件；仅在本进程正常退出时调用。 */
+  async release(): Promise<void> {
+    await this.chain.catch(() => undefined);
+    await rm(join(this.dir, lockFileName), { force: true });
+  }
+}

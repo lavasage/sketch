@@ -1,0 +1,47 @@
+{
+  "templateId": "light",
+  "templateVersion": 1,
+  "capturedWith": "Blender 4.5.16 LTS / light.blend",
+  "objects": {
+    "key-light": {
+      "location": [-3, -3.2, 4.9],
+      "rotationQuaternion": [0.859419, 0.355201, -0.140463, -0.339855],
+      "scale": [1, 1, 1]
+    },
+    "fill-light": {
+      "location": [2, -2, 4.8],
+      "rotationQuaternion": [0.891328, 0.243079, 0.100687, 0.3692],
+      "scale": [1, 1, 1]
+    },
+    "shape-cube": {
+      "location": [-2, 0.7, 0.8],
+      "rotationQuaternion": [1, 0, 0, 0],
+      "scale": [0.8, 0.8, 0.8]
+    },
+    "shape-sphere": {
+      "location": [0.55, 0.15, 1],
+      "rotationQuaternion": [1, 0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "camera-main": {
+      "location": [1.3, -9.4, 4.3],
+      "rotationQuaternion": [0.821688, 0.564786, 0.043305, 0.063002],
+      "scale": [1, 1, 1]
+    },
+    "ground": {
+      "location": [0, 0, 0],
+      "rotationQuaternion": [1, 0, 0, 0],
+      "scale": [1, 1, 1]
+    }
+  },
+  "lights": {
+    "key-light": {
+      "energy": 1320,
+      "size": 1.2
+    },
+    "fill-light": {
+      "energy": 130,
+      "size": 4
+    }
+  }
+}

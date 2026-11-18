@@ -1,0 +1,412 @@
+/**
+ * Sketch × Blender 本机协议 v0.1 的类型与校验。
+ *
+ * 字段口径以 docs/local-blender/schema-v0.1.json 为准；这里只表达连接器需要读写的部分。
+ * 新增或改动字段属于契约变更，须先报 Leader。
+ */
+
+export const PROTOCOL_VERSION = "0.2" as const;
+/**
+ * v0.2 只加了能力事件与读取接口，v0.1 的指令、回执与快照一字未改。
+ * 老扩展仍报 0.1，连接器必须继续接受，否则学生装着旧版插件就整节课打不开。
+ */
+export const ACCEPTED_PROTOCOL_VERSIONS = ["0.1", "0.2"] as const;
+export type AcceptedProtocolVersion = (typeof ACCEPTED_PROTOCOL_VERSIONS)[number];
+export const TEMPLATE_ID = "light" as const;
+export const TEMPLATE_VERSION = 1 as const;
+export const API_PREFIX = "/local-blender/v1";
+
+/** 协议 v0.1 允许的全部错误码，与 schema 的 error.code 枚举一致。 */
+export type ErrorCode =
+  | "invalid_request"
+  | "unsupported_command"
+  | "session_required"
+  | "origin_forbidden"
+  | "extension_unpaired"
+  | "pairing_code_invalid"
+  | "template_not_found"
+  | "attempt_not_found"
+  | "command_not_found"
+  | "submission_not_found"
+  | "frame_not_found"
+  | "request_conflict"
+  | "extension_busy"
+  | "attempt_not_connected"
+  | "receipt_conflict"
+  | "version_mismatch"
+  | "rate_limited"
+  | "blender_unavailable"
+  | "storage_failed"
+  | "different_project"
+  | "object_missing"
+  | "duplicate_role"
+  | "edit_in_progress"
+  | "unsaved_changes"
+  | "execution_unknown"
+  | "save_failed"
+  | "startup_timeout";
+
+export type BrowserCommandType = "open_exercise" | "select_key_light" | "read_scene";
+export type CommandType = BrowserCommandType | "save_submission";
+
+export type AttemptState =
+  | "created"
+  | "opening"
+  | "connected"
+  | "disconnected"
+  | "different_project"
+  | "error"
+  | "submitted";
+
+export type CommandState = "queued" | "running" | "succeeded" | "failed";
+export type BlenderState =
+  "unconfigured" | "picking" | "ready" | "incompatible" | "starting" | "running";
+export type ExtensionState = "unpaired" | "online" | "offline" | "incompatible";
+export type RoleTag = "key-light" | "camera-main" | "shape-cube" | "shape-sphere";
+
+export interface ProtocolErrorBody {
+  code: ErrorCode;
+  message: string;
+}
+
+/** 与 schema 一致：位置和缩放是三元数组，不是对象。 */
+export type Vec3 = [number, number, number];
+/** Blender 的 [w, x, y, z]，比较姿态时 q 与 -q 等价。 */
+export type Quaternion = [number, number, number, number];
+
+export interface WorldTransform {
+  location: Vec3;
+  rotationQuaternion: Quaternion;
+  scale: Vec3;
+}
+
+export interface Snapshot {
+  sessionId: string;
+  attemptId: string;
+  templateId: typeof TEMPLATE_ID;
+  templateVersion: typeof TEMPLATE_VERSION;
+  capturedAt: string;
+  objects: Record<RoleTag, WorldTransform>;
+}
+
+export interface AttemptView {
+  sessionId: string;
+  attemptId: string;
+  templateId: typeof TEMPLATE_ID;
+  templateVersion: typeof TEMPLATE_VERSION;
+  state: AttemptState;
+  initialSnapshot: Snapshot | null;
+  submissionId: string | null;
+  problem: ProtocolErrorBody | null;
+}
+
+export interface StatusView {
+  protocolVersion: typeof PROTOCOL_VERSION;
+  blender: { state: BlenderState; version: string | null; problem: ProtocolErrorBody | null };
+  extension: {
+    state: ExtensionState;
+    lastSeenAt: string | null;
+    problem: ProtocolErrorBody | null;
+  };
+  attempt: AttemptView | null;
+}
+
+export interface ExtensionDocument {
+  /** 当前实际打开的 .blend 绝对路径；未保存的空白项目为 null。 */
+  path: string | null;
+  template: { templateId: typeof TEMPLATE_ID; templateVersion: typeof TEMPLATE_VERSION } | null;
+}
+
+/** 携带错误码与 HTTP 状态的一次性拒绝。 */
+export class ProtocolError extends Error {
+  readonly status: number;
+  readonly code: ErrorCode;
+
+  constructor(status: number, code: ErrorCode, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.name = "ProtocolError";
+  }
+
+  toBody(): ProtocolErrorBody {
+    return { code: this.code, message: this.message };
+  }
+}
+
+/** 协议枚举之外的状态（405 等），只在 HTTP 层出现，不进入协议体。 */export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = "HttpError";
+  }
+}
+
+export function reject(status: number, message: string): never {
+  throw new HttpError(status, message);
+}
+
+export function fail(status: number, code: ErrorCode, message: string): never {
+  throw new ProtocolError(status, code, message);
+}
+
+/** 扩展实际收到的指令形状。保存提交带托管制品路径，检查带视口图落盘路径。 */
+export interface ExtensionCommandView {
+  sessionId: string;
+  attemptId: string;
+  templateId: typeof TEMPLATE_ID;
+  templateVersion: typeof TEMPLATE_VERSION;
+  commandId: string;
+  leaseId: string;
+  leaseExpiresAt: string;
+  type: CommandType;
+  exercisePath: string;
+  artifactPath?: string;
+  /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
+  framePath?: string;
+}
+
+/** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
+export interface FrameReport {
+  path: string;
+  width: number;
+  height: number;
+  bytes: number;
+  captureMs: number;
+}
+
+export function parseFrameReport(value: unknown): FrameReport {
+  if (!isPlainObject(value)) fail(400, "invalid_request", "回执里的 frame 形状不对。");
+  const path = value["path"];
+  const width = value["width"];
+  const height = value["height"];
+  const bytes = value["bytes"];
+  const captureMs = value["captureMs"];
+  if (typeof path !== "string" || path === "") {
+    fail(400, "invalid_request", "视口图的 path 不能为空。");
+  }
+  for (const [name, item] of [["width", width], ["height", height], ["bytes", bytes]] as const) {
+    if (typeof item !== "number" || !Number.isInteger(item) || item <= 0) {
+      fail(400, "invalid_request", `视口图的 ${name} 必须是正整数。`);
+    }
+  }
+  if (typeof captureMs !== "number" || !Number.isFinite(captureMs) || captureMs < 0) {
+    fail(400, "invalid_request", "视口图的 captureMs 必须是非负数。");
+  }
+  return { path, width: width as number, height: height as number, bytes: bytes as number, captureMs };
+}
+
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** `C:\dir\file.blend` 或 `C:/dir/file.blend`，与 schema 的 managedWindowsFilePath 一致。 */
+const managedPathPattern = /^[A-Za-z]:[\\/].+\.blend$/;
+const versionPattern = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+const isoDateTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+const pairingCodePattern = /^[0-9]{6}$/;
+
+export function isUuid(value: unknown): value is string {
+  return typeof value === "string" && uuidPattern.test(value);
+}
+
+export function isManagedWindowsPath(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (value.length < 8 || value.length > 1024) return false;
+  return managedPathPattern.test(value);
+}
+
+export function isSemanticVersion(value: unknown): value is string {
+  return typeof value === "string" && versionPattern.test(value);
+}
+
+export function isIsoDateTime(value: unknown): value is string {
+  if (typeof value !== "string" || !isoDateTimePattern.test(value)) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
+export function isPairingCode(value: unknown): value is string {
+  return typeof value === "string" && pairingCodePattern.test(value);
+}
+
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 取出请求体对象；不是 JSON 对象时按 invalid_request 拒绝。 */
+export function asBody(value: unknown): Record<string, unknown> {
+  if (!isPlainObject(value)) fail(400, "invalid_request", "请求体必须是 JSON 对象。");
+  return value;
+}
+
+export function requireUuid(body: Record<string, unknown>, field: string): string {
+  const value = body[field];
+  if (!isUuid(value)) fail(400, "invalid_request", `字段 ${field} 必须是 UUID。`);
+  return value;
+}
+
+const browserCommandTypes: readonly CommandType[] = [
+  "open_exercise",
+  "select_key_light",
+  "read_scene",
+];
+
+export function isBrowserCommandType(value: unknown): value is BrowserCommandType {
+  return typeof value === "string" && (browserCommandTypes as readonly string[]).includes(value);
+}
+
+export function isCommandType(value: unknown): value is CommandType {
+  return value === "save_submission" || isBrowserCommandType(value);
+}
+
+/** 只有这些角色标签能出现在快照里。 */
+export const roleTags: readonly RoleTag[] = [
+  "key-light",
+  "camera-main",
+  "shape-cube",
+  "shape-sphere",
+];
+
+export function isVec3(value: unknown): value is Vec3 {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((item) => typeof item === "number" && Number.isFinite(item))
+  );
+}
+
+export function isQuaternion(value: unknown): value is Quaternion {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every((item) => typeof item === "number" && Number.isFinite(item))
+  );
+}
+
+export function isWorldTransform(value: unknown): value is WorldTransform {
+  if (!isPlainObject(value)) return false;
+  return (
+    isVec3(value["location"]) && isVec3(value["scale"]) && isQuaternion(value["rotationQuaternion"])
+  );
+}
+
+/**
+ * 校验扩展回传的快照：身份三元组必须与所在尝试一致，四个角色必须齐备。
+ * 快照是课堂证据，宁可拒绝也不要接受缺角色的场景。
+ */
+export function parseSnapshot(value: unknown): Snapshot {
+  if (!isPlainObject(value)) fail(400, "invalid_request", "快照必须是对象。");
+  const objects = value["objects"];
+  if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
+  for (const role of roleTags) {
+    if (!isWorldTransform(objects[role])) {
+      fail(400, "invalid_request", `快照缺少角色 ${role} 的世界变换。`);
+    }
+  }
+  if (!isUuid(value["sessionId"])) fail(400, "invalid_request", "快照 sessionId 无效。");
+  if (!isUuid(value["attemptId"])) fail(400, "invalid_request", "快照 attemptId 无效。");
+  if (value["templateId"] !== TEMPLATE_ID) fail(400, "invalid_request", "快照 templateId 无效。");
+  if (value["templateVersion"] !== TEMPLATE_VERSION) {
+    fail(400, "invalid_request", "快照 templateVersion 无效。");
+  }
+  if (!isIsoDateTime(value["capturedAt"])) {
+    fail(400, "invalid_request", "快照 capturedAt 必须是 UTC 时间。");
+  }
+  const captured: Record<string, unknown> = {};
+  for (const role of roleTags) captured[role] = (objects as Record<string, unknown>)[role];
+  return {
+    sessionId: value["sessionId"],
+    attemptId: value["attemptId"],
+    templateId: TEMPLATE_ID,
+    templateVersion: TEMPLATE_VERSION,
+    capturedAt: value["capturedAt"],
+    objects: captured as unknown as Record<RoleTag, WorldTransform>,
+  };
+}
+
+/** 错误码到 HTTP 状态的对照，供扩展与网页按同一口径恢复。 */
+export const statusByCode: Partial<Record<ErrorCode, number>> = {
+  invalid_request: 400,
+  unsupported_command: 400,
+  session_required: 401,
+  extension_unpaired: 401,
+  origin_forbidden: 403,
+  pairing_code_invalid: 403,
+  template_not_found: 404,
+  attempt_not_found: 404,
+  command_not_found: 404,
+  submission_not_found: 404,
+  request_conflict: 409,
+  extension_busy: 409,
+  attempt_not_connected: 409,
+  receipt_conflict: 409,
+  version_mismatch: 426,
+  rate_limited: 429,
+  blender_unavailable: 503,
+  storage_failed: 503,
+};
+
+// ----------------------------------------------------------------- 能力账本 v0.2
+
+/**
+ * 一条能力事件：学生在实练里真的用了某项原生操作。
+ *
+ * 只带能力 ID、时间与「是否开启一个操作段」，**不带任何场景内容**——
+ * 姿态、坐标、画面都不上传，账本只回答「用过没有」。
+ */
+export interface CapabilityEvent {
+  /** 去重用；扩展重发同一批时不会重复计数。 */
+  eventId: string;
+  capabilityId: string;
+  at: string;
+  startsStep: boolean;
+}
+
+/**
+ * 能力 ID 形如 `transform.move`、`transform.axisY`：点分小写开头，
+ * 段内允许驼峰（轴向这类后缀带字母更清楚），与插件 detect.py 的取值一致。
+ */
+export const capabilityIdPattern = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*$/;
+/** 一批最多 200 条，超过说明扩展的缓冲逻辑失控。 */
+export const MAX_CAPABILITY_EVENTS = 200;
+
+export function isAcceptedProtocolVersion(value: unknown): value is AcceptedProtocolVersion {
+  return typeof value === "string" && (ACCEPTED_PROTOCOL_VERSIONS as readonly string[]).includes(value);
+}
+
+export function isCapabilityId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 64 && capabilityIdPattern.test(value);
+}
+
+/**
+ * 校验一批能力事件。宁可整批拒绝，也不要把半份数据写进账本：
+ * 账本会进单元结束卡，错一条比少一条更糟。
+ */
+export function parseCapabilityEvents(value: unknown): CapabilityEvent[] {
+  if (!Array.isArray(value)) fail(400, "invalid_request", "events 必须是数组。");
+  if (value.length === 0) fail(400, "invalid_request", "events 不能为空。");
+  if (value.length > MAX_CAPABILITY_EVENTS) {
+    fail(400, "invalid_request", `一批能力事件不能超过 ${MAX_CAPABILITY_EVENTS} 条。`);
+  }
+  return value.map((item, index) => {
+    if (!isPlainObject(item)) fail(400, "invalid_request", `第 ${index + 1} 条能力事件不是对象。`);
+    if (!isUuid(item["eventId"])) {
+      fail(400, "invalid_request", `第 ${index + 1} 条能力事件缺少 eventId。`);
+    }
+    if (!isCapabilityId(item["capabilityId"])) {
+      fail(400, "invalid_request", `第 ${index + 1} 条能力事件的 capabilityId 不合法。`);
+    }
+    if (!isIsoDateTime(item["at"])) {
+      fail(400, "invalid_request", `第 ${index + 1} 条能力事件的 at 必须是 UTC 时间。`);
+    }
+    if (typeof item["startsStep"] !== "boolean") {
+      fail(400, "invalid_request", `第 ${index + 1} 条能力事件缺少 startsStep。`);
+    }
+    return {
+      eventId: item["eventId"],
+      capabilityId: item["capabilityId"],
+      at: item["at"],
+      startsStep: item["startsStep"],
+    };
+  });
+}

@@ -16,3 +16,7 @@
 | [P0-10](../../../Workspace/Tasks/SKETCH-P0-10.md) | 身份与场景存取      | E                      | 02、05；可用 PostgreSQL                 |
 | [P0-11](../../../Workspace/Tasks/SKETCH-P0-11.md) | 切片与端到端验收    | C                      | 06、08 的视口、10                       |
 | [P0-12](../../../Workspace/Tasks/SKETCH-P0-12.md) | Phase 0 整体验收    | Tech Lead              | 05、06–11                               |
+
+## 2026-11-18 开工
+
+先推进 [P0-30 · 影子进格实机课堂](../../../../Workspace/Tasks/SKETCH-P0-30.md)。联调沟通见 [Sketch 交流区](../../../../Workspace/Coordination/Sketch/README.md)。

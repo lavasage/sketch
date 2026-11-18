@@ -1,0 +1,1805 @@
+/**
+ * 本机连接器。
+ *
+ * 一个进程、一个环回端口，同时提供：
+ *   1. 课程静态页（断网可开课）；
+ *   2. 浏览器本机接口 `/local-blender/v1`（同源会话 + 白名单指令）；
+ *   3. 扩展接口（bearer + 配对，轮询取指令、回执确认）。
+ *
+ * 关键口径：进程启动 ≠ 练习已打开。`blender.state` 到 `running` 只说明操作系统接受了进程，
+ * 只有携带同一托管路径的扩展回执才能把练习变成 `connected`。
+ */
+
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import type { LaunchedProcess } from "./blender.ts";
+import {
+  isSupportedVersion,
+  launchBlender as defaultLaunchBlender,
+  pickBlenderExecutable as defaultPickBlender,
+  probeBlenderVersion as defaultProbeBlender,
+} from "./blender.ts";
+import {
+  type AttemptState,
+  type AttemptView,
+  type BlenderState,
+  type CommandType,
+  type ErrorCode,
+  type ExtensionCommandView,
+  type ExtensionDocument,
+  type ExtensionState,
+  type ProtocolErrorBody,
+  type Snapshot,
+  asBody,
+  fail,
+  HttpError,
+  isBrowserCommandType,
+  isManagedWindowsPath,
+  isSemanticVersion,
+  isUuid,
+  parseSnapshot,
+  ProtocolError,
+  PROTOCOL_VERSION,
+  isAcceptedProtocolVersion,
+  parseCapabilityEvents,
+  parseFrameReport,
+  reject,
+  TEMPLATE_ID,
+  TEMPLATE_VERSION,
+} from "./protocol.ts";
+import {
+  attemptCapabilityView as viewAttemptCapabilities,
+  summarize as summarizeCapabilities,
+} from "./capability-ledger.ts";
+import { serveStatic } from "./static.ts";
+import { StateStore, type AttemptRecord, type CommandRecord } from "./store.ts";
+
+/** 心跳间隔 2 秒，超过 8 秒视为失联。 */
+const HEARTBEAT_TIMEOUT_MS = 8_000;
+/** 指令租约：取走后 15 秒内必须回执，否则按「执行情况未知」处理。 */
+const LEASE_MS = 15_000;
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_REFRESH_MS = 6 * 60 * 60 * 1000;
+const PAIRING_CODE_TTL_MS = 120_000;
+const PAIRING_CODE_MAX_FAILURES = 5;
+const MAX_BODY_BYTES = 256 * 1024;
+/** 去重 ID 只留最近这批，防止一次长实练把状态文件撑大。 */
+const MAX_CAPABILITY_EVENT_IDS = 4000;
+/** 一份练习最多留 12 张检查画面，多的按时间从旧到新删，别把状态目录堆满。 */
+const MAX_FRAMES = 12;
+
+const COOKIE_NAME = "sketch_local_session";
+const COOKIE_PATH = "/local-blender/v1";
+const API_PREFIX = "/local-blender/v1";
+
+/** 课程页当前用到的四份练习；v1 协议只对光影课开口。 */
+const knownLessons = new Set(["volume", "perspective", "light", "material"]);
+const shadowTileTemplate = "light-01-shadow-tile";
+
+export interface ConnectorHooks {
+  now(): Date;
+  newId(): string;
+  probeBlender(executable: string): Promise<string>;
+  launchBlender(executable: string, exercisePath: string): Promise<LaunchedProcess>;
+  pickBlender(): Promise<string | null>;
+}
+
+export interface ConnectorOptions {
+  dataDir: string;
+  webRoot: string;
+  templatesDir: string;
+  /** 已确认可用且版本合法的 Blender 路径；来自本机配置或启动参数。 */
+  blenderPath?: string;
+  hooks?: Partial<ConnectorHooks>;
+}
+
+interface ExtensionRuntime {
+  lastSeenAt: string | null;
+  document: ExtensionDocument | null;
+  problem: ProtocolErrorBody | null;
+  /** 最近一次派发后等待回执，避免同一实例并发执行两条指令。 */
+  inFlight: { commandId: string; leaseId: string; leaseExpiresAt: string } | null;
+}
+
+interface BlenderRuntime {
+  state: BlenderState;
+  version: string | null;
+  problem: ProtocolErrorBody | null;
+  process: { pid: number | null } | null;
+  picking: boolean;
+}
+
+function iso(moment: Date): string {
+  return moment.toISOString();
+}
+
+function samePath(left: string, right: string): boolean {
+  const normalize = (value: string) => resolve(value).replaceAll("\\", "/").toLowerCase();
+  return normalize(left) === normalize(right);
+}
+
+function tokenHash(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function parseCookies(header: string | undefined): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!header) return result;
+  for (const part of header.split(";")) {
+    const index = part.indexOf("=");
+    if (index < 0) continue;
+    const name = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (name.length > 0) result.set(name, value);
+  }
+  return result;
+}
+
+export class Connector {
+  private readonly options: ConnectorOptions;
+  private readonly hooks: ConnectorHooks;
+  private readonly store: StateStore;
+  private readonly server: Server;
+  private readonly extension: ExtensionRuntime = {
+    lastSeenAt: null,
+    document: null,
+    problem: null,
+    inFlight: null,
+  };
+  private readonly blender: BlenderRuntime;
+  private readonly exerciseTemplateKey: string;
+  private readonly courseTemplateDigest: string | null;
+  private port = 0;
+  private sweepTimer: NodeJS.Timeout | null = null;
+  private attemptCreationQueue: Promise<unknown> = Promise.resolve();
+
+  private constructor(
+    options: ConnectorOptions,
+    store: StateStore,
+    courseTemplateDigest: string | null,
+  ) {
+    this.options = options;
+    this.store = store;
+    this.courseTemplateDigest = courseTemplateDigest;
+    this.exerciseTemplateKey = courseTemplateDigest === null ? TEMPLATE_ID : shadowTileTemplate;
+    this.hooks = {
+      now: options.hooks?.now ?? (() => new Date()),
+      newId: options.hooks?.newId ?? (() => randomUUID()),
+      probeBlender: options.hooks?.probeBlender ?? defaultProbeBlender,
+      launchBlender: options.hooks?.launchBlender ?? defaultLaunchBlender,
+      pickBlender: options.hooks?.pickBlender ?? defaultPickBlender,
+    };
+    const state = store.read();
+    this.blender = {
+      state: state.blenderPath === null ? "unconfigured" : "ready",
+      version: state.blenderVersion,
+      problem: null,
+      process: null,
+      picking: false,
+    };
+    this.server = createServer((request, response) => {
+      void this.handle(request, response);
+    });
+  }
+
+  static async open(options: ConnectorOptions): Promise<Connector> {
+    const coursePath = join(options.templatesDir, `${shadowTileTemplate}.blend`);
+    const courseAsset = await stat(coursePath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    const courseTemplateDigest = courseAsset?.isFile()
+      ? createHash("sha256")
+          .update(await readFile(coursePath))
+          .digest("hex")
+      : null;
+    const store = await StateStore.open(options.dataDir);
+    const connector = new Connector(options, store, courseTemplateDigest);
+    if (options.blenderPath && options.blenderPath !== store.read().blenderPath) {
+      await connector.configureBlender(options.blenderPath, { silent: true });
+    }
+    return connector;
+  }
+
+  async listen(port = 0): Promise<number> {
+    await new Promise<void>((resolveListen, rejectListen) => {
+      this.server.once("error", rejectListen);
+      this.server.listen(port, "127.0.0.1", () => {
+        this.server.removeListener("error", rejectListen);
+        resolveListen();
+      });
+    });
+    const address = this.server.address() as AddressInfo;
+    this.port = address.port;
+    this.startSweep();
+    await this.announceEndpoint();
+    return this.port;
+  }
+
+  /**
+   * 挂进别人的进程（开发服务器）时用它告知对外端口。
+   *
+   * 挂载模式下连接器不自己 listen，但它要靠端口算同源 Host，否则浏览器
+   * 和扩展发来的请求都会被 403 挡掉。宿主的端口是多少，这里就写成多少。
+   */
+  adoptPort(port: number): void {
+    this.port = port;
+    this.startSweep();
+    void this.announceEndpoint();
+  }
+
+  /** 把同一套请求处理交给宿主挂载；调用方负责在收到请求时调用返回值。 */
+  handler(): (request: IncomingMessage, response: ServerResponse) => void {
+    return (request, response) => {
+      void this.handle(request, response);
+    };
+  }
+
+  private startSweep(): void {
+    if (this.sweepTimer) return;
+    this.sweepTimer = setInterval(() => {
+      void this.sweep().catch(() => undefined);
+    }, 2_000);
+    this.sweepTimer.unref();
+  }
+
+  /**
+   * 把当前地址写进状态目录。
+   *
+   * 端口只有一个（5188）：挂载模式跟着网页走，独立运行时自己就是网页所在的那个端口。
+   * 学生不该被要求记住这件事：扩展的配对框留空时会读这个文件。写不下来也不影响上课，还有手填地址这条退路。
+   */
+  private async announceEndpoint(): Promise<void> {
+    try {
+      await mkdir(this.options.dataDir, { recursive: true });
+      const payload = { baseUrl: this.address, updatedAt: iso(this.hooks.now()) };
+      await writeFile(
+        join(this.options.dataDir, "endpoint.json"),
+        `${JSON.stringify(payload, null, 2)}\n`,
+        "utf8",
+      );
+    } catch {
+      // 目录只读、磁盘满之类的情况：静默跳过，不阻断开课。
+    }
+  }
+
+  get address(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  async close(): Promise<void> {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    await new Promise<void>((resolveClose) => this.server.close(() => resolveClose()));
+    await this.store.release();
+  }
+
+  // ---------------------------------------------------------------- HTTP 外壳
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    try {
+      const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "127.0.0.1"}`);
+      if (url.pathname === API_PREFIX || url.pathname.startsWith(`${API_PREFIX}/`)) {
+        await this.handleApi(request, response, url);
+        return;
+      }
+      if (url.pathname.startsWith("/local-blender/")) {
+        await this.handleLegacy(request, response, url);
+        return;
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        reject(405, "该路径只接受读取。");
+      }
+      const served = await serveStatic(this.options.webRoot, url.pathname, response);
+      if (!served) {
+        response.writeHead(404, { "Cache-Control": "no-store" }).end();
+      }
+    } catch (error) {
+      this.writeError(response, error);
+    }
+  }
+
+  private writeError(response: ServerResponse, error: unknown): void {
+    if (response.headersSent) {
+      response.end();
+      return;
+    }
+    if (error instanceof ProtocolError) {
+      this.sendJson(response, error.status, { error: error.toBody() });
+      return;
+    }
+    if (error instanceof HttpError) {
+      this.sendJson(response, error.status, {
+        error: { code: "invalid_request" satisfies ErrorCode, message: error.message },
+      });
+      return;
+    }
+    this.sendJson(response, 500, {
+      error: {
+        code: "storage_failed" satisfies ErrorCode,
+        message: error instanceof Error ? error.message : "连接器内部错误。",
+      },
+    });
+  }
+
+  private sendJson(response: ServerResponse, status: number, body: unknown): void {
+    const text = JSON.stringify(body);
+    response.writeHead(status, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Length": String(Buffer.byteLength(text)),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    response.end(text);
+  }
+
+  /**
+   * 环回、Host、来源三重校验。跨站请求在拿到会话之前就被拒，不留下任何记录。
+   */
+  private assertLocal(request: IncomingMessage): string {
+    const remote = request.socket.remoteAddress;
+    if (remote !== "127.0.0.1" && remote !== "::ffff:127.0.0.1" && remote !== "::1") {
+      fail(403, "origin_forbidden", "本机接口只接受环回地址访问。");
+    }
+    const host = request.headers.host ?? "";
+    if (host !== `127.0.0.1:${this.port}` && host !== `localhost:${this.port}`) {
+      fail(403, "origin_forbidden", "请从本机课程页面操作。");
+    }
+    return host;
+  }
+
+  /** 浏览器写请求必须同源且是 JSON；扩展走 bearer，不受此限。 */
+  private assertBrowserRequest(request: IncomingMessage, host: string): void {
+    if (request.headers["sec-fetch-site"] === "cross-site") {
+      fail(403, "origin_forbidden", "请从本机课程页面操作。");
+    }
+    const method = request.method ?? "GET";
+    if (method === "POST") {
+      const origin = request.headers.origin;
+      if (origin !== `http://${host}`) {
+        fail(403, "origin_forbidden", "请从本机课程页面操作。");
+      }
+      const contentType = request.headers["content-type"] ?? "";
+      const length = Number(request.headers["content-length"] ?? "0");
+      if (length > 0 && !contentType.toLowerCase().startsWith("application/json")) {
+        fail(400, "invalid_request", "写请求必须是 application/json。");
+      }
+    }
+  }
+
+  private async readBody(request: IncomingMessage): Promise<unknown> {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of request) {
+      const buffer = chunk as Buffer;
+      size += buffer.length;
+      if (size > MAX_BODY_BYTES) fail(400, "invalid_request", "请求体过大。");
+      chunks.push(buffer);
+    }
+    if (size === 0) return undefined;
+    try {
+      return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      fail(400, "invalid_request", "请求体不是合法 JSON。");
+    }
+  }
+
+  // ----------------------------------------------------------------- 会话
+
+  private requireSessionId(request: IncomingMessage): string {
+    const cookies = parseCookies(request.headers.cookie);
+    const sessionId = cookies.get(COOKIE_NAME);
+    if (!sessionId) fail(401, "session_required", "请先建立本机会话。");
+    const session = this.store.read().sessions[sessionId];
+    if (!session) fail(401, "session_required", "本机会话已失效，请刷新页面。");
+    if (Date.parse(session.expiresAt) <= this.hooks.now().getTime()) {
+      fail(401, "session_required", "本机会话已过期，请刷新页面。");
+    }
+    return sessionId;
+  }
+
+  private async touchSession(sessionId: string): Promise<void> {
+    const session = this.store.read().sessions[sessionId];
+    if (!session) return;
+    const remaining = Date.parse(session.expiresAt) - this.hooks.now().getTime();
+    if (remaining > SESSION_REFRESH_MS) return;
+    const expiresAt = iso(new Date(this.hooks.now().getTime() + SESSION_TTL_MS));
+    await this.store.mutate((state) => {
+      const record = state.sessions[sessionId];
+      if (record) record.expiresAt = expiresAt;
+    });
+  }
+
+  private requireExtensionToken(request: IncomingMessage): void {
+    const header = request.headers.authorization ?? "";
+    const match = /^Bearer (.+)$/.exec(header);
+    if (!match?.[1]) fail(401, "extension_unpaired", "需要扩展配对凭据。");
+    const pairing = this.store.read().pairing;
+    if (!pairing) fail(401, "extension_unpaired", "本机尚未配对 Blender 扩展。");
+    if (tokenHash(match[1]) !== pairing.tokenHash) {
+      fail(401, "extension_unpaired", "配对凭据无效，请在 Blender 面板重新配对。");
+    }
+  }
+
+  // ----------------------------------------------------------------- 路由
+
+  private async handleApi(
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    const host = this.assertLocal(request);
+    const path = url.pathname.slice(API_PREFIX.length);
+    const method = request.method ?? "GET";
+
+    // 扩展接口自带 bearer，先于浏览器同源校验。
+    if (path.startsWith("/extension/")) {
+      return this.handleExtension(request, response, path, method);
+    }
+
+    this.assertBrowserRequest(request, host);
+
+    if (path === "/browser/session" && method === "POST") {
+      await this.readBody(request);
+      const sessionId = this.hooks.newId();
+      const now = this.hooks.now();
+      const expiresAt = iso(new Date(now.getTime() + SESSION_TTL_MS));
+      await this.store.mutate((state) => {
+        state.sessions[sessionId] = { createdAt: iso(now), expiresAt };
+      });
+      response.setHeader(
+        "Set-Cookie",
+        `${COOKIE_NAME}=${sessionId}; HttpOnly; SameSite=Strict; Path=${COOKIE_PATH}; Max-Age=${Math.floor(
+          SESSION_TTL_MS / 1000,
+        )}`,
+      );
+      this.sendJson(response, 200, { protocolVersion: PROTOCOL_VERSION, expiresAt });
+      return;
+    }
+
+    const sessionId = this.requireSessionId(request);
+    await this.sweep();
+
+    if (path === "/status" && method === "GET") {
+      this.sendJson(response, 200, this.statusView(sessionId));
+      await this.touchSession(sessionId);
+      return;
+    }
+
+    if (path === "/setup/blender-picker" && method === "POST") {
+      await this.readBody(request);
+      await this.startPicker(response);
+      return;
+    }
+
+    if (path === "/pairing-codes" && method === "POST") {
+      await this.readBody(request);
+      const code = await this.issuePairingCode();
+      this.sendJson(response, 200, code);
+      return;
+    }
+
+    if (path === "/attempts" && method === "POST") {
+      const body = asBody(await this.readBody(request));
+      // Keep the current-attempt comparison and copy creation in one serial operation.
+      const creation = this.attemptCreationQueue.then(() =>
+        this.createOrReuseAttempt(sessionId, body),
+      );
+      this.attemptCreationQueue = creation.catch(() => undefined);
+      const view = await creation;
+      this.sendJson(response, 200, view);
+      return;
+    }
+
+    if (path === "/submissions" && method === "GET") {
+      const lessonId = url.searchParams.get("lessonId");
+      if (lessonId !== null && lessonId !== shadowTileTemplate) {
+        fail(400, "invalid_request", "没有这门课的提交列表。");
+      }
+      this.sendJson(response, 200, this.submissionList(lessonId));
+      return;
+    }
+
+    if (path === "/capabilities" && method === "GET") {
+      this.sendJson(response, 200, {
+        protocolVersion: PROTOCOL_VERSION,
+        capabilities: summarizeCapabilities(Object.values(this.store.read().attempts)),
+      });
+      await this.touchSession(sessionId);
+      return;
+    }
+
+    const segments = path.split("/").filter((segment) => segment.length > 0);
+
+    if (segments[0] === "attempts" && segments.length >= 2) {
+      const attemptId = segments[1];
+      if (!isUuid(attemptId)) fail(404, "attempt_not_found", "没有这份练习。");
+      const attempt = this.store.read().attempts[attemptId];
+      if (!attempt) fail(404, "attempt_not_found", "没有这份练习。");
+
+      if (segments.length === 2 && method === "GET") {
+        this.sendJson(response, 200, this.attemptView(attempt, sessionId));
+        await this.touchSession(sessionId);
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "commands" && method === "POST") {
+        const body = asBody(await this.readBody(request));
+        const command = await this.enqueueCommand(attempt, body);
+        this.sendJson(response, 202, this.commandView(command));
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "capabilities" && method === "GET") {
+        this.sendJson(response, 200, viewAttemptCapabilities(attempt));
+        await this.touchSession(sessionId);
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "outcome" && method === "POST") {
+        const body = asBody(await this.readBody(request));
+        const view = await this.recordOutcome(attempt, body);
+        this.sendJson(response, 200, view);
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "frames" && method === "GET") {
+        this.sendJson(response, 200, {
+          attemptId: attempt.attemptId,
+          frames: attempt.frames.map((frame) => ({
+            commandId: frame.commandId,
+            url: `/local-blender/v1/attempts/${attempt.attemptId}/frames/${frame.commandId}.png`,
+            width: frame.width,
+            height: frame.height,
+            bytes: frame.bytes,
+            captureMs: frame.captureMs,
+            capturedAt: frame.capturedAt,
+          })),
+        });
+        await this.touchSession(sessionId);
+        return;
+      }
+
+      if (segments.length === 4 && segments[2] === "frames" && method === "GET") {
+        const fileName = segments[3] ?? "";
+        const commandId = fileName.endsWith(".png") ? fileName.slice(0, -4) : "";
+        const frame = attempt.frames.find((item) => item.commandId === commandId);
+        if (!frame) fail(404, "frame_not_found", "没有这张画面。");
+        await this.sendFrameFile(response, frame.filePath);
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "submissions" && method === "POST") {
+        const body = asBody(await this.readBody(request));
+        const command = await this.enqueueSubmission(attempt, body);
+        this.sendJson(response, 202, this.commandView(command));
+        return;
+      }
+
+      if (segments.length === 4 && segments[2] === "commands" && method === "GET") {
+        const commandId = segments[3];
+        if (!isUuid(commandId)) fail(404, "command_not_found", "没有这条指令。");
+        const command = this.store.read().commands[commandId];
+        if (!command || command.attemptId !== attempt.attemptId) {
+          fail(404, "command_not_found", "没有这条指令。");
+        }
+        this.sendJson(response, 200, this.commandView(command));
+        return;
+      }
+    }
+
+    if (segments[0] === "submissions" && segments.length >= 2) {
+      const submissionId = segments[1];
+      if (!isUuid(submissionId)) fail(404, "submission_not_found", "没有这份提交。");
+      const submission = this.store.read().submissions[submissionId];
+      if (!submission) fail(404, "submission_not_found", "没有这份提交。");
+
+      if (segments.length === 2 && method === "GET") {
+        this.sendJson(response, 200, {
+          sessionId,
+          attemptId: submission.attemptId,
+          templateId: submission.templateId,
+          templateVersion: submission.templateVersion,
+          submissionId: submission.submissionId,
+          savedAt: submission.savedAt,
+          explanation: submission.explanation,
+          initialSnapshot: submission.initialSnapshot,
+          finalSnapshot: submission.finalSnapshot,
+        });
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "file" && method === "GET") {
+        await this.sendSubmissionFile(response, submission.submissionId);
+        return;
+      }
+    }
+
+    fail(404, "invalid_request", "没有这个接口。");
+  }
+
+  private async handleExtension(
+    request: IncomingMessage,
+    response: ServerResponse,
+    path: string,
+    method: string,
+  ): Promise<void> {
+    if (method !== "POST")
+      fail(405 as unknown as number, "invalid_request", "扩展接口只接受 POST。");
+
+    if (path === "/extension/pair") {
+      const body = asBody(await this.readBody(request));
+      const result = await this.pairExtension(body);
+      this.sendJson(response, 200, result);
+      return;
+    }
+
+    this.requireExtensionToken(request);
+    const pairing = this.store.read().pairing;
+    if (!pairing) fail(401, "extension_unpaired", "本机尚未配对 Blender 扩展。");
+
+    if (path === "/extension/poll") {
+      const body = asBody(await this.readBody(request));
+      const result = await this.poll(body, pairing.instanceId);
+      this.sendJson(response, 200, result);
+      return;
+    }
+
+    if (path === "/extension/capability-events") {
+      const body = asBody(await this.readBody(request));
+      const result = await this.receiveCapabilityEvents(body, pairing.instanceId);
+      this.sendJson(response, 200, result);
+      return;
+    }
+
+    if (path === "/extension/receipts") {
+      const body = asBody(await this.readBody(request));
+      await this.receiveReceipt(body, pairing.instanceId);
+      this.sendJson(response, 200, { accepted: true });
+      return;
+    }
+
+    fail(404, "invalid_request", "没有这个扩展接口。");
+  }
+
+  /** 旧课程页仍在用的 `POST /local-blender/:lesson`，只负责把个人副本交给 Blender。 */
+  private async handleLegacy(
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: URL,
+  ): Promise<void> {
+    const host = this.assertLocal(request);
+    if (request.method !== "POST")
+      fail(405 as unknown as number, "invalid_request", "只接受 POST。");
+    this.assertBrowserRequest(request, host);
+    const lesson = url.pathname.slice("/local-blender/".length);
+    if (!knownLessons.has(lesson)) fail(404, "template_not_found", "没有这份练习。");
+    await this.readBody(request);
+    const attempt = await this.createLegacyCopy(lesson);
+    this.sendJson(response, 202, { lesson, exerciseId: attempt });
+  }
+
+  // ----------------------------------------------------------------- 状态
+
+  private isExtensionOnline(): boolean {
+    if (!this.store.read().pairing) return false;
+    if (this.extension.lastSeenAt === null) return false;
+    return (
+      this.hooks.now().getTime() - Date.parse(this.extension.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS
+    );
+  }
+
+  private extensionState(): ExtensionState {
+    const pairing = this.store.read().pairing;
+    if (!pairing) return "unpaired";
+    if (this.extension.problem) return "incompatible";
+    return this.isExtensionOnline() ? "online" : "offline";
+  }
+
+  private blenderState(): BlenderState {
+    if (this.blender.picking) return "picking";
+    const state = this.store.read();
+    if (state.blenderPath === null) return "unconfigured";
+    if (state.blenderVersion !== null && !isSupportedVersion(state.blenderVersion)) {
+      return "incompatible";
+    }
+    if (this.blender.state === "starting") return "starting";
+    if (this.blender.process) return "running";
+    return "ready";
+  }
+
+  /**
+   * 练习状态由「上次显式状态 + 当前扩展心跳」共同决定，不单独持久化连接与否，
+   * 这样关掉 Blender、切到别的工程都能在下次读取时体现出来。
+   */
+  private attemptState(attempt: AttemptRecord): AttemptState {
+    if (attempt.state === "submitted" || attempt.state === "error") return attempt.state;
+
+    const online = this.isExtensionOnline();
+    const document = this.extension.document;
+    const sameExercise =
+      document !== null &&
+      document.path !== null &&
+      samePath(document.path, attempt.exercisePath) &&
+      document.template?.templateId === attempt.templateId &&
+      document.template.templateVersion === attempt.templateVersion;
+    if (online && sameExercise) return "connected";
+    if (attempt.initialSnapshot) return online ? "different_project" : "disconnected";
+
+    const opening =
+      this.blenderState() === "starting" ||
+      attempt.commands.some((id) => {
+        const command = this.store.read().commands[id];
+        return (
+          command?.type === "open_exercise" &&
+          (command.state === "queued" || command.state === "running")
+        );
+      });
+    return opening ? "opening" : attempt.state;
+  }
+
+  private attemptView(attempt: AttemptRecord, sessionId: string): AttemptView {
+    return {
+      sessionId,
+      attemptId: attempt.attemptId,
+      templateId: attempt.templateId,
+      templateVersion: attempt.templateVersion,
+      state: this.attemptState(attempt),
+      initialSnapshot: attempt.initialSnapshot,
+      submissionId: attempt.submissionId,
+      problem: attempt.problem,
+    };
+  }
+
+  private currentAttempt(): AttemptRecord | null {
+    const state = this.store.read();
+    const attemptId = state.attemptByTemplate[this.exerciseTemplateKey];
+    if (!attemptId) return null;
+    return state.attempts[attemptId] ?? null;
+  }
+
+  private statusView(sessionId: string): object {
+    const attempt = this.currentAttempt();
+    const state = this.store.read();
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      blender: {
+        state: this.blenderState(),
+        version: state.blenderVersion,
+        problem: this.blender.problem,
+      },
+      extension: {
+        state: this.extensionState(),
+        lastSeenAt: this.extension.lastSeenAt,
+        problem: this.extension.problem,
+      },
+      attempt: attempt ? this.attemptView(attempt, sessionId) : null,
+    };
+  }
+
+  private commandView(command: CommandRecord): object {
+    const attempt = this.store.read().attempts[command.attemptId];
+    const sessionId = attempt?.ownerSessionId ?? "";
+    const base = {
+      sessionId,
+      attemptId: command.attemptId,
+      templateId: TEMPLATE_ID,
+      templateVersion: TEMPLATE_VERSION,
+      commandId: command.commandId,
+      type: command.type,
+      state: command.state,
+    };
+    if (command.state === "succeeded") return { ...base, result: command.result ?? {} };
+    if (command.state === "failed") {
+      return {
+        ...base,
+        error: command.error ?? { code: "execution_unknown", message: "执行结果未知。" },
+      };
+    }
+    return base;
+  }
+
+  private submissionList(lessonId: string | null): object {
+    const state = this.store.read();
+    const submissions = Object.values(state.submissions)
+      .filter((submission) => {
+        if (lessonId === null) return true;
+        const attempt = state.attempts[submission.attemptId];
+        if (!attempt) return false;
+        if (attempt.lessonId !== undefined) return attempt.lessonId === lessonId;
+        // Older dedicated attempts still match their original asset digest.
+        return (
+          state.attemptByTemplate[lessonId] === attempt.attemptId ||
+          attempt.templateDigest === this.courseTemplateDigest
+        );
+      })
+      .sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))
+      .map((submission) => ({
+        sessionId: submission.sessionId,
+        attemptId: submission.attemptId,
+        templateId: submission.templateId,
+        templateVersion: submission.templateVersion,
+        submissionId: submission.submissionId,
+        savedAt: submission.savedAt,
+        explanation: submission.explanation,
+        initialSnapshot: submission.initialSnapshot,
+        finalSnapshot: submission.finalSnapshot,
+      }));
+    return { submissions };
+  }
+
+  // ----------------------------------------------------------------- Blender
+
+  /** 记录学生选择的 Blender，并实探测版本。路径只来自本机，网页无法指定。 */
+  async configureBlender(path: string, options?: { silent?: boolean }): Promise<void> {
+    if (!isAbsolute(path)) throw new Error("Blender 路径必须是绝对路径。");
+    try {
+      const version = await this.hooks.probeBlender(path);
+      if (!isSupportedVersion(version)) {
+        this.blender.state = "incompatible";
+        this.blender.version = version;
+        this.blender.problem = {
+          code: "version_mismatch",
+          message: `课堂需要 Blender 4.5.x，本机是 ${version}。`,
+        };
+        await this.store.mutate((state) => {
+          state.blenderPath = path;
+          state.blenderVersion = version;
+        });
+        return;
+      }
+      this.blender.state = "ready";
+      this.blender.version = version;
+      this.blender.problem = null;
+      await this.store.mutate((state) => {
+        state.blenderPath = path;
+        state.blenderVersion = version;
+      });
+    } catch (error) {
+      this.blender.state = "unconfigured";
+      this.blender.version = null;
+      this.blender.problem = {
+        code: "blender_unavailable",
+        message: "选中的文件不是可运行的 Blender，请重新选择。",
+      };
+      if (!options?.silent) throw error;
+    }
+  }
+
+  private async startPicker(response: ServerResponse): Promise<void> {
+    if (this.blender.picking) fail(409, "extension_busy", "文件选择器已经打开。");
+    this.blender.picking = true;
+    this.sendJson(response, 202, { accepted: true });
+    void (async () => {
+      try {
+        const chosen = await this.hooks.pickBlender();
+        if (chosen) await this.configureBlender(chosen, { silent: true });
+      } catch {
+        this.blender.problem = {
+          code: "blender_unavailable",
+          message: "打开文件选择器失败，可以改用启动参数指定 Blender 路径。",
+        };
+      } finally {
+        this.blender.picking = false;
+      }
+    })();
+  }
+
+  /** 启动进程；`starting` 只代表请求已发出，练习是否打开仍等扩展回执。 */
+  private async startBlender(attempt: AttemptRecord): Promise<void> {
+    const state = this.store.read();
+    const executable = state.blenderPath;
+    if (!executable) {
+      await this.setAttemptProblem(attempt, {
+        code: "blender_unavailable",
+        message: "还没有选择 Blender 安装路径。",
+      });
+      return;
+    }
+    if (this.blender.process) return;
+    this.blender.state = "starting";
+    try {
+      const launched = await this.hooks.launchBlender(executable, attempt.exercisePath);
+      this.blender.process = { pid: launched.pid };
+      this.blender.state = "running";
+      this.blender.problem = null;
+      void launched.exited.then(() => {
+        this.blender.process = null;
+        this.blender.state = "ready";
+        this.extension.lastSeenAt = null;
+        this.extension.document = null;
+        this.extension.inFlight = null;
+      });
+    } catch {
+      this.blender.state = "ready";
+      await this.setAttemptProblem(attempt, {
+        code: "blender_unavailable",
+        message: "Blender 没能启动，请检查安装路径或重新选择。",
+      });
+    }
+  }
+
+  private async setAttemptProblem(
+    attempt: AttemptRecord,
+    problem: ProtocolErrorBody,
+  ): Promise<void> {
+    await this.store.mutate((state) => {
+      const record = state.attempts[attempt.attemptId];
+      if (!record) return;
+      record.problem = problem;
+      record.state = "error";
+      record.updatedAt = iso(this.hooks.now());
+    });
+  }
+
+  // ----------------------------------------------------------------- 配对
+
+  private async issuePairingCode(): Promise<{ code: string; expiresAt: string }> {
+    if (this.isExtensionOnline()) {
+      fail(409, "extension_busy", "已有一个 Blender 实例在线，请先在 Blender 里断开。");
+    }
+    const now = this.hooks.now();
+    const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+    const expiresAt = iso(new Date(now.getTime() + PAIRING_CODE_TTL_MS));
+    await this.store.mutate((state) => {
+      state.pendingPairing = { code, expiresAt, failedAttempts: 0 };
+    });
+    return { code, expiresAt };
+  }
+
+  private async pairExtension(body: Record<string, unknown>): Promise<object> {
+    if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
+      fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
+    }
+    const instanceId = body["instanceId"];
+    if (!isUuid(instanceId)) fail(400, "invalid_request", "字段 instanceId 必须是 UUID。");
+    const code = body["code"];
+    if (typeof code !== "string") fail(400, "invalid_request", "字段 code 必须是六位短码。");
+    const blenderVersion = body["blenderVersion"];
+    if (!isSemanticVersion(blenderVersion)) {
+      fail(400, "invalid_request", "字段 blenderVersion 必须是 x.y.z。");
+    }
+    if (!isSupportedVersion(blenderVersion)) {
+      fail(426, "version_mismatch", `课堂需要 Blender 4.5.x，扩展报告 ${blenderVersion}。`);
+    }
+
+    const pending = this.store.read().pendingPairing;
+    const now = this.hooks.now();
+    if (!pending || Date.parse(pending.expiresAt) <= now.getTime()) {
+      fail(403, "pairing_code_invalid", "配对短码已失效，请重新生成。");
+    }
+    if (pending.code !== code) {
+      const failed = pending.failedAttempts + 1;
+      if (failed >= PAIRING_CODE_MAX_FAILURES) {
+        await this.store.mutate((state) => {
+          state.pendingPairing = null;
+        });
+        fail(429, "rate_limited", "配对短码错误次数过多，请重新生成。");
+      }
+      await this.store.mutate((state) => {
+        if (state.pendingPairing) state.pendingPairing.failedAttempts = failed;
+      });
+      fail(403, "pairing_code_invalid", "配对短码不对，请核对 Blender 面板里的六位数字。");
+    }
+
+    const token = randomBytes(32).toString("base64url");
+    await this.store.mutate((state) => {
+      state.pairing = {
+        tokenHash: tokenHash(token),
+        instanceId,
+        blenderVersion,
+        pairedAt: iso(now),
+      };
+      state.pendingPairing = null;
+    });
+    this.extension.lastSeenAt = null;
+    this.extension.document = null;
+    this.extension.problem = null;
+    this.extension.inFlight = null;
+    return { protocolVersion: PROTOCOL_VERSION, accessToken: token };
+  }
+
+  // ----------------------------------------------------------------- 练习
+
+  private async createOrReuseAttempt(
+    sessionId: string,
+    body: Record<string, unknown>,
+  ): Promise<AttemptView> {
+    const requestId = body["requestId"];
+    if (!isUuid(requestId)) fail(400, "invalid_request", "字段 requestId 必须是 UUID。");
+    if (body["templateId"] !== TEMPLATE_ID) fail(404, "template_not_found", "没有这份练习模板。");
+    const restartFromAttemptId = body["restartFromAttemptId"];
+    if (restartFromAttemptId !== undefined && !isUuid(restartFromAttemptId)) {
+      fail(400, "invalid_request", "字段 restartFromAttemptId 必须是 UUID。");
+    }
+
+    const state = this.store.read();
+    const previousRequest = state.requestIds[requestId];
+    if (previousRequest) {
+      if (
+        previousRequest.templateId !== TEMPLATE_ID ||
+        previousRequest.restartFromAttemptId !== restartFromAttemptId
+      ) {
+        fail(409, "request_conflict", "同一 requestId 已用于另一项练习操作。");
+      }
+      const previousAttempt = state.attempts[previousRequest.attemptId];
+      if (previousAttempt) return this.attemptView(previousAttempt, sessionId);
+    }
+    const existing = this.currentAttempt();
+    if (restartFromAttemptId !== undefined && existing?.attemptId !== restartFromAttemptId) {
+      fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
+    }
+    if (existing && restartFromAttemptId === undefined) {
+      await this.store.mutate((next) => {
+        next.requestIds[requestId] = { templateId: TEMPLATE_ID, attemptId: existing.attemptId };
+      });
+      return this.attemptView(existing, sessionId);
+    }
+
+    const attemptId = this.hooks.newId();
+    const now = this.hooks.now();
+    const exercise = await this.copyTemplate(attemptId);
+    const record: AttemptRecord = {
+      attemptId,
+      ownerSessionId: sessionId,
+      templateId: TEMPLATE_ID,
+      templateVersion: TEMPLATE_VERSION,
+      ...(this.exerciseTemplateKey === shadowTileTemplate ? { lessonId: shadowTileTemplate } : {}),
+      state: "created",
+      exercisePath: exercise.path,
+      templateDigest: exercise.digest,
+      artifactPath: null,
+      initialSnapshot: null,
+      lastSnapshot: null,
+      submissionId: null,
+      problem: null,
+      commands: [],
+      capabilityUsage: {},
+      capabilityEventIds: [],
+      achievedAt: null,
+      outcomes: [],
+      frames: [],
+      createdAt: iso(now),
+      updatedAt: iso(now),
+      launchStartedAt: null,
+    };
+    await this.store.mutate((next) => {
+      next.attempts[attemptId] = record;
+      next.attemptByTemplate[this.exerciseTemplateKey] = attemptId;
+      next.requestIds[requestId] = {
+        templateId: TEMPLATE_ID,
+        attemptId,
+        ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
+      };
+    });
+    return this.attemptView(record, sessionId);
+  }
+
+  /** 个人副本放在连接器数据目录里，模板保持只读；摘要用于证明副本来源。 */
+  private async copyTemplate(attemptId: string): Promise<{ path: string; digest: string }> {
+    const source = join(this.options.templatesDir, `${this.exerciseTemplateKey}.blend`);
+    const info = await stat(source).catch(() => null);
+    if (info === null || !info.isFile()) {
+      fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");
+    }
+    const domain = join(this.options.dataDir, "attempts", attemptId);
+    await mkdir(domain, { recursive: true });
+    const target = join(domain, "exercise.blend");
+    await copyFile(source, target);
+    const digest = createHash("sha256")
+      .update(await readFile(target))
+      .digest("hex");
+    return { path: target, digest };
+  }
+
+  private async createLegacyCopy(lesson: string): Promise<string> {
+    const id = this.hooks.newId();
+    const source = join(this.options.templatesDir, `${lesson}.blend`);
+    const info = await stat(source).catch(() => null);
+    if (info === null) fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");
+    const domain = join(this.options.dataDir, "legacy", id);
+    await mkdir(domain, { recursive: true });
+    const target = join(domain, `${lesson}.blend`);
+    await copyFile(source, target);
+    const executable = this.store.read().blenderPath;
+    if (!executable) fail(503, "blender_unavailable", "还没有选择 Blender 安装路径。");
+    await this.hooks.launchBlender(executable, target);
+    return id;
+  }
+
+  // ----------------------------------------------------------------- 指令
+
+  private findDuplicateCommand(
+    commandId: string,
+    attemptId: string,
+    type: CommandType,
+    explanation: string | null,
+  ): CommandRecord | null {
+    const existing = this.store.read().commands[commandId];
+    if (!existing) return null;
+    const sameExplanation = (existing.explanation ?? null) === explanation;
+    if (existing.attemptId !== attemptId || existing.type !== type || !sameExplanation) {
+      fail(409, "request_conflict", "同一 commandId 已用于另一条指令，请换新 ID。");
+    }
+    return existing;
+  }
+
+  private async enqueueCommand(
+    attempt: AttemptRecord,
+    body: Record<string, unknown>,
+  ): Promise<CommandRecord> {
+    const commandId = body["commandId"];
+    if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
+    const type = body["type"];
+    if (!isBrowserCommandType(type)) {
+      fail(400, "unsupported_command", "该指令不在本地课堂白名单。");
+    }
+
+    const duplicate = this.findDuplicateCommand(commandId, attempt.attemptId, type, null);
+    if (duplicate) return duplicate;
+
+    const state = this.attemptState(attempt);
+    if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
+    if (type !== "open_exercise" && state !== "connected") {
+      fail(409, "attempt_not_connected", "请先重新打开光影练习。");
+    }
+
+    const now = this.hooks.now();
+    const command: CommandRecord = {
+      commandId,
+      attemptId: attempt.attemptId,
+      type,
+      explanation: null,
+      state: "queued",
+      queuedAt: iso(now),
+      dispatchedAt: null,
+      leaseId: null,
+      leaseExpiresAt: null,
+      result: null,
+      error: null,
+      submissionId: null,
+    };
+    await this.store.mutate((next) => {
+      next.commands[commandId] = command;
+      const record = next.attempts[attempt.attemptId];
+      if (!record) return;
+      record.commands.push(commandId);
+      record.problem = null;
+      if (record.state === "error") record.state = "created";
+      record.updatedAt = iso(now);
+    });
+
+    // 启动进程不阻塞网页：202 表示指令已排队，进程状态由 /status 反映。
+    if (type === "open_exercise") void this.openExercise(attempt).catch(() => undefined);
+    return command;
+  }
+
+  /** 已配对扩展在线就派发；否则在 Blender 路径可用时拉起进程等扩展连上。 */
+  private async openExercise(attempt: AttemptRecord): Promise<void> {
+    if (this.isExtensionOnline()) return;
+    await this.startBlender(attempt);
+    await this.store.mutate((next) => {
+      const record = next.attempts[attempt.attemptId];
+      if (record) record.launchStartedAt = iso(this.hooks.now());
+    });
+  }
+
+  private async enqueueSubmission(
+    attempt: AttemptRecord,
+    body: Record<string, unknown>,
+  ): Promise<CommandRecord> {
+    const commandId = body["commandId"];
+    if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
+    const explanation = typeof body["explanation"] === "string" ? body["explanation"].trim() : "";
+    if (explanation.length === 0) fail(400, "invalid_request", "请写一句解释，说明投影方向。");
+
+    const duplicate = this.findDuplicateCommand(
+      commandId,
+      attempt.attemptId,
+      "save_submission",
+      explanation,
+    );
+    if (duplicate) return duplicate;
+
+    const state = this.attemptState(attempt);
+    if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
+    if (state !== "connected") fail(409, "attempt_not_connected", "请先重新打开光影练习。");
+
+    const submissionId = this.hooks.newId();
+    const artifactPath = join(this.options.dataDir, "submissions", `${submissionId}.blend`);
+    await mkdir(dirname(artifactPath), { recursive: true });
+    const now = this.hooks.now();
+    const command: CommandRecord = {
+      commandId,
+      attemptId: attempt.attemptId,
+      type: "save_submission",
+      explanation,
+      state: "queued",
+      queuedAt: iso(now),
+      dispatchedAt: null,
+      leaseId: null,
+      leaseExpiresAt: null,
+      result: null,
+      error: null,
+      submissionId,
+    };
+    await this.store.mutate((next) => {
+      next.commands[commandId] = command;
+      const record = next.attempts[attempt.attemptId];
+      if (!record) return;
+      record.commands.push(commandId);
+      record.artifactPath = artifactPath;
+      record.updatedAt = iso(now);
+    });
+    return command;
+  }
+
+  // ----------------------------------------------------------------- 扩展
+
+  private async poll(body: Record<string, unknown>, instanceId: string): Promise<object> {
+    if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
+      fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
+    }
+    if (body["instanceId"] !== instanceId) {
+      fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
+    }
+    const document = this.parseDocument(body["document"]);
+    this.extension.lastSeenAt = iso(this.hooks.now());
+    this.extension.document = document;
+    await this.sweep();
+
+    const command = await this.dispatch(document);
+    return { protocolVersion: PROTOCOL_VERSION, command };
+  }
+
+  /**
+   * 收下一批能力事件。
+   *
+   * 只记能力 ID、时间与操作段数，**不落任何场景内容**（姿态、坐标、画面都不上传）。
+   * 要求当前文档就是这份练习，避免把 A 关的操作记到 B 关头上。
+   */
+  private async receiveCapabilityEvents(
+    body: Record<string, unknown>,
+    instanceId: string,
+  ): Promise<object> {
+    if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
+      fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
+    }
+    if (body["instanceId"] !== instanceId) {
+      fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
+    }
+    const attemptId = body["attemptId"];
+    if (!isUuid(attemptId)) fail(400, "invalid_request", "字段 attemptId 必须是 UUID。");
+    const attempt = this.store.read().attempts[attemptId];
+    if (!attempt) fail(404, "attempt_not_found", "没有这份练习。");
+    if (attempt.state === "submitted") {
+      fail(409, "attempt_not_connected", "这份练习已经提交，不能再记操作。");
+    }
+    const document = this.extension.document;
+    if (!document?.path || !samePath(document.path, attempt.exercisePath)) {
+      fail(409, "attempt_not_connected", "当前打开的练习和这批能力记录不是同一份。");
+    }
+    const events = parseCapabilityEvents(body["events"]);
+
+    let accepted = 0;
+    let duplicates = 0;
+    const now = iso(this.hooks.now());
+    await this.store.mutate((state) => {
+      const record = state.attempts[attemptId];
+      if (!record) return;
+      for (const event of events) {
+        if (record.capabilityEventIds.includes(event.eventId)) {
+          duplicates += 1;
+          continue;
+        }
+        record.capabilityEventIds.push(event.eventId);
+        if (record.capabilityEventIds.length > MAX_CAPABILITY_EVENT_IDS) {
+          record.capabilityEventIds.splice(
+            0,
+            record.capabilityEventIds.length - MAX_CAPABILITY_EVENT_IDS,
+          );
+        }
+        const usage = record.capabilityUsage[event.capabilityId] ?? {
+          events: 0,
+          steps: 0,
+          firstAt: event.at,
+          lastAt: event.at,
+        };
+        usage.events += 1;
+        if (event.startsStep) usage.steps += 1;
+        if (Date.parse(event.at) < Date.parse(usage.firstAt)) usage.firstAt = event.at;
+        if (Date.parse(event.at) > Date.parse(usage.lastAt)) usage.lastAt = event.at;
+        record.capabilityUsage[event.capabilityId] = usage;
+        accepted += 1;
+      }
+      if (accepted > 0) record.updatedAt = now;
+    });
+
+    const view = viewAttemptCapabilities(this.store.read().attempts[attemptId] as AttemptRecord);
+    return {
+      accepted,
+      duplicates,
+      steps: view.steps,
+      capabilities: view.capabilities.length,
+    };
+  }
+
+  /**
+   * 网页判分后回填「这一关算不算过」。
+   *
+   * 掌握判定只认这个标记：拖了但没达成画面目标的实练只留 seen 记录，不会点亮能力。
+   * 判分公式在网页与关卡配置里，连接器不重复实现。
+   */
+  private async recordOutcome(
+    attempt: AttemptRecord,
+    body: Record<string, unknown>,
+  ): Promise<object> {
+    const achieved = body["achieved"];
+    if (typeof achieved !== "boolean") {
+      fail(400, "invalid_request", "字段 achieved 必须是布尔值。");
+    }
+    const rawScore = body["score"];
+    let score: number | null = null;
+    if (rawScore !== undefined && rawScore !== null) {
+      if (
+        typeof rawScore !== "number" ||
+        !Number.isFinite(rawScore) ||
+        rawScore < 0 ||
+        rawScore > 5
+      ) {
+        fail(400, "invalid_request", "字段 score 必须是 0~5 之间的数字。");
+      }
+      score = rawScore;
+    }
+    const now = iso(this.hooks.now());
+    await this.store.mutate((state) => {
+      const record = state.attempts[attempt.attemptId];
+      if (!record) return;
+      record.outcomes.push({ achieved, score, at: now });
+      if (achieved && record.achievedAt === null) record.achievedAt = now;
+      record.updatedAt = now;
+    });
+    const fresh = this.store.read().attempts[attempt.attemptId] as AttemptRecord;
+    return {
+      ...viewAttemptCapabilities(fresh),
+      outcome: { achieved, score, at: now },
+    };
+  }
+
+  private parseDocument(value: unknown): ExtensionDocument {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      fail(400, "invalid_request", "字段 document 必须是对象。");
+    }
+    const record = value as Record<string, unknown>;
+    const rawPath = record["path"];
+    let path: string | null;
+    if (rawPath === null) path = null;
+    else if (isManagedWindowsPath(rawPath)) path = rawPath;
+    else fail(400, "invalid_request", "document.path 必须是 Windows 绝对路径或 null。");
+
+    const template = record["template"];
+    if (template === null) return { path, template: null };
+    if (typeof template !== "object" || template === null || Array.isArray(template)) {
+      fail(400, "invalid_request", "document.template 必须是对象或 null。");
+    }
+    const fields = template as Record<string, unknown>;
+    if (fields["templateId"] !== TEMPLATE_ID || fields["templateVersion"] !== TEMPLATE_VERSION) {
+      fail(400, "invalid_request", "document.template 不是合法的课堂模板身份。");
+    }
+    return {
+      path,
+      template: { templateId: TEMPLATE_ID, templateVersion: TEMPLATE_VERSION },
+    };
+  }
+
+  /** 一个实例同时只有一条指令在途；租约过期的写指令不重派，按执行未知处理。 */
+  private async dispatch(document: ExtensionDocument): Promise<ExtensionCommandView | null> {
+    const inFlight = this.extension.inFlight;
+    if (inFlight) {
+      if (Date.parse(inFlight.leaseExpiresAt) > this.hooks.now().getTime()) return null;
+      this.extension.inFlight = null;
+      await this.failCommand(inFlight.commandId, {
+        code: "execution_unknown",
+        message: "扩展没有按时回执，请重新读取当前状态。",
+      });
+    }
+
+    const state = this.store.read();
+    const candidates = Object.values(state.commands)
+      .filter((command) => command.state === "queued")
+      .sort((left, right) => Date.parse(left.queuedAt) - Date.parse(right.queuedAt));
+
+    for (const command of candidates) {
+      const attempt = state.attempts[command.attemptId];
+      if (!attempt || attempt.state === "submitted") continue;
+      if (!this.canDispatch(command, attempt, document)) continue;
+
+      const leaseId = this.hooks.newId();
+      const now = this.hooks.now();
+      const leaseExpiresAt = iso(new Date(now.getTime() + LEASE_MS));
+      await this.store.mutate((next) => {
+        const record = next.commands[command.commandId];
+        if (!record) return;
+        record.state = "running";
+        record.dispatchedAt = iso(now);
+        record.leaseId = leaseId;
+        record.leaseExpiresAt = leaseExpiresAt;
+      });
+      this.extension.inFlight = { commandId: command.commandId, leaseId, leaseExpiresAt };
+
+      const artifactPath = command.type === "save_submission" ? attempt.artifactPath : null;
+      if (command.type === "save_submission" && !artifactPath) {
+        await this.failCommand(command.commandId, {
+          code: "storage_failed",
+          message: "没有可写入的提交路径，请重新提交。",
+        });
+        this.extension.inFlight = null;
+        return null;
+      }
+      return {
+        sessionId: attempt.ownerSessionId,
+        attemptId: attempt.attemptId,
+        templateId: TEMPLATE_ID,
+        templateVersion: TEMPLATE_VERSION,
+        commandId: command.commandId,
+        leaseId,
+        leaseExpiresAt,
+        type: command.type,
+        exercisePath: attempt.exercisePath,
+        ...(artifactPath ? { artifactPath } : {}),
+        // 检查顺带出一张视口图：路径由连接器指定，扩展只管往这里写。
+        ...(command.type === "read_scene"
+          ? { framePath: this.framePath(attempt.attemptId, command.commandId) }
+          : {}),
+      };
+    }
+    return null;
+  }
+
+  private canDispatch(
+    command: CommandRecord,
+    attempt: AttemptRecord,
+    document: ExtensionDocument,
+  ): boolean {
+    // 打开指令一律派发：是否真的切换由扩展判断（未保存改动会回 unsaved_changes）。
+    if (command.type === "open_exercise") return true;
+    if (!document.path || !samePath(document.path, attempt.exercisePath)) return false;
+    return (
+      document.template?.templateId === attempt.templateId &&
+      document.template.templateVersion === attempt.templateVersion
+    );
+  }
+
+  private async failCommand(commandId: string, error: ProtocolErrorBody): Promise<void> {
+    await this.store.mutate((state) => {
+      const command = state.commands[commandId];
+      if (!command || command.state === "succeeded" || command.state === "failed") return;
+      command.state = "failed";
+      command.error = error;
+    });
+  }
+
+  private async receiveReceipt(body: Record<string, unknown>, instanceId: string): Promise<void> {
+    if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
+      fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
+    }
+    if (body["instanceId"] !== instanceId) {
+      fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
+    }
+    const commandId = body["commandId"];
+    if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
+    const attemptId = body["attemptId"];
+    if (!isUuid(attemptId)) fail(400, "invalid_request", "字段 attemptId 必须是 UUID。");
+    const leaseId = body["leaseId"];
+    if (!isUuid(leaseId)) fail(400, "invalid_request", "字段 leaseId 必须是 UUID。");
+    const outcome = body["outcome"];
+    if (outcome !== "succeeded" && outcome !== "failed") {
+      fail(400, "invalid_request", "字段 outcome 必须是 succeeded 或 failed。");
+    }
+    if (body["templateId"] !== TEMPLATE_ID || body["templateVersion"] !== TEMPLATE_VERSION) {
+      fail(409, "receipt_conflict", "回执的模板身份与本机记录不一致。");
+    }
+
+    const state = this.store.read();
+    const command = state.commands[commandId];
+    if (!command) fail(409, "receipt_conflict", "这条指令不在本机记录里。");
+    const attempt = state.attempts[command.attemptId];
+    if (!attempt) fail(409, "receipt_conflict", "这条指令对应的练习不存在。");
+    if (command.attemptId !== attemptId) {
+      fail(409, "receipt_conflict", "回执的练习与指令不一致。");
+    }
+    if (command.state === "succeeded" || command.state === "failed") {
+      if (command.state === outcome) return;
+      fail(409, "receipt_conflict", "这条指令已经结束，不接受相反结果。");
+    }
+    if (command.leaseId === null || command.leaseId !== leaseId) {
+      fail(409, "receipt_conflict", "租约已失效或被更新，回执不再接受。");
+    }
+
+    const document = this.parseDocument(body["document"]);
+    this.extension.lastSeenAt = iso(this.hooks.now());
+    this.extension.document = document;
+    this.extension.inFlight = null;
+
+    if (outcome === "failed") {
+      const error = body["error"];
+      if (typeof error !== "object" || error === null) {
+        fail(400, "invalid_request", "失败回执必须带 error。");
+      }
+      const code = (error as Record<string, unknown>)["code"];
+      const message = (error as Record<string, unknown>)["message"];
+      if (typeof code !== "string" || typeof message !== "string") {
+        fail(400, "invalid_request", "失败回执的 error 形状不对。");
+      }
+      await this.store.mutate((next) => {
+        const record = next.commands[commandId];
+        if (record) {
+          record.state = "failed";
+          record.error = { code: code as ErrorCode, message };
+        }
+      });
+      if (code === "different_project" || code === "unsaved_changes") {
+        await this.markAttemptProblem(attempt.attemptId, { code: code as ErrorCode, message });
+      }
+      return;
+    }
+
+    const result = body["result"];
+    if (typeof result !== "object" || result === null || Array.isArray(result)) {
+      fail(400, "invalid_request", "成功回执必须带 result。");
+    }
+    const resultRecord = result as Record<string, unknown>;
+
+    if (command.type === "select_key_light") {
+      if (resultRecord["selectedRole"] !== "key-light") {
+        fail(400, "invalid_request", "定位主光的回执必须报告 key-light。");
+      }
+      await this.finishCommand(commandId, { selectedRole: "key-light" });
+      return;
+    }
+
+    const snapshot = parseSnapshot(resultRecord["snapshot"]);
+    if (
+      snapshot.attemptId !== attempt.attemptId ||
+      snapshot.sessionId !== attempt.ownerSessionId ||
+      snapshot.templateVersion !== attempt.templateVersion
+    ) {
+      fail(409, "receipt_conflict", "快照身份与本次练习不一致。");
+    }
+    if (!document.path || !samePath(document.path, attempt.exercisePath)) {
+      await this.markAttemptProblem(attempt.attemptId, {
+        code: "different_project",
+        message: "Blender 当前打开的不是这份练习，请切回个人副本。",
+      });
+      await this.failCommand(commandId, {
+        code: "different_project",
+        message: "回执里的文档路径不是这份练习。",
+      });
+      return;
+    }
+
+    if (command.type === "open_exercise") {
+      await this.store.mutate((next) => {
+        const record = next.attempts[attempt.attemptId];
+        if (!record) return;
+        record.initialSnapshot ??= snapshot;
+        record.lastSnapshot = snapshot;
+        record.problem = null;
+        if (record.state !== "submitted") record.state = "created";
+        record.updatedAt = iso(this.hooks.now());
+      });
+      await this.finishCommand(commandId, { snapshot });
+      return;
+    }
+
+    if (command.type === "read_scene") {
+      const frameReport = resultRecord["frame"];
+      const frame = frameReport === undefined ? null : parseFrameReport(frameReport);
+      await this.store.mutate((next) => {
+        const record = next.attempts[attempt.attemptId];
+        if (!record) return;
+        record.lastSnapshot = snapshot;
+        record.updatedAt = iso(this.hooks.now());
+      });
+      if (frame) await this.recordFrame(attempt, commandId, frame);
+      await this.finishCommand(commandId, { snapshot });
+      return;
+    }
+
+    await this.saveSubmission(command, attempt, snapshot);
+  }
+
+  /** 提交只在文件真的落盘且非空后才成立，否则这一轮按失败处理。 */
+  private async saveSubmission(
+    command: CommandRecord,
+    attempt: AttemptRecord,
+    snapshot: Snapshot,
+  ): Promise<void> {
+    const submissionId = command.submissionId;
+    const artifactPath = attempt.artifactPath;
+    if (!submissionId || !artifactPath) {
+      await this.failCommand(command.commandId, {
+        code: "storage_failed",
+        message: "没有可用的提交路径，请重新提交。",
+      });
+      return;
+    }
+    const info = await stat(artifactPath).catch(() => null);
+    if (info === null || !info.isFile() || info.size === 0) {
+      await this.store.mutate((state) => {
+        state.quarantined.push({
+          commandId: command.commandId,
+          artifactPath,
+          notedAt: iso(this.hooks.now()),
+        });
+      });
+      await this.failCommand(command.commandId, {
+        code: "save_failed",
+        message: "Blender 没有写出提交文件，请再保存一次。",
+      });
+      return;
+    }
+    const initial = attempt.initialSnapshot ?? snapshot;
+    await this.store.mutate((state) => {
+      state.submissions[submissionId] = {
+        submissionId,
+        sessionId: attempt.ownerSessionId,
+        attemptId: attempt.attemptId,
+        templateId: TEMPLATE_ID,
+        templateVersion: TEMPLATE_VERSION,
+        savedAt: iso(this.hooks.now()),
+        explanation: command.explanation ?? "",
+        initialSnapshot: initial,
+        finalSnapshot: snapshot,
+        artifactPath,
+        artifactBytes: info.size,
+      };
+      const record = state.attempts[attempt.attemptId];
+      if (record) {
+        record.submissionId = submissionId;
+        record.state = "submitted";
+        record.lastSnapshot = snapshot;
+        record.updatedAt = iso(this.hooks.now());
+      }
+      const stored = state.commands[command.commandId];
+      if (stored) stored.submissionId = submissionId;
+    });
+    await this.finishCommand(command.commandId, { submissionId, snapshot });
+  }
+
+  private async finishCommand(commandId: string, result: Record<string, unknown>): Promise<void> {
+    await this.store.mutate((state) => {
+      const command = state.commands[commandId];
+      if (!command) return;
+      command.state = "succeeded";
+      command.result = result;
+    });
+  }
+
+  private async markAttemptProblem(attemptId: string, problem: ProtocolErrorBody): Promise<void> {
+    await this.store.mutate((state) => {
+      const record = state.attempts[attemptId];
+      if (!record) return;
+      record.problem = problem;
+      record.updatedAt = iso(this.hooks.now());
+    });
+  }
+
+  /** 视口图落在本机状态目录的 `frames/<attemptId>/<commandId>.png`，扩展按这个路径写。 */
+  private framePath(attemptId: string, commandId: string): string {
+    return join(this.options.dataDir, "frames", attemptId, `${commandId}.png`);
+  }
+
+  /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
+  private async readPngSize(filePath: string): Promise<{ width: number; height: number } | null> {
+    const head = await readFile(filePath).then((buffer) => buffer.subarray(0, 24)).catch(() => null);
+    if (head === null || head.length < 24) return null;
+    const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    if (!head.subarray(0, 8).equals(signature)) return null;
+    return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
+  }
+
+  /**
+   * 收下一张检查画面。
+   *
+   * 路径必须是本次指令给的那一个（扩展不能往别处写），文件必须真的是 PNG。
+   * 画面缺了不该把判分挡住，所以落盘有问题只记一条 problem，回执照常结束。
+   */
+  private async recordFrame(
+    attempt: AttemptRecord,
+    commandId: string,
+    report: ReturnType<typeof parseFrameReport>,
+  ): Promise<void> {
+    const expected = this.framePath(attempt.attemptId, commandId);
+    if (!samePath(report.path, expected)) {
+      fail(400, "invalid_request", "视口图不在本次检查给定的路径上。");
+    }
+    const info = await stat(expected).catch(() => null);
+    const size = info && info.isFile() ? await this.readPngSize(expected) : null;
+    if (info === null || !info.isFile() || info.size === 0 || size === null) {
+      await this.markAttemptProblem(attempt.attemptId, {
+        code: "storage_failed",
+        message: "检查画面没能落盘，判分照常，但这张「我的画面」缺了。",
+      });
+      return;
+    }
+    const frame = {
+      commandId,
+      filePath: expected,
+      width: size.width,
+      height: size.height,
+      bytes: info.size,
+      captureMs: Math.round(report.captureMs),
+      capturedAt: iso(this.hooks.now()),
+    };
+    const dropped: string[] = [];
+    await this.store.mutate((next) => {
+      const record = next.attempts[attempt.attemptId];
+      if (!record) return;
+      record.frames = [...record.frames, frame];
+      while (record.frames.length > MAX_FRAMES) {
+        const oldest = record.frames.shift();
+        if (oldest) dropped.push(oldest.filePath);
+      }
+      record.problem = null;
+      record.updatedAt = iso(this.hooks.now());
+    });
+    for (const filePath of dropped) await rm(filePath, { force: true }).catch(() => undefined);
+  }
+
+  private async sendFrameFile(response: ServerResponse, filePath: string): Promise<void> {
+    const info = await stat(filePath).catch(() => null);
+    if (info === null || !info.isFile() || info.size === 0) {
+      fail(404, "frame_not_found", "这张画面已不在本机。");
+    }
+    response.writeHead(200, {
+      "Content-Type": "image/png",
+      "Content-Length": String(info.size),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    createReadStream(filePath).pipe(response);
+  }
+
+  private async sendSubmissionFile(response: ServerResponse, submissionId: string): Promise<void> {
+    const submission = this.store.read().submissions[submissionId];
+    if (!submission) fail(404, "submission_not_found", "没有这份提交。");
+    const info = await stat(submission.artifactPath).catch(() => null);
+    if (info === null || !info.isFile()) fail(404, "submission_not_found", "提交文件已不在本机。");
+    response.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Length": String(info.size),
+      "Content-Disposition": `attachment; filename="sketch-${submissionId}.blend"`,
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    createReadStream(submission.artifactPath).pipe(response);
+  }
+
+  // ----------------------------------------------------------------- 维护
+
+  /** 过期租约、过期会话与半份提交在每次读写前收敛一次，避免重启后留下幽灵状态。 */
+  private async sweep(): Promise<void> {
+    const now = this.hooks.now().getTime();
+    const state = this.store.read();
+    let dirty = false;
+    for (const command of Object.values(state.commands)) {
+      if (command.state !== "running" || !command.leaseExpiresAt) continue;
+      if (Date.parse(command.leaseExpiresAt) > now) continue;
+      if (this.extension.inFlight?.commandId === command.commandId) this.extension.inFlight = null;
+      const isWrite = command.type !== "read_scene";
+      await this.failCommand(command.commandId, {
+        code: "execution_unknown",
+        message: isWrite
+          ? "连接器没有收到回执，这条写指令不再自动重试，请重新读取当前状态。"
+          : "连接器没有收到回执，请再读取一次。",
+      });
+      dirty = true;
+    }
+    if (dirty) await this.store.flush();
+  }
+}

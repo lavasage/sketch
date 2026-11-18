@@ -1,0 +1,88 @@
+"""连接器 HTTP 客户端：只用标准库，超时与错误码统一收成 ApiError。"""
+
+import json
+import urllib.error
+import urllib.request
+
+API_PREFIX = "/local-blender/v1"
+PROTOCOL_VERSION = "0.2"
+
+
+class ApiError(Exception):
+    """一次可解释的失败：status 为 0 表示根本没连上。"""
+
+    def __init__(self, status, code, message):
+        Exception.__init__(self, message)
+        self.status = status
+        self.code = code
+        self.message = message
+
+    def __str__(self):
+        return "%s（%s）" % (self.message, self.code)
+
+
+# 环回地址不该走系统代理，显式关掉，否则部分机器的代理设置会把请求吞掉。
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def post(base_url, path, body, token=None, timeout=2.5):
+    url = base_url.rstrip("/") + API_PREFIX + path
+    payload = json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(url, data=payload, method="POST")
+    request.add_header("Content-Type", "application/json")
+    if token:
+        request.add_header("Authorization", "Bearer " + token)
+    try:
+        with _opener.open(request, timeout=timeout) as response:
+            raw = response.read()
+            return json.loads(raw.decode("utf-8")) if raw else {}
+    except urllib.error.HTTPError as exc:
+        detail = {}
+        try:
+            detail = json.loads(exc.read().decode("utf-8"))
+        except Exception:
+            detail = {}
+        error = detail.get("error") or {}
+        raise ApiError(
+            exc.code,
+            error.get("code", "http_%d" % exc.code),
+            error.get("message", "连接器返回 %d。" % exc.code),
+        )
+    except urllib.error.URLError as exc:
+        raise ApiError(0, "connector_offline", "连不上本机连接器（%s）。" % exc.reason)
+    except (TimeoutError, OSError) as exc:
+        raise ApiError(0, "connector_offline", "连接器没有响应（%s）。" % exc)
+
+
+def pair(base_url, code, instance_id, blender_version):
+    body = {
+        "protocolVersion": PROTOCOL_VERSION,
+        "instanceId": instance_id,
+        "code": code,
+        "blenderVersion": blender_version,
+    }
+    return post(base_url, "/extension/pair", body)
+
+
+def poll(base_url, token, instance_id, document):
+    body = {
+        "protocolVersion": PROTOCOL_VERSION,
+        "instanceId": instance_id,
+        "document": document,
+    }
+    return post(base_url, "/extension/poll", body, token)
+
+
+def send_receipt(base_url, token, receipt):
+    return post(base_url, "/extension/receipts", receipt, token)
+
+
+def send_capability_events(base_url, token, instance_id, attempt_id, events):
+    """能力事件：只上报能力 ID、时间与是否开启操作段，不带任何场景内容。"""
+    body = {
+        "protocolVersion": PROTOCOL_VERSION,
+        "instanceId": instance_id,
+        "attemptId": attempt_id,
+        "events": events,
+    }
+    return post(base_url, "/extension/capability-events", body, token)

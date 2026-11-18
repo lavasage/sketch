@@ -8,13 +8,15 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && pnpm -r --if-present run typecheck",
-    "lint": "eslint . && pnpm lint:openapi",
+    "lint": "eslint . && pnpm lint:openapi && pnpm --filter @sketch/api-client generate:check",
     "lint:openapi": "node contracts/generate-scene-schema.mjs --check && redocly lint contracts/openapi.json",
     "generate:scene-schema": "node contracts/generate-scene-schema.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --configLoader runner",
+    "dev": "pnpm --parallel --filter @sketch/web --filter @sketch/api dev",
     "test:e2e": "playwright test",
+    "verify:local": "pnpm install --frozen-lockfile && pnpm check && pnpm test:e2e",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {

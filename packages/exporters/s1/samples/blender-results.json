@@ -1,0 +1,153 @@
+{
+  "blenderVersion": "4.5.16 LTS",
+  "formats": {
+    "glb": {
+      "meshes": {
+        "box_01": {
+          "centerZUp": [1.0, 0.0, 0.5],
+          "extentZUp": [1.0, 1.0, 1.0],
+          "materials": [
+            {
+              "name": "box_01_mat",
+              "baseColorLinear": [0.46208, 0.14126, 0.06301, 1.0],
+              "metalness": 0.15,
+              "roughness": 0.45
+            }
+          ]
+        },
+        "sphere_02": {
+          "centerZUp": [-1.0, 1.5, 0.75],
+          "extentZUp": [1.5, 1.5, 1.5],
+          "materials": [
+            {
+              "name": "sphere_02_mat",
+              "baseColorLinear": [0.18116, 0.29614, 0.43415, 1.0],
+              "metalness": 0.0,
+              "roughness": 0.3
+            }
+          ]
+        },
+        "cylinder_03": {
+          "centerZUp": [0.5, -2.0, 1.0],
+          "extentZUp": [1.0, 1.0, 2.0],
+          "materials": [
+            {
+              "name": "cylinder_03_mat",
+              "baseColorLinear": [0.31855, 0.39157, 0.15593, 1.0],
+              "metalness": 0.55,
+              "roughness": 0.6
+            }
+          ]
+        }
+      },
+      "lights": {
+        "key_01": {
+          "positionZUp": [3.0, -4.0, 5.0],
+          "type": "POINT",
+          "energy": 0.44157
+        }
+      },
+      "cameras": {
+        "camera_01": {
+          "positionZUp": [5.0, -7.0, 4.0],
+          "focalLengthMm": 31.26107
+        }
+      }
+    },
+    "obj": {
+      "meshes": {
+        "box_01": {
+          "centerZUp": [1.0, 0.0, 0.5],
+          "extentZUp": [1.0, 1.0, 1.0],
+          "materials": [
+            {
+              "name": "box_01_mat",
+              "baseColorLinear": [0.46208, 0.14126, 0.06301, 1.0],
+              "metalness": 0.15,
+              "roughness": 0.45
+            }
+          ]
+        },
+        "cylinder_03": {
+          "centerZUp": [0.5, -2.0, 1.0],
+          "extentZUp": [1.0, 1.0, 2.0],
+          "materials": [
+            {
+              "name": "cylinder_03_mat",
+              "baseColorLinear": [0.31855, 0.39157, 0.15593, 1.0],
+              "metalness": 0.55,
+              "roughness": 0.6
+            }
+          ]
+        },
+        "sphere_02": {
+          "centerZUp": [-1.0, 1.5, 0.75],
+          "extentZUp": [1.5, 1.5, 1.5],
+          "materials": [
+            {
+              "name": "sphere_02_mat",
+              "baseColorLinear": [0.18116, 0.29614, 0.43415, 1.0],
+              "metalness": 0.0,
+              "roughness": 0.3
+            }
+          ]
+        }
+      },
+      "lights": {},
+      "cameras": {}
+    },
+    "fbx": {
+      "meshes": {
+        "box_01": {
+          "centerZUp": [1.0, 0.0, 0.5],
+          "extentZUp": [1.0, 1.0, 1.0],
+          "materials": [
+            {
+              "name": "box_01_mat",
+              "baseColorLinear": [0.46208, 0.14126, 0.06301, 1.0],
+              "metalness": 0.15,
+              "roughness": 0.45
+            }
+          ]
+        },
+        "cylinder_03": {
+          "centerZUp": [0.5, -2.0, 1.0],
+          "extentZUp": [1.0, 1.0, 2.0],
+          "materials": [
+            {
+              "name": "cylinder_03_mat",
+              "baseColorLinear": [0.31855, 0.39157, 0.15593, 1.0],
+              "metalness": 0.55,
+              "roughness": 0.6
+            }
+          ]
+        },
+        "sphere_02": {
+          "centerZUp": [-1.0, 1.5, 0.75],
+          "extentZUp": [1.5, 1.5, 1.5],
+          "materials": [
+            {
+              "name": "sphere_02_mat",
+              "baseColorLinear": [0.18116, 0.29614, 0.43415, 1.0],
+              "metalness": 0.0,
+              "roughness": 0.3
+            }
+          ]
+        }
+      },
+      "lights": {
+        "key_01": {
+          "positionZUp": [3.0, -4.0, 5.0],
+          "type": "POINT",
+          "energy": 24.0
+        }
+      },
+      "cameras": {
+        "camera_01": {
+          "positionZUp": [5.0, -7.0, 4.0],
+          "focalLengthMm": 31.26107
+        }
+      }
+    }
+  }
+}

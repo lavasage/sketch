@@ -1,0 +1,256 @@
+{
+  "$schema": "./course.schema.json",
+  "version": 1,
+  "title": "素描场景",
+  "source": { "ppt": "素描.pptx", "slides": 21, "images": "apps/web/public/blender-lessons/ppt/" },
+  "stillLife": {
+    "template": "still-life",
+    "objects": [
+      "shape-cube",
+      "shape-sphere",
+      "shape-cylinder",
+      "shape-cone",
+      "drape",
+      "table",
+      "backdrop",
+      "key-light",
+      "fill-light",
+      "camera-main"
+    ],
+    "note": "P0-33 交付前，A 期实练沿用 light.blend 中的 shape-cube、shape-sphere 与灯光相机。"
+  },
+  "drawingStages": [
+    { "id": "blank", "title": "白纸" },
+    { "id": "outline", "title": "起稿" },
+    { "id": "structure", "title": "结构" },
+    { "id": "value", "title": "明暗" },
+    { "id": "space", "title": "空间" },
+    { "id": "finish", "title": "完成" }
+  ],
+  "units": [
+    {
+      "id": "studio",
+      "index": 0,
+      "title": "走进画室",
+      "phase": "A",
+      "slides": [1, 2, 3, 4, 5],
+      "minutes": 15,
+      "question": "素描是什么？面对一组静物，从哪里开始看？",
+      "advancesTo": null,
+      "steps": {
+        "read": [
+          {
+            "slide": 2,
+            "image": "image1.png",
+            "title": "素描的定义",
+            "points": [
+              "广义：以单一颜色为主的绘画作品与绘画方法，都可以称为素描。",
+              "狭义：一种考试，一种训练方法，一种用铅笔、木炭等绘制的单色为主的绘画。"
+            ]
+          },
+          {
+            "slide": 3,
+            "image": "image4.png",
+            "title": "素描的分类",
+            "points": [
+              "按内容分：静物、人物、风景、石膏素描。",
+              "按表现分：临摹素描、写生素描。",
+              "按目的分：创作素描、设计素描、习作性素描。"
+            ]
+          },
+          {
+            "slide": 4,
+            "image": "image15.png",
+            "title": "素描与速写",
+            "points": ["一般认为速写是素描的一种。"]
+          },
+          {
+            "slide": 5,
+            "image": null,
+            "title": "为什么学素描",
+            "points": ["提升对物体结构的认知，提高造型能力。", "通过作品赏析，提高审美能力。"]
+          }
+        ],
+        "look": {
+          "slide": 3,
+          "image": "image4.png",
+          "prompt": "今天画室里摆的是石膏立方体和球体。按课件第 3 页的分类，它属于哪一类素描对象？",
+          "options": ["静物素描", "石膏素描", "风景素描"],
+          "answer": 1,
+          "explain": "石膏几何体是石膏素描的入门对象：形体单纯、颜色统一，最适合观察结构与明暗。"
+        },
+        "do": [
+          { "levels": "../levels/studio-frame.levels.json", "level": "studio-01-walk-around" }
+        ],
+        "compare": {
+          "mine": "three-views",
+          "prompt": "把三张并排看：哪个位置的前后关系最清楚，哪个最有意思？选一张作为你的画位，下一单元从这里构图。",
+          "references": []
+        },
+        "gain": {
+          "skills": ["view.orbit", "view.pan", "view.zoom"],
+          "optionalSkills": ["view.axis"]
+        }
+      }
+    },
+    {
+      "id": "composition",
+      "index": 1,
+      "title": "构图",
+      "phase": "A",
+      "slides": [10],
+      "minutes": 20,
+      "question": "主体放在画面哪里，留多少白？",
+      "advancesTo": "outline",
+      "steps": {
+        "read": [
+          {
+            "slide": 10,
+            "image": "image24.webp",
+            "title": "构图",
+            "points": [
+              "比较同一画面中的主次、形体间距和留白。",
+              "主体太小，画面空；太大，形体顶边，画面堵。",
+              "上紧下松：主体上方的空白略少于下方，物体才像稳稳放在台面上。"
+            ],
+            "review": "课件第 10 页只有图没有文字，以上三条由课程补写，请授课教师确认。"
+          }
+        ],
+        "look": {
+          "slide": 10,
+          "images": ["composition-small.jpg", "composition-fit.jpg", "composition-full.jpg"],
+          "prompt": "同一组静物取了三次景。先凭感觉选：哪一张最舒服？",
+          "options": ["主体很小", "主体约占一半", "主体顶到纸边"],
+          "answer": 1,
+          "explain": "不空不满才有呼吸。下面两关，你在 Blender 里自己把它取出来。",
+          "assets": "三张图由 P0-33 用统一静物渲染。"
+        },
+        "do": [
+          { "levels": "../levels/studio-frame.levels.json", "level": "composition-01-how-big" },
+          { "levels": "../levels/studio-frame.levels.json", "level": "composition-02-where" }
+        ],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "你的画面与课件第 10 页并排：主体位置、形体间距、四周留白，哪里还可以调？",
+          "references": [{ "slide": 10, "image": "image24.webp" }]
+        },
+        "gain": {
+          "skills": ["camera.view", "camera.lens", "camera.align", "transform.rotate"],
+          "optionalSkills": ["select.object"]
+        }
+      }
+    },
+    {
+      "id": "perspective",
+      "index": 2,
+      "title": "透视",
+      "phase": "B",
+      "slides": [8, 9],
+      "minutes": 20,
+      "question": "一点、两点、三点透视从何而来？",
+      "advancesTo": null,
+      "plannedSkills": ["transform.rotate", "transform.move.axisY", "view.perspective"]
+    },
+    {
+      "id": "structure",
+      "index": 3,
+      "title": "结构",
+      "phase": "B",
+      "slides": [6, 12],
+      "minutes": 25,
+      "question": "看穿形体：复杂的物体由哪些几何体组成？",
+      "advancesTo": "structure",
+      "plannedSkills": ["shading.mode", "object.add", "transform.scale", "object.duplicate"]
+    },
+    {
+      "id": "light",
+      "index": 4,
+      "title": "明暗",
+      "phase": "A",
+      "slides": [11],
+      "minutes": 25,
+      "question": "光从哪里来？三大面与投影怎样交代形体？",
+      "advancesTo": "value",
+      "steps": {
+        "read": [
+          {
+            "slide": 11,
+            "image": "image27.webp",
+            "title": "伦勃朗的明暗法",
+            "points": [
+              "伦勃朗使用的重色比达·芬奇多得多，他用的是明暗法。",
+              "有人说他「以黑暗来绘成光明」。"
+            ]
+          },
+          {
+            "slide": 11,
+            "image": "image28.webp",
+            "title": "丢勒的枕头习作",
+            "points": [
+              "没有强烈的明暗对比，仍然是好作品。",
+              "丢勒的重点在造型和结构，明暗为突出结构服务，而不是为了表现真实的光照。"
+            ]
+          }
+        ],
+        "look": {
+          "slide": 11,
+          "images": ["image27.webp", "image28.webp"],
+          "prompt": "伦勃朗的画面重色很多，丢勒的枕头几乎没有强烈对比，为什么两幅都是好作品？",
+          "options": [
+            "丢勒还没学会明暗",
+            "明暗可以为表现结构服务，不一定追求真实光照",
+            "丢勒画的时候光线太暗"
+          ],
+          "answer": 1,
+          "explain": "课件第 11 页：丢勒把重点放在造型和结构上，明暗为结构服务。接下来你用一盏灯，亲手让明暗交代形体。"
+        },
+        "do": [
+          { "levels": "../levels/light-unit.levels.json", "level": "light-01-shadow-tile" },
+          { "levels": "../levels/light-unit.levels.json", "level": "light-02-rembrandt-key" },
+          { "levels": "../levels/light-unit.levels.json", "level": "light-03-ask-the-agent" }
+        ],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "你的画面摆在伦勃朗与丢勒之间：它更接近哪一种？亮面、暗面、明暗交界与投影各在哪里？",
+          "references": [
+            { "slide": 11, "image": "image27.webp" },
+            { "slide": 11, "image": "image28.webp" }
+          ]
+        },
+        "gain": {
+          "skills": [
+            "select.light",
+            "transform.move",
+            "transform.move.axisY",
+            "light.energy",
+            "shading.material"
+          ],
+          "optionalSkills": ["light.size"]
+        }
+      }
+    },
+    {
+      "id": "space",
+      "index": 5,
+      "title": "空间",
+      "phase": "C",
+      "slides": [6, 7],
+      "minutes": 20,
+      "question": "前后关系与近实远虚怎样画出来？",
+      "advancesTo": "space",
+      "plannedSkills": ["camera.dof"]
+    },
+    {
+      "id": "creation",
+      "index": 6,
+      "title": "赏析与创作",
+      "phase": "C",
+      "slides": [13, 14, 15, 16, 17, 18],
+      "minutes": 30,
+      "question": "向名作学什么？摆一组自己的静物。",
+      "advancesTo": "finish",
+      "plannedSkills": ["render.image", "file.save"]
+    }
+  ],
+  "library": { "slides": [19, 20, 21], "note": "学习网站、APP 与自媒体推荐进入资料库。" }
+}

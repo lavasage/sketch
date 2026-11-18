@@ -1,0 +1,1283 @@
+/**
+ * 连接器行为测试。
+ *
+ * 覆盖 P0-23 验收的四条：断网可开课、进程启动与练习打开状态分离、
+ * 关闭／切项目能被识别、跨站与未配对请求被拒；另外覆盖去重、白名单、
+ * 路径不可被网页指定、租约过期与重启恢复。
+ *
+ * 真实 Blender 与真实课程构建产物不在单测里跑，见 docs/local-blender/README.md 的实测命令。
+ */
+
+import { request as httpRequest } from "node:http";
+import type { IncomingMessage } from "node:http";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { LaunchedProcess } from "./blender.ts";
+import { Connector } from "./connector.ts";
+
+const templateBytes = Buffer.from("BLENDER-v405-STUB-template-for-protocol-tests");
+const courseTemplateBytes = Buffer.from("BLENDER-v405-STUB-course-template-shadow-tile");
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = () => done();
+  });
+  return { promise, resolve };
+}
+
+class Clock {
+  current = new Date("2026-11-17T09:00:00.000Z");
+  now = (): Date => new Date(this.current);
+  advance(ms: number): void {
+    this.current = new Date(this.current.getTime() + ms);
+  }
+}
+
+let globalId = 0;
+function nextId(): string {
+  globalId += 1;
+  return `00000000-0000-4000-8000-${String(globalId).padStart(12, "0")}`;
+}
+
+interface Result {
+  status: number;
+  body: Record<string, unknown>;
+  headers: Headers;
+}
+
+class HttpClient {
+  cookie: string | null = null;
+  bearer: string | null = null;
+  readonly base: string;
+
+  constructor(base: string) {
+    this.base = base;
+  }
+
+  async call(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders?: Record<string, string>,
+  ): Promise<Result> {
+    const headers: Record<string, string> = { origin: this.base, ...extraHeaders };
+    if (this.cookie) headers["cookie"] = this.cookie;
+    if (this.bearer) headers["authorization"] = `Bearer ${this.bearer}`;
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const response = await fetch(`${this.base}${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const setCookie = response.headers.get("set-cookie");
+    if (setCookie) this.cookie = setCookie.split(";")[0] ?? null;
+    const text = await response.text();
+    const parsed = text.length > 0 ? JSON.parse(text) : {};
+    return { status: response.status, body: parsed, headers: response.headers };
+  }
+
+  async bootstrap(): Promise<Result> {
+    return this.call("POST", "/local-blender/v1/browser/session", {});
+  }
+}
+
+interface Harness {
+  connector: Connector;
+  base: string;
+  clock: Clock;
+  dataDir: string;
+  webRoot: string;
+  browser: HttpClient;
+  extension: HttpClient;
+  instanceId: string;
+  blenderPath: string;
+  holdLaunch(): void;
+  releaseLaunch(): void;
+  failLaunch(): void;
+  stopBlender(): void;
+  close(): Promise<void>;
+}
+
+const cleanups: (() => Promise<void>)[] = [];
+
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const cleanup = cleanups.pop();
+    if (cleanup) await cleanup();
+  }
+});
+
+async function harness(options?: {
+  withBlender?: boolean;
+  withCourseTemplate?: boolean;
+}): Promise<Harness> {
+  const root = await mkdtemp(join(tmpdir(), "sketch-connector-"));
+  const dataDir = join(root, "data");
+  const webRoot = join(root, "web");
+  const templatesDir = join(root, "templates");
+  await mkdir(webRoot, { recursive: true });
+  await mkdir(templatesDir, { recursive: true });
+  await writeFile(join(webRoot, "index.html"), "<!doctype html><title>课程</title>", "utf8");
+  await writeFile(join(templatesDir, "light.blend"), templateBytes);
+  if (options?.withCourseTemplate === true) {
+    await writeFile(join(templatesDir, "light-01-shadow-tile.blend"), courseTemplateBytes);
+  }
+
+  const clock = new Clock();
+  let launchMode: "immediate" | "pending" | "fail" = "immediate";
+  let gate = deferred();
+  let exit = deferred();
+  const launched: LaunchedProcess[] = [];
+  const blenderPath = "C:\\Program Files\\Blender Foundation\\Blender 4.5\\blender.exe";
+
+  const connector = await Connector.open({
+    dataDir,
+    webRoot,
+    templatesDir,
+    ...(options?.withBlender === false ? {} : { blenderPath }),
+    hooks: {
+      now: clock.now,
+      newId: nextId,
+      probeBlender: async () => "4.5.16",
+      launchBlender: async () => {
+        if (launchMode === "fail") throw new Error("启动失败");
+        if (launchMode === "pending") await gate.promise;
+        const process: LaunchedProcess = { pid: 4242, exited: exit.promise };
+        launched.push(process);
+        return process;
+      },
+      pickBlender: async () => null,
+    },
+  });
+  const port = await connector.listen(0);
+  const base = `http://127.0.0.1:${port}`;
+
+  const close = async () => {
+    await connector.close();
+    await rm(root, { recursive: true, force: true });
+  };
+  cleanups.push(close);
+
+  return {
+    connector,
+    base,
+    clock,
+    dataDir,
+    webRoot,
+    browser: new HttpClient(base),
+    extension: new HttpClient(base),
+    instanceId: "00000000-0000-4000-8000-00000000ffff",
+    blenderPath,
+    holdLaunch: () => {
+      launchMode = "pending";
+      gate = deferred();
+    },
+    releaseLaunch: () => {
+      launchMode = "immediate";
+      gate.resolve();
+    },
+    failLaunch: () => {
+      launchMode = "fail";
+    },
+    stopBlender: () => {
+      exit.resolve();
+      exit = deferred();
+    },
+    close,
+  };
+}
+
+async function settle(): Promise<void> {
+  for (let index = 0; index < 8; index += 1) {
+    await new Promise((done) => setImmediate(done));
+  }
+}
+
+function snapshotFor(
+  sessionId: string,
+  attemptId: string,
+  keyLightX = -3,
+  capturedAt = "2026-11-17T09:00:00.000Z",
+): Record<string, unknown> {
+  const transform = (location: [number, number, number]) => ({
+    location,
+    rotationQuaternion: [1, 0, 0, 0],
+    scale: [1, 1, 1],
+  });
+  return {
+    sessionId,
+    attemptId,
+    templateId: "light",
+    templateVersion: 1,
+    capturedAt,
+    objects: {
+      "key-light": {
+        location: [keyLightX, -3.2, 4.9],
+        rotationQuaternion: [0.92387953, 0.38268343, 0, 0],
+        scale: [1, 1, 1],
+      },
+      "camera-main": transform([1.3, -9.4, 4.3]),
+      "shape-cube": transform([-2, 0.7, 0.8]),
+      "shape-sphere": transform([0.55, 0.15, 1]),
+    },
+  };
+}
+
+/** 走完「建会话 → 配对 → 建练习 → 打开 → 回执」的公共前置。 */
+async function openConnectedExercise(test: Harness): Promise<{
+  sessionId: string;
+  attemptId: string;
+  exercisePath: string;
+}> {
+  await test.browser.bootstrap();
+  const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+  expect(pairing.status).toBe(200);
+  const code = String(pairing.body["code"]);
+
+  const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
+    protocolVersion: "0.1",
+    instanceId: test.instanceId,
+    code,
+    blenderVersion: "4.5.16",
+  });
+  expect(paired.status).toBe(200);
+  test.extension.bearer = String(paired.body["accessToken"]);
+
+  const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+    requestId: nextId(),
+    templateId: "light",
+  });
+  expect(created.status).toBe(200);
+  const attemptId = String(created.body["attemptId"]);
+  const sessionId = String(created.body["sessionId"]);
+
+  const queued = await test.browser.call(
+    "POST",
+    `/local-blender/v1/attempts/${attemptId}/commands`,
+    { commandId: nextId(), type: "open_exercise" },
+  );
+  expect(queued.status).toBe(202);
+  await settle();
+
+  const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+    protocolVersion: "0.1",
+    instanceId: test.instanceId,
+    document: { path: null, template: null },
+  });
+  expect(polled.status).toBe(200);
+  const command = polled.body["command"] as Record<string, unknown>;
+  const exercisePath = String(command["exercisePath"]);
+
+  const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+    protocolVersion: "0.1",
+    instanceId: test.instanceId,
+    sessionId,
+    attemptId,
+    templateId: "light",
+    templateVersion: 1,
+    commandId: String(command["commandId"]),
+    leaseId: String(command["leaseId"]),
+    type: "open_exercise",
+    document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    outcome: "succeeded",
+    result: { snapshot: snapshotFor(sessionId, attemptId) },
+  });
+  expect(receipt.status).toBe(200);
+  return { sessionId, attemptId, exercisePath };
+}
+
+function authHeaders(token: string): Record<string, string> {
+  return { authorization: `Bearer ${token}` };
+}
+
+describe("断网可开课", () => {
+  it("同一端口托管课程页，无需外网与 Vite", async () => {
+    const test = await harness();
+    const page = await fetch(`${test.base}/blender`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain("课程");
+
+    const root = await fetch(`${test.base}/`);
+    expect(root.status).toBe(200);
+
+    const assets = await fetch(`${test.base}/assets/missing.js`);
+    expect(assets.status).toBe(404);
+  });
+
+  it("部署影子进格练习后用新版副本，同时保留旧练习和原请求的返回值", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const formerRequest = { requestId: nextId(), templateId: "light" };
+    const former = await test.browser.call("POST", "/local-blender/v1/attempts", formerRequest);
+    const formerId = former.body["attemptId"];
+    expect(former.status).toBe(200);
+    await test.connector.close();
+
+    const templatesDir = join(test.dataDir, "..", "templates");
+    const courseBytes = Buffer.from("影子进格专用模板");
+    await writeFile(join(templatesDir, "light-01-shadow-tile.blend"), courseBytes);
+    const updated = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: test.webRoot,
+      templatesDir,
+      hooks: { now: test.clock.now, newId: nextId },
+    });
+    cleanups.push(async () => {
+      await updated.close();
+    });
+
+    const port = await updated.listen(0);
+    const client = new HttpClient(`http://127.0.0.1:${port}`);
+    await client.bootstrap();
+    const retry = await client.call("POST", "/local-blender/v1/attempts", formerRequest);
+    expect(retry.body["attemptId"]).toBe(formerId);
+    const before = await client.call("GET", "/local-blender/v1/status");
+    expect(before.body["attempt"]).toBeNull();
+    const current = await client.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    expect(current.status).toBe(200);
+    const currentId = current.body["attemptId"] as string;
+    expect(currentId).not.toBe(formerId);
+    expect(await readFile(join(test.dataDir, "attempts", currentId, "exercise.blend"))).toEqual(
+      courseBytes,
+    );
+    const original = await client.call("GET", `/local-blender/v1/attempts/${formerId}`);
+    expect(original.status).toBe(200);
+    expect(
+      await readFile(join(test.dataDir, "attempts", String(formerId), "exercise.blend")),
+    ).toEqual(templateBytes);
+  });
+
+  it("两个窗口只有一个能重开当前练习，重试原请求不会创建第三份", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const other = new HttpClient(test.base);
+    await other.bootstrap();
+    const first = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    const restartFromAttemptId = first.body["attemptId"] as string;
+    const left = { requestId: nextId(), templateId: "light", restartFromAttemptId };
+    const right = { ...left, requestId: nextId() };
+    const [a, b] = await Promise.all([
+      test.browser.call("POST", "/local-blender/v1/attempts", left),
+      other.call("POST", "/local-blender/v1/attempts", right),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const newId = (a.status === 200 ? a.body["attemptId"] : b.body["attemptId"]) as string;
+    expect(newId).not.toBe(restartFromAttemptId);
+    expect(await readFile(join(test.dataDir, "attempts", newId, "exercise.blend"))).toEqual(
+      templateBytes,
+    );
+    const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    expect(recovered.body["attemptId"]).toBe(newId);
+    const retry = a.status === 200 ? left : right;
+    const repeated = await test.browser.call("POST", "/local-blender/v1/attempts", retry);
+    expect(repeated.status).toBe(200);
+    expect(repeated.body["attemptId"]).toBe(newId);
+    const conflict = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: retry.requestId,
+      templateId: "light",
+    });
+    expect(conflict.status).toBe(409);
+  });
+
+  it("拒绝越出静态目录的路径", async () => {
+    const test = await harness();
+    const response = await fetch(`${test.base}/..%2f..%2fpackage.json`);
+    expect(response.status).toBe(404);
+  });
+});
+
+describe("请求来源校验", () => {
+  it("跨站请求被拒，且不留下会话与练习", async () => {
+    const test = await harness();
+    const crossOrigin = await test.browser.call(
+      "POST",
+      "/local-blender/v1/attempts",
+      { requestId: nextId(), templateId: "light" },
+      { origin: "http://evil.example" },
+    );
+    expect(crossOrigin.status).toBe(403);
+    expect((crossOrigin.body["error"] as Record<string, unknown>)["code"]).toBe("origin_forbidden");
+
+    await test.browser.bootstrap();
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    expect(status.status).toBe(200);
+    expect(status.body["attempt"]).toBeNull();
+  });
+
+  it("伪造 Host 的请求被拒", async () => {
+    const test = await harness();
+    const status = await requestWithHost(test.base, "/local-blender/v1/status", "evil.example");
+    expect(status).toBe(403);
+  });
+
+  it("未建立会话的浏览器请求被拒", async () => {
+    const test = await harness();
+    const response = await new HttpClient(test.base).call("GET", "/local-blender/v1/status");
+    expect(response.status).toBe(401);
+    expect((response.body["error"] as Record<string, unknown>)["code"]).toBe("session_required");
+  });
+
+  it("未配对与错误凭据的扩展请求被拒", async () => {
+    const test = await harness();
+    const poll = await test.extension.call(
+      "POST",
+      "/local-blender/v1/extension/poll",
+      {
+        protocolVersion: "0.1",
+        instanceId: test.instanceId,
+        document: { path: null, template: null },
+      },
+      authHeaders("not-the-token-but-long-enough-to-look-real-1234"),
+    );
+    expect(poll.status).toBe(401);
+    expect((poll.body["error"] as Record<string, unknown>)["code"]).toBe("extension_unpaired");
+  });
+
+  it("错误短码有次数上限", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+    let last = 0;
+    for (let index = 0; index < 5; index += 1) {
+      const wrong = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
+        protocolVersion: "0.1",
+        instanceId: test.instanceId,
+        code: "000000",
+        blenderVersion: "4.5.16",
+      });
+      last = wrong.status;
+    }
+    expect(last).toBe(429);
+  });
+});
+
+describe("进程启动与练习打开是两种状态", () => {
+  it("进程启动中仍不算已连接，收到扩展回执后才变成 connected", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+    const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      code: String(pairing.body["code"]),
+      blenderVersion: "4.5.16",
+    });
+    test.extension.bearer = String(paired.body["accessToken"]);
+
+    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    expect(created.body["state"]).toBe("created");
+    const attemptId = String(created.body["attemptId"]);
+    const sessionId = String(created.body["sessionId"]);
+
+    // 个人副本必须真的落在数据目录里，且与模板字节一致。
+    const exercisePath = join(test.dataDir, "attempts", attemptId, "exercise.blend");
+    expect(await readFile(exercisePath)).toEqual(templateBytes);
+
+    test.holdLaunch();
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(queued.status).toBe(202);
+    expect(queued.body["state"]).toBe("queued");
+    await settle();
+
+    const starting = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((starting.body["blender"] as Record<string, unknown>)["state"]).toBe("starting");
+    const openingAttempt = starting.body["attempt"] as Record<string, unknown>;
+    expect(openingAttempt["state"]).toBe("opening");
+    expect(openingAttempt["initialSnapshot"]).toBeNull();
+
+    test.releaseLaunch();
+    await settle();
+    const running = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((running.body["blender"] as Record<string, unknown>)["state"]).toBe("running");
+    // 进程起来了，但扩展还没回执：依旧是 opening，不是 connected。
+    expect((running.body["attempt"] as Record<string, unknown>)["state"]).toBe("opening");
+
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    expect(command["type"]).toBe("open_exercise");
+    expect(command["exercisePath"]).toBe(exercisePath);
+
+    const beforeReceipt = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((beforeReceipt.body["attempt"] as Record<string, unknown>)["state"]).toBe("opening");
+
+    await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "open_exercise",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId) },
+    });
+
+    const connected = await test.browser.call("GET", "/local-blender/v1/status");
+    const attempt = connected.body["attempt"] as Record<string, unknown>;
+    expect(attempt["state"]).toBe("connected");
+    expect(attempt["initialSnapshot"]).not.toBeNull();
+    expect((connected.body["extension"] as Record<string, unknown>)["state"]).toBe("online");
+  });
+
+  it("Blender 启动失败给出可恢复状态", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    const attemptId = String(created.body["attemptId"]);
+    test.failLaunch();
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(queued.status).toBe(202);
+    await settle();
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const attempt = status.body["attempt"] as Record<string, unknown>;
+    expect(attempt["state"]).toBe("error");
+    expect((attempt["problem"] as Record<string, unknown>)["code"]).toBe("blender_unavailable");
+    // 路径本身仍然有效，学生重试时不必重选。
+    expect((status.body["blender"] as Record<string, unknown>)["state"]).toBe("ready");
+  });
+});
+
+describe("关闭 Blender 与切换项目", () => {
+  it("心跳中断后降级为 disconnected，重新轮询后恢复 connected", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+
+    const connected = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((connected.body["attempt"] as Record<string, unknown>)["state"]).toBe("connected");
+
+    test.clock.advance(9_000);
+    const stale = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((stale.body["extension"] as Record<string, unknown>)["state"]).toBe("offline");
+    expect((stale.body["attempt"] as Record<string, unknown>)["state"]).toBe("disconnected");
+
+    const exercisePath = join(test.dataDir, "attempts", attemptId, "exercise.blend");
+    await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const recovered = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((recovered.body["attempt"] as Record<string, unknown>)["state"]).toBe("connected");
+  });
+
+  it("切到其他工程识别为 different_project，并拒绝读回", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+
+    await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: "D:\\学生作业\\other.blend", template: null },
+    });
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    expect((status.body["attempt"] as Record<string, unknown>)["state"]).toBe("different_project");
+
+    const read = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(read.status).toBe(409);
+    expect((read.body["error"] as Record<string, unknown>)["code"]).toBe("attempt_not_connected");
+  });
+});
+
+describe("指令白名单、去重与路径", () => {
+  it("非白名单命令被拒", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    const response = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "delete_all_objects" },
+    );
+    expect(response.status).toBe(400);
+    expect((response.body["error"] as Record<string, unknown>)["code"]).toBe("unsupported_command");
+  });
+
+  it("同一 commandId 同参数复用，不同参数报冲突", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    const commandId = nextId();
+    const first = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId, type: "read_scene" },
+    );
+    expect(first.status).toBe(202);
+
+    const again = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId, type: "read_scene" },
+    );
+    expect(again.status).toBe(202);
+    expect(again.body["commandId"]).toBe(commandId);
+
+    const conflicting = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId, type: "select_key_light" },
+    );
+    expect(conflicting.status).toBe(409);
+    expect((conflicting.body["error"] as Record<string, unknown>)["code"]).toBe("request_conflict");
+  });
+
+  it("网页无法指定提交文件路径", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/submissions`,
+      {
+        commandId: nextId(),
+        explanation: "主光移到右侧，投影向左侧延伸。",
+        artifactPath: "C:\\Windows\\System32\\evil.blend",
+      },
+    );
+    expect(queued.status).toBe(202);
+
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const artifactPath = String(command["artifactPath"]);
+    expect(artifactPath).not.toContain("Windows");
+    expect(artifactPath.startsWith(join(test.dataDir, "submissions") + sep)).toBe(true);
+  });
+
+  it("租约过期不重派写指令，按执行未知收尾", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const commandId = nextId();
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId,
+      type: "read_scene",
+    });
+    await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+
+    test.clock.advance(16_000);
+    const stalePoll = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    expect(stalePoll.body["command"]).toBeNull();
+
+    const command = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/commands/${commandId}`,
+    );
+    expect(command.body["state"]).toBe("failed");
+    expect((command.body["error"] as Record<string, unknown>)["code"]).toBe("execution_unknown");
+  });
+});
+
+describe("提交与重启恢复", () => {
+  it("提交需要文件真的落盘，重启后仍能读回", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath, sessionId } = await openConnectedExercise(test);
+
+    const submissionCommandId = nextId();
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/submissions`, {
+      commandId: submissionCommandId,
+      explanation: "主光移到右侧，投影向左侧延伸。",
+    });
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const artifactPath = String(command["artifactPath"]);
+    expect(artifactPath.startsWith(join(test.dataDir, "submissions") + sep)).toBe(true);
+    expect(await stat(artifactPath).catch(() => null)).toBeNull();
+
+    // 先在没有文件时回执：必须拒绝成为正式提交。
+    await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "save_submission",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId, 2, "2026-11-17T09:00:12.000Z") },
+    });
+    const failedList = await test.browser.call("GET", "/local-blender/v1/submissions");
+    expect((failedList.body["submissions"] as unknown[]).length).toBe(0);
+
+    const failedCommand = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/commands/${submissionCommandId}`,
+    );
+    expect(failedCommand.body["state"]).toBe("failed");
+    expect((failedCommand.body["error"] as Record<string, unknown>)["code"]).toBe("save_failed");
+  });
+
+  it("成功提交可列出、可下载，且重启后恢复", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath, sessionId } = await openConnectedExercise(test);
+
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/submissions`, {
+      commandId: nextId(),
+      explanation: "主光移到右侧，投影向左侧延伸。",
+    });
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const artifactPath = String(command["artifactPath"]);
+    await writeFile(artifactPath, "saved-by-blender");
+
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "save_submission",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId, 2, "2026-11-17T09:00:12.000Z") },
+    });
+    expect(receipt.status).toBe(200);
+
+    const listed = await test.browser.call("GET", "/local-blender/v1/submissions");
+    const submissions = listed.body["submissions"] as Record<string, unknown>[];
+    expect(submissions.length).toBe(1);
+    const submissionId = String(submissions[0]?.["submissionId"]);
+
+    const file = await fetch(`${test.base}/local-blender/v1/submissions/${submissionId}/file`, {
+      headers: { cookie: test.browser.cookie ?? "", origin: test.base },
+    });
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-disposition")).toContain("attachment");
+
+    const submitted = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    expect(submitted.body["state"]).toBe("submitted");
+
+    const all = await test.browser.call("GET", "/local-blender/v1/submissions");
+    expect(all.body["submissions"]).toHaveLength(1);
+    const firstLesson = await test.browser.call(
+      "GET",
+      "/local-blender/v1/submissions?lessonId=light-01-shadow-tile",
+    );
+    expect(firstLesson.status).toBe(200);
+    expect(firstLesson.body["submissions"]).toEqual([]);
+    const unknown = await test.browser.call(
+      "GET",
+      "/local-blender/v1/submissions?lessonId=unknown",
+    );
+    expect(unknown.status).toBe(400);
+
+    const replay = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      restartFromAttemptId: attemptId,
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.body["attemptId"]).not.toBe(attemptId);
+
+    // 重启连接器：同一数据目录，新会话仍能读到提交与练习副本。
+    const base = test.base;
+    await test.connector.close();
+    const reopened = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: test.webRoot,
+      templatesDir: join(test.dataDir, "..", "templates"),
+      hooks: { now: test.clock.now, newId: nextId },
+    });
+    cleanups.push(async () => {
+      await reopened.close();
+    });
+    const port = await reopened.listen(0);
+    const client = new HttpClient(`http://127.0.0.1:${port}`);
+    await client.bootstrap();
+    const restored = await client.call("GET", `/local-blender/v1/submissions/${submissionId}`);
+    expect(restored.status).toBe(200);
+    expect(restored.body["explanation"]).toBe("主光移到右侧，投影向左侧延伸。");
+    expect((await stat(join(test.dataDir, "attempts", attemptId, "exercise.blend"))).isFile()).toBe(
+      true,
+    );
+    expect(base.length).toBeGreaterThan(0);
+  });
+
+  it("第一关专用槽复制专用模板，提交可按 lessonId 过滤", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const { attemptId, exercisePath, sessionId } = await openConnectedExercise(test);
+    // 课程包里有专用装配文件时，个人副本必须来自它而不是通用模板。
+    expect(await readFile(exercisePath)).toEqual(courseTemplateBytes);
+
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/submissions`, {
+      commandId: nextId(),
+      explanation: "影子进了红格。",
+    });
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    await writeFile(String(command["artifactPath"]), "saved-by-blender");
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "save_submission",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId, 2, "2026-11-17T09:00:12.000Z") },
+    });
+    expect(receipt.status).toBe(200);
+
+    const byLesson = await test.browser.call(
+      "GET",
+      "/local-blender/v1/submissions?lessonId=light-01-shadow-tile",
+    );
+    expect(byLesson.status).toBe(200);
+    expect((byLesson.body["submissions"] as unknown[]).length).toBe(1);
+
+    const all = await test.browser.call("GET", "/local-blender/v1/submissions");
+    expect((all.body["submissions"] as unknown[]).length).toBe(1);
+
+    // 只认已开课的关卡；资料库里那份通用模板不属于任何 lessonId。
+    const generic = await test.browser.call("GET", "/local-blender/v1/submissions?lessonId=light");
+    expect(generic.status).toBe(400);
+    expect((generic.body["error"] as Record<string, unknown>)["code"]).toBe("invalid_request");
+  });
+});
+
+/** 用原始 socket 伪造 Host，fetch 不允许改这个头。 */
+function requestWithHost(base: string, path: string, host: string): Promise<number> {
+  const port = Number(new URL(base).port);
+  return new Promise((resolve) => {
+    const outgoing = httpRequest(
+      { host: "127.0.0.1", port, path, method: "GET", headers: { host } },
+      (response: IncomingMessage) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      },
+    );
+    outgoing.on("error", () => resolve(0));
+    outgoing.end();
+  });
+}
+
+// ------------------------------------------------------------------ v0.2 能力账本
+
+/** 再开一份练习（重启当前练习），用于「三个实练才算熟练」的累计。 */
+async function openAnotherExercise(
+  test: Harness,
+  sessionId: string,
+  previousAttemptId: string,
+): Promise<{ attemptId: string; exercisePath: string }> {
+  const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+    requestId: nextId(),
+    templateId: "light",
+    restartFromAttemptId: previousAttemptId,
+  });
+  expect(created.status).toBe(200);
+  const attemptId = String(created.body["attemptId"]);
+  expect(attemptId).not.toBe(previousAttemptId);
+
+  const queued = await test.browser.call(
+    "POST",
+    `/local-blender/v1/attempts/${attemptId}/commands`,
+    { commandId: nextId(), type: "open_exercise" },
+  );
+  expect(queued.status).toBe(202);
+  await settle();
+
+  const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+    protocolVersion: "0.2",
+    instanceId: test.instanceId,
+    document: { path: null, template: null },
+  });
+  expect(polled.status).toBe(200);
+  const command = polled.body["command"] as Record<string, unknown>;
+  const exercisePath = String(command["exercisePath"]);
+
+  const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+    protocolVersion: "0.2",
+    instanceId: test.instanceId,
+    sessionId,
+    attemptId,
+    templateId: "light",
+    templateVersion: 1,
+    commandId: String(command["commandId"]),
+    leaseId: String(command["leaseId"]),
+    type: "open_exercise",
+    document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    outcome: "succeeded",
+    result: { snapshot: snapshotFor(sessionId, attemptId) },
+  });
+  expect(receipt.status).toBe(200);
+  return { attemptId, exercisePath };
+}
+
+function capabilityEvent(
+  capabilityId: string,
+  at: string,
+  startsStep: boolean,
+): Record<string, unknown> {
+  return { eventId: nextId(), capabilityId, at, startsStep };
+}
+
+async function postEvents(
+  test: Harness,
+  attemptId: string,
+  events: Record<string, unknown>[],
+  protocolVersion = "0.2",
+): Promise<Result> {
+  return test.extension.call("POST", "/local-blender/v1/extension/capability-events", {
+    protocolVersion,
+    instanceId: test.instanceId,
+    attemptId,
+    events,
+  });
+}
+
+describe("能力账本 v0.2", () => {
+  it("能力事件按操作段计步，限定词不单独计一步", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+
+    // 真人拖一次主光：移动开启一段，Y 轴约束是限定词，同一段里的后续移动不再开段。
+    const events = [
+      capabilityEvent("transform.move", "2026-11-17T09:00:01.000Z", true),
+      capabilityEvent("transform.axisY", "2026-11-17T09:00:01.000Z", false),
+      capabilityEvent("transform.move", "2026-11-17T09:00:01.250Z", false),
+      capabilityEvent("transform.move", "2026-11-17T09:00:01.500Z", false),
+    ];
+    const posted = await postEvents(test, attemptId, events);
+    expect(posted.status).toBe(200);
+    expect(posted.body["accepted"]).toBe(4);
+    expect(posted.body["duplicates"]).toBe(0);
+
+    const view = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/capabilities`,
+    );
+    expect(view.status).toBe(200);
+    expect(view.body["steps"]).toBe(1);
+    const capabilities = view.body["capabilities"] as Record<string, unknown>[];
+    expect(capabilities.map((item) => item["capabilityId"])).toEqual([
+      "transform.move",
+      "transform.axisY",
+    ]);
+    const move = capabilities.find((item) => item["capabilityId"] === "transform.move");
+    expect(move?.["steps"]).toBe(1);
+    expect(move?.["events"]).toBe(3);
+  });
+
+  it("重发同一批事件不重复计数", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    const events = [capabilityEvent("view.orbit", "2026-11-17T09:00:02.000Z", true)];
+
+    const first = await postEvents(test, attemptId, events);
+    expect(first.body["accepted"]).toBe(1);
+    const second = await postEvents(test, attemptId, events);
+    expect(second.status).toBe(200);
+    expect(second.body["accepted"]).toBe(0);
+    expect(second.body["duplicates"]).toBe(1);
+    expect(second.body["steps"]).toBe(1);
+  });
+
+  it("只看工具卡没动手时账本不出现该能力", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    // 空批被拒：没有事件就不该写账本。
+    const empty = await postEvents(test, attemptId, []);
+    expect(empty.status).toBe(400);
+
+    const view = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/capabilities`,
+    );
+    expect((view.body["capabilities"] as unknown[]).length).toBe(0);
+    const ledger = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    expect((ledger.body["capabilities"] as unknown[]).length).toBe(0);
+  });
+
+  it("未达成画面目标的实练只算用过，回填达标才算掌握", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    await postEvents(test, attemptId, [
+      capabilityEvent("transform.move", "2026-11-17T09:00:03.000Z", true),
+    ]);
+
+    const before = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const [seen] = before.body["capabilities"] as Record<string, unknown>[];
+    expect(seen?.["status"]).toBe("seen");
+    expect(seen?.["achievedAttempts"]).toBe(0);
+
+    const outcome = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/outcome`,
+      { achieved: true, score: 3 },
+    );
+    expect(outcome.status).toBe(200);
+    expect(outcome.body["achieved"]).toBe(true);
+
+    const after = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const [mastered] = after.body["capabilities"] as Record<string, unknown>[];
+    expect(mastered?.["status"]).toBe("mastered");
+    expect(mastered?.["achievedAttempts"]).toBe(1);
+  });
+
+  it("三个达成目标的实练才记熟练", async () => {
+    const test = await harness();
+    const first = await openConnectedExercise(test);
+    const attempts: { attemptId: string; exercisePath: string }[] = [
+      { attemptId: first.attemptId, exercisePath: first.exercisePath },
+    ];
+    let previous = first.attemptId;
+    for (let index = 0; index < 2; index += 1) {
+      const next = await openAnotherExercise(test, first.sessionId, previous);
+      attempts.push(next);
+      previous = next.attemptId;
+    }
+    expect(new Set(attempts.map((item) => item.attemptId)).size).toBe(3);
+
+    for (const attempt of attempts) {
+      // 扩展的当前文档要指向这份练习，事件才会被收下。
+      await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        document: {
+          path: attempt.exercisePath,
+          template: { templateId: "light", templateVersion: 1 },
+        },
+      });
+      const posted = await postEvents(test, attempt.attemptId, [
+        capabilityEvent("select.light", "2026-11-17T09:00:04.000Z", true),
+      ]);
+      expect(posted.status).toBe(200);
+      const outcome = await test.browser.call(
+        "POST",
+        `/local-blender/v1/attempts/${attempt.attemptId}/outcome`,
+        { achieved: true, score: 3 },
+      );
+      expect(outcome.status).toBe(200);
+    }
+
+    const ledger = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const entry = (ledger.body["capabilities"] as Record<string, unknown>[]).find(
+      (item) => item["capabilityId"] === "select.light",
+    );
+    expect(entry?.["status"]).toBe("proficient");
+    expect(entry?.["achievedAttempts"]).toBe(3);
+  });
+
+  it("别的练习不能替当前练习记账", async () => {
+    const test = await harness();
+    const first = await openConnectedExercise(test);
+    await openAnotherExercise(test, first.sessionId, first.attemptId);
+
+    // 当前文档已经是第二份练习，拿第一份的 attemptId 记账要被拒。
+    const rejected = await postEvents(test, first.attemptId, [
+      capabilityEvent("transform.move", "2026-11-17T09:00:05.000Z", true),
+    ]);
+    expect(rejected.status).toBe(409);
+    expect((rejected.body["error"] as Record<string, unknown>)["code"]).toBe(
+      "attempt_not_connected",
+    );
+  });
+
+  it("v0.1 扩展照旧可用，能力事件也接受 0.1 客户端", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    const legacy = await postEvents(
+      test,
+      attemptId,
+      [capabilityEvent("view.pan", "2026-11-17T09:00:06.000Z", true)],
+      "0.1",
+    );
+    expect(legacy.status).toBe(200);
+    expect(legacy.body["accepted"]).toBe(1);
+
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    expect(polled.status).toBe(200);
+
+    const wrong = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "9.9",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    expect(wrong.status).toBe(426);
+  });
+});
+
+/** 造一个结构上成立的灰度 PNG：连接器只读 IHDR 尺寸，不解码内容。 */
+function grayPng(width: number, height: number): Buffer {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(25);
+  ihdr.writeUInt32BE(13, 0);
+  ihdr.write("IHDR", 4, "ascii");
+  ihdr.writeUInt32BE(width, 8);
+  ihdr.writeUInt32BE(height, 12);
+  ihdr[16] = 8; // 位深
+  ihdr[17] = 0; // 灰度
+  const iend = Buffer.alloc(12);
+  iend.write("IEND", 4, "ascii");
+  return Buffer.concat([signature, ihdr, iend]);
+}
+
+describe("检查画面回传 v0.2", () => {
+  it("检查指令带上落盘路径，回执的图能被网页取回", async () => {
+    const test = await harness();
+    const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
+
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    expect(polled.status).toBe(200);
+    const command = polled.body["command"] as Record<string, unknown>;
+    const framePath = String(command["framePath"]);
+    expect(framePath.endsWith(".png")).toBe(true);
+
+    const png = grayPng(1200, 900);
+    await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+    await writeFile(framePath, png);
+
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(sessionId, attemptId),
+        frame: { path: framePath, width: 1200, height: 900, bytes: png.length, captureMs: 240 },
+      },
+    });
+    expect(receipt.status).toBe(200);
+
+    const listed = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}/frames`);
+    expect(listed.status).toBe(200);
+    const frames = listed.body["frames"] as Record<string, unknown>[];
+    expect(frames).toHaveLength(1);
+    expect(frames[0]?.["width"]).toBe(1200);
+    expect(frames[0]?.["height"]).toBe(900);
+
+    const image = await fetch(`${test.base}${String(frames[0]?.["url"])}`, {
+      headers: { cookie: test.browser.cookie ?? "" },
+    });
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect((await image.arrayBuffer()).byteLength).toBe(png.length);
+  });
+
+  it("视口图不在给定路径上就拒收", async () => {
+    const test = await harness();
+    const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
+    await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const elsewhere = join(test.dataDir, "elsewhere.png");
+    await writeFile(elsewhere, grayPng(1200, 900));
+
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(sessionId, attemptId),
+        frame: { path: elsewhere, width: 1200, height: 900, bytes: 45, captureMs: 200 },
+      },
+    });
+    expect(receipt.status).toBe(400);
+    expect((receipt.body["error"] as Record<string, unknown>)["code"]).toBe("invalid_request");
+  });
+});
