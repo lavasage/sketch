@@ -5,6 +5,7 @@
 """
 
 import datetime
+import json
 import os
 import uuid
 
@@ -15,6 +16,9 @@ ROLE_KEYS = ("key-light", "camera-main", "shape-cube", "shape-sphere")
 ROLE_ATTR = "sketch_role"
 TEMPLATE_ID_ATTR = "sketch_template_id"
 TEMPLATE_VERSION_ATTR = "sketch_template_version"
+# 单元副本把自己的边界规则写进场景：没有这一段就是老的光影模板，按第一关的默认走。
+GUARD_ATTR = "sketch_guard"
+UNIT_ATTR = "sketch_unit"
 
 TEMPLATE_ID = "light"
 TEMPLATE_VERSION = 1
@@ -219,8 +223,9 @@ def present_key_light():
     return key_light
 
 
-def _apply_bounds(obj):
+def _apply_bounds(obj, bounds=None):
     """给主光挂一个世界空间的位移边界；已经挂过就只更新数值。"""
+    ranges = bounds or LIGHT_BOUNDS
     constraint = obj.constraints.get(GUARD_CONSTRAINT)
     if constraint is None:
         constraint = obj.constraints.new("LIMIT_LOCATION")
@@ -228,7 +233,7 @@ def _apply_bounds(obj):
         constraint.owner_space = "WORLD"
     constraint.use_transform_limit = True
     for axis in ("x", "y", "z"):
-        low, high = LIGHT_BOUNDS[axis]
+        low, high = ranges[axis]
         setattr(constraint, "use_min_%s" % axis, True)
         setattr(constraint, "use_max_%s" % axis, True)
         setattr(constraint, "min_%s" % axis, low)
@@ -236,13 +241,38 @@ def _apply_bounds(obj):
     return constraint
 
 
+def guard_spec():
+    """读单元副本写进场景的边界规则；老场景没有这一段就返回 None。"""
+    scene = _scene()
+    raw = scene.get(GUARD_ATTR) if scene is not None else None
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        spec = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(spec, dict) or not isinstance(spec.get("operable", []), list):
+        return None
+    return spec
+
+
 def ensure_level_guards():
-    """锁住非操作对象，并约束主光只做平移。
+    """按单元副本的规则锁住不该动的对象，只放开这一单元允许的操作。
+
+    两套规则：
+
+    - 场景里带 `sketch_guard`（P0-33 的单元副本）：照其中 `operable` 逐项放开
+      平移／旋转／缩放，其余对象一律锁死并取消选择。
+    - 没有这一段（P0-30 的光影模板）：沿用第一关口径——主光只许平移，其余全锁。
 
     幂等：打开练习时挂一次，之后每次读场景再挂一次。学生若在偏好里关掉锁定后
     手动解锁，下一次网页检查会重新锁上——关卡边界不靠一次性的"设置"维持。
     """
     index = role_index()
+    spec = guard_spec()
+    if spec is not None:
+        return _apply_spec_guards(spec)
+
     key_light = index.get(LIGHT_ROLE)
     if key_light is None:
         raise RoleError("object_missing", "场景里找不到 key-light，无法建立关卡边界。")
@@ -262,6 +292,40 @@ def ensure_level_guards():
     key_light.lock_scale = (True, True, True)
     _apply_bounds(key_light)
     return {"lockedObjects": locked, "movableRole": LIGHT_ROLE}
+
+
+def _apply_spec_guards(spec):
+    """单元副本的边界：逐个角色照 `operable` 放开，其余锁死。"""
+    scene = _scene()
+    operable = {}
+    for item in spec.get("operable", []):
+        if isinstance(item, dict) and isinstance(item.get("role"), str):
+            operable[item["role"]] = item
+    locked = 0
+    unlocked = []
+    for obj in scene.objects:
+        role = obj.get(ROLE_ATTR)
+        rule = operable.get(role) if isinstance(role, str) else None
+        if rule is None:
+            obj.lock_location = (True, True, True)
+            obj.lock_rotation = (True, True, True)
+            obj.lock_scale = (True, True, True)
+            obj.hide_select = True
+            locked += 1
+            continue
+        obj.lock_location = (False, False, False) if rule.get("translate") else (True, True, True)
+        obj.lock_rotation = (False, False, False) if rule.get("rotate") else (True, True, True)
+        obj.lock_scale = (False, False, False) if rule.get("scale") else (True, True, True)
+        obj.hide_select = False
+        unlocked.append(role)
+        bounds = rule.get("bounds")
+        if isinstance(bounds, dict) and all(axis in bounds for axis in ("x", "y", "z")):
+            _apply_bounds(obj, bounds)
+    return {
+        "lockedObjects": locked,
+        "operableRoles": sorted(unlocked),
+        "unit": spec.get("unit"),
+    }
 
 
 def light_out_of_bounds():

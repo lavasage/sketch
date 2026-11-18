@@ -8,6 +8,9 @@
   blender -b --factory-startup --python build_studio.py -- --variant still-life
       --blend <out.blend> --render <dir> --report <out.json>
 
+  blender -b --factory-startup --python build_studio.py -- --variant units
+      --out-dir <dir> --report <out.json>
+
 三种副本：
 
   light        光影单元的课堂场景。只有立方体、球体、地面、主光、辅光、相机，
@@ -16,6 +19,9 @@
   still-life   统一静物：立方体、球体、圆柱、圆锥、衬布、台面、背景板、两盏灯、相机。
                `stillLife.objects` 里的十个 id 全在，模板身份是 `still-life` v1。
   composition  与 still-life 同场景，相机换成构图单元的起始取景（24 mm、4:3）。
+  units        三个单元的练习副本各一份：`unit-studio.blend`（全锁，只动视角）、
+               `unit-composition.blend`（只开相机朝向与焦距）、`unit-light.blend`
+               （六件套，只开主光平移）。边界写在场景的 `sketch_guard` 里。
 
 设计约束（改脚本前先看这一节）：
 
@@ -43,6 +49,8 @@ from mathutils import Euler, Quaternion
 ROLE_ATTR = "sketch_role"
 TEMPLATE_ID_ATTR = "sketch_template_id"
 TEMPLATE_VERSION_ATTR = "sketch_template_version"
+GUARD_ATTR = "sketch_guard"
+UNIT_ATTR = "sketch_unit"
 
 # P0-28 固件里的冻结姿态。四元数是权威值，欧拉角由它反算，避免手抄误差。
 FROZEN = {
@@ -110,16 +118,63 @@ FABRIC = (0.40, 0.385, 0.36, 1.0)
 WOOD = (0.20, 0.185, 0.17, 1.0)
 BACKDROP = (0.46, 0.45, 0.44, 1.0)
 
+# 单元副本的边界规则，写进 .blend 的 `sketch_guard`，由扩展的 `ensure_level_guards` 执行。
+# 口径来自 P0-31 的课程清单与两份关卡配置：
+#   studio-frame.levels.json / studio-01-walk-around  全部锁定，只动视角
+#   studio-frame.levels.json / composition-01、02      只开相机（朝向与焦距）
+#   light-unit.levels.json   / light-01-shadow-tile    只开主光平移，带世界空间边界
+STILL_ROLES = (
+    "shape-cube",
+    "shape-sphere",
+    "shape-cylinder",
+    "shape-cone",
+    "drape",
+    "table",
+    "backdrop",
+    "key-light",
+    "fill-light",
+    "camera-main",
+)
+LIGHT_ROLES = ("shape-cube", "shape-sphere", "key-light", "fill-light", "ground", "camera-main")
+GUARD_SPECS = {
+    "studio": {
+        "unit": "studio",
+        "operable": [],
+        "locked": list(STILL_ROLES),
+    },
+    "composition": {
+        "unit": "composition",
+        "operable": [
+            # 位置锁死，朝向与焦距放开：构图两关要学生自己取景，不让他们挪机位。
+            {"role": "camera-main", "translate": False, "rotate": True, "scale": False, "lens": [18, 120]}
+        ],
+        "locked": [role for role in STILL_ROLES if role != "camera-main"],
+    },
+    "light": {
+        "unit": "light",
+        "operable": [
+            {
+                "role": "key-light",
+                "translate": True,
+                "rotate": False,
+                "scale": False,
+                "bounds": {"x": [-9.0, 6.0], "y": [-4.0, 9.0], "z": [2.0, 8.0]},
+            }
+        ],
+        "locked": [role for role in LIGHT_ROLES if role != "key-light"],
+    },
+}
+
 
 def args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    parsed = {"variant": "still-life", "blend": None, "report": None, "render": None}
+    parsed = {"variant": "still-life", "blend": None, "report": None, "render": None, "out-dir": None}
     index = 0
     while index < len(argv):
         key = argv[index].lstrip("-")
         parsed[key] = argv[index + 1]
         index += 2
-    if parsed["variant"] not in ("light", "still-life", "composition"):
+    if parsed["variant"] not in ("light", "still-life", "composition", "units"):
         raise SystemExit("未知 variant：%s" % parsed["variant"])
     return parsed
 
@@ -523,6 +578,45 @@ def stamp(scene, template_id):
     scene[TEMPLATE_VERSION_ATTR] = 1
 
 
+def stamp_guard(scene, unit):
+    """把单元边界写进场景：扩展打开副本时照它上锁，不靠外部再传一份配置。"""
+    spec = GUARD_SPECS[unit]
+    scene[UNIT_ATTR] = unit
+    scene[GUARD_ATTR] = json.dumps(spec, ensure_ascii=False, sort_keys=True)
+
+
+def build_units(out_dir):
+    """三个单元的练习副本，一次生成。
+
+    明暗副本用六件套（与 P0-28 的三关、既有对照图逐位一致）；走进画室与构图副本用
+    整组十件静物。三份都写 `sketch_template_id=light`／`v1`，扩展才认得出这是课堂文档。
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    record = []
+    for unit in ("studio", "composition", "light"):
+        scene = reset_scene()
+        if unit == "light":
+            build_light(scene)
+        else:
+            build_still_life(scene, composition_camera=(unit == "composition"))
+        stamp(scene, "light")
+        stamp_guard(scene, unit)
+        document = report(scene, "unit-%s" % unit)
+        path = os.path.join(out_dir, "unit-%s.blend" % unit)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=False)
+        record.append(
+            {
+                "unit": unit,
+                "file": os.path.basename(path),
+                "guard": GUARD_SPECS[unit],
+                "objects": sorted(document["objects"]),
+                "resolution": document["resolution"],
+                "camera": document["cameras"].get("camera-main"),
+            }
+        )
+    return record
+
+
 # ---------------------------------------------------------------- 报告
 
 
@@ -593,6 +687,19 @@ def assert_frozen(document):
 
 def main():
     options = args()
+    if options["variant"] == "units":
+        if not options["out-dir"]:
+            raise SystemExit("--variant units 需要 --out-dir")
+        record = build_units(options["out-dir"])
+        if options["report"]:
+            os.makedirs(os.path.dirname(os.path.abspath(options["report"])), exist_ok=True)
+            with open(options["report"], "w", encoding="utf-8") as handle:
+                json.dump({"variant": "units", "units": record}, handle, ensure_ascii=False, indent=1)
+        print("BUILD_JSON_BEGIN")
+        print(json.dumps({"variant": "units", "units": [item["unit"] for item in record]}))
+        print("BUILD_JSON_END")
+        return
+
     scene = reset_scene()
     if options["variant"] == "light":
         template_id = build_light(scene)

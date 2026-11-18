@@ -12,3 +12,8 @@ test-results/
 
 # Blender 自动备份副本，随 .blend 保存生成，不入库。
 *.blend1
+
+# Python 字节码：场景脚本在 Blender 里跑，导入时会在同目录生成。
+__pycache__/
+*.pyc
+*.pyo
