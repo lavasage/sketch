@@ -185,6 +185,12 @@
   color: var(--pencil-hb);
   font-size: 14px;
 }
+.course-unit-body small.course-unit-levels {
+  display: block;
+  margin-top: 2px;
+  color: var(--pencil-2b);
+  font-variant-numeric: tabular-nums;
+}
 .course-unit-list li > a,
 .course-unit-done,
 .course-unit-locked {

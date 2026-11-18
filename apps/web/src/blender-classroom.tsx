@@ -7,6 +7,7 @@ import {
   gradeShadow,
   loadShadowSubmission,
   runClassroomCommand,
+  submitOutcome,
   type ShadowGrade,
 } from "./blender-classroom-live";
 import catalog from "./light-unit.levels.json";
@@ -479,6 +480,16 @@ export function LiveShadowLevel({
       const next = gradeShadow(attempt.initialSnapshot, result?.snapshot);
       setGrade(next);
       if (sound && next.passed) soundEffect("stamp");
+      // 把本次评分回填到连接器，v0.2 账本据此把用过的操作记为「掌握」。
+      // 回填失败不抹掉分数，只提示——账本晚一次同步不影响这一次的判分显示。
+      try {
+        await submitOutcome(attempt.attemptId, {
+          achieved: next.passed,
+          ...(next.stars > 0 ? { score: next.stars } : {}),
+        });
+      } catch {
+        setNotice("分数已算出，能力记录暂未同步。可重新检查一次再刷新页面。");
+      }
     });
   }
 
@@ -491,6 +502,15 @@ export function LiveShadowLevel({
       setGrade(finalGrade);
       setAttempt({ ...attempt, state: "submitted" });
       setSubmissionId(result.submissionId);
+      // 以保存时的最终评分再回填一次，确保账本记的是已确认的那一次。
+      try {
+        await submitOutcome(attempt.attemptId, {
+          achieved: finalGrade.passed,
+          ...(finalGrade.stars > 0 ? { score: finalGrade.stars } : {}),
+        });
+      } catch {
+        // 保存本身已成功；账本同步失败只影响能力视图，不回滚保存。
+      }
       onSaved(finalGrade.stars);
       setNotice(
         finalGrade.passed ? "练习和复盘已保存到这台电脑。" : "已保存，最终场景未达到过关条件。",

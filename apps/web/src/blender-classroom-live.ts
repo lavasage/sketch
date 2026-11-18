@@ -57,6 +57,17 @@ export function createShadowAttempt(restartFromAttemptId?: string) {
   });
 }
 
+/** 评分后回填本次尝试的过关结果，供 v0.2 能力账本判定「掌握」。缺图或落盘失败不影响判分。 */
+export async function submitOutcome(
+  attemptId: string,
+  outcome: { achieved: boolean; score?: number },
+) {
+  return requestLocal<{ outcome?: { achieved: boolean; score: number | null } }>(
+    `/attempts/${encodeURIComponent(attemptId)}/outcome`,
+    outcome,
+  );
+}
+
 type Receipt = {
   state: "queued" | "running" | "failed" | "succeeded";
   error?: { code: string; message: string };

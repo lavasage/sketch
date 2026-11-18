@@ -392,6 +392,7 @@ export function UnitPage({
                 stageIndex: -1,
                 stageId: null,
                 frames: [],
+                passedLessons: [],
               }
             }
           />
@@ -406,6 +407,7 @@ export function UnitPage({
                 stageIndex: -1,
                 stageId: null,
                 frames: [],
+                passedLessons: [],
               }
             }
           />

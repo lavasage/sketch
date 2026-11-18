@@ -1,5 +1,5 @@
-import { bestSavedShadowStars, classroomStatus } from "../blender-classroom-live";
-import { furthestStage } from "./course-data";
+import { classroomStatus, requestLocal } from "../blender-classroom-live";
+import { furthestStage, units } from "./course-data";
 
 /** 连接器未就绪时全部返回空账本，页面按「未掌握」的淡线轮廓渲染。 */
 
@@ -26,6 +26,8 @@ export type Progress = {
   stageIndex: number;
   stageId: string | null;
   frames: FrameView[];
+  /** 已过关的关卡 id（来自读课程清单的 do.level），与「单元完成」分开。 */
+  passedLessons: string[];
 };
 
 const localApi = "/local-blender/v1";
@@ -95,18 +97,60 @@ async function loadMyFrames(
   }
 }
 
+/** 课程清单里 A 期单元的 do 关卡 id。完成口径以此为准，不在前端写死关卡数。 */
+function aPhaseDoLessons(): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  for (const unit of units) {
+    if (unit.phase !== "A") continue;
+    const levels = (unit.steps?.do ?? []).map((entry) => entry.level);
+    result.set(unit.id, levels);
+  }
+  return result;
+}
+
+/**
+ * 已过关的关卡。save() 只在评分 passed 时写入，故有提交记录即算该关过关。
+ * 当前连接器仅接受已接入关卡的 lessonId 查询；其余关卡（明暗 02/03、两新单元）尚未接入
+ * 真实实练，无成绩可查，不计过关。待连接器扩展后按同一口径补充，不在前端臆造成绩。
+ */
+async function loadPassedLessons(): Promise<string[]> {
+  const firstLightLesson = units.find((unit) => unit.id === "light")?.steps?.do?.[0]?.level;
+  if (!firstLightLesson) return [];
+  try {
+    const body = await requestLocal<{ submissions: unknown[] }>(
+      `/submissions?lessonId=${encodeURIComponent(firstLightLesson)}`,
+    );
+    return Array.isArray(body?.submissions) && body.submissions.length > 0
+      ? [firstLightLesson]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function loadProgress(): Promise<Progress> {
   // 先做一次连接探测；连接器不在时不再发出后续请求，避免控制台反复报错。
   const status = await classroomStatus().catch(() => undefined);
   if (!status) {
-    return { completedUnits: [], ledger: [], stageIndex: -1, stageId: null, frames: [] };
+    return {
+      completedUnits: [],
+      ledger: [],
+      stageIndex: -1,
+      stageId: null,
+      frames: [],
+      passedLessons: [],
+    };
   }
-  const [ledger, frames, shadowStars] = await Promise.all([
+  const [ledger, frames, passedLessons] = await Promise.all([
     loadLedger(),
     loadMyFrames(status),
-    bestSavedShadowStars().catch(() => 0),
+    loadPassedLessons(),
   ]);
-  const completedUnits = shadowStars > 0 ? ["light"] : [];
+  const passed = new Set(passedLessons);
+  // 单元完成 = 课程清单里该单元的全部 do 关卡都过关；只过部分关卡不算完成。
+  const completedUnits = [...aPhaseDoLessons().entries()]
+    .filter(([, levels]) => levels.length > 0 && levels.every((id) => passed.has(id)))
+    .map(([id]) => id);
   const stage = furthestStage(completedUnits);
   return {
     completedUnits,
@@ -114,6 +158,7 @@ export async function loadProgress(): Promise<Progress> {
     stageIndex: stage.index,
     stageId: stage.stage?.id ?? null,
     frames,
+    passedLessons,
   };
 }
 

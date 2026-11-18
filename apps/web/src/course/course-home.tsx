@@ -25,6 +25,7 @@ export function CourseHome() {
   }, []);
 
   const completed = progress?.completedUnits ?? [];
+  const passedLessons = progress?.passedLessons ?? [];
   const stageIndex = progress?.stageIndex ?? -1;
   const stageTitle = drawingStages[Math.max(stageIndex, 1)]?.title ?? drawingStages[1]?.title;
   const resume = nextUnit(completed);
@@ -73,6 +74,8 @@ export function CourseHome() {
               const done = completed.includes(unit.id);
               const open = unit.phase === "A";
               const current = resume?.id === unit.id;
+              const doLevels = (unit.steps?.do ?? []).map((entry) => entry.level);
+              const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
               return (
                 <li key={unit.id} data-state={done ? "done" : current ? "current" : "locked"}>
                   <span className="course-unit-index">
@@ -84,6 +87,12 @@ export function CourseHome() {
                     <small>
                       {pagesLabel(unit.slides)} · 约 {unit.minutes} 分钟
                     </small>
+                    {doLevels.length > 0 && (
+                      <small className="course-unit-levels">
+                        关卡 {passedCount}/{doLevels.length} 过关
+                        {!done && passedCount > 0 && "（单元尚未全部完成）"}
+                      </small>
+                    )}
                   </div>
                   {done ? (
                     <span className="course-unit-done">已学</span>
