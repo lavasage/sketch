@@ -136,6 +136,11 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
 
   if (!compare) return <p className="course-note">这一单元的对照素材尚未接入。</p>;
 
+  const threeViews = compare.mine === "three-views";
+  const mineLabel = threeViews ? "我的三张观察位置" : "我的取景画面";
+  const emptyHint = threeViews
+    ? "在真实 Blender 中绕静物拍下三个观察位置后，画面会回传到这里。"
+    : "在真实 Blender 中完成一次「检查」后，画面会回传到这里。";
   const currentIndex = frames.length ? Math.min(active, frames.length - 1) : 0;
   const current = frames[currentIndex];
 
@@ -153,11 +158,11 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                 onClick={() => setZoomed(true)}
                 aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
               >
-                <img src={current.url} alt="我的画面" />
+                <img src={current.url} alt={mineLabel} />
                 <span className="unit-frame-zoomhint">点图放大</span>
               </button>
               {frames.length > 1 && (
-                <div className="unit-frame-strip" role="group" aria-label="过关前后画面切换">
+                <div className="unit-frame-strip" role="group" aria-label={`${mineLabel} · 前后切换`}>
                   {frames.map((frame, index) => (
                     <button
                       type="button"
@@ -173,15 +178,17 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                   ))}
                 </div>
               )}
-              <figcaption>我的画面 · 第 {currentIndex + 1} 次检查</figcaption>
+              <figcaption>
+                {mineLabel} · 第 {currentIndex + 1} 次检查
+              </figcaption>
             </>
           ) : (
             <>
               <div className="unit-frame-empty">
-                <span>我的画面</span>
-                <p>在真实 Blender 中完成一次「检查」后，画面会回传到这里。</p>
+                <span>{mineLabel}</span>
+                <p>{emptyHint}</p>
               </div>
-              <figcaption>我的画面</figcaption>
+              <figcaption>{mineLabel}</figcaption>
             </>
           )}
         </figure>
@@ -206,17 +213,19 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           className="frame-lightbox"
           role="dialog"
           aria-modal="true"
-          aria-label="放大的我的画面"
+          aria-label={`放大的${mineLabel}`}
           onClick={() => setZoomed(false)}
         >
           <div className="frame-lightbox-paper course-sheet" onClick={(event) => event.stopPropagation()}>
             <header>
-              <p>我的画面 · 第 {currentIndex + 1} 次检查</p>
+              <p>
+                {mineLabel} · 第 {currentIndex + 1} 次检查
+              </p>
               <button type="button" className="course-secondary" onClick={() => setZoomed(false)}>
                 收起
               </button>
             </header>
-            <img src={current.url} alt="放大的我的画面" />
+            <img src={current.url} alt={`放大的${mineLabel}`} />
             {frames.length > 1 && (
               <div className="frame-lightbox-nav" role="group" aria-label="前后画面切换">
                 <button
