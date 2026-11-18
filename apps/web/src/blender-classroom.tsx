@@ -34,10 +34,6 @@ function readView(): View {
   return { page: "map" };
 }
 
-function formatTime(seconds: number) {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 function imageFor(level: Level, state: "start" | "solved") {
   return `${assets}/levels/${level.id}-${state}.jpg`;
 }
@@ -398,7 +394,13 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
   );
 }
 
-function LiveShadowLevel({ sound, onSaved }: { sound: boolean; onSaved: (stars: number) => void }) {
+export function LiveShadowLevel({
+  sound,
+  onSaved,
+}: {
+  sound: boolean;
+  onSaved: (stars: number) => void;
+}) {
   const level = levels[0]!;
   const [attempt, setAttempt] = useState<AttemptView>();
   const [grade, setGrade] = useState<ShadowGrade>();

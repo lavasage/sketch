@@ -8,7 +8,7 @@ export default defineConfig({
   preview: { host: "127.0.0.1" },
   server: {
     host: "127.0.0.1",
-    port: Number(process.env.SKETCH_WEB_PORT ?? "5173"),
+    port: Number(process.env.SKETCH_WEB_PORT ?? "5189"),
     strictPort: true,
     proxy: {
       "/api": {

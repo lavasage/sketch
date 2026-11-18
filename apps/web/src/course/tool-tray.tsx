@@ -1,0 +1,103 @@
+import { useEffect, useRef, useState } from "react";
+import { skills, type Skill } from "./course-data";
+import { skillStatus, type LedgerEntry } from "./progress";
+
+/** 工具卡：第一次需要某项能力时弹出，快捷键、菜单路径与 3 秒笔迹动画都来自 skills.json。 */
+export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const panel = dialog.current;
+    if (!panel) return;
+    panel.showModal();
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && panel?.open) {
+        event.preventDefault();
+        panel.close();
+      }
+    }
+    function onOutsideClick(event: MouseEvent) {
+      if (panel?.open && event.target === panel) panel.close();
+    }
+    panel.addEventListener("keydown", onKeyDown);
+    panel.addEventListener("click", onOutsideClick);
+    panel.addEventListener("close", onClose, { once: true });
+    return () => {
+      panel.removeEventListener("keydown", onKeyDown);
+      panel.removeEventListener("click", onOutsideClick);
+      panel.removeEventListener("close", onClose);
+    };
+  }, [onClose]);
+
+  return (
+    <dialog className="tool-card" ref={dialog} aria-labelledby="tool-card-title">
+      <div className="tool-card-paper">
+        <header>
+          <span className="tool-card-kicker">工具卡 · Blender</span>
+          <h2 id="tool-card-title">{skill.name}</h2>
+          <button type="button" className="game-text-button" onClick={onClose}>
+            合上
+          </button>
+        </header>
+        <svg className="tool-card-demo" viewBox="0 0 320 120" aria-hidden="true">
+          <path className="tool-card-demo-base" d="M28 86 118 62l70 26-92 28z" />
+          <path className="tool-card-demo-draw" d="M28 86 118 62l70 26-92 28z" />
+          <path
+            className="tool-card-demo-draw tool-card-demo-draw-late"
+            d="M188 88c22-30 58-30 80 0-22 20-58 20-80 0Z"
+          />
+        </svg>
+        <p className="tool-card-note">{skill.card}</p>
+        <dl className="tool-card-facts">
+          <div>
+            <dt>快捷键</dt>
+            <dd>{skill.keys}</dd>
+          </div>
+          <div>
+            <dt>菜单路径</dt>
+            <dd>{skill.menu}</dd>
+          </div>
+        </dl>
+      </div>
+    </dialog>
+  );
+}
+
+/** 主页画纸下沿的画具托盘。状态来自连接器账本，不在前端写死掌握情况。 */
+export function ToolTray({ ledger }: { ledger: readonly LedgerEntry[] }) {
+  const [open, setOpen] = useState<Skill>();
+  const known = skills.filter((skill) => skillStatus(ledger, skill.id) !== "unseen");
+
+  return (
+    <section className="tool-tray" aria-labelledby="tool-tray-title">
+      <header>
+        <h2 id="tool-tray-title">工具托盘</h2>
+        <p>
+          已会用 {known.length} / {skills.length} 项。点开可复习；淡线轮廓是还没用过的画具。
+        </p>
+      </header>
+      <ul className="tool-tray-list">
+        {skills.map((skill) => {
+          const status = skillStatus(ledger, skill.id);
+          const usable = status !== "unseen";
+          return (
+            <li key={skill.id} data-status={status}>
+              <button
+                type="button"
+                className="tool-tray-item"
+                disabled={!usable}
+                aria-label={`${skill.name}${usable ? `，${status === "proficient" ? "熟练" : status === "mastered" ? "掌握" : "见过"}` : "，未掌握"}`}
+                onClick={() => setOpen(skill)}
+              >
+                <span className="tool-tray-glyph" aria-hidden="true" />
+                <span className="tool-tray-name">{skill.name}</span>
+                {status === "proficient" && <span className="tool-tray-mark">熟练</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {open && <ToolCard skill={open} onClose={() => setOpen(undefined)} />}
+    </section>
+  );
+}
