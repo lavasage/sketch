@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BlenderClassroom } from "./blender-classroom";
 import { BlenderLessons } from "./blender-lessons";
@@ -7,45 +8,83 @@ import { UnitPage } from "./course/unit-page";
 /**
  * 课程网页入口。网页工作室与浏览器模拟关卡已按 P0-32 删除；
  * 实练只在学生本机的真实 Blender 中进行。
+ *
+ * 路由是 React 状态：hash 变化必须触发重新渲染，否则链接看起来能点、
+ * 地址栏也会变，但页面停在原地。
  */
 
 const unitStepIds = ["read", "look", "do", "compare", "gain"] as const;
 type UnitStepId = (typeof unitStepIds)[number];
 
-// 旧地址落到现在的课程页：#preview/n、#level/n 归明暗单元实练，#map 归主页。
-function normalizeHash() {
+type Route =
+  | { kind: "home" }
+  | { kind: "library" }
+  | { kind: "classroom" }
+  | { kind: "unit"; unitId: string; step: UnitStepId };
+
+function readRoute(): Route {
+  const raw = window.location.hash;
+
+  // 旧试玩链接落到明暗单元实练；教室内部的 #map / #level/n 必须保留。
+  if (/^#preview\/[1-3]$/.test(raw)) {
+    const url = new URL(window.location.href);
+    url.hash = "#/unit/light/do";
+    window.history.replaceState(null, "", url);
+  }
+
   const hash = window.location.hash;
-  let next = hash;
-  if (/^#(preview|level)\/[1-3]$/.test(hash)) next = "#/unit/light/do";
-  else if (hash === "#map") next = "#/";
-  if (next === hash) return;
-  const url = new URL(window.location.href);
-  url.hash = next;
-  window.history.replaceState(null, "", url);
+  const query = new URLSearchParams(window.location.search);
+
+  // 资料库用独立视图，课件章节 hash 由资料库组件自己消费。
+  if (query.get("view") === "library" || /^#(volume|perspective|light|material)$/.test(hash))
+    return { kind: "library" };
+
+  // 准备工具页保留教室自己的 #map / #level/n 内部路由。
+  if (/^#(prepare|map|level\/[1-3])$/.test(hash)) return { kind: "classroom" };
+
+  const unit = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?$/.exec(hash);
+  if (unit)
+    return {
+      kind: "unit",
+      unitId: unit[1] ?? "",
+      step: unitStepIds.find((id) => id === unit[2]) ?? "read",
+    };
+
+  return { kind: "home" };
+}
+
+function App() {
+  const [route, setRoute] = useState<Route>(readRoute);
+
+  useEffect(() => {
+    const navigate = () => setRoute(readRoute());
+    window.addEventListener("hashchange", navigate);
+    window.addEventListener("popstate", navigate);
+    return () => {
+      window.removeEventListener("hashchange", navigate);
+      window.removeEventListener("popstate", navigate);
+    };
+  }, []);
+
+  switch (route.kind) {
+    case "library":
+      return <BlenderLessons />;
+    case "classroom":
+      return <BlenderClassroom />;
+    case "unit":
+      // 地址栏步骤变化时重新挂载，让 initialStep 生效。
+      return (
+        <UnitPage
+          key={`${route.unitId}/${route.step}`}
+          unitId={route.unitId}
+          initialStep={route.step}
+        />
+      );
+    default:
+      return <CourseHome />;
+  }
 }
 
 document.title = "素描场景";
 const root = document.getElementById("root");
-if (root) {
-  normalizeHash();
-  window.addEventListener("hashchange", normalizeHash);
-
-  const query = new URLSearchParams(window.location.search);
-  const hash = window.location.hash;
-  const library =
-    query.get("view") === "library" || /^#(volume|perspective|light|material)$/.test(hash);
-  const unit = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?$/.exec(hash);
-  const initialStep = unitStepIds.find((id) => id === unit?.[2]) ?? "read";
-
-  createRoot(root).render(
-    library ? (
-      <BlenderLessons />
-    ) : hash === "#prepare" ? (
-      <BlenderClassroom />
-    ) : unit ? (
-      <UnitPage unitId={unit[1] ?? ""} initialStep={initialStep as UnitStepId} />
-    ) : (
-      <CourseHome />
-    ),
-  );
-}
+if (root) createRoot(root).render(<App />);

@@ -758,10 +758,11 @@ export function BlenderClassroom() {
     <main className="blender-game">
       <header className="game-header">
         <div className="game-wrap game-header-inner">
-          <a className="game-brand" href="#map">
+          <a className="game-brand" href="#/">
             素描场景
           </a>
           <nav aria-label="课堂导航">
+            <a href="#/">课程主页</a>
             <a href="#map" aria-current={view.page !== "prepare" ? "page" : undefined}>
               关卡地图
             </a>

@@ -157,6 +157,7 @@ export function BlenderLessons() {
   return (
     <main className="blender-course">
       <header className="blender-header">
+        <a href="/">课程主页</a>
         <a href={classroom}>返回关卡地图</a>
         <span>素描资料库 · Blender 4.5 LTS</span>
       </header>

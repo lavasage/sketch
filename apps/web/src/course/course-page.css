@@ -268,17 +268,19 @@
 }
 
 .tool-card {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
   width: min(560px, calc(100vw - 40px));
   max-height: 90vh;
+  margin: 0;
   padding: 0;
   border: var(--line) solid var(--pencil-8b);
   border-radius: var(--radius-0);
   background: transparent;
   color: var(--pencil-4b);
   box-shadow: 8px 8px 0 var(--paper-shade);
-}
-.tool-card::backdrop {
-  background: rgb(35 32 29 / 28%);
+  z-index: 20;
 }
 .tool-card-paper {
   padding: 28px 32px 32px;

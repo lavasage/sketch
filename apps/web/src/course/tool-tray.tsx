@@ -5,11 +5,14 @@ import { skillStatus, type LedgerEntry } from "./progress";
 /** 工具卡：第一次需要某项能力时弹出，快捷键、菜单路径与 3 秒笔迹动画都来自 skills.json。 */
 export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     const panel = dialog.current;
     if (!panel) return;
-    panel.showModal();
+    // 非模态：工具卡只是浮在纸面上的一张卡片，不能拿遮罩拦住整页点击。
+    panel.show();
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape" && panel?.open) {
         event.preventDefault();
@@ -17,17 +20,22 @@ export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void
       }
     }
     function onOutsideClick(event: MouseEvent) {
-      if (panel?.open && event.target === panel) panel.close();
+      if (panel?.open && event.target instanceof Node && !panel.contains(event.target))
+        panel.close();
     }
-    panel.addEventListener("keydown", onKeyDown);
-    panel.addEventListener("click", onOutsideClick);
-    panel.addEventListener("close", onClose, { once: true });
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onOutsideClick);
+    function onDialogClose() {
+      closeRef.current();
+    }
+    panel.addEventListener("close", onDialogClose, { once: true });
     return () => {
-      panel.removeEventListener("keydown", onKeyDown);
-      panel.removeEventListener("click", onOutsideClick);
-      panel.removeEventListener("close", onClose);
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onOutsideClick);
+      panel.removeEventListener("close", onDialogClose);
+      if (panel.open) panel.close();
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <dialog className="tool-card" ref={dialog} aria-labelledby="tool-card-title">
