@@ -108,9 +108,19 @@ COMPOSITION_CAMERA = {
     "sensor": 36.0,
 }
 
-TABLE = {"size": (21.0, 21.0, 0.9), "center": (0.0, 0.0, 0.0)}
+# 台面与背景纸要够宽：走进画室的三个视角绕到侧面（75°）时，窄台面会露出边沿。
+# 只有一面后墙时，侧面视角越过台面尽头就是空场，台面的厚度还会在画面上切出一道台阶；
+# 所以背景纸做成 U 形围合（后墙 + 左右侧墙），三个方位看到的后景都是连续纸面。
+TABLE = {"size": (52.0, 52.0, 0.9), "center": (0.0, 0.0, 0.0)}
 BACKDROP_Y = 7.2
-DRAPE = {"x": (-30.0, 30.0), "flat": (-6.0, 7.2), "radius": 0.0, "amp": 0.008}
+BACKDROP_HALF_WIDTH = 26.0
+BACKDROP_SIDE_X = 22.0
+BACKDROP_FRONT_Y = -14.0
+BACKDROP_HEIGHT = 20.0
+# 衬布两侧收到侧墙以内（±21.5）：铺到台面边沿之外会悬在空中，侧面视角就是那条台阶。
+# amp 不能再大：褶子是沿 x 的整条正弦，振幅一过 0.01 就在台面上压出几道贯通斜带，
+# 看着像拼起来的纸板。布纹要多明显，得连褶子形状一起重做，等视觉口径定了再动。
+DRAPE = {"x": (-21.5, 21.5), "flat": (-6.0, 7.2), "radius": 0.0, "amp": 0.008}
 
 PAPER = (0.29, 0.285, 0.27, 1.0)
 PLASTER = (0.54, 0.53, 0.49, 1.0)
@@ -400,15 +410,35 @@ def mesh_drape(name, x, flat, radius, amp, columns=64, rows=32):
     return mesh
 
 
-def mesh_backdrop(name, half_width, height, y):
+def mesh_backdrop(name, half_width, side_x, back_y, front_y, height):
+    """背景纸：后墙加左右两面侧墙，合成一个网格。
+
+    单面后墙只能挡住正后方。相机绕到侧面（75°）时，画面左侧越过台面尽头就是空场，
+    台面厚度在那里切出一道台阶，看着像布景穿帮。围成 U 形后三个方位都有纸面兜住，
+    墙角也是真的墙角。
+
+    三个面放进同一个物体：单元副本按 `sketch_role` 锁物体，墙多一块不该多锁一次，
+    锁物体数量与 `STILL_ROLES` 的对应关系保持不变。
+    """
     verts = [
-        (-half_width, y, 0.0),
-        (half_width, y, 0.0),
-        (half_width, y, height),
-        (-half_width, y, height),
+        # 后墙，法线朝 -Y（朝静物）
+        (-half_width, back_y, 0.0),
+        (half_width, back_y, 0.0),
+        (half_width, back_y, height),
+        (-half_width, back_y, height),
+        # 左墙，法线朝 +X
+        (-side_x, front_y, 0.0),
+        (-side_x, back_y, 0.0),
+        (-side_x, back_y, height),
+        (-side_x, front_y, height),
+        # 右墙，法线朝 -X
+        (side_x, back_y, 0.0),
+        (side_x, front_y, 0.0),
+        (side_x, front_y, height),
+        (side_x, back_y, height),
     ]
     mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(verts, [], [(0, 1, 2, 3)])
+    mesh.from_pydata(verts, [], [(0, 1, 2, 3), (4, 5, 6, 7), (8, 9, 10, 11)])
     mesh.update()
     return mesh
 
@@ -540,7 +570,14 @@ def build_still_life(scene, composition_camera=False):
 
     backdrop = link(
         scene,
-        mesh_backdrop("Backdrop", 14.0, 8.0, BACKDROP_Y),
+        mesh_backdrop(
+            "Backdrop",
+            BACKDROP_HALF_WIDTH,
+            BACKDROP_SIDE_X,
+            BACKDROP_Y,
+            BACKDROP_FRONT_Y,
+            BACKDROP_HEIGHT,
+        ),
         "Backdrop",
         "backdrop",
         backdrop_material,
