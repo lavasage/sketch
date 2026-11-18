@@ -40,7 +40,15 @@ export const experiments: Record<LessonId, Experiment> = {
     correct: 2,
     controls: [
       { key: "focal", label: "焦距", unit: " mm", min: 23, max: 60, step: 1 },
-      { key: "distance", label: "相机距离", unit: " m", min: 4.5, max: 10, step: 0.5, precision: 1 },
+      {
+        key: "distance",
+        label: "相机距离",
+        unit: " m",
+        min: 4.5,
+        max: 10,
+        step: 0.5,
+        precision: 1,
+      },
     ],
     direction: "相机距离保持在 7 m，只改变焦距。再把焦距复位，试试改变相机距离。",
     ready: (values) =>
@@ -53,7 +61,15 @@ export const experiments: Record<LessonId, Experiment> = {
     choices: ["转向左侧", "转向右侧", "停在原位置"],
     correct: 0,
     controls: [
-      { key: "lightX", label: "主光横向位置", unit: " m", min: -5, max: 5, step: 0.5, precision: 1 },
+      {
+        key: "lightX",
+        label: "主光横向位置",
+        unit: " m",
+        min: -5,
+        max: 5,
+        step: 0.5,
+        precision: 1,
+      },
     ],
     direction: "把主光移到 +2.0 m 或更右，观察方体受光面和地面投影。",
     ready: (values) => values.lightX >= 2,
@@ -65,7 +81,15 @@ export const experiments: Record<LessonId, Experiment> = {
     choices: ["更集中、边缘更硬", "更宽、边缘更柔", "保持同样的宽度和边缘"],
     correct: 1,
     controls: [
-      { key: "roughness", label: "左球粗糙度", unit: "", min: 0.1, max: 0.9, step: 0.05, precision: 2 },
+      {
+        key: "roughness",
+        label: "左球粗糙度",
+        unit: "",
+        min: 0.1,
+        max: 0.9,
+        step: 0.05,
+        precision: 2,
+      },
     ],
     direction: "把左球从 0.15 调到 0.55 以上，比较两球和初始画面的高光。",
     ready: (values) => values.roughness >= 0.55,

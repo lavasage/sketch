@@ -83,7 +83,11 @@ export function createExperimentScene(lesson: LessonId, values: ExperimentValues
     case "volume": {
       const elevation = (values.elevation * Math.PI) / 180;
       const radius = 6.6 * Math.cos(elevation);
-      placeCamera(scene, [radius * 0.25, target[1] + 6.6 * Math.sin(elevation), radius * 0.968], 37);
+      placeCamera(
+        scene,
+        [radius * 0.25, target[1] + 6.6 * Math.sin(elevation), radius * 0.968],
+        37,
+      );
       objects.push(
         primitive("box", "box", [-1.35, -0.06, 0], "clay"),
         primitive("sphere", "sphere", [0, 0, 0], "clay"),

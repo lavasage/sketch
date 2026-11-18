@@ -1,6 +1,11 @@
 import { SceneViewport } from "@sketch/viewport";
 import { useMemo, useState } from "react";
-import { createExperimentScene, experimentDefaults, perspectiveDepth, type ExperimentValues } from "./blender-experiment-scene";
+import {
+  createExperimentScene,
+  experimentDefaults,
+  perspectiveDepth,
+  type ExperimentValues,
+} from "./blender-experiment-scene";
 import { experiments } from "./i18n/blender-experiments-zh-CN";
 import type { LessonId } from "./i18n/blender-zh-CN";
 
@@ -24,7 +29,8 @@ export function BlenderExperiment({ lesson }: { lesson: LessonId }) {
   const attempt = attempts[lesson] ?? initialAttempt;
   const values = attempt.reference ? experimentDefaults : attempt.values;
   const scene = useMemo(() => createExperimentScene(lesson, values), [lesson, values]);
-  const canCheck = !attempt.reference && attempt.prediction !== null && experiment.ready(attempt.values);
+  const canCheck =
+    !attempt.reference && attempt.prediction !== null && experiment.ready(attempt.values);
   const ratio = (values.distance + perspectiveDepth) / (values.distance - perspectiveDepth);
 
   function update(patch: Partial<Attempt>) {
@@ -47,13 +53,22 @@ export function BlenderExperiment({ lesson }: { lesson: LessonId }) {
         <div className="blender-lab-caption">
           <p>
             {experiment.sceneLabel}
-            {lesson === "perspective" && `。近物约为远物的 ${ratio.toFixed(2)} 倍（按物体中心深度估算）。`}
+            {lesson === "perspective" &&
+              `。近物约为远物的 ${ratio.toFixed(2)} 倍（按物体中心深度估算）。`}
           </p>
           <div role="group" aria-label="画面对照">
-            <button type="button" aria-pressed={attempt.reference} onClick={() => update({ reference: true })}>
+            <button
+              type="button"
+              aria-pressed={attempt.reference}
+              onClick={() => update({ reference: true })}
+            >
               初始画面
             </button>
-            <button type="button" aria-pressed={!attempt.reference} onClick={() => update({ reference: false })}>
+            <button
+              type="button"
+              aria-pressed={!attempt.reference}
+              onClick={() => update({ reference: false })}
+            >
               实验画面
             </button>
           </div>
@@ -96,7 +111,10 @@ export function BlenderExperiment({ lesson }: { lesson: LessonId }) {
                   aria-valuetext={display}
                   onChange={(event) =>
                     update({
-                      values: { ...attempt.values, [control.key]: event.currentTarget.valueAsNumber },
+                      values: {
+                        ...attempt.values,
+                        [control.key]: event.currentTarget.valueAsNumber,
+                      },
                       checked: false,
                     })
                   }
@@ -108,15 +126,26 @@ export function BlenderExperiment({ lesson }: { lesson: LessonId }) {
         <div className="blender-lab-verify">
           <h3>3. 验证结果</h3>
           <div className="blender-lab-buttons">
-            <button type="button" className="accent" disabled={!canCheck} onClick={() => update({ checked: true })}>
+            <button
+              type="button"
+              className="accent"
+              disabled={!canCheck}
+              onClick={() => update({ checked: true })}
+            >
               验证我的预测
             </button>
-            <button type="button" onClick={() => update(initialAttempt)}>复位</button>
+            <button type="button" onClick={() => update(initialAttempt)}>
+              复位
+            </button>
           </div>
           <div role="status" className="blender-lab-feedback">
             {attempt.checked && (
               <p>
-                <strong>{attempt.prediction === experiment.correct ? "预测与实验一致。" : "再仔细比较初始画面与实验画面。"}</strong>{" "}
+                <strong>
+                  {attempt.prediction === experiment.correct
+                    ? "预测与实验一致。"
+                    : "再仔细比较初始画面与实验画面。"}
+                </strong>{" "}
                 {experiment.explanation}
               </p>
             )}
