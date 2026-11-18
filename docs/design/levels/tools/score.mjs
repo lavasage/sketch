@@ -20,7 +20,6 @@
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale3 = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = (a) => {
   const l = Math.hypot(a[0], a[1], a[2]);
@@ -421,14 +420,6 @@ const BASE = {
       scale: [1, 1, 1],
       light: { energy: 130, size: 4 },
     },
-  },
-};
-
-const SCENE = {
-  groundPlaneZ: 0,
-  objects: {
-    "shape-cube": { bounds: { halfExtents: [1, 1, 1] } },
-    "shape-sphere": { bounds: { radius: 1 } },
   },
 };
 

@@ -1246,11 +1246,10 @@ describe("检查画面回传 v0.2", () => {
   it("视口图不在给定路径上就拒收", async () => {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
-    await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "read_scene" },
-    );
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId: nextId(),
+      type: "read_scene",
+    });
     const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,

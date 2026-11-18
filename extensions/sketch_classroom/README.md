@@ -35,11 +35,11 @@
 
 ## 它做了什么
 
-| 部分 | 说明 |
-| --- | --- |
-| `api.py` | 只用标准库的 HTTP 客户端，环回地址不走系统代理 |
-| `roles.py` | 按稳定标签找对象、世界变换、模板身份、练习文档 |
-| `runner.py` | 轮询线程（只搬数据）+ 主线程执行指令（唯一碰 `bpy` 的地方） |
+| 部分          | 说明                                                                            |
+| ------------- | ------------------------------------------------------------------------------- |
+| `api.py`      | 只用标准库的 HTTP 客户端，环回地址不走系统代理                                  |
+| `roles.py`    | 按稳定标签找对象、世界变换、模板身份、练习文档                                  |
+| `runner.py`   | 轮询线程（只搬数据）+ 主线程执行指令（唯一碰 `bpy` 的地方）                     |
 | `__init__.py` | 偏好、配对/断开/同步/定位四个操作、配对弹窗、顶部「课堂」菜单、侧栏面板、计时器 |
 
 指令只有四种：`open_exercise`、`read_scene`、`select_key_light`、`save_submission`。
@@ -49,11 +49,11 @@
 
 对象显示名学生会改，唯一可信的是 `.blend` 里的自定义属性：
 
-| 字段 | 位置 | 值 |
-| --- | --- | --- |
-| `sketch_template_id` | 场景 | `light` |
-| `sketch_template_version` | 场景 | `1` |
-| `sketch_role` | 对象 | `key-light` / `camera-main` / `shape-cube` / `shape-sphere` |
+| 字段                      | 位置 | 值                                                          |
+| ------------------------- | ---- | ----------------------------------------------------------- |
+| `sketch_template_id`      | 场景 | `light`                                                     |
+| `sketch_template_version` | 场景 | `1`                                                         |
+| `sketch_role`             | 对象 | `key-light` / `camera-main` / `shape-cube` / `shape-sphere` |
 
 写标签用：
 

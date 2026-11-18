@@ -169,9 +169,6 @@ export function emptyState(): ConnectorState {
   };
 }
 
-/** 去重 ID 只留最近这批，防止长实练把状态文件撑大。 */
-const MAX_EVENT_IDS = 4000;
-
 const stateFileName = "state.json";
 const lockFileName = "connector.lock";
 

@@ -134,7 +134,7 @@ export class ProtocolError extends Error {
   }
 }
 
-/** 协议枚举之外的状态（405 等），只在 HTTP 层出现，不进入协议体。 */export class HttpError extends Error {
+/** 协议枚举之外的状态（405 等），只在 HTTP 层出现，不进入协议体。 */ export class HttpError extends Error {
   readonly status: number;
 
   constructor(status: number, message: string) {
@@ -187,7 +187,11 @@ export function parseFrameReport(value: unknown): FrameReport {
   if (typeof path !== "string" || path === "") {
     fail(400, "invalid_request", "视口图的 path 不能为空。");
   }
-  for (const [name, item] of [["width", width], ["height", height], ["bytes", bytes]] as const) {
+  for (const [name, item] of [
+    ["width", width],
+    ["height", height],
+    ["bytes", bytes],
+  ] as const) {
     if (typeof item !== "number" || !Number.isInteger(item) || item <= 0) {
       fail(400, "invalid_request", `视口图的 ${name} 必须是正整数。`);
     }
@@ -195,9 +199,14 @@ export function parseFrameReport(value: unknown): FrameReport {
   if (typeof captureMs !== "number" || !Number.isFinite(captureMs) || captureMs < 0) {
     fail(400, "invalid_request", "视口图的 captureMs 必须是非负数。");
   }
-  return { path, width: width as number, height: height as number, bytes: bytes as number, captureMs };
+  return {
+    path,
+    width: width as number,
+    height: height as number,
+    bytes: bytes as number,
+    captureMs,
+  };
 }
-
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** `C:\dir\file.blend` 或 `C:/dir/file.blend`，与 schema 的 managedWindowsFilePath 一致。 */
@@ -371,7 +380,9 @@ export const capabilityIdPattern = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*$/;
 export const MAX_CAPABILITY_EVENTS = 200;
 
 export function isAcceptedProtocolVersion(value: unknown): value is AcceptedProtocolVersion {
-  return typeof value === "string" && (ACCEPTED_PROTOCOL_VERSIONS as readonly string[]).includes(value);
+  return (
+    typeof value === "string" && (ACCEPTED_PROTOCOL_VERSIONS as readonly string[]).includes(value)
+  );
 }
 
 export function isCapabilityId(value: unknown): value is string {

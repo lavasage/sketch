@@ -99,6 +99,7 @@
             "attempt_not_found",
             "command_not_found",
             "submission_not_found",
+            "frame_not_found",
             "request_conflict",
             "extension_busy",
             "attempt_not_connected",
@@ -140,7 +141,7 @@
       "required": ["protocolVersion", "expiresAt"],
       "properties": {
         "protocolVersion": {
-          "const": "0.1"
+          "enum": ["0.1", "0.2"]
         },
         "expiresAt": {
           "type": "string",
@@ -259,7 +260,7 @@
       "required": ["protocolVersion", "blender", "extension", "attempt"],
       "properties": {
         "protocolVersion": {
-          "const": "0.1"
+          "enum": ["0.1", "0.2"]
         },
         "blender": {
           "type": "object",
@@ -824,13 +825,95 @@
       "maxLength": 1024,
       "pattern": "^[A-Za-z]:[\\\\/].+\\.blend$"
     },
+    "managedWindowsPngPath": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 1024,
+      "pattern": "^[A-Za-z]:[\\\\/].+\\.png$"
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "width", "height", "bytes", "captureMs"],
+      "properties": {
+        "path": {
+          "$ref": "#/definitions/managedWindowsPngPath"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "captureMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "attemptFrames": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attemptId", "frames"],
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "frames": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["commandId", "url", "width", "height", "bytes", "captureMs", "capturedAt"],
+            "properties": {
+              "commandId": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^/local-blender/v1/attempts/[0-9a-f-]{36}/frames/[0-9a-f-]{36}\\.png$"
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "captureMs": {
+                "type": "number",
+                "minimum": 0
+              },
+              "capturedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
     "extensionPairRequest": {
       "type": "object",
       "additionalProperties": false,
       "required": ["protocolVersion", "instanceId", "code", "blenderVersion"],
       "properties": {
         "protocolVersion": {
-          "const": "0.1"
+          "enum": ["0.1", "0.2"]
         },
         "instanceId": {
           "type": "string",
@@ -852,7 +935,7 @@
       "required": ["protocolVersion", "accessToken"],
       "properties": {
         "protocolVersion": {
-          "const": "0.1"
+          "enum": ["0.1", "0.2"]
         },
         "accessToken": {
           "type": "string",
@@ -895,7 +978,7 @@
       "required": ["protocolVersion", "instanceId", "document"],
       "properties": {
         "protocolVersion": {
-          "const": "0.1"
+          "enum": ["0.1", "0.2"]
         },
         "instanceId": {
           "type": "string",
@@ -912,7 +995,7 @@
       "required": ["protocolVersion", "command"],
       "properties": {
         "protocolVersion": {
-          "const": "0.1"
+          "enum": ["0.1", "0.2"]
         },
         "command": {
           "anyOf": [
@@ -1072,6 +1155,9 @@
             },
             "exercisePath": {
               "$ref": "#/definitions/managedWindowsFilePath"
+            },
+            "framePath": {
+              "$ref": "#/definitions/managedWindowsPngPath"
             }
           }
         },
@@ -1151,7 +1237,7 @@
           ],
           "properties": {
             "protocolVersion": {
-              "const": "0.1"
+              "enum": ["0.1", "0.2"]
             },
             "instanceId": {
               "type": "string",
@@ -1212,7 +1298,7 @@
           ],
           "properties": {
             "protocolVersion": {
-              "const": "0.1"
+              "enum": ["0.1", "0.2"]
             },
             "instanceId": {
               "type": "string",
@@ -1280,7 +1366,7 @@
           ],
           "properties": {
             "protocolVersion": {
-              "const": "0.1"
+              "enum": ["0.1", "0.2"]
             },
             "instanceId": {
               "type": "string",
@@ -1348,7 +1434,7 @@
           ],
           "properties": {
             "protocolVersion": {
-              "const": "0.1"
+              "enum": ["0.1", "0.2"]
             },
             "instanceId": {
               "type": "string",
@@ -1392,6 +1478,9 @@
               "properties": {
                 "snapshot": {
                   "$ref": "#/definitions/snapshot"
+                },
+                "frame": {
+                  "$ref": "#/definitions/frame"
                 }
               }
             }
@@ -1416,7 +1505,7 @@
           ],
           "properties": {
             "protocolVersion": {
-              "const": "0.1"
+              "enum": ["0.1", "0.2"]
             },
             "instanceId": {
               "type": "string",

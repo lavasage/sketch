@@ -22,7 +22,7 @@ const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const blenderPath =
   process.env["BLENDER_EXE"] ??
   "E:/Sage/Environment/Sketch/Blender/blender-4.5.16-windows-x64/blender.exe";
-/** 自检另占端口，不碰 5188 上正在跑的演示进程。 */
+/** 自检另占端口，不碰 47821 上正在跑的演示进程。 */
 const port = Number(process.env["SKETCH_LOCAL_PORT"] ?? "5199");
 const instanceId = "99999999-9999-4999-8999-999999999999";
 

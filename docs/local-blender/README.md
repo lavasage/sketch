@@ -2,18 +2,21 @@
 
 学生在本机真实 Blender 里操作，Sketch 网页只派发任务、回读结果。这个目录放四样东西：
 
-| 文件                                     | 用途                                                 |
-| ---------------------------------------- | ---------------------------------------------------- |
-| [protocol-v0.1.md](protocol-v0.1.md)     | 协议正文：调用方、状态机、错误与恢复口径             |
-| [schema-v0.1.json](schema-v0.1.json)     | Draft-07 机读定义，P0-24 扩展与 P0-25 网页都照它实现 |
-| [examples-v0.1.json](examples-v0.1.json) | 33 组 HTTP 交换样例，可直接当 mock 数据              |
-| [protocol-v0.2.md](protocol-v0.2.md)     | 能力账本增量：事件上报、判分回填、账本读取，只加不改 |
+| 文件                                     | 用途                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------- |
+| [protocol-v0.1.md](protocol-v0.1.md)     | 协议正文：调用方、状态机、错误与恢复口径                             |
+| [schema-v0.1.json](schema-v0.1.json)     | Draft-07 机读定义，P0-24 扩展与 P0-25 网页都照它实现；含 v0.2 增量   |
+| [examples-v0.1.json](examples-v0.1.json) | 33 组 HTTP 交换样例，可直接当 mock 数据                              |
+| [protocol-v0.2.md](protocol-v0.2.md)     | 能力账本与检查画面增量：事件上报、判分回填、账本读取、画面回传       |
+| [examples-v0.2.json](examples-v0.2.json) | 10 组画面回传样例：`framePath`、回执 `frame`、列表、取图、缺图与拒收 |
 
 实现见 [`services/local-connector`](../../services/local-connector)。
 
 ## v0.2 只加不改
 
-v0.2 给课程「用一次记一次」的能力账本加了三条接口，v0.1 的指令、回执与快照一字未动，连接器仍接受 `0.1` 客户端。要点：只传能力 ID 与时间、不传场景内容；计步按「操作段」而不是按键次数；掌握判定只认网页回填的「达成画面目标」。详见 [protocol-v0.2.md](protocol-v0.2.md)。
+v0.2 给课程「用一次记一次」的能力账本加了三条接口，并让「检查」顺带回传一张画面；v0.1 的指令、回执与快照一字未动，连接器仍接受 `0.1` 客户端。要点：只传能力 ID 与时间、不传场景内容；计步按「操作段」而不是按键次数；掌握判定只认网页回填的「达成画面目标」；检查图宽 1200 px、Rec.601 灰度、每份练习留最近 12 张。详见 [protocol-v0.2.md](protocol-v0.2.md)。
+
+`schema-v0.1.json` 只做了放宽：`protocolVersion` 接受 `0.1`／`0.2`，`read_scene` 指令可带 `framePath`，回执 `result` 可带 `frame`，并补了 `frame`／`attemptFrames` 两个定义与 `frame_not_found` 错误码。老客户端照旧通过。
 
 ## 跑起来
 
@@ -21,14 +24,14 @@ v0.2 给课程「用一次记一次」的能力账本加了三条接口，v0.1 �
 # 课程页 + 本机接口，一个端口，断网可用
 node services/local-connector/src/main.ts
 
-# 打印：Sketch 本机课堂已启动：http://127.0.0.1:5188/blender
+# 打印：Sketch 本机课堂已启动：http://127.0.0.1:47821/blender
 ```
 
 参数与环境变量：
 
 | 项           | 参数          | 环境变量                | 默认                                     |
 | ------------ | ------------- | ----------------------- | ---------------------------------------- |
-| 端口         | `--port`      | `SKETCH_LOCAL_PORT`     | `5188`                                   |
+| 端口         | `--port`      | `SKETCH_LOCAL_PORT`     | `47821`                                  |
 | 状态目录     | `--data-dir`  | `SKETCH_LOCAL_DATA_DIR` | `%LOCALAPPDATA%\Sketch\BlenderClassroom` |
 | 课程构建产物 | `--web`       | `SKETCH_WEB_DIST`       | `apps/web/dist`                          |
 | 练习模板     | `--templates` | `SKETCH_TEMPLATES_DIR`  | `apps/web/public/blender-lessons`        |
@@ -57,7 +60,7 @@ Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不�
 
 | 项               | 当前默认                                                                                                            | 位置                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| 端口             | `5188`，被占时 `--port` 换端口并报出占用                                                                            | `main.ts`                               |
+| 端口             | `47821`，被占时 `--port` 换端口并报出占用                                                                           | `main.ts`                               |
 | 支持的 Blender   | `4.5.x` 任意补丁版本，其他版本 `incompatible` + `version_mismatch`                                                  | `blender.ts` `SUPPORTED_BLENDER_SERIES` |
 | 角色标签字段名   | 连接器只校验快照里的角色键 `key-light`/`camera-main`/`shape-cube`/`shape-sphere`；标签怎么存在 .blend 里由 P0-24 定 | `protocol.ts` `roleTags`                |
 | 提交后的独立重做 | 未实现：同一模板始终复用同一份练习，已提交时重复创建返回原记录                                                      | `connector.ts` `createOrReuseAttempt`   |
@@ -67,10 +70,10 @@ Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不�
 ## 自检
 
 ```sh
-# 协议行为单测（当前 20 例，含四条验收）
+# 协议行为单测（当前 29 例，含检查画面回传两条）
 node_modules/.bin/vitest run services/local-connector
 
-# 响应是否都符合 schema（33 组样例 + 32 份实跑载荷，条数为当前值并随用例增长）
+# 响应是否都符合 schema（两份样例共 43 组 + 实跑载荷，条数为当前值并随用例增长）
 node services/local-connector/src/validate-protocol.ts
 
 # 真实 blender.exe 实机：进程启动 → 未连接 → 回执 → 已连接 → 关掉 → 断连

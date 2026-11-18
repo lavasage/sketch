@@ -15,7 +15,8 @@ import { Connector } from "./connector.ts";
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const docsDir = join(repoRoot, "docs", "local-blender");
 const schemaPath = join(docsDir, "schema-v0.1.json");
-const examplesPath = join(docsDir, "examples-v0.1.json");
+// v0.2 只加不改，样例单独一份；两份都要对得上同一套定义。
+const examplesFiles = ["examples-v0.1.json", "examples-v0.2.json"];
 
 interface Validator {
   (value: unknown): boolean;
@@ -40,6 +41,21 @@ async function loadAjv(): Promise<new (options: object) => AjvLike> {
   const entry = join(store, chosen, "node_modules", "ajv", "lib", "ajv.js");
   const require = createRequire(entry);
   return require(entry) as new (options: object) => AjvLike;
+}
+
+/** 造一个结构上成立的灰度 PNG：连接器只读 IHDR 尺寸，不解码内容。 */
+function grayPng(width: number, height: number): Buffer {
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdr = Buffer.alloc(25);
+  ihdr.writeUInt32BE(13, 0);
+  ihdr.write("IHDR", 4, "ascii");
+  ihdr.writeUInt32BE(width, 8);
+  ihdr.writeUInt32BE(height, 12);
+  ihdr[16] = 8; // 位深
+  ihdr[17] = 0; // 灰度
+  const iend = Buffer.alloc(12);
+  iend.write("IEND", 4, "ascii");
+  return Buffer.concat([signature, ihdr, iend]);
 }
 
 async function main(): Promise<void> {
@@ -79,18 +95,22 @@ async function main(): Promise<void> {
   }
 
   // 先确认文档里的样例本身是自洽的（条数随 examples 增长，不写死）。
-  const examples = JSON.parse(await readFile(examplesPath, "utf8")) as {
-    cases: { name: string; response: { status: number; definition: string; body?: unknown } }[];
-  };
-  for (const item of examples.cases) {
-    const definition = item.response.definition;
-    const validate = validator(definition);
-    if (!validate(item.response.body ?? {})) {
-      failures.push(
-        `样例 ${item.name} 的 ${definition} 不符合 schema：${JSON.stringify(validate.errors)}`,
-      );
+  for (const file of examplesFiles) {
+    const examples = JSON.parse(await readFile(join(docsDir, file), "utf8")) as {
+      cases: { name: string; response: { status: number; definition?: string; body?: unknown } }[];
+    };
+    for (const item of examples.cases) {
+      const definition = item.response.definition;
+      // 取图返回二进制 PNG，样例里没有 JSON 体，只核状态与响应头。
+      if (!definition) continue;
+      const validate = validator(definition);
+      if (!validate(item.response.body ?? {})) {
+        failures.push(
+          `样例 ${file} / ${item.name} 的 ${definition} 不符合 schema：${JSON.stringify(validate.errors)}`,
+        );
+      }
+      checked += 1;
     }
-    checked += 1;
   }
 
   const root = await mkdtemp(join(tmpdir(), "sketch-protocol-"));
@@ -321,6 +341,67 @@ async function main(): Promise<void> {
       }),
     );
     await check("读场景结果", "command", await call("GET", `${attemptPath}/commands/${readId}`));
+
+    // 检查画面回传：指令带 framePath，回执带 frame，列表与取图拿到同一张 PNG。
+    const frameId = "99999999-9999-4999-8999-999999999999";
+    await check(
+      "排队带图检查",
+      "command",
+      await call("POST", `${attemptPath}/commands`, { commandId: frameId, type: "read_scene" }),
+    );
+    const framing = (await check(
+      "取带图检查指令",
+      "extensionPollResponse",
+      await call("POST", "/extension/poll", { protocolVersion: "0.2", instanceId, document }),
+    )) as { command: { commandId: string; leaseId: string; framePath?: string } };
+    const framePath = framing.command.framePath ?? "";
+    if (!framePath.endsWith(".png")) failures.push("read_scene 指令没有带上 .png 的 framePath。");
+    const png = grayPng(1200, 675);
+    if (framePath) {
+      await mkdir(join(framePath, ".."), { recursive: true });
+      await writeFile(framePath, png);
+    }
+    await check(
+      "带图检查回执",
+      "accepted",
+      await call("POST", "/extension/receipts", {
+        protocolVersion: "0.2",
+        instanceId,
+        sessionId: attempt.sessionId,
+        attemptId: attempt.attemptId,
+        templateId: "light",
+        templateVersion: 1,
+        commandId: framing.command.commandId,
+        leaseId: framing.command.leaseId,
+        document,
+        type: "read_scene",
+        outcome: "succeeded",
+        result: {
+          snapshot: { ...movedSnapshot, capturedAt: new Date().toISOString() },
+          frame: { path: framePath, width: 1200, height: 675, bytes: png.length, captureMs: 240 },
+        },
+      }),
+    );
+    const listed = (await check(
+      "画面列表",
+      "attemptFrames",
+      await call("GET", `${attemptPath}/frames`),
+    )) as { frames: { commandId: string; url: string; width: number; height: number }[] };
+    const stored = listed.frames.find((item) => item.commandId === framing.command.commandId);
+    if (!stored) failures.push("回执收下的画面没有出现在列表里。");
+    else if (stored.width !== 1200 || stored.height !== 675) {
+      failures.push(`画面尺寸应为 1200 × 675，实际 ${stored.width} × ${stored.height}。`);
+    }
+    const image = await fetch(`${base}${stored?.url ?? "/missing.png"}`, { headers: { cookie } });
+    const imageBytes = Buffer.from(await image.arrayBuffer());
+    if (image.status !== 200 || image.headers.get("content-type") !== "image/png") {
+      failures.push(
+        `取画面应回 image/png 200，实际 ${image.status} ${image.headers.get("content-type")}。`,
+      );
+    } else if (imageBytes.length !== png.length) {
+      failures.push(`取回的画面字节数与落盘不一致：${imageBytes.length} ≠ ${png.length}。`);
+    }
+    checked += 1;
 
     const submitId = "66666666-6666-4666-8666-666666666666";
     await check(

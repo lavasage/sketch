@@ -251,7 +251,7 @@ export class Connector {
   /**
    * 把当前地址写进状态目录。
    *
-   * 端口只有一个（5188）：挂载模式跟着网页走，独立运行时自己就是网页所在的那个端口。
+   * 端口只有一个：挂载模式跟着网页走，独立运行时默认 47821（见 TEAM.md 的端口表）。
    * 学生不该被要求记住这件事：扩展的配对框留空时会读这个文件。写不下来也不影响上课，还有手填地址这条退路。
    */
   private async announceEndpoint(): Promise<void> {
@@ -1696,7 +1696,9 @@ export class Connector {
 
   /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
   private async readPngSize(filePath: string): Promise<{ width: number; height: number } | null> {
-    const head = await readFile(filePath).then((buffer) => buffer.subarray(0, 24)).catch(() => null);
+    const head = await readFile(filePath)
+      .then((buffer) => buffer.subarray(0, 24))
+      .catch(() => null);
     if (head === null || head.length < 24) return null;
     const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     if (!head.subarray(0, 8).equals(signature)) return null;

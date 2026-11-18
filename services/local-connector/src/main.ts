@@ -9,7 +9,9 @@ import { join } from "node:path";
 import process from "node:process";
 import { Connector } from "./connector.ts";
 
-const defaultPort = 5188;
+// 端口口径见 TEAM.md：连接器演示实例 47821，网页演示 5188 由 Dev-Web 负责。
+// 显式 `--port` 或 `SKETCH_LOCAL_PORT` 仍优先，验证实例用 47830–47839。
+const defaultPort = 47821;
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 
 interface LaunchOptions {
