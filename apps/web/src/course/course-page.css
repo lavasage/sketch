@@ -786,15 +786,36 @@
   list-style: none;
 }
 .unit-gain-skills li {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 20px;
+  align-items: baseline;
   padding: 10px 0;
   border-bottom: var(--line) solid var(--pencil-2h);
 }
 .unit-gain-skills span {
   color: var(--pencil-2b);
   font-size: 14px;
+}
+/* 账本状态：达成用铅笔实色，未用过的用淡线，不靠颜色单独表意。 */
+.unit-gain-status {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  flex: none;
+  align-self: center;
+  color: var(--pencil-2b);
+  font-size: 14px;
+  text-align: right;
+}
+.unit-gain-status[data-status="mastered"],
+.unit-gain-status[data-status="proficient"] {
+  color: var(--pencil-8b);
+  font-weight: 500;
+}
+.unit-gain-status[data-status="proficient"]::after {
+  content: " · 三练";
+  color: var(--pencil-2b);
+  font-weight: 400;
 }
 .unit-gain-advance {
   margin: 24px 0 0;

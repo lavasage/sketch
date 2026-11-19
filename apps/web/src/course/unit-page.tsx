@@ -11,7 +11,7 @@ import {
   units,
   type Unit,
 } from "./course-data";
-import { loadProgress, type Progress } from "./progress";
+import { loadProgress, skillStatus, type Progress } from "./progress";
 import { Observation } from "./observation";
 import { StudioLevel } from "./studio-level";
 import { StillLife } from "./still-life";
@@ -426,12 +426,27 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         <div>
           <p className="unit-gain-caption">这一单元你学会了：</p>
           <ul className="unit-gain-skills">
-            {learned.map((skill) => (
-              <li key={skill.id}>
-                <strong>{skill.name}</strong>
-                <span>{skill.keys}</span>
-              </li>
-            ))}
+            {learned.map((skill) => {
+              // 能力复盘按 P0-34 的实际账本显示，不把「本单元会用到」当成「已经学会」。
+              const status = skillStatus(progress.ledger, skill.id);
+              const label =
+                status === "proficient"
+                  ? "练得熟练"
+                  : status === "mastered"
+                    ? "已达成"
+                    : status === "seen"
+                      ? "用过，还未达成"
+                      : "还没用过";
+              return (
+                <li key={skill.id}>
+                  <strong>{skill.name}</strong>
+                  <span>{skill.keys}</span>
+                  <small className="unit-gain-status" data-status={status}>
+                    {label}
+                  </small>
+                </li>
+              );
+            })}
           </ul>
           {learned.length === 0 && <p className="course-note">本单元的 Blender 能力尚未接入。</p>}
         </div>
@@ -470,7 +485,8 @@ export function UnitPage({
   const [progress, setProgress] = useState<Progress | undefined>();
   const [toolSkillId, setToolSkillId] = useState<string>();
   const toolShown = useRef(false);
-  // 画室与构图按 lessonId 分槽保存练习；「比」要读这一关自己的尝试，不能读默认槽。
+  // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
+  const frameSource = unit?.id === "studio" ? "views" : "checks";
   const usesLessonSlot = unit?.id === "studio" || unit?.id === "composition";
   const [activeLessonId, setActiveLessonId] = useState<string | undefined>(
     unit?.steps?.do?.[0]?.level,
@@ -480,13 +496,13 @@ export function UnitPage({
   // 若不刷新，「比」页会停在进入单元时的旧 frames，无法与本次检查对齐。
   useEffect(() => {
     let active = true;
-    void loadProgress(usesLessonSlot ? activeLessonId : undefined).then((value) => {
+    void loadProgress(usesLessonSlot ? activeLessonId : undefined, frameSource).then((value) => {
       if (active) setProgress(value);
     });
     return () => {
       active = false;
     };
-  }, [step === "compare", activeLessonId, usesLessonSlot]);
+  }, [step === "compare", activeLessonId, usesLessonSlot, frameSource]);
 
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";
