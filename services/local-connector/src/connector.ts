@@ -28,6 +28,7 @@ import {
   type AttemptState,
   type AttemptView,
   type BlenderState,
+  type BrowserCommandType,
   type CommandType,
   type ErrorCode,
   type ExtensionCommandView,
@@ -48,8 +49,11 @@ import {
   PROTOCOL_VERSION,
   isAcceptedProtocolVersion,
   parseCapabilityEvents,
+  parseExtensionIdentity,
   parseFrameReport,
   parseHomeworkBody,
+  supportsCaptureView,
+  BROWSER_COMMAND_TYPES,
   reject,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
@@ -90,6 +94,8 @@ const MAX_VIEWS = 24;
 const COOKIE_NAME = "sketch_local_session";
 const COOKIE_PATH = "/local-blender/v1";
 const API_PREFIX = "/local-blender/v1";
+/** 老插件不报会话，所有轮询都记在这一个键下：只能按「单窗口」解析，分不出窗口数。 */
+const LEGACY_SESSION_KEY = "legacy";
 
 /** 课程页当前用到的四份练习；v1 协议只对光影课开口。 */
 const knownLessons = new Set(["volume", "perspective", "light", "material"]);
@@ -159,6 +165,11 @@ interface ExtensionRuntime {
   problem: ProtocolErrorBody | null;
   /** 最近一次派发后等待回执，避免同一实例并发执行两条指令。 */
   inFlight: { commandId: string; leaseId: string; leaseExpiresAt: string } | null;
+  /**
+   * 这次运行里见过的扩展会话（第 8 节）：只用于诊断「有几扇窗口连着」，
+   * 不参与归属判定——归属只认 `pairing.targetSession`。
+   */
+  sessions: Record<string, { lastSeenAt: string; addonVersion: string | null }>;
 }
 
 interface BlenderRuntime {
@@ -205,10 +216,12 @@ export class Connector {
     document: null,
     problem: null,
     inFlight: null,
+    sessions: {},
   };
   private readonly blender: BlenderRuntime;
   private readonly exerciseTemplateKey: string;
   private readonly courseTemplateDigest: string | null;
+  private pendingLaunchAt: string | null = null;
   private port = 0;
   private sweepTimer: NodeJS.Timeout | null = null;
   private attemptCreationQueue: Promise<unknown> = Promise.resolve();
@@ -792,12 +805,41 @@ export class Connector {
 
   // ----------------------------------------------------------------- 状态
 
+  /**
+   * 目标窗口是否在线。
+   *
+   * 第 8 节之后，只有配对时兑换短码的那扇窗口的心跳算数；别的窗口轮询得再勤，
+   * 也不会把「在线」点亮——不然网页永远看不出该用哪扇窗口。
+   */
   private isExtensionOnline(): boolean {
-    if (!this.store.read().pairing) return false;
+    const pairing = this.store.read().pairing;
+    if (!pairing) return false;
+    if (pairing.targetSession !== null) {
+      const session = this.extension.sessions[pairing.targetSession];
+      if (!session) return false;
+      return this.hooks.now().getTime() - Date.parse(session.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS;
+    }
+    // 老插件不发会话：仍按旧口径看全局心跳。
     if (this.extension.lastSeenAt === null) return false;
     return (
       this.hooks.now().getTime() - Date.parse(this.extension.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS
     );
+  }
+
+  /** 心跳窗口内还在轮询的会话；老插件的轮询记在 `legacy` 下，无法再细分窗口。 */
+  private activeSessions(): { session: string; addonVersion: string | null }[] {
+    const now = this.hooks.now().getTime();
+    return Object.entries(this.extension.sessions)
+      .filter(([, entry]) => now - Date.parse(entry.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS)
+      .map(([session, entry]) => ({ session, addonVersion: entry.addonVersion }));
+  }
+
+  /** 目标窗口当前上报的插件版本（以最新心跳为准，配对的初始值只作兜底）。 */
+  private targetAddonVersion(): string | null {
+    const pairing = this.store.read().pairing;
+    if (!pairing) return null;
+    if (pairing.targetSession === null) return pairing.addonVersion;
+    return this.extension.sessions[pairing.targetSession]?.addonVersion ?? pairing.addonVersion;
   }
 
   private extensionState(): ExtensionState {
@@ -895,8 +937,26 @@ export class Connector {
   private statusView(sessionId: string, lessonId?: string | null): object {
     const attempt = this.currentAttempt(lessonId);
     const state = this.store.read();
+    const pairing = state.pairing;
+    const active = this.activeSessions();
+    const target =
+      pairing === null
+        ? null
+        : {
+            // `null` 表示配对来自不发会话的老插件，只能按单窗口解析。
+            sessionId: pairing.targetSession,
+            addonVersion: this.targetAddonVersion(),
+            lastSeenAt:
+              pairing.targetSession === null
+                ? this.extension.lastSeenAt
+                : (this.extension.sessions[pairing.targetSession]?.lastSeenAt ?? null),
+            online: this.isExtensionOnline(),
+            captureView: supportsCaptureView(this.targetAddonVersion()),
+          };
     return {
       protocolVersion: PROTOCOL_VERSION,
+      // 连接器支持的指令：网页据此判断某条指令是不是「连接器不认识」而不是「插件不认识」。
+      commands: BROWSER_COMMAND_TYPES,
       blender: {
         state: this.blenderState(),
         version: state.blenderVersion,
@@ -906,6 +966,16 @@ export class Connector {
         state: this.extensionState(),
         lastSeenAt: this.extension.lastSeenAt,
         problem: this.extension.problem,
+        target,
+        legacy: pairing !== null && pairing.targetSession === null,
+        conflict:
+          active.length > 1
+            ? {
+                activeSessions: active.length,
+                message:
+                  "本机有两个 Blender 窗口同时连着课堂，指令只发给配对时的那一个。请在多余窗口里断开配对，或把它关掉。",
+              }
+            : null,
       },
       attempt: attempt ? this.attemptView(attempt, sessionId) : null,
     };
@@ -1044,6 +1114,13 @@ export class Connector {
         this.extension.document = null;
         this.extension.inFlight = null;
       });
+      // 拉起的是**新进程**，它的扩展会话是新的；旧目标已经不在线，这里把目标让出来，
+      // 让新窗口第一次报到时接管（否则新窗口永远被当成「非目标」）。
+      await this.store.mutate((state) => {
+        if (!state.pairing) return;
+        state.pairing.targetSession = null;
+        state.pairing.addonVersion = null;
+      });
     } catch {
       this.blender.state = "ready";
       await this.setAttemptProblem(attempt, {
@@ -1068,17 +1145,38 @@ export class Connector {
 
   // ----------------------------------------------------------------- 配对
 
-  private async issuePairingCode(): Promise<{ code: string; expiresAt: string }> {
-    if (this.isExtensionOnline()) {
-      fail(409, "extension_busy", "已有一个 Blender 实例在线，请先在 Blender 里断开。");
-    }
+  /**
+   * 发一个新配对短码。
+   *
+   * 第 8 节起这条动作**同时是一次重配**：在线也能发，发码时立刻撤销旧凭据、清掉旧心跳
+   * 与在途归属，并把旧排队指令作废——旧窗口随后既领不到命令也写不回，旧指令也不会
+   * 在新窗口里自动重放。撤销与发码是同一次状态切换，不给人半新半旧的中间态。
+   */
+  private async issuePairingCode(): Promise<{ code: string; expiresAt: string; rotated: boolean }> {
+    const state = this.store.read();
+    const rotated = state.pairing !== null;
     const now = this.hooks.now();
     const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
     const expiresAt = iso(new Date(now.getTime() + PAIRING_CODE_TTL_MS));
-    await this.store.mutate((state) => {
-      state.pendingPairing = { code, expiresAt, failedAttempts: 0 };
+    await this.store.mutate((next) => {
+      if (next.pairing) next.pairing = null;
+      // 排队与在途的指令一并作废：旧窗口的指令不能在新窗口里自动执行。
+      for (const command of Object.values(next.commands)) {
+        if (command.state !== "queued" && command.state !== "running") continue;
+        command.state = "failed";
+        command.error = {
+          code: "execution_unknown",
+          message: "配对已切换，这条指令不再执行；请在新窗口里重新发起。",
+        };
+      }
+      next.pendingPairing = { code, expiresAt, failedAttempts: 0 };
     });
-    return { code, expiresAt };
+    this.extension.lastSeenAt = null;
+    this.extension.document = null;
+    this.extension.problem = null;
+    this.extension.inFlight = null;
+    this.extension.sessions = {};
+    return { code, expiresAt, rotated };
   }
 
   private async pairExtension(body: Record<string, unknown>): Promise<object> {
@@ -1096,6 +1194,8 @@ export class Connector {
     if (!isSupportedVersion(blenderVersion)) {
       fail(426, "version_mismatch", `课堂需要 Blender 4.5.x，扩展报告 ${blenderVersion}。`);
     }
+    // 第 8 节：兑换短码的这扇窗口成为配对的目标；老插件不发，按单窗口解析。
+    const identity = parseExtensionIdentity(body);
 
     const pending = this.store.read().pendingPairing;
     const now = this.hooks.now();
@@ -1123,6 +1223,8 @@ export class Connector {
         instanceId,
         blenderVersion,
         pairedAt: iso(now),
+        targetSession: identity.extensionSession,
+        addonVersion: identity.addonVersion,
       };
       state.pendingPairing = null;
     });
@@ -1130,6 +1232,7 @@ export class Connector {
     this.extension.document = null;
     this.extension.problem = null;
     this.extension.inFlight = null;
+    this.extension.sessions = {};
     return { protocolVersion: PROTOCOL_VERSION, accessToken: token };
   }
 
@@ -1314,6 +1417,7 @@ export class Connector {
     if (type !== "open_exercise" && state !== "connected") {
       fail(409, "attempt_not_connected", "请先重新打开光影练习。");
     }
+    this.assertDispatchTarget(type);
 
     const now = this.hooks.now();
     const command: CommandRecord = {
@@ -1343,6 +1447,53 @@ export class Connector {
     // 启动进程不阻塞网页：202 表示指令已排队，进程状态由 /status 反映。
     if (type === "open_exercise") void this.openExercise(attempt).catch(() => undefined);
     return command;
+  }
+
+  /**
+   * 派发前确认「有明确的目标窗口」。
+   *
+   * 第 8 节之前只有一块全局心跳：任何一扇窗口轮询都会点亮「在线」，指令就归先举手的
+   * 那扇。现在排队时就先问清楚——没有目标就说不出该发给谁，目标掉线就等它回来，
+   * 「拍一张」还要求目标上报过够新的插件版本，避免把「版本未知」当成「能拍」。
+   */
+  private assertDispatchTarget(type: BrowserCommandType): void {
+    // 开练是入口：目标不在线时正是要靠它拉起 Blender，不在这里挡。
+    if (type === "open_exercise") return;
+    const pairing = this.store.read().pairing;
+    if (!pairing) fail(409, "extension_unpaired", "请先在 Blender 里配对。");
+    if (pairing.targetSession === null) {
+      // 老插件、或升级后还没重配：旧单窗口流程照常，但「拍一张」不认。
+      if (this.activeSessions().length > 1) {
+        fail(
+          409,
+          "target_ambiguous",
+          "本机有多扇 Blender 窗口连着课堂，但分不清该发给哪一扇。请到准备页重新配对，只在你正在用的窗口里输入短码。",
+        );
+      }
+      if (type === "capture_view") {
+        fail(
+          409,
+          "extension_outdated",
+          "这扇 Blender 窗口没有上报会话与插件版本，无法确认能拍；请把插件升级到 0.2.4 并重新配对。",
+        );
+      }
+      return;
+    }
+    if (!this.isExtensionOnline()) {
+      fail(
+        409,
+        "target_offline",
+        "配对的目标 Blender 窗口不在线。请回到那扇窗口，或到准备页重新配对。",
+      );
+    }
+    const addonVersion = this.targetAddonVersion();
+    if (type === "capture_view" && !supportsCaptureView(addonVersion)) {
+      fail(
+        409,
+        "extension_outdated",
+        `目标窗口的插件版本是 ${addonVersion ?? "未知"}，还不能「拍一张」；请升级到 0.2.4 并重新配对。`,
+      );
+    }
   }
 
   /** 已配对扩展在线就派发；否则在 Blender 路径可用时拉起进程等扩展连上。 */
@@ -1414,13 +1565,40 @@ export class Connector {
     if (body["instanceId"] !== instanceId) {
       fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
     }
+    const identity = parseExtensionIdentity(body);
     const document = this.parseDocument(body["document"]);
-    this.extension.lastSeenAt = iso(this.hooks.now());
+    const sessionKey = identity.extensionSession ?? LEGACY_SESSION_KEY;
+    const now = iso(this.hooks.now());
+    this.extension.sessions[sessionKey] = {
+      lastSeenAt: now,
+      addonVersion:
+        identity.addonVersion ?? this.extension.sessions[sessionKey]?.addonVersion ?? null,
+    };
+
+    // 老配对（没有目标）遇到第一个报会话的窗口时认它为目标：升级插件后不必重配，
+    // 连接器自己拉起的新窗口也走这条。一旦有了目标就不再改派，换窗口只能重新配对。
+    let targetSession = this.store.read().pairing?.targetSession ?? null;
+    if (targetSession === null && identity.extensionSession !== null) {
+      targetSession = identity.extensionSession;
+      await this.store.mutate((state) => {
+        if (!state.pairing) return;
+        state.pairing.targetSession = identity.extensionSession;
+        if (identity.addonVersion !== null) state.pairing.addonVersion = identity.addonVersion;
+      });
+    }
+
+    // 不是目标的窗口不刷目标心跳、也拿不到指令：它只是在轮询而已。
+    if (targetSession !== null && identity.extensionSession !== targetSession) {
+      await this.sweep();
+      return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: true };
+    }
+
+    this.extension.lastSeenAt = now;
     this.extension.document = document;
     await this.sweep();
 
     const command = await this.dispatch(document);
-    return { protocolVersion: PROTOCOL_VERSION, command };
+    return { protocolVersion: PROTOCOL_VERSION, command, superseded: false };
   }
 
   /**
@@ -1429,6 +1607,25 @@ export class Connector {
    * 只记能力 ID、时间与操作段数，**不落任何场景内容**（姿态、坐标、画面都不上传）。
    * 要求当前文档就是这份练习，避免把 A 关的操作记到 B 关头上。
    */
+  /**
+   * 回执与能力事件必须来自配对的**目标窗口**。
+   *
+   * 两个窗口共用同一份配对凭据，光靠 bearer 分不出是谁；第 8 节起靠会话 ID 核。
+   * 老插件不发会话（配对也没有目标）时跳过这一步，旧流程照常。
+   */
+  private requireTargetSession(body: Record<string, unknown>, what: string): void {
+    const pairing = this.store.read().pairing;
+    if (!pairing || pairing.targetSession === null) return;
+    const identity = parseExtensionIdentity(body);
+    if (identity.extensionSession !== pairing.targetSession) {
+      fail(
+        409,
+        "session_not_target",
+        `这条${what}来自别的 Blender 窗口，配对已经切到当前窗口；请在目标窗口里重试。`,
+      );
+    }
+  }
+
   private async receiveCapabilityEvents(
     body: Record<string, unknown>,
     instanceId: string,
@@ -1439,6 +1636,7 @@ export class Connector {
     if (body["instanceId"] !== instanceId) {
       fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
     }
+    this.requireTargetSession(body, "能力记录");
     const attemptId = body["attemptId"];
     if (!isUuid(attemptId)) fail(400, "invalid_request", "字段 attemptId 必须是 UUID。");
     const attempt = this.store.read().attempts[attemptId];
@@ -1657,6 +1855,7 @@ export class Connector {
     if (body["instanceId"] !== instanceId) {
       fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
     }
+    this.requireTargetSession(body, "回执");
     const commandId = body["commandId"];
     if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
     const attemptId = body["attemptId"];

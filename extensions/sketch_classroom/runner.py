@@ -159,6 +159,8 @@ class Runner(object):
         self.last_error = ""
         self.last_poll_at = 0.0
         self.online = False
+        # 连接器认定本窗口不是配对的目标（另一个窗口在用它）：此时收不到指令。
+        self.superseded = False
         # 能力账本：只在上报的这份练习里采样，换练习就换一套检测状态。
         self.attempt_id = ""
         self.exercise_path = ""
@@ -210,7 +212,7 @@ class Runner(object):
                         self.base_url, self.token, self.instance_id, dict(self.document)
                     )
                     if generation == self._generation:
-                        self.queue.put(("poll", response.get("command")))
+                        self.queue.put(("poll", response))
                 except api.ApiError as exc:
                     if generation == self._generation:
                         self.queue.put(("error", exc))
@@ -260,9 +262,10 @@ class Runner(object):
             self.online = True
             self.last_error = ""
             self.last_poll_at = time.time()
-            if payload:
+            self.superseded = bool(payload.get("superseded"))
+            if payload.get("command"):
                 executed += 1
-                self._handle_command(payload)
+                self._handle_command(payload["command"])
         return executed
 
     def _handle_command(self, command):

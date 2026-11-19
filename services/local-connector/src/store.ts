@@ -147,6 +147,14 @@ export interface PairingCredentials {
   instanceId: string;
   blenderVersion: string;
   pairedAt: string;
+  /**
+   * 配对的**目标窗口**（第 8 节增量）：兑换短码的那扇 Blender 的会话 ID。
+   * 指令只派给它，别的窗口的心跳不覆盖它的状态。老插件不发会话，这里为 null，
+   * 连接器按旧协议单窗口解析。
+   */
+  targetSession: string | null;
+  /** 目标窗口内存里实际加载的插件版本；老插件为 null。 */
+  addonVersion: string | null;
 }
 
 export interface PendingPairing {
@@ -251,6 +259,11 @@ export function normalizeState(state: ConnectorState): ConnectorState {
   if (!state.attemptBySlot) state.attemptBySlot = legacy.attemptByTemplate ?? {};
   delete legacy.attemptByTemplate;
   if (!state.homework) state.homework = {};
+  // 第 8 节之前写下的配对没有目标会话与插件版本：按老插件处理，单窗口照常上课。
+  if (state.pairing) {
+    if (state.pairing.targetSession === undefined) state.pairing.targetSession = null;
+    if (state.pairing.addonVersion === undefined) state.pairing.addonVersion = null;
+  }
   for (const attempt of Object.values(state.attempts ?? {})) {
     if (!attempt.capabilityUsage) attempt.capabilityUsage = {};
     if (!attempt.capabilityEventIds) attempt.capabilityEventIds = [];

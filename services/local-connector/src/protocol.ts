@@ -31,6 +31,10 @@ export type ErrorCode =
   | "frame_not_found"
   | "homework_not_found"
   | "homework_image_not_found"
+  | "session_not_target"
+  | "target_ambiguous"
+  | "target_offline"
+  | "extension_outdated"
   | "request_conflict"
   | "extension_busy"
   | "attempt_not_connected"
@@ -312,6 +316,55 @@ export function isPairingCode(value: unknown): value is string {
   return typeof value === "string" && pairingCodePattern.test(value);
 }
 
+// ----------------------------------------------------------------- 会话归属 v0.2 第 8 节
+
+/**
+ * 扩展上报的会话身份（第 8 节增量，三个字段都可省略）。
+ *
+ * - `extensionSession`：每个 Blender 进程启动时随机生成一个 UUID，这一次运行里不变。
+ *   它是「哪扇窗口」的唯一凭据，连接器靠它把指令、回执与能力事件归到同一个目标。
+ * - `addonVersion`：内存里实际加载的插件版本，用来判断这扇窗口会不会做「拍一张」。
+ *
+ * 老插件两个都不发，连接器按旧协议单窗口解析（见 `layer` 的 null 分支）。
+ */
+export interface ExtensionIdentity {
+  extensionSession: string | null;
+  addonVersion: string | null;
+}
+
+export function parseExtensionIdentity(body: Record<string, unknown>): ExtensionIdentity {
+  const session = body["extensionSession"];
+  if (session !== undefined && !isUuid(session)) {
+    fail(400, "invalid_request", "字段 extensionSession 必须是 UUID。");
+  }
+  const addonVersion = body["addonVersion"];
+  if (addonVersion !== undefined && !isSemanticVersion(addonVersion)) {
+    fail(400, "invalid_request", "字段 addonVersion 必须是 x.y.z。");
+  }
+  return {
+    extensionSession: typeof session === "string" ? session : null,
+    addonVersion: typeof addonVersion === "string" ? addonVersion : null,
+  };
+}
+
+/** 能用「拍一张」的最低插件版本；更老的窗口会被要求升级，而不是被当成可拍摄。 */
+export const CAPTURE_VIEW_MIN_VERSION = "0.2.2";
+
+/** 比较 x.y.z；只认数字段，够用。 */
+export function compareVersions(left: string, right: string): number {
+  const a = left.split(".").map((part) => Number(part));
+  const b = right.split(".").map((part) => Number(part));
+  for (let index = 0; index < 3; index += 1) {
+    const diff = (a[index] ?? 0) - (b[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+export function supportsCaptureView(version: string | null): boolean {
+  return version !== null && compareVersions(version, CAPTURE_VIEW_MIN_VERSION) >= 0;
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -447,6 +500,10 @@ export const statusByCode: Partial<Record<ErrorCode, number>> = {
   submission_not_found: 404,
   homework_not_found: 404,
   homework_image_not_found: 404,
+  session_not_target: 409,
+  target_ambiguous: 409,
+  target_offline: 409,
+  extension_outdated: 409,
   request_conflict: 409,
   extension_busy: 409,
   attempt_not_connected: 409,

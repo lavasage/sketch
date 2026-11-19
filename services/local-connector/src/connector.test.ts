@@ -52,6 +52,11 @@ class HttpClient {
   cookie: string | null = null;
   bearer: string | null = null;
   readonly base: string;
+  /**
+   * 第 8 节的会话身份。装了 0.2.4 的扩展每个进程发一份，这里模拟成客户端字段，
+   * 由 `call` 自动并进扩展请求体；设成 null 就是老插件（不发会话）。
+   */
+  identity: { session: string; addonVersion: string } | null = null;
 
   constructor(base: string) {
     this.base = base;
@@ -67,10 +72,24 @@ class HttpClient {
     if (this.cookie) headers["cookie"] = this.cookie;
     if (this.bearer) headers["authorization"] = `Bearer ${this.bearer}`;
     if (body !== undefined) headers["content-type"] = "application/json";
+    let payload = body;
+    if (
+      this.identity !== null &&
+      typeof body === "object" &&
+      body !== null &&
+      !Array.isArray(body) &&
+      path.startsWith("/local-blender/v1/extension/")
+    ) {
+      payload = {
+        extensionSession: this.identity.session,
+        addonVersion: this.identity.addonVersion,
+        ...(body as Record<string, unknown>),
+      };
+    }
     const response = await fetch(`${this.base}${path}`, {
       method,
       headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
     });
     const setCookie = response.headers.get("set-cookie");
     if (setCookie) this.cookie = setCookie.split(";")[0] ?? null;
@@ -162,6 +181,10 @@ async function harness(options?: {
   };
   cleanups.push(close);
 
+  // 默认模拟装了 0.2.4 的扩展：每个进程一份会话 ID，报自己的插件版本。
+  const extension = new HttpClient(base);
+  extension.identity = { session: "aaaa0000-0000-4000-8000-00000000000a", addonVersion: "0.2.4" };
+
   return {
     connector,
     base,
@@ -170,7 +193,7 @@ async function harness(options?: {
     webRoot,
     templatesDir,
     browser: new HttpClient(base),
-    extension: new HttpClient(base),
+    extension,
     instanceId: "00000000-0000-4000-8000-00000000ffff",
     blenderPath,
     holdLaunch: () => {
@@ -1983,5 +2006,262 @@ describe("作业归档 v0.2", () => {
       "/local-blender/v1/homework?lessonId=studio-01-walk-around",
     );
     expect((studio.body["homework"] as unknown[]).length).toBe(0);
+  });
+});
+
+/**
+ * 第 8 节：会话归属与显式重配。
+ *
+ * 对应 [P0-38](../../../../../Workspace/Tasks/SKETCH-P0-38.md)：两扇窗口共用一份配对凭据时，
+ * 指令只发给配对的**目标窗口**；别的心跳不覆盖目标状态，别处的回执与能力记录不写进来；
+ * 在线也能重配，重配一次切换撤销旧凭据并作废旧排队指令。
+ */
+describe("会话归属与重配 v0.2 第 8 节", () => {
+  const OTHER_SESSION = "bbbb0000-0000-4000-8000-00000000000b";
+
+  function sibling(test: Harness, session: string, addonVersion = "0.2.4"): HttpClient {
+    const client = new HttpClient(test.base);
+    client.bearer = test.extension.bearer;
+    client.identity = { session, addonVersion };
+    return client;
+  }
+
+  async function connect(
+    test: Harness,
+  ): Promise<{ sessionId: string; attemptId: string; exercisePath: string }> {
+    const opened = await openConnectedExercise(test);
+    return opened;
+  }
+
+  it("两扇窗口同时在线时，指令只发给配对的目标窗口", async () => {
+    const test = await harness();
+    const { sessionId, attemptId, exercisePath } = await connect(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const other = sibling(test, OTHER_SESSION);
+
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+
+    // 非目标窗口先来：什么也拿不到，还被告知已被接管。
+    const stolen = await other.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(stolen.status).toBe(200);
+    expect(stolen.body["command"]).toBeNull();
+    expect(stolen.body["superseded"]).toBe(true);
+
+    // 目标窗口来取：指令在。
+    const taken = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect((taken.body["command"] as Record<string, unknown>)["type"]).toBe("read_scene");
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const extension = status.body["extension"] as Record<string, unknown>;
+    expect((extension["target"] as Record<string, unknown>)["sessionId"]).toBe(
+      "aaaa0000-0000-4000-8000-00000000000a",
+    );
+    expect((extension["conflict"] as Record<string, unknown>)["activeSessions"]).toBe(2);
+    expect(status.body["commands"]).toContain("capture_view");
+
+    // 回执同样只认目标窗口。
+    const command = taken.body["command"] as Record<string, unknown>;
+    const fromOther = await other.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document,
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId) },
+    });
+    expect(fromOther.status).toBe(409);
+    expect((fromOther.body["error"] as Record<string, unknown>)["code"]).toBe("session_not_target");
+  });
+
+  it("非目标窗口的心跳不会把目标点亮成在线", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await connect(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const other = sibling(test, OTHER_SESSION);
+
+    // 目标不再轮询，另一扇窗口一直轮询。
+    test.clock.advance(9_000);
+    const polled = await other.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(polled.body["superseded"]).toBe(true);
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const extension = status.body["extension"] as Record<string, unknown>;
+    expect(extension["state"]).toBe("offline");
+    expect((extension["target"] as Record<string, unknown>)["online"]).toBe(false);
+
+    // 目标掉线后再排指令会被挡住：要么「练习未连接」，要么「目标不在线」，
+    // 都不会悄悄发给另一扇窗口。
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(409);
+    expect(["target_offline", "attempt_not_connected"]).toContain(
+      (queued.body["error"] as Record<string, unknown>)["code"],
+    );
+  });
+
+  it("在线发起重配：旧凭据立刻失效、旧指令作废，新窗口接管", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await connect(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const oldToken = test.extension.bearer as string;
+
+    // 先排一条指令，重配时应当作废。
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+
+    const code = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+    expect(code.status).toBe(200);
+    expect(code.body["rotated"]).toBe(true);
+
+    // 旧凭据当场失效。
+    const stale = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(stale.status).toBe(401);
+
+    // 旧排队指令已作废，不会在新窗口里自动执行。
+    const failed = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/commands/${String((queued.body as Record<string, unknown>)["commandId"])}`,
+    );
+    expect((failed.body["error"] as Record<string, unknown>)["code"]).toBe("execution_unknown");
+
+    // 新窗口兑换短码，成为新的目标。
+    const other = sibling(test, OTHER_SESSION);
+    const paired = await other.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      code: String(code.body["code"]),
+      blenderVersion: "4.5.16",
+    });
+    expect(paired.status).toBe(200);
+    other.bearer = String(paired.body["accessToken"]);
+
+    const polled = await other.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(polled.body["superseded"]).toBe(false);
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const target = (status.body["extension"] as Record<string, unknown>)["target"] as Record<
+      string,
+      unknown
+    >;
+    expect(target["sessionId"]).toBe(OTHER_SESSION);
+
+    // 旧窗口拿着旧令牌再来也不收。
+    const late = await fetch(`${test.base}/local-blender/v1/extension/poll`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${oldToken}`,
+      },
+      body: JSON.stringify({
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        extensionSession: "aaaa0000-0000-4000-8000-00000000000a",
+        addonVersion: "0.2.4",
+        document,
+      }),
+    });
+    expect(late.status).toBe(401);
+  });
+
+  it("拍一张要求目标上报过可核对的插件版本", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await connect(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+
+    // 目标窗口报的是 0.2.1：不许拍，提示升级。
+    test.extension.identity = {
+      session: "aaaa0000-0000-4000-8000-00000000000a",
+      addonVersion: "0.2.1",
+    };
+    await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const outdated = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "capture_view" },
+    );
+    expect(outdated.status).toBe(409);
+    expect((outdated.body["error"] as Record<string, unknown>)["code"]).toBe("extension_outdated");
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const target = (status.body["extension"] as Record<string, unknown>)["target"] as Record<
+      string,
+      unknown
+    >;
+    expect(target["addonVersion"]).toBe("0.2.1");
+    expect(target["captureView"]).toBe(false);
+  });
+
+  it("老插件不发会话：旧单窗口流程照常，但「拍一张」不认", async () => {
+    const test = await harness();
+    test.extension.identity = null;
+    const { attemptId } = await openConnectedExercise(test);
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const extension = status.body["extension"] as Record<string, unknown>;
+    expect(extension["legacy"]).toBe(true);
+    expect(extension["state"]).toBe("online");
+    expect((extension["target"] as Record<string, unknown>)["captureView"] as boolean).toBe(false);
+
+    // 旧流程：读场景照常。
+    const read = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(read.status).toBe(202);
+
+    // 拍摄不认，提示升级并重配。
+    const capture = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "capture_view" },
+    );
+    expect(capture.status).toBe(409);
+    expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("extension_outdated");
+    expect(String((capture.body["error"] as Record<string, unknown>)["message"])).toContain(
+      "0.2.4",
+    );
   });
 });

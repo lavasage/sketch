@@ -420,6 +420,100 @@ GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 
 - 旧版 `POST /attempts/{id}/submissions`、`GET /submissions/{id}`、`GET /submissions/{id}/file` 原样保留，历史数据不动，也不出现在作业列表里。
 - 归档不写课程统计；`outcome`（第 2 节）与能力账本继续各自的用处。
 
+## 8. 会话归属与重配（P0-38）
+
+第 7 节之前，连接器只有**一块全局心跳**：任何一扇 Blender 窗口轮询都会把「在线」点亮，`open_exercise` 又是无条件派发，于是指令归了先举手的那扇窗口。两扇窗口共用偏好设置里的 `instanceId` 与配对凭据，光看 bearer 分不出是谁——现场就是这样：11:57 拉起的旧窗口（内存里是 0.2.1）先拿到开练，随后 `capture_view` 全派给它，`unsupported_command`，而网页只能把错归到「插件不支持」。
+
+本节只**加**字段与规则，v0.1 与第 1–7 节一字未改。
+
+### 8.1 扩展身份（三个字段都可省略）
+
+`extension/pair`、`extension/poll`、`extension/receipts`、`extension/capability-events` 的请求体都可以带：
+
+| 字段               | 口径                                                                              |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `extensionSession` | UUID。每个 Blender 进程启动时随机生成一次，整个运行期不变；「哪扇窗口」的唯一凭据 |
+| `addonVersion`     | `x.y.z`。内存里实际加载的插件版本，用来判断这扇窗口会不会做新指令                 |
+
+老插件两个都不发，连接器按**旧单窗口**解析，第 1–7 节的行为完全不变。
+
+### 8.2 目标窗口
+
+- 兑换短码的那扇窗口成为**目标**（`pairing.targetSession`）；回执与能力事件按同一会话核验。
+- 只有目标的心跳刷新 `extension.lastSeenAt`。非目标轮询照常 `200`，但回 `superseded: true` 且 `command` 为 `null`——它不刷目标心跳，也领不到指令。
+- 指令只派给目标。目标掉线时排队直接拒（`409 target_offline`），**不自动改派**给别的窗口。
+- 回执、能力事件必须带目标会话，否则 `409 session_not_target`，不写进当前练习。
+- 老配对（没有目标）遇到第一个报会话的窗口时认它为目标：这是「升级插件后不必重配」的路径；连接器自己拉起 Blender 时会把目标让出来，让新窗口第一次报到时接管。
+- 两个会话同时在轮询时，`/status` 给出 `conflict`；老插件两扇窗口无法区分，`legacy: true`，连接器**不宣称**已获得明确目标。
+
+### 8.3 `/status` 增量
+
+```json
+{
+  "protocolVersion": "0.2",
+  "commands": ["open_exercise", "select_key_light", "read_scene", "capture_view"],
+  "blender": { "state": "running", "version": "4.5.16", "problem": null },
+  "extension": {
+    "state": "online",
+    "lastSeenAt": "2026-11-19T05:10:00.000Z",
+    "problem": null,
+    "target": {
+      "sessionId": "aaaaaaa1-0000-4000-8000-000000000001",
+      "addonVersion": "0.2.4",
+      "lastSeenAt": "2026-11-19T05:10:00.000Z",
+      "online": true,
+      "captureView": true
+    },
+    "legacy": false,
+    "conflict": { "activeSessions": 2, "message": "本机有两个 Blender 窗口同时连着课堂…" }
+  },
+  "attempt": null
+}
+```
+
+| 字段                 | 用途                                                                     |
+| -------------------- | ------------------------------------------------------------------------ |
+| `commands`           | 连接器支持的指令，网页据此把「连接器不认识」与「插件不认识」分开         |
+| `extension.target`   | 目标是哪扇窗口、装的是哪个版本、在不在线、能不能拍；老配对为 `null` 字段 |
+| `extension.legacy`   | 目标是老插件（没报会话），只能按单窗口用                                 |
+| `extension.conflict` | 心跳窗口内不止一个会话时给出来源与恢复提示                               |
+
+### 8.4 显式重配
+
+```
+POST /local-blender/v1/pairing-codes   → { code, expiresAt, rotated }
+```
+
+- **在线也能发**（不再有 `409 extension_busy`）。发码就是一次重配：同一次状态切换里撤销旧凭据、清空旧心跳与在途归属、把排队与运行中的指令一起作废（`409`／`execution_unknown`），然后发新码。
+- 旧窗口随后拿旧 bearer 一律 `401`；迟到的回执与能力事件被 `401`／`409 session_not_target` 拒掉。
+- 兑换短码的窗口成为新目标；旧排队指令**不会**在新窗口里自动执行。
+- 学生自己在 Blender 里打开的工程、未保存改动不受影响——重配只动课堂凭据与归属。
+
+### 8.5 指令门槛
+
+| 情况                     | 结果                                                     |
+| ------------------------ | -------------------------------------------------------- |
+| 目标是老插件（没报会话） | 旧流程照常，`capture_view` 拒：`409 extension_outdated`  |
+| 目标报过版本但低于 0.2.2 | `capture_view` 拒，提示升级到 0.2.4 并重配               |
+| 目标掉线                 | 排队指令拒：`409 target_offline`，等人回到那扇窗口或重配 |
+
+### 8.6 新增错误码
+
+| code                 | 状态 | 含义                               |
+| -------------------- | ---- | ---------------------------------- |
+| `session_not_target` | 409  | 回执／能力事件来自非目标窗口       |
+| `target_ambiguous`   | 409  | 有多扇窗口但分不清目标，暂停派发   |
+| `target_offline`     | 409  | 目标窗口不在线                     |
+| `extension_outdated` | 409  | 目标版本未知或太旧，做不了这条指令 |
+
+### 8.7 兼容
+
+| 组合                             | 结果                                                                |
+| -------------------------------- | ------------------------------------------------------------------- |
+| 老插件（0.2.1／0.2.3）+ 新连接器 | 按老单窗口上课；`/status` 给出 `legacy: true`，画室新指令走升级提示 |
+| 新插件 + 老连接器                | 多发的 `extensionSession`／`addonVersion` 被忽略，行为与旧版一致    |
+| v0.1 客户端                      | 协议版本校验不变；v0.1 schema 冻结，不改                            |
+
 ## 判定口径
 
 | 状态         | 条件                                 |

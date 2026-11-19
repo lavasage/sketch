@@ -15,8 +15,8 @@ from bpy.app.handlers import persistent
 
 from . import api, roles, runner
 
-# 版本号只在这里写一次：`blender_manifest.toml` 的 version 与此同步（打包脚本按 manifest 命名 ZIP）。
-ADDON_VERSION = "0.2.3"
+# 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
+ADDON_VERSION = api.ADDON_VERSION
 
 bl_info = {
     "name": "Sketch 课堂",
@@ -285,8 +285,12 @@ class SKETCH_PT_classroom(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        # 面板上直接写版本：装上旧版时这里会显示旧号，一眼能看出没换成功。
-        layout.label(text="插件 v%s · 支持「拍一张」" % ADDON_VERSION, icon="INFO")
+        # 面板上直接写版本与会话：装上旧版时这里会显示旧号，一眼能看出没换成功；
+        # 会话短号用来对照连接器 /status 里的目标窗口。
+        layout.label(
+            text="插件 v%s · 会话 %s" % (ADDON_VERSION, api.EXTENSION_SESSION[:8]),
+            icon="INFO",
+        )
         prefs = _prefs(context)
         if prefs is None:
             layout.label(text="读不到扩展偏好设置。", icon="ERROR")
@@ -310,6 +314,9 @@ class SKETCH_PT_classroom(bpy.types.Panel):
             icon="CHECKMARK" if online else "SORTTIME",
         )
         box.label(text="连接器：%s" % prefs.base_url)
+        if _runner.superseded:
+            box.label(text="本窗口已被另一个 Blender 接管，指令不会送到这里。", icon="ERROR")
+            box.label(text="请关掉本窗口，或到准备页重新配对。")
         if _runner.last_command:
             box.label(text="最近指令：%s" % _runner.last_command)
         if prefs.last_error:

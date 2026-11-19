@@ -3,9 +3,21 @@
 import json
 import urllib.error
 import urllib.request
+import uuid
 
 API_PREFIX = "/local-blender/v1"
 PROTOCOL_VERSION = "0.2"
+
+# 版本号唯一来源：`blender_manifest.toml` 的 version 与它保持一致（打包脚本按 manifest 命名 ZIP）。
+ADDON_VERSION = "0.2.4"
+# 本进程的会话 ID：每个 Blender 进程启动时随机生成一次，整个运行期不变。
+# 连接器靠它区分「哪扇窗口」，两个窗口共用一份配对凭据时也只有它能分得开。
+EXTENSION_SESSION = str(uuid.uuid4())
+
+
+def identity():
+    """所有扩展请求都带上这两个字段：连接器据此把指令归到目标窗口。"""
+    return {"extensionSession": EXTENSION_SESSION, "addonVersion": ADDON_VERSION}
 
 
 class ApiError(Exception):
@@ -61,6 +73,7 @@ def pair(base_url, code, instance_id, blender_version):
         "code": code,
         "blenderVersion": blender_version,
     }
+    body.update(identity())
     return post(base_url, "/extension/pair", body)
 
 
@@ -70,11 +83,14 @@ def poll(base_url, token, instance_id, document):
         "instanceId": instance_id,
         "document": document,
     }
+    body.update(identity())
     return post(base_url, "/extension/poll", body, token)
 
 
 def send_receipt(base_url, token, receipt):
-    return post(base_url, "/extension/receipts", receipt, token)
+    body = dict(receipt)
+    body.update(identity())
+    return post(base_url, "/extension/receipts", body, token)
 
 
 def send_capability_events(base_url, token, instance_id, attempt_id, events):
@@ -85,4 +101,5 @@ def send_capability_events(base_url, token, instance_id, attempt_id, events):
         "attemptId": attempt_id,
         "events": events,
     }
+    body.update(identity())
     return post(base_url, "/extension/capability-events", body, token)

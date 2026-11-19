@@ -542,6 +542,151 @@ async function main(): Promise<void> {
       }),
     );
 
+    // ---------------------------------------------------------- 第 8 节：会话归属与重配
+    const sessionA = "aaaaaaa1-0000-4000-8aaa-aaaaaaaaaaaa";
+    const sessionB = "bbbbbbb2-0000-4000-8bbb-bbbbbbbbbbbb";
+    const identityOf = (session: string): Record<string, string> => ({
+      extensionSession: session,
+      addonVersion: "0.2.4",
+    });
+    const staleToken = bearer;
+
+    const rotatedCode = (await check(
+      "在线发码即重配",
+      "pairingCode",
+      await call("POST", "/pairing-codes", {}),
+    )) as { code: string; rotated?: boolean };
+    if (rotatedCode.rotated !== true) failures.push("在线重配没有标 rotated。");
+
+    await check(
+      "旧凭据当场失效",
+      "errorResponse",
+      await fetch(`${api}/extension/poll`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${staleToken}` },
+        body: JSON.stringify({
+          protocolVersion: "0.2",
+          instanceId,
+          ...identityOf(sessionA),
+          document,
+        }),
+      }),
+    );
+
+    const rePaired = await fetch(`${api}/extension/pair`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        protocolVersion: "0.2",
+        instanceId,
+        code: rotatedCode.code,
+        blenderVersion: "4.5.16",
+        ...identityOf(sessionA),
+      }),
+    });
+    // check() 会把响应体读掉，先把令牌取出来。
+    const rePairedBody = (await rePaired.clone().json()) as { accessToken: string };
+    await check("新窗口兑换短码", "extensionPairResponse", rePaired);
+    bearer = rePairedBody.accessToken;
+
+    const otherWindow = (await check(
+      "非目标窗口被接管",
+      "extensionPollResponse",
+      await fetch(`${api}/extension/poll`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${bearer}`,
+        },
+        body: JSON.stringify({
+          protocolVersion: "0.2",
+          instanceId,
+          ...identityOf(sessionB),
+          document,
+        }),
+      }),
+    )) as { superseded?: boolean; command: unknown };
+    if (otherWindow.superseded !== true || otherWindow.command !== null) {
+      failures.push("非目标窗口应当 superseded 且拿不到指令。");
+    }
+
+    const targetWindow = (await check(
+      "目标窗口取指令",
+      "extensionPollResponse",
+      await call("POST", "/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId,
+        ...identityOf(sessionA),
+        document,
+      }),
+    )) as { superseded?: boolean };
+    if (targetWindow.superseded !== false) failures.push("目标窗口被误判为接管。");
+
+    const boundary = (await check("状态带目标与冲突", "status", await call("GET", "/status"))) as {
+      commands?: string[];
+      extension: { target: { sessionId: string; captureView: boolean } | null; conflict: unknown };
+    };
+    if (!boundary.commands?.includes("capture_view")) failures.push("状态没列出连接器支持的指令。");
+    if (boundary.extension.target?.sessionId !== sessionA) failures.push("状态里的目标窗口不对。");
+    if (boundary.extension.target?.captureView !== true) failures.push("目标应当被认可能拍。");
+
+    // 非目标回执：先排一条读场景、由目标取走，再用另一扇窗口回执。
+    const boundaryId = "d4d4d4d4-d4d4-4d4d-8d4d-d4d4d4d4d4d4";
+    await call("POST", `${attemptPath}/commands`, { commandId: boundaryId, type: "read_scene" });
+    const taken = (await check(
+      "目标取走读场景",
+      "extensionPollResponse",
+      await call("POST", "/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId,
+        ...identityOf(sessionA),
+        document,
+      }),
+    )) as { command: { commandId: string; leaseId: string } };
+    await check(
+      "非目标回执被拒",
+      "errorResponse",
+      await fetch(`${api}/extension/receipts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` },
+        body: JSON.stringify({
+          protocolVersion: "0.2",
+          instanceId,
+          ...identityOf(sessionB),
+          sessionId: attempt.sessionId,
+          attemptId: attempt.attemptId,
+          templateId: "light",
+          templateVersion: 1,
+          commandId: taken.command.commandId,
+          leaseId: taken.command.leaseId,
+          type: "read_scene",
+          outcome: "succeeded",
+          document,
+          result: { snapshot: { ...movedSnapshot, capturedAt: new Date().toISOString() } },
+        }),
+      }),
+    );
+    // 目标补上回执，把这条指令收干净。
+    await check(
+      "目标回执收下",
+      "accepted",
+      await call("POST", "/extension/receipts", {
+        protocolVersion: "0.2",
+        instanceId,
+        ...identityOf(sessionA),
+        sessionId: attempt.sessionId,
+        attemptId: attempt.attemptId,
+        templateId: "light",
+        templateVersion: 1,
+        commandId: taken.command.commandId,
+        leaseId: taken.command.leaseId,
+        type: "read_scene",
+        outcome: "succeeded",
+        document,
+        result: { snapshot: { ...movedSnapshot, capturedAt: new Date().toISOString() } },
+      }),
+    );
+
     const submitId = "66666666-6666-4666-8666-666666666666";
     await check(
       "排队提交",
@@ -554,15 +699,21 @@ async function main(): Promise<void> {
     const saving = (await check(
       "取保存指令",
       "extensionPollResponse",
-      await call("POST", "/extension/poll", { protocolVersion: "0.1", instanceId, document }),
+      await call("POST", "/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId,
+        ...identityOf(sessionA),
+        document,
+      }),
     )) as { command: { commandId: string; leaseId: string; artifactPath: string } };
     await writeFile(saving.command.artifactPath, "saved");
     await check(
       "提交回执",
       "accepted",
       await call("POST", "/extension/receipts", {
-        protocolVersion: "0.1",
+        protocolVersion: "0.2",
         instanceId,
+        ...identityOf(sessionA),
         sessionId: attempt.sessionId,
         attemptId: attempt.attemptId,
         templateId: "light",
