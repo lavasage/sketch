@@ -2709,6 +2709,82 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(test.launches).toHaveLength(0);
   });
 
+  it("显式启动失败时保留现有选定，一次性码作废，可以就地重试", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    test.failLaunch();
+
+    const failed = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(failed.status).toBe(503);
+    expect((failed.body["error"] as Record<string, unknown>)["code"]).toBe("blender_unavailable");
+
+    // 起不来就什么都没换：学生原来那扇窗口仍是选定窗口，课不用重来。
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
+      string,
+      unknown
+    >;
+    expect(selection["sessionId"]).toBe(PAIRED_SESSION);
+    expect(selection["state"]).toBe("selected_online");
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(opened.status).toBe(202);
+  });
+
+  it("启动进行中再点一次：不拉第二扇，第二个请求被挡", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    test.holdLaunch();
+    const first = test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    await settle();
+
+    const second = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(second.status).toBe(409);
+    expect((second.body["error"] as Record<string, unknown>)["code"]).toBe("extension_busy");
+
+    test.releaseLaunch();
+    const done = await first;
+    expect(done.status).toBe(200);
+    expect(test.launches).toHaveLength(1);
+  });
+
+  it("新窗口没来兑换时，旧窗口接入即恢复选定，练习照旧可读", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+
+    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(launched.status).toBe(200);
+    const waiting = await test.browser.call("GET", "/local-blender/v1/status");
+    const pendingSelection = (waiting.body["extension"] as Record<string, unknown>)[
+      "selection"
+    ] as Record<string, unknown>;
+    expect(pendingSelection["state"]).toBe("waiting");
+
+    // 没有 409：此刻没有选定窗口，接入不需要确认。
+    const back = windowClient(test, PAIRED_SESSION);
+    const attached = await back.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, PAIRED_SESSION, exerciseDocument(exercisePath)),
+    );
+    expect(attached.status).toBe(200);
+    expect((attached.body["selected"] as Record<string, unknown>)["sessionId"]).toBe(
+      PAIRED_SESSION,
+    );
+
+    const restored = await test.browser.call("GET", "/local-blender/v1/status");
+    const selection = (restored.body["extension"] as Record<string, unknown>)[
+      "selection"
+    ] as Record<string, unknown>;
+    expect(selection["state"]).toBe("selected_online");
+    const attempt = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    expect(attempt.status).toBe(200);
+    expect((attempt.body["problem"] as unknown) ?? null).toBeNull();
+  });
+
   it("启动写本机登记，退出只删自己写的那份", async () => {
     const test = await harness({ profile: "student" });
     const file = join(test.registryDir, "classroom.json");
@@ -2739,7 +2815,7 @@ describe("本机登记文件 v0.2 第 9.1 节", () => {
     const devFile = await writeRegistry(dir, {
       profile: "dev-qa",
       baseUrl: "http://127.0.0.1:47850",
-      dataDir: "D:////qa////课堂数据",
+      dataDir: "D:/qa/课堂数据",
       startedAt: "2026-11-19T08:20:00.000Z",
     });
     expect(devFile.endsWith("classroom-dev-qa.json")).toBe(true);
