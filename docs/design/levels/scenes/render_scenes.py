@@ -34,15 +34,15 @@ GRAPHITE = np.array([0.16, 0.16, 0.18], dtype=np.float32)
 CONSTRUCTION = np.array([0.30, 0.38, 0.52], dtype=np.float32)
 
 STAGES = [
-    # id, 中文名, 着色权重, 线稿深度, 纸纹强度, 空间虚实, 调子曲线, 量化级数, 结构线, 线型
+    # id, 中文名, 着色权重, 线稿深度, 纸纹强度, 空间虚实, 调子曲线, 量化级数, 结构线
     # 每张只讲一件事，相邻两张要能一眼分开（P0-39）：
-    #   起稿＝只有轮廓线；结构＝轮廓＋辅助线；明暗＝三大面色块；
+    #   起稿＝只有形体的线；结构＝同一套线＋蓝铅辅助线；明暗＝三大面色块；
     #   空间＝色块＋前后虚实；完成＝整幅素描（连续调子、细线、边缘过渡）。
-    ("outline", "起稿", 0.00, 1.00, 0.28, 0.0, 1.0, 0, 0.0, "contour"),
-    ("structure", "结构", 0.55, 0.92, 0.28, 0.0, 1.0, 0, 1.00, "all"),
-    ("value", "明暗", 1.00, 0.10, 0.26, 0.0, 1.85, 3, 0.0, "all"),
-    ("space", "空间", 0.95, 0.08, 0.24, 1.0, 1.75, 3, 0.0, "all"),
-    ("finish", "完成", 1.00, 0.30, 0.20, 0.30, 1.70, 0, 0.0, "all"),
+    ("outline", "起稿", 0.00, 1.00, 0.28, 0.0, 1.0, 0, 0.0),
+    ("structure", "结构", 0.55, 0.92, 0.28, 0.0, 1.0, 0, 1.00),
+    ("value", "明暗", 1.00, 0.10, 0.26, 0.0, 1.85, 3, 0.0),
+    ("space", "空间", 0.95, 0.08, 0.24, 1.0, 1.75, 3, 0.0),
+    ("finish", "完成", 1.00, 0.30, 0.20, 0.30, 1.70, 0, 0.0),
 ]
 
 
@@ -139,6 +139,85 @@ def line_weight(shade, lined, depth=0.32):
     # 线通常只有一两个像素，先模糊一点再抬高对比，避免锯齿，也不至于糊成灰雾。
     soft = box_blur(drop, 1)
     return np.clip(soft * 1.35, 0.0, 1.0)
+
+
+def line_weight(shade, lined, depth=0.32):
+    """两遍相减得到线：着色被压暗的地方就是线，再按深度拉成 0..1 的权重。"""
+    drop = np.clip((shade - lined) / depth, 0.0, 1.0)
+    # 线通常只有一两个像素，先模糊一点再抬高对比，避免锯齿，也不至于糊成灰雾。
+    soft = box_blur(drop, 1)
+    return np.clip(soft * 1.35, 0.0, 1.0)
+
+
+def contact_overlay(scene, width, height):
+    """落桌那一圈线：Freestyle 不给，得自己画。
+
+    形体的底面正好落在台面上，那条底边在视图图里既不算外轮廓也不算折边，
+    Freestyle 一条都不画——学生看到的方体、圆柱、圆锥是悬在纸上的，底下缺线。
+
+    这里按几何自己补：方体补底面的四条棱，圆柱与圆锥补底圆的**朝向相机那半边**
+    （背面的半圈被形体挡住，画出来就成了透视透明）。
+    """
+    canvas = np.zeros((height, width), dtype=np.float32)
+    from mathutils import Vector
+
+    camera_position = scene.camera.matrix_world.translation.copy()
+
+    def role(name):
+        for obj in scene.objects:
+            if obj.get("sketch_role") == name:
+                return obj
+        return None
+
+    def visible(mid, centre):
+        """这一段是不是朝着相机的一侧。"""
+        return (mid - centre).dot(camera_position - centre) > 0.0
+
+    def rim(centre, half, radius, segments):
+        low = centre.z - half
+        points = []
+        if radius is None:
+            # 方体：底面四边形
+            for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1), (1, 1)):
+                points.append(Vector((centre.x + sx * half, centre.y + sy * half, low)))
+        else:
+            for step in range(segments + 1):
+                angle = step / float(segments) * math.tau
+                points.append(
+                    Vector(
+                        (
+                            centre.x + math.cos(angle) * radius,
+                            centre.y + math.sin(angle) * radius,
+                            low,
+                        )
+                    )
+                )
+        for index in range(len(points) - 1):
+            start, end = points[index], points[index + 1]
+            mid = (start + end) * 0.5
+            if not visible(mid, centre):
+                continue
+            draw_line(
+                canvas,
+                project(scene, start, width, height),
+                project(scene, end, width, height),
+                1.0,
+                1.6,
+                0.62,
+            )
+
+    cube = role("shape-cube")
+    if cube is not None:
+        centre = Vector(cube.matrix_world.translation)
+        rim(centre, cube.dimensions.z * 0.5, None, 0)
+
+    for name in ("shape-cylinder", "shape-cone"):
+        obj = role(name)
+        if obj is None:
+            continue
+        centre = Vector(obj.matrix_world.translation)
+        rim(centre, obj.dimensions.z * 0.5, obj.dimensions.x * 0.5, 96)
+    return canvas
 
 
 # ---------------------------------------------------------------- 合成工具
@@ -353,12 +432,13 @@ def render_stages(out_dir, width=1200, height=900):
     record = []
     shading_path = os.path.join(out_dir, "_shading.png")
     lines_path = os.path.join(out_dir, "_lines.png")
-    contour_path = os.path.join(out_dir, "_contour.png")
 
     raw_shade = luma(shading_pass(shading_path, width, height))
-    # 两套线：外轮廓（起稿那一步只该看到形）与含折边的完整线稿。
-    contour = line_weight(raw_shade, line_pass(contour_path, width, height, 2.0, contour_only=True))
+    # 一套线：外轮廓 + 边界 + 硬折边，落桌那一圈也在里面。起稿只上这套线，
+    # 结构再叠蓝铅辅助线，后面几张按阶段把线压淡。
     lines = line_weight(raw_shade, line_pass(lines_path, width, height, 1.8))
+    # Freestyle 不画「落桌那一圈」，按几何补上，否则方体、圆柱、圆锥都像悬空的。
+    contact = contact_overlay(scene, width, height)
     shade = normalize(raw_shade)
     construction = construction_overlay(scene, width, height)
 
@@ -373,12 +453,11 @@ def render_stages(out_dir, width=1200, height=900):
             gamma,
             bands,
             structure,
-            line_mode,
         ) = stage
         # 起稿与结构这两张，形体只留很淡的着色，靠线立住形。
         value = 1.0 - (1.0 - shade) * shade_mix
         value = posterize(value, bands)
-        line_field = (contour if line_mode == "contour" else lines) * line_depth
+        line_field = np.clip((lines + contact) * line_depth, 0.0, 1.0)
         overlay = construction * structure if structure > 0.0 else None
         image = compose(stage_id, value, line_field, overlay, paper, space, gamma)
         image = np.clip(image, 0.0, 1.0)
@@ -391,11 +470,10 @@ def render_stages(out_dir, width=1200, height=900):
                 "file": os.path.basename(path),
                 "order": index,
                 "bands": bands,
-                "lineMode": line_mode,
             }
         )
 
-    for temporary in (shading_path, lines_path, contour_path):
+    for temporary in (shading_path, lines_path):
         try:
             os.remove(temporary)
         except OSError:
