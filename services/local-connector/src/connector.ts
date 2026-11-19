@@ -933,6 +933,19 @@ export class Connector {
       }));
   }
 
+  /**
+   * 老配对遇上「会报会话」的新窗口。
+   *
+   * 旧插件留下的凭据没有选定；若这时报会话的窗口在轮询，它其实是新插件——
+   * 既不能按旧单窗口放它进来（那就又变成「报到顺序决定目标」），也不能给它派活。
+   * 唯一出路是学生在面板里「接入此窗口」，把配对切成有会话的那一种。
+   */
+  private legacyWithModernWindow(): boolean {
+    const pairing = this.store.read().pairing;
+    if (!pairing || pairing.selectionMode !== "legacy") return false;
+    return this.activeSessions().length > 0;
+  }
+
   /** 老插件（不发会话）的心跳是否还在：它只能按单窗口用，选不出窗口。 */
   private legacyHeartbeatAlive(): boolean {
     if (this.extension.lastSeenAt === null) return false;
@@ -1873,7 +1886,14 @@ export class Connector {
     const pairing = this.store.read().pairing;
     if (!pairing) fail(409, "extension_unpaired", "请先在 Blender 里配对。");
     if (pairing.selectionMode === "legacy") {
-      // 老插件、或升级后还没重配：旧单窗口流程照常，但「拍一张」不认。
+      if (this.legacyWithModernWindow()) {
+        fail(
+          409,
+          "selection_required",
+          "这扇 Blender 是新版插件，但课堂还停在旧的单窗口配对。请在它的面板里点「接入此窗口」。",
+        );
+      }
+      // 老插件：旧单窗口流程照常，但「拍一张」不认。
       if (type === "capture_view") {
         fail(
           409,
@@ -1913,7 +1933,7 @@ export class Connector {
    */
   private assertOpenExerciseTarget(): void {
     const pairing = this.store.read().pairing;
-    if (pairing?.selectionMode === "legacy") return;
+    if (pairing?.selectionMode === "legacy" && !this.legacyWithModernWindow()) return;
     if (!pairing || pairing.targetSession === null) {
       fail(
         409,
@@ -2027,6 +2047,17 @@ export class Connector {
       await this.sweep();
       return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false };
     }
+    if (
+      targetSession === null &&
+      identity.extensionSession !== null &&
+      pairing !== null &&
+      pairing.selectionMode === "legacy"
+    ) {
+      // 老配对（旧插件留下的凭据）遇到报会话的新窗口：不能按「旧单窗口」放它进来。
+      // 否则升了级、没点「接入此窗口」的窗口仍会凭报到顺序拿到指令——第 9 节堵的就是这个。
+      await this.sweep();
+      return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false };
+    }
 
     this.extension.lastSeenAt = now;
     this.extension.document = document;
@@ -2052,7 +2083,7 @@ export class Connector {
   private requireTargetSession(body: Record<string, unknown>, what: string): void {
     const pairing = this.store.read().pairing;
     if (!pairing) return;
-    if (pairing.selectionMode === "legacy") return;
+    if (pairing.selectionMode === "legacy" && !this.legacyWithModernWindow()) return;
     if (pairing.targetSession === null) {
       fail(
         409,

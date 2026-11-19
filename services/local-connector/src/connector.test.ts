@@ -2785,6 +2785,48 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect((attempt.body["problem"] as unknown) ?? null).toBeNull();
   });
 
+  it("老配对遇到新窗口：不放它进来，先接入才给课", async () => {
+    const test = await harness();
+    // 先用老插件（不发会话）走完第 1–8 节，留一份 legacy 配对。
+    test.extension.identity = null;
+    const { attemptId } = await openConnectedExercise(test);
+
+    // 同一份凭据被一扇新窗口拿去轮询：不能按「旧单窗口」把课交给它。
+    const modern = windowClient(test, QA);
+    modern.bearer = test.extension.bearer;
+    const polled = await modern.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: blankDocument,
+    });
+    expect(polled.status).toBe(200);
+    expect(polled.body["command"]).toBeNull();
+    expect(polled.body["superseded"]).toBe(false);
+
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(opened.status).toBe(409);
+    expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
+
+    // 学生点了「接入此窗口」之后，配对切成有会话的那种，开练恢复。
+    const attached = await modern.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, QA, blankDocument, { confirm: true }),
+    );
+    expect(attached.status).toBe(200);
+    modern.bearer = String(attached.body["accessToken"]);
+    const retried = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(retried.status).toBe(202);
+  });
+
   it("启动写本机登记，退出只删自己写的那份", async () => {
     const test = await harness({ profile: "student" });
     const file = join(test.registryDir, "classroom.json");
