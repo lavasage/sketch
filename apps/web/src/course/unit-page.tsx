@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LiveShadowLevel } from "../blender-classroom";
 import { getCheckAnchor } from "./check-anchor";
+import { ClassroomReferences, classroomReferenceGroups } from "./classroom-references";
 import {
   findSkill,
   findUnit,
@@ -53,6 +54,7 @@ function ReadStep({ unit }: { unit: Unit }) {
   return (
     <section className="unit-step-panel" aria-labelledby="unit-read-title">
       <h2 id="unit-read-title">读 · 回到课件原页</h2>
+      <ClassroomReferences groups={classroomReferenceGroups(unit.id, "read")} />
       {reading.length === 0 ? (
         <p className="course-note">这一单元的课件页尚未接入。</p>
       ) : (
@@ -119,6 +121,7 @@ function writeLookAnswer(unitId: string, answer: LookAnswer) {
 
 function LookStep({ unit }: { unit: Unit }) {
   const look = unit.steps?.look;
+  const references = classroomReferenceGroups(unit.id, "look");
   // 原资料库的观察模块按裁决并入课堂：体积→画室，透视→透视，光影与材质→明暗。
   const observations = observationsForUnit(unit.id);
   const [saved, setSaved] = useState<LookAnswer | undefined>(() => readLookAnswer(unit.id));
@@ -128,7 +131,7 @@ function LookStep({ unit }: { unit: Unit }) {
     setSaved(answer);
     writeLookAnswer(unit.id, answer);
   };
-  if (!look && observations.length === 0)
+  if (!look && observations.length === 0 && references.length === 0)
     return <p className="course-note">这一单元的观察问题尚未接入。</p>;
 
   const images = look
@@ -185,6 +188,7 @@ function LookStep({ unit }: { unit: Unit }) {
           )}
         </>
       )}
+      <ClassroomReferences groups={references} />
       {observations.map((entry) => (
         <Observation key={entry.id} lessonId={entry.id} expandable={entry.expandable} />
       ))}

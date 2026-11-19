@@ -8,6 +8,7 @@ import {
   gradeShadow,
   listHomework,
   loadShadowSubmission,
+  requestLocal as requestClassroom,
   runClassroomCommand,
   submitOutcome,
   type HomeworkEntry,
@@ -104,9 +105,12 @@ function ConnectionLine({
 function DiagnosisLine({
   status,
   onRepair,
+  inline = false,
 }: {
   status: Connection | undefined;
   onRepair: () => void;
+  /** 在准备页里就地显示：未配对时下面就是入口，不再给一个跳回本页的按钮。 */
+  inline?: boolean;
 }) {
   const diagnosis: Diagnosis | undefined = status ? diagnose(status) : undefined;
   if (!diagnosis || diagnosis.kind === "healthy") return null;
@@ -114,14 +118,16 @@ function DiagnosisLine({
     update_connector: "更新本机连接器",
     update_extension: "安装插件 0.2.4 后重新配对",
     repair: "到下方重新配对",
+    connect: "到准备页连接 Blender",
     back_to_lesson: "返回练习",
     none: "",
   };
+  const showAction = diagnosis.action !== "none" && !(inline && diagnosis.kind === "unpaired");
   return (
     <div className="game-diagnosis" data-kind={diagnosis.kind} role="status">
       <strong>{diagnosis.title}</strong>
       <p>{diagnosis.detail}</p>
-      {diagnosis.action !== "none" && (
+      {showAction && (
         <button type="button" className="game-text-button" onClick={onRepair}>
           {actionText[diagnosis.action]} →
         </button>
@@ -140,10 +146,12 @@ function PrepareTools({
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState("");
   const [pair, setPair] = useState<PairCode>();
+  const [autoPairUntil, setAutoPairUntil] = useState(0);
   const [confirmRepair, setConfirmRepair] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const blenderReady = status?.blender.state === "ready" || status?.blender.state === "running";
   const extensionReady = status?.extension.state === "online";
+  const unpaired = status?.extension.state === "unpaired";
   const pairExpired = pair ? new Date(pair.expiresAt).getTime() <= now : false;
 
   // 短码有效期按秒走；到期就把码收起，明确告诉学生要重新取，而不是留一个点不动的旧码。
@@ -152,6 +160,40 @@ function PrepareTools({
     const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, [pair]);
+
+  useEffect(() => {
+    if ((!pair || pairExpired) && !autoPairUntil) return;
+    let active = true;
+    let pending = false;
+    const timer = window.setInterval(async () => {
+      if (pending) return;
+      if (autoPairUntil && Date.now() >= autoPairUntil) {
+        setAutoPairUntil(0);
+        setNotice(
+          "Blender 已启动，课堂还没有收到配对确认。请确认课堂插件已启用，或手动获取配对码。",
+        );
+        return;
+      }
+      pending = true;
+      try {
+        const data = await requestClassroom<Connection>("/status");
+        if (active && isConnection(data) && data.extension.state === "online") {
+          onStatus(data);
+          setPair(undefined);
+          setAutoPairUntil(0);
+          setNotice("Blender 已连接，可以回到课堂打开练习。");
+        }
+      } catch {
+        // 保留仍有效的短码，学生可继续配对或主动检测。
+      } finally {
+        pending = false;
+      }
+    }, 2_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [autoPairUntil, onStatus, pair, pairExpired]);
 
   const [extensionDownload, setExtensionDownload] = useState(false);
   useEffect(() => {
@@ -178,13 +220,14 @@ function PrepareTools({
       if (!isConnection(data)) throw new Error("Invalid status");
       onStatus(data);
       if (data.extension.state === "online") {
-        if (pair) setNotice("配对成功：这扇 Blender 窗口已连上课堂。");
+        if (pair || autoPairUntil) setNotice("Blender 已连接，可以回到课堂打开练习。");
         setPair(undefined);
+        setAutoPairUntil(0);
       }
     } catch {
       onStatus(undefined);
       setPair(undefined);
-      setNotice("当前地址没有连接器接口。请从本机连接器打开课堂，再检测一次。");
+      setNotice("本机连接器暂未连上。请双击离线课堂包里的「启动课堂」，再在准备工具页检测连接。");
     } finally {
       setChecking(false);
     }
@@ -207,10 +250,30 @@ function PrepareTools({
       setNotice(
         result.rotated
           ? "已重新配对。旧窗口当场失效；只在你正在用的 Blender 窗口输入下面的新短码。"
-          : "新短码已生成。请在你要使用的 Blender 窗口输入。",
+          : "课堂已生成短码。在 Blender 按 N，打开「课堂」面板输入短码。",
       );
     } catch {
       setNotice("重配未完成。请确认连接器仍在本机运行，再试一次。");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function launchFromClassroom() {
+    setChecking(true);
+    setNotice("");
+    try {
+      const data = await requestClassroom<Connection>("/setup/blender-launch", {});
+      if (!isConnection(data)) throw new Error("课堂没有收到 Blender 启动状态，请重新检测。");
+      onStatus(data);
+      if (data.extension.state === "online") {
+        setNotice("Blender 已连接，可以回到课堂打开练习。");
+      } else {
+        setAutoPairUntil(Date.now() + 20_000);
+        setNotice("课堂正在启动 Blender 并自动连接，请稍等。");
+      }
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : "Blender 启动失败，请重新检测。");
     } finally {
       setChecking(false);
     }
@@ -238,7 +301,7 @@ function PrepareTools({
     <>
       <header className="game-page-heading">
         <h1>准备工具</h1>
-        <p>装好 Blender 和课堂插件，完成一次配对。</p>
+        <p>从这里启动 Blender，课堂会自动完成连接。</p>
       </header>
       <div className="game-prepare">
         <ol className="game-install game-sheet">
@@ -260,7 +323,7 @@ function PrepareTools({
           </li>
           <li data-complete={extensionReady}>
             <h2>连接配对 {extensionReady && <span className="game-mark">✓ 好</span>}</h2>
-            <p>把网页生成的短码填进 Blender 扩展面板，再回来检测。</p>
+            <p>等网页显示已连接，即可开始练习。连接失败时可以手动获取配对码。</p>
           </li>
         </ol>
         <section className="game-preflight game-sheet" aria-labelledby="game-setup-title">
@@ -305,7 +368,7 @@ function PrepareTools({
               </div>
             )}
           </dl>
-          <DiagnosisLine status={status} onRepair={scrollToPair} />
+          <DiagnosisLine status={status} onRepair={scrollToPair} inline />
           {status?.blender.state === "incompatible" && (
             <p className="game-annotation game-error">
               请安装 Blender 4.5 LTS，并在下方重新选择路径。
@@ -315,7 +378,29 @@ function PrepareTools({
             <p className="game-annotation game-error">请更新课程插件，然后重新配对。</p>
           )}
           <div className="game-actions">
-            <button className="game-primary" disabled={checking} onClick={() => void check()}>
+            {status?.blender.state === "ready" && !extensionReady && !autoPairUntil && (
+              <button
+                className="game-primary"
+                disabled={checking}
+                onClick={() => void launchFromClassroom()}
+              >
+                启动并连接 Blender
+              </button>
+            )}
+            {status?.blender.state === "running" && unpaired && !pair && !autoPairUntil && (
+              <button
+                className="game-primary"
+                disabled={checking}
+                onClick={() => void issuePairCode()}
+              >
+                手动获取配对码
+              </button>
+            )}
+            <button
+              className={status ? "game-secondary" : "game-primary"}
+              disabled={checking}
+              onClick={() => void check()}
+            >
               {checking ? "处理中…" : "检测连接"}
             </button>
             {status && (
@@ -329,7 +414,7 @@ function PrepareTools({
             )}
           </div>
           {/* P0-38：在线也能重配。按钮常驻，点后先二次确认，再发新码。 */}
-          {status && (
+          {status && !unpaired && !autoPairUntil && (
             <div className="game-repair" id="game-pair-action">
               <h3>重新配对</h3>
               <p>

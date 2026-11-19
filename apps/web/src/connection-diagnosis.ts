@@ -31,6 +31,7 @@ export type ConnectionStatus = {
 
 export type DiagnosisKind =
   | "healthy"
+  | "unpaired"
   | "connector_unsupported"
   | "extension_outdated"
   | "extension_unknown"
@@ -42,7 +43,8 @@ export type Diagnosis = {
   kind: DiagnosisKind;
   title: string;
   detail: string;
-  action: "update_connector" | "update_extension" | "repair" | "back_to_lesson" | "none";
+  action:
+    "update_connector" | "update_extension" | "repair" | "connect" | "back_to_lesson" | "none";
 };
 
 /** 判断某条指令是否被连接器支持。没有 commands 字段＝老连接器，无法判断。 */
@@ -64,6 +66,13 @@ function versionAtLeast(version: string | null | undefined, min: [number, number
 }
 
 const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
+  // 第一次用还没选窗口：这是正常起点，不是「诊断信息有限」或故障。
+  unpaired: {
+    kind: "unpaired",
+    title: "还没选好 Blender 窗口",
+    detail: "从下方「启动并连接 Blender」开始；已经打开的 Blender 可在插件面板「课堂」里接入。",
+    action: "connect",
+  },
   connector_unsupported: {
     kind: "connector_unsupported",
     title: "连接器版本不支持这一步",
@@ -123,6 +132,9 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
   const sessions = extension.conflict?.activeSessions ?? 0;
   if (sessions > 1) return templates.target_ambiguous;
 
+  // 未配对是正常起点：连接器带着 §8 字段报 unpaired，就别退化成「诊断信息有限」。
+  if (extension.state === "unpaired") return templates.unpaired;
+
   // 有目标会话时按目标状态判断；老插件（legacy）或没有 target 无法确认身份。
   const target = extension.target;
   if (!extension.legacy && target) {
@@ -151,11 +163,15 @@ export function blockingDiagnosis(
   if (commandSupported(status, command) === false) return templates.connector_unsupported;
   const current = diagnose(status);
   if (current.kind === "target_ambiguous" || current.kind === "target_offline") return current;
-  if (
-    command === "capture_view" &&
-    (current.kind === "extension_outdated" || current.kind === "extension_unknown")
-  )
-    return current;
+  // 拍摄与取景都要求已有选定窗口；插件门槛只约束「拍一张」。
+  if (command === "capture_view" || command === "read_scene") {
+    if (current.kind === "unpaired") return current;
+    if (
+      command === "capture_view" &&
+      (current.kind === "extension_outdated" || current.kind === "extension_unknown")
+    )
+      return current;
+  }
   return undefined;
 }
 

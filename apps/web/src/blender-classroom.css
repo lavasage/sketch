@@ -847,6 +847,10 @@
 .game-diagnosis[data-kind="healthy"] {
   border-inline-start-color: var(--blue-pencil);
 }
+/* 未配对是正常起点：用蓝铅，不用红笔催。 */
+.game-diagnosis[data-kind="unpaired"] {
+  border-inline-start-color: var(--blue-pencil);
+}
 .game-diagnosis strong {
   display: block;
   font: 700 16px / 26px var(--font-body);

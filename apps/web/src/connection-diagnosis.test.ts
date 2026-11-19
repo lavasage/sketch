@@ -87,6 +87,17 @@ describe("P0-38 连接诊断", () => {
     expect(diagnose(s).kind).toBe("healthy");
   });
 
+  it("未配对是正常起点，不降级成诊断有限", () => {
+    const s = status();
+    s.extension.state = "unpaired";
+    s.extension.target = null;
+    expect(diagnose(s).kind).toBe("unpaired");
+    // 拍摄与取景要求先选定窗口，开练习不拦。
+    expect(blockingDiagnosis(s, "capture_view")?.kind).toBe("unpaired");
+    expect(blockingDiagnosis(s, "read_scene")?.kind).toBe("unpaired");
+    expect(blockingDiagnosis(s, "open_exercise")).toBeUndefined();
+  });
+
   it("状态离线降级", () => {
     const s = status();
     s.extension.state = "offline";
