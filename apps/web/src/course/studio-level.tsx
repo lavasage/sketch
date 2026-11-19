@@ -362,6 +362,8 @@ export function StudioLevel({
   const toolSkill = findSkill(level.skills[0] ?? "");
   // 进来就先报：这一关的主要动作现在能不能做，以及该去哪里修。
   const gate = blockingDiagnosis(connection, walkAround ? CAPTURE_VIEW_COMMAND : "read_scene");
+  /** §9 起开练也要求先选定窗口；掉线时不排队、不拉新进程。 */
+  const openGate = blockingDiagnosis(connection, "open_exercise");
   const issue = block ?? gate;
 
   return (
@@ -491,7 +493,8 @@ export function StudioLevel({
             <button
               type="button"
               className="course-primary"
-              disabled={pending !== undefined}
+              disabled={pending !== undefined || openGate !== undefined}
+              title={openGate?.title}
               onClick={() => void openExercise()}
             >
               {pending === "opening" ? "正在打开……" : "打开练习"}

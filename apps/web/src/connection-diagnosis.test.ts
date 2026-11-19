@@ -139,6 +139,8 @@ describe("P0-40 选定窗口", () => {
     expect(diagnose(s).kind).toBe("unpaired");
     expect(diagnose(s).action).toBe("connect");
     expect(blockingDiagnosis(s, "capture_view")?.kind).toBe("unpaired");
+    // P0-41：待选时开练不排队、不拉新进程。
+    expect(blockingDiagnosis(s, "open_exercise")?.kind).toBe("unpaired");
   });
 
   it("选定在线即健康，候选不抢目标", () => {

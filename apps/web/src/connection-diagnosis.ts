@@ -209,6 +209,11 @@ export function blockingDiagnosis(
   if (commandSupported(status, command) === false) return templates.connector_unsupported;
   const current = diagnose(status);
   if (current.kind === "target_ambiguous" || current.kind === "target_offline") return current;
+  const selection = status.extension.selection;
+  // §9 起「打开练习」也要先有选定窗口（P0-41：不再隐式拉起新进程）。
+  if (command === "open_exercise") {
+    return selection?.state === "waiting" ? current : undefined;
+  }
   // 拍摄与取景都要求已有选定窗口；插件门槛只约束「拍一张」。
   if (command === "capture_view" || command === "read_scene") {
     if (current.kind === "unpaired") return current;
