@@ -27,9 +27,11 @@ const CAPTURE_VIEW_COMMAND = "capture_view" as const;
 const MAX_CAPTURES = 3;
 
 type View = {
+  commandId?: string;
   viewRotation: [number, number, number, number];
   viewLocation: [number, number, number];
   viewDistance: number;
+  viewPerspective?: string;
 };
 
 type LevelConfig = {
@@ -50,6 +52,8 @@ type LessonAttempt = {
   state: string;
   lessonId?: string;
   unit?: string;
+  views?: View[];
+  initialSnapshot?: FrameSnapshot | null;
 };
 
 type Capture = { commandId: string; view: View };
@@ -144,6 +148,14 @@ export function StudioLevel({
         // 老连接器忽略 lessonId 会回默认槽；不把别的单元当成这一关。
         if (found.lessonId && found.lessonId !== level.id) return;
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
+        // 连接器留了 views：刷新或重进后直接恢复「已拍 n/3」，不用重拍。
+        const restored = (found.views ?? []).flatMap((view) =>
+          view.commandId ? [{ commandId: view.commandId, view }] : [],
+        );
+        patch({
+          ...(restored.length ? { captures: restored.slice(-MAX_CAPTURES) } : {}),
+          ...(found.initialSnapshot ? { snapshot: found.initialSnapshot } : {}),
+        });
       } catch {
         // 连接器未启动：保持可读页面，等学生点「打开练习」时再给具体提示。
       }
@@ -234,13 +246,15 @@ export function StudioLevel({
       patch({ error: "还没有拍下观察位置。请先「拍一张」，并确认插件已更新。" });
       return;
     }
-    if (!state.snapshot) {
-      patch({ error: "回执里没有场景快照，无法按参考规则判分。请更新课堂插件后再拍。" });
+    // 判分按协议 6.4：起始快照的 objects／cameras + 这一关的 views。
+    const base = attempt?.initialSnapshot ?? state.snapshot;
+    if (!base) {
+      patch({ error: "没有读到这次练习的起始快照，无法按参考规则判分。请重新打开练习。" });
       return;
     }
     try {
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
-      const patched = applyFramePatch(state.snapshot, {
+      const patched = applyFramePatch(base, {
         views: state.captures.map((item) => item.view),
       });
       const result = scoreFrameLevel(configured, patched);

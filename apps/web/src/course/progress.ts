@@ -94,6 +94,58 @@ async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]>
   }
 }
 
+/**
+ * 画室与构图的「拍一张」画面不属于检查图列表（那是 read_scene 的图），
+ * 按协议 6.3 从这一份练习的 views 逐条取回执里的 `result.frame.url`。
+ */
+async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameView[]> {
+  if (!attemptId) return [];
+  try {
+    const attempt = await requestLocal<{ views?: Array<{ commandId?: string }> }>(
+      `/attempts/${encodeURIComponent(attemptId)}`,
+    );
+    const commandIds = (attempt.views ?? []).flatMap((view) =>
+      view.commandId ? [view.commandId] : [],
+    );
+    const receipts = await Promise.all(
+      commandIds.map((commandId) =>
+        requestLocal<{
+          result?: {
+            frame?: {
+              commandId?: string;
+              url?: string;
+              width?: number;
+              height?: number;
+              bytes?: number;
+              captureMs?: number;
+              capturedAt?: string;
+            };
+          };
+        }>(
+          `/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`,
+        ).catch(() => undefined),
+      ),
+    );
+    return receipts.flatMap((receipt, index) => {
+      const frame = receipt?.result?.frame;
+      if (!frame?.url) return [];
+      return [
+        {
+          commandId: frame.commandId ?? commandIds[index] ?? "",
+          url: frame.url,
+          width: frame.width ?? 0,
+          height: frame.height ?? 0,
+          bytes: frame.bytes ?? 0,
+          captureMs: frame.captureMs ?? 0,
+          capturedAt: frame.capturedAt ?? "",
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** 课程清单里 A 期单元的 do 关卡 id。完成口径以此为准，不在前端写死关卡数。 */
 function aPhaseDoLessons(): Map<string, string[]> {
   const result = new Map<string, string[]>();
@@ -150,7 +202,7 @@ export async function loadProgress(lessonId?: string): Promise<Progress> {
   const attemptId = status.attempt?.attemptId;
   const [ledger, frames, passedLessons] = await Promise.all([
     loadLedger(),
-    loadMyFrames(attemptId),
+    lessonId ? loadCaptureFrames(attemptId) : loadMyFrames(attemptId),
     loadPassedLessons(),
   ]);
   const passed = new Set(passedLessons);
