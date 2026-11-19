@@ -43,6 +43,7 @@ import {
   isSemanticVersion,
   isUuid,
   parseSnapshot,
+  parseViewState,
   ProtocolError,
   PROTOCOL_VERSION,
   isAcceptedProtocolVersion,
@@ -51,13 +52,14 @@ import {
   reject,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
+  type ViewRecord,
 } from "./protocol.ts";
 import {
   attemptCapabilityView as viewAttemptCapabilities,
   summarize as summarizeCapabilities,
 } from "./capability-ledger.ts";
 import { serveStatic } from "./static.ts";
-import { StateStore, type AttemptRecord, type CommandRecord } from "./store.ts";
+import { StateStore, type AttemptRecord, type CommandRecord, type FrameRecord } from "./store.ts";
 
 /** 心跳间隔 2 秒，超过 8 秒视为失联。 */
 const HEARTBEAT_TIMEOUT_MS = 8_000;
@@ -72,6 +74,11 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_CAPABILITY_EVENT_IDS = 4000;
 /** 一份练习最多留 12 张检查画面，多的按时间从旧到新删，别把状态目录堆满。 */
 const MAX_FRAMES = 12;
+/**
+ * 一份练习最多留这么多次「拍一张」。走进画室只要三个位置，多出来的按顺序丢掉最旧的，
+ * 免得学生一直按把状态文件撑大。
+ */
+const MAX_VIEWS = 24;
 
 const COOKIE_NAME = "sketch_local_session";
 const COOKIE_PATH = "/local-blender/v1";
@@ -84,19 +91,42 @@ const shadowTileTemplate = "light-01-shadow-tile";
 type UnitName = "light" | "studio" | "composition";
 
 /**
- * 关卡 → 练习副本。键是 `docs/design/levels/*.levels.json` 里的关卡 ID，值是
- * `templatesDir` 下的模板文件名（不含扩展名）与所属单元。
+ * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
  *
- * 没列出的关卡走默认模板：`POST /attempts` 省略 `lessonId` 时行为与 v0.1 一字不差，
- * 明暗三关的老流程不受影响。构图两关共用一份副本，起始机位由关卡配置的 `start` 决定。
+ * - `template`：`templatesDir` 下的副本文件名（不含扩展名），起始机位与镜头的差异
+ *   烘焙在副本里，连接器不再另传一份关卡配置。
+ * - `slot`：这一关的当前练习槽。同一槽再次请求复用同一份，不同关卡各占一槽，
+ *   两个构图关因此不会互相顶掉。
+ *
+ * 明暗三关仍共用第一关的副本与槽：省略 `lessonId` 的 v0.1 老入口行为一字不差。
  */
-const lessonTemplates: Record<string, { template: string; unit: UnitName }> = {
-  "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light" },
-  "light-02-rembrandt-key": { template: shadowTileTemplate, unit: "light" },
-  "light-03-ask-the-agent": { template: shadowTileTemplate, unit: "light" },
-  "studio-01-walk-around": { template: "unit-studio", unit: "studio" },
-  "composition-01-how-big": { template: "unit-composition", unit: "composition" },
-  "composition-02-where": { template: "unit-composition", unit: "composition" },
+const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: string }> = {
+  "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light", slot: shadowTileTemplate },
+  "light-02-rembrandt-key": {
+    template: shadowTileTemplate,
+    unit: "light",
+    slot: shadowTileTemplate,
+  },
+  "light-03-ask-the-agent": {
+    template: shadowTileTemplate,
+    unit: "light",
+    slot: shadowTileTemplate,
+  },
+  "studio-01-walk-around": {
+    template: "unit-studio",
+    unit: "studio",
+    slot: "studio-01-walk-around",
+  },
+  "composition-01-how-big": {
+    template: "unit-composition-how-big",
+    unit: "composition",
+    slot: "composition-01-how-big",
+  },
+  "composition-02-where": {
+    template: "unit-composition-where",
+    unit: "composition",
+    slot: "composition-02-where",
+  },
 };
 
 export interface ConnectorHooks {
@@ -569,15 +599,7 @@ export class Connector {
       if (segments.length === 3 && segments[2] === "frames" && method === "GET") {
         this.sendJson(response, 200, {
           attemptId: attempt.attemptId,
-          frames: attempt.frames.map((frame) => ({
-            commandId: frame.commandId,
-            url: `/local-blender/v1/attempts/${attempt.attemptId}/frames/${frame.commandId}.png`,
-            width: frame.width,
-            height: frame.height,
-            bytes: frame.bytes,
-            captureMs: frame.captureMs,
-            capturedAt: frame.capturedAt,
-          })),
+          frames: attempt.frames.map((frame) => this.frameView(attempt.attemptId, frame)),
         });
         await this.touchSession(sessionId);
         return;
@@ -764,7 +786,8 @@ export class Connector {
   private attemptView(attempt: AttemptRecord, sessionId: string): AttemptView {
     // 网页要知道这份实练开的是哪个单元的副本：三份副本的 `templateId` 都是 `light`
     // （扩展只认这一个身份），只靠模板 ID 分不出来。
-    const lesson = attempt.lessonId === undefined ? null : (lessonTemplates[attempt.lessonId] ?? null);
+    const lesson =
+      attempt.lessonId === undefined ? null : (lessonTemplates[attempt.lessonId] ?? null);
     return {
       sessionId,
       attemptId: attempt.attemptId,
@@ -776,28 +799,29 @@ export class Connector {
       initialSnapshot: attempt.initialSnapshot,
       submissionId: attempt.submissionId,
       problem: attempt.problem,
+      views: attempt.views,
     };
   }
 
-  /** 每个模板槽各留一份当前练习；状态接口要给"最近在动的那一份"。 */
-  private attemptForTemplate(templateKey: string): AttemptRecord | null {
+  /** 每个练习槽各留一份当前练习；状态接口按槽取那一份。 */
+  private attemptForSlot(slot: string): AttemptRecord | null {
     const state = this.store.read();
-    const attemptId = state.attemptByTemplate[templateKey];
+    const attemptId = state.attemptBySlot[slot];
     if (!attemptId) return null;
     return state.attempts[attemptId] ?? null;
   }
 
   /**
    * 当前练习。`lessonId` 缺省时只看默认模板槽（v0.1 口径：换了模板，旧练习就不再是
-   * "当前"）；带上学区就按关卡找对应副本那一槽，多个单元并行时才分得清。
+   * "当前"）；带上学区就按关卡找它自己那一槽，两关并用时才分得清。
    */
   private currentAttempt(lessonId?: string | null): AttemptRecord | null {
-    const templateKey =
+    const slot =
       lessonId === undefined || lessonId === null
         ? this.exerciseTemplateKey
-        : this.resolveLesson(lessonId).templateKey;
+        : this.resolveLesson(lessonId).slot;
     const state = this.store.read();
-    const attemptId = state.attemptByTemplate[templateKey];
+    const attemptId = state.attemptBySlot[slot];
     if (!attemptId) return null;
     return state.attempts[attemptId] ?? null;
   }
@@ -853,7 +877,7 @@ export class Connector {
         if (attempt.lessonId !== undefined) return attempt.lessonId === lessonId;
         // Older dedicated attempts still match their original asset digest.
         return (
-          state.attemptByTemplate[lessonId] === attempt.attemptId ||
+          state.attemptBySlot[lessonId] === attempt.attemptId ||
           attempt.templateDigest === this.courseTemplateDigest
         );
       })
@@ -1071,7 +1095,7 @@ export class Connector {
       const previousAttempt = state.attempts[previousRequest.attemptId];
       if (previousAttempt) return this.attemptView(previousAttempt, sessionId);
     }
-    const existing = this.attemptForTemplate(lesson.templateKey);
+    const existing = this.attemptForSlot(lesson.slot);
     if (restartFromAttemptId !== undefined && existing?.attemptId !== restartFromAttemptId) {
       fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
     }
@@ -1113,13 +1137,14 @@ export class Connector {
       achievedAt: null,
       outcomes: [],
       frames: [],
+      views: [],
       createdAt: iso(now),
       updatedAt: iso(now),
       launchStartedAt: null,
     };
     await this.store.mutate((next) => {
       next.attempts[attemptId] = record;
-      next.attemptByTemplate[lesson.templateKey] = attemptId;
+      next.attemptBySlot[lesson.slot] = attemptId;
       next.requestIds[requestId] = {
         templateId: TEMPLATE_ID,
         attemptId,
@@ -1131,17 +1156,25 @@ export class Connector {
   }
 
   /**
-   * 关卡 ID → 副本槽。`lessonId` 缺省时沿用启动时选定的默认模板（明暗老流程）。
+   * 关卡 ID → 副本与练习槽。`lessonId` 缺省时沿用启动时选定的默认模板（明暗老流程）。
    * 给了但不在表里就报 404，别拿别的单元的副本顶替——学生会看到不相干的静物。
    */
-  private resolveLesson(raw: unknown): { templateKey: string; lessonId: string | null } {
+  private resolveLesson(raw: unknown): {
+    templateKey: string;
+    slot: string;
+    lessonId: string | null;
+  } {
     if (raw === undefined || raw === null) {
-      return { templateKey: this.exerciseTemplateKey, lessonId: null };
+      return {
+        templateKey: this.exerciseTemplateKey,
+        slot: this.exerciseTemplateKey,
+        lessonId: null,
+      };
     }
     if (typeof raw !== "string") fail(400, "invalid_request", "字段 lessonId 必须是字符串。");
     const entry = lessonTemplates[raw];
     if (entry === undefined) fail(404, "template_not_found", "没有这个关卡对应的练习副本。");
-    return { templateKey: entry.template, lessonId: raw };
+    return { templateKey: entry.template, slot: entry.slot, lessonId: raw };
   }
 
   /** 个人副本放在连接器数据目录里，模板保持只读；摘要用于证明副本来源。 */
@@ -1519,8 +1552,8 @@ export class Connector {
         type: command.type,
         exercisePath: attempt.exercisePath,
         ...(artifactPath ? { artifactPath } : {}),
-        // 检查顺带出一张视口图：路径由连接器指定，扩展只管往这里写。
-        ...(command.type === "read_scene"
+        // 检查与「拍一张」都要从练习里回一张画面：路径由连接器指定，扩展只管往这里写。
+        ...(command.type === "read_scene" || command.type === "capture_view"
           ? { framePath: this.framePath(attempt.attemptId, command.commandId) }
           : {}),
       };
@@ -1627,6 +1660,45 @@ export class Connector {
         fail(400, "invalid_request", "定位主光的回执必须报告 key-light。");
       }
       await this.finishCommand(commandId, { selectedRole: "key-light" });
+      return;
+    }
+
+    if (command.type === "capture_view") {
+      // 「拍一张」只交本次视口状态与这一次的画面；场景快照仍由 read_scene 交。
+      if (!document.path || !samePath(document.path, attempt.exercisePath)) {
+        await this.markAttemptProblem(attempt.attemptId, {
+          code: "different_project",
+          message: "Blender 当前打开的不是这份练习，请切回个人副本。",
+        });
+        await this.failCommand(commandId, {
+          code: "different_project",
+          message: "回到这份练习再拍。",
+        });
+        return;
+      }
+      const view = parseViewState(resultRecord["view"]);
+      const frameReport = resultRecord["frame"];
+      const frame = frameReport === undefined ? null : parseFrameReport(frameReport);
+      const record: ViewRecord = { commandId, capturedAt: iso(this.hooks.now()), ...view };
+      await this.store.mutate((next) => {
+        const current = next.attempts[attempt.attemptId];
+        if (!current) return;
+        // 按回执 ID 去重：同一张回执只对应一个观察位置。
+        current.views = [
+          ...current.views.filter((item) => item.commandId !== commandId),
+          record,
+        ].slice(-MAX_VIEWS);
+        current.updatedAt = iso(this.hooks.now());
+      });
+      if (frame) {
+        const stored = await this.recordFrame(attempt, commandId, frame);
+        await this.finishCommand(commandId, {
+          view: record,
+          ...(stored === null ? {} : { frame: this.frameView(attempt.attemptId, stored) }),
+        });
+        return;
+      }
+      await this.finishCommand(commandId, { view: record });
       return;
     }
 
@@ -1757,6 +1829,19 @@ export class Connector {
     });
   }
 
+  /** 一张画面的对外视图：只给回执 ID 与可取回的地址，不暴露本机落盘路径。 */
+  private frameView(attemptId: string, frame: FrameRecord): Record<string, unknown> {
+    return {
+      commandId: frame.commandId,
+      url: `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png`,
+      width: frame.width,
+      height: frame.height,
+      bytes: frame.bytes,
+      captureMs: frame.captureMs,
+      capturedAt: frame.capturedAt,
+    };
+  }
+
   /** 视口图落在本机状态目录的 `frames/<attemptId>/<commandId>.png`，扩展按这个路径写。 */
   private framePath(attemptId: string, commandId: string): string {
     return join(this.options.dataDir, "frames", attemptId, `${commandId}.png`);
@@ -1783,7 +1868,7 @@ export class Connector {
     attempt: AttemptRecord,
     commandId: string,
     report: ReturnType<typeof parseFrameReport>,
-  ): Promise<void> {
+  ): Promise<FrameRecord | null> {
     const expected = this.framePath(attempt.attemptId, commandId);
     if (!samePath(report.path, expected)) {
       fail(400, "invalid_request", "视口图不在本次检查给定的路径上。");
@@ -1795,7 +1880,7 @@ export class Connector {
         code: "storage_failed",
         message: "检查画面没能落盘，判分照常，但这张「我的画面」缺了。",
       });
-      return;
+      return null;
     }
     const frame = {
       commandId,
@@ -1819,6 +1904,7 @@ export class Connector {
       record.updatedAt = iso(this.hooks.now());
     });
     for (const filePath of dropped) await rm(filePath, { force: true }).catch(() => undefined);
+    return frame;
   }
 
   private async sendFrameFile(response: ServerResponse, filePath: string): Promise<void> {

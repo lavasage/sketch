@@ -212,6 +212,137 @@ export function litRatio(subjectPosition, lightPosition, cameraPosition) {
   return clamp01((1 + dot(d, v)) / 2);
 }
 
+/** ---------- 取景：把静物投到画框上（「走进画室」「构图」） ---------- */
+
+const DEG = 180 / Math.PI;
+
+/**
+ * 把世界点投到相机画框，返回 [u, v]：左下角 (0,0)，右上角 (1,1)。
+ * 传感器适配取 Blender 默认 AUTO：横幅画面按传感器宽度定水平视角。
+ * 点在相机背后时返回 null。
+ */
+export function projectToFrame(point, camera, intrinsics) {
+  const { forward, right, up } = cameraBasis(camera);
+  const v = sub(point, camera.location);
+  const z = dot(v, forward);
+  if (z <= 1e-6) return null;
+  const k = intrinsics.lens / (intrinsics.sensorWidth / 2);
+  const x = (dot(v, right) / z) * k;
+  const y = (dot(v, up) / z) * k * intrinsics.aspect;
+  return [(x + 1) / 2, (y + 1) / 2];
+}
+
+/** 静物组在画框里的投影包围盒；任何角点在相机背后时 behind=true。 */
+export function subjectFrameBox(snapshot, scene, subjects, cameraId) {
+  const camera = snapshot.objects[cameraId];
+  const intrinsics = snapshot.cameras?.[cameraId];
+  if (!camera || !intrinsics) throw new Error(`快照缺少相机 ${cameraId} 的位姿或焦距`);
+  let minU = Infinity;
+  let minV = Infinity;
+  let maxU = -Infinity;
+  let maxV = -Infinity;
+  let behind = false;
+  for (const id of subjects) {
+    const obj = snapshot.objects[id];
+    if (!obj) throw new Error(`快照缺少对象 ${id}`);
+    for (const corner of worldCorners(obj, scene.objects[id]?.bounds)) {
+      const p = projectToFrame(corner, camera, intrinsics);
+      if (!p) {
+        behind = true;
+        continue;
+      }
+      minU = Math.min(minU, p[0]);
+      maxU = Math.max(maxU, p[0]);
+      minV = Math.min(minV, p[1]);
+      maxV = Math.max(maxV, p[1]);
+    }
+  }
+  return { minU, minV, maxU, maxV, behind };
+}
+
+/** 视口状态 → 眼睛位置与视线方向。Blender 视口：眼睛在 viewLocation 沿视图 +Z 退 viewDistance。 */
+export function viewEye(view) {
+  const back = rotate(view.viewRotation, [0, 0, view.viewDistance]);
+  return {
+    eye: add(view.viewLocation, back),
+    forward: rotate(view.viewRotation, [0, 0, -1]),
+  };
+}
+
+/** 静物组的重心：三个观察位置的方位都绕它算。 */
+export function subjectCentroid(snapshot, subjects) {
+  const c = [0, 0, 0];
+  for (const id of subjects) {
+    const l = need(snapshot, id).location;
+    c[0] += l[0] / subjects.length;
+    c[1] += l[1] / subjects.length;
+    c[2] += l[2] / subjects.length;
+  }
+  return c;
+}
+
+/** 三个观察位置绕静物的水平方位两两最小差（度）。 */
+export function viewsMinSeparation(views, centroid) {
+  const az = views.map((view) => {
+    const d = sub(viewEye(view).eye, centroid);
+    return Math.atan2(d[1], d[0]) * DEG;
+  });
+  let min = 360;
+  for (let i = 0; i < az.length; i++) {
+    for (let j = i + 1; j < az.length; j++) {
+      const diff = Math.abs(((az[i] - az[j] + 540) % 360) - 180);
+      min = Math.min(min, diff);
+    }
+  }
+  return views.length < 2 ? 0 : min;
+}
+
+/** 视线对准静物中心（偏角 ≤ maxOffAxis）的视图占比。 */
+export function viewsFramed(views, centroid, maxOffAxis) {
+  if (!views.length) return 0;
+  const ok = views.filter((view) => {
+    const { eye, forward } = viewEye(view);
+    const d = sub(centroid, eye);
+    const cos = dot(d, forward) / Math.hypot(...d);
+    return Math.acos(Math.min(1, Math.max(-1, cos))) * DEG <= maxOffAxis;
+  });
+  return ok.length / views.length;
+}
+
+/** 取景类可判分量；`views.*` 由学生「拍一张」的观察算，`frame.*` 由相机投影算。 */
+export function frameQuantity(name, term, ctx) {
+  const { snapshot, scene } = ctx;
+  const subjects = term.subjects ?? ["shape-cube", "shape-sphere"];
+  if (name.startsWith("views.")) {
+    const views = snapshot.views ?? [];
+    const centroid = subjectCentroid(snapshot, subjects);
+    if (name === "views.minSeparation") return viewsMinSeparation(views, centroid);
+    if (name === "views.framed") {
+      return views.length >= (term.minViews ?? 3)
+        ? viewsFramed(views, centroid, term.maxOffAxis ?? 20)
+        : 0;
+    }
+  }
+  const box = subjectFrameBox(snapshot, scene, subjects, term.camera ?? "camera-main");
+  if (box.behind) return name === "frame.marginMin" ? -1 : NaN;
+  const top = 1 - box.maxV;
+  const bottom = box.minV;
+  const left = box.minU;
+  const right = 1 - box.maxU;
+  switch (name) {
+    case "frame.fill":
+      return Math.max(0, box.maxU - box.minU) * Math.max(0, box.maxV - box.minV);
+    case "frame.balanceX":
+      return (box.minU + box.maxU) / 2 - 0.5;
+    case "frame.marginMin":
+      return Math.min(top, bottom, left, right);
+    case "frame.bottomMinusTop":
+      return bottom - top;
+    default:
+      throw new Error(`未知可判分量 ${name}`);
+  }
+}
+
 /** ---------- 可判分量的解析 ---------- */
 
 function need(snapshot, id) {
@@ -253,6 +384,15 @@ export function applyPatch(snapshot, patch) {
   const next = structuredClone(snapshot);
   next.lights = next.lights ?? {};
   for (const [id, changes] of Object.entries(patch ?? {})) {
+    // 取景类的两段整段替换：相机内参按相机 id 合并，「拍一张」的观察列表整段换掉。
+    if (id === "cameras") {
+      next.cameras = { ...(next.cameras ?? {}), ...(changes ?? {}) };
+      continue;
+    }
+    if (id === "views") {
+      next.views = changes ?? [];
+      continue;
+    }
     const obj = (next.objects[id] = next.objects[id] ?? {
       rotationQuaternion: [1, 0, 0, 0],
       scale: [1, 1, 1],
@@ -273,6 +413,10 @@ export function applyPatch(snapshot, patch) {
  * 把配置里的 quantity 名解析成数值。所有量都只由快照数值决定。
  */
 export function quantity(name, term, ctx) {
+  // 取景类分量（走进画室、构图）单独一组，算法在 frameQuantity 里。
+  if (name.startsWith("views.") || name.startsWith("frame.")) {
+    return frameQuantity(name, term, ctx);
+  }
   const { snapshot, scene } = ctx;
   const bounds = (id) => scene.objects[id]?.bounds;
   const planeZ = scene.groundPlaneZ ?? 0;
@@ -346,6 +490,11 @@ export function termDistance(term, ctx) {
       const dev =
         term.scale === "log2" ? Math.abs(Math.log2(v / term.target)) : Math.abs(v - term.target);
       return { d: Math.max(0, dev - (term.tol ?? 0)), value: round(v) };
+    }
+    case "atLeast": {
+      // 至少 min 才满命中：低于 min 的缺口就是差距（取景类）。
+      const v = quantity(term.quantity, term, ctx);
+      return { d: Math.max(0, term.min - v), value: round(v) };
     }
     case "tipDistance": {
       const tip = shadowTip(

@@ -44,9 +44,11 @@ export type ErrorCode =
   | "unsaved_changes"
   | "execution_unknown"
   | "save_failed"
+  | "viewport_missing"
   | "startup_timeout";
 
-export type BrowserCommandType = "open_exercise" | "select_key_light" | "read_scene";
+export type BrowserCommandType =
+  "open_exercise" | "select_key_light" | "read_scene" | "capture_view";
 export type CommandType = BrowserCommandType | "save_submission";
 
 export type AttemptState =
@@ -80,6 +82,16 @@ export interface WorldTransform {
   scale: Vec3;
 }
 
+/** 相机内参（协议 v0.2 增量）：判分用它把静物投到画框上，不靠渲染比对。 */
+export interface CameraIntrinsics {
+  /** 焦距，毫米。 */
+  lens: number;
+  /** 传感器宽度，毫米；Blender 默认 36。 */
+  sensorWidth: number;
+  /** 画幅比例（宽／高）。 */
+  aspect: number;
+}
+
 export interface Snapshot {
   sessionId: string;
   attemptId: string;
@@ -87,6 +99,8 @@ export interface Snapshot {
   templateVersion: typeof TEMPLATE_VERSION;
   capturedAt: string;
   objects: Record<RoleTag, WorldTransform>;
+  /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
+  cameras?: Record<string, CameraIntrinsics>;
 }
 
 export interface AttemptView {
@@ -102,6 +116,8 @@ export interface AttemptView {
   initialSnapshot: Snapshot | null;
   submissionId: string | null;
   problem: ProtocolErrorBody | null;
+  /** 这份练习里学生「拍一张」过的观察位置，按回执顺序；v0.2 起下发。 */
+  views?: ViewRecord[];
 }
 
 export interface StatusView {
@@ -212,8 +228,60 @@ export function parseFrameReport(value: unknown): FrameReport {
   };
 }
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** `C:\dir\file.blend` 或 `C:/dir/file.blend`，与 schema 的 managedWindowsFilePath 一致。 */
+/**
+ * 「拍一张」读回的学生视口状态（协议 v0.2 第 6 节）。
+ *
+ * 只描述观察位置，不带场景内容：`viewLocation` 是视口旋转中心，眼睛在它沿视图 +Z
+ * 退 `viewDistance` 的位置——与 `tools/score-frame.mjs` 的 `viewEye` 同口径。
+ */
+export interface ViewState {
+  viewRotation: Quaternion;
+  viewLocation: Vec3;
+  viewDistance: number;
+  /** 视口当时是透视／正交／相机视图；判分不用，给学生画面留个来历。 */
+  viewPerspective?: "PERSP" | "ORTHO" | "CAMERA";
+}
+
+/** 连接器留档的一次观察：回执 ID + 视口状态。 */
+export interface ViewRecord extends ViewState {
+  /** 「拍一张」指令 ID，也就是这次观察的回执 ID；按它去重。 */
+  commandId: string;
+  capturedAt: string;
+}
+
+const viewPerspectives = ["PERSP", "ORTHO", "CAMERA"] as const;
+
+/** 校验扩展回报的视口状态；四元数与距离都要能用，宁缺毋滥。 */
+export function parseViewState(value: unknown): ViewState {
+  if (!isPlainObject(value)) fail(400, "invalid_request", "回执里的 view 形状不对。");
+  const rotation = value["viewRotation"];
+  const location = value["viewLocation"];
+  const distance = value["viewDistance"];
+  if (!isQuaternion(rotation)) fail(400, "invalid_request", "view.viewRotation 必须是四元数。");
+  if (!isVec3(location)) fail(400, "invalid_request", "view.viewLocation 必须是三元数组。");
+  if (typeof distance !== "number" || !Number.isFinite(distance) || distance <= 0) {
+    fail(400, "invalid_request", "view.viewDistance 必须是正数。");
+  }
+  const perspective = value["viewPerspective"];
+  if (
+    perspective !== undefined &&
+    !(viewPerspectives as readonly unknown[]).includes(perspective)
+  ) {
+    fail(400, "invalid_request", "view.viewPerspective 只能是 PERSP、ORTHO 或 CAMERA。");
+  }
+  const view: ViewState = {
+    viewRotation: rotation,
+    viewLocation: location,
+    viewDistance: distance,
+  };
+  if (perspective !== undefined) {
+    view.viewPerspective = perspective as NonNullable<ViewState["viewPerspective"]>;
+  }
+  return view;
+}
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; /** `C:\dir\file.blend` 或 `C:/dir/file.blend`，与 schema 的 managedWindowsFilePath 一致。 */
 const managedPathPattern = /^[A-Za-z]:[\\/].+\.blend$/;
 const versionPattern = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 const isoDateTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
@@ -262,6 +330,7 @@ const browserCommandTypes: readonly CommandType[] = [
   "open_exercise",
   "select_key_light",
   "read_scene",
+  "capture_view",
 ];
 
 export function isBrowserCommandType(value: unknown): value is BrowserCommandType {
@@ -327,6 +396,7 @@ export function parseSnapshot(value: unknown): Snapshot {
   }
   const captured: Record<string, unknown> = {};
   for (const role of roleTags) captured[role] = (objects as Record<string, unknown>)[role];
+  const cameras = parseCameras(value["cameras"]);
   return {
     sessionId: value["sessionId"],
     attemptId: value["attemptId"],
@@ -334,7 +404,28 @@ export function parseSnapshot(value: unknown): Snapshot {
     templateVersion: TEMPLATE_VERSION,
     capturedAt: value["capturedAt"],
     objects: captured as unknown as Record<RoleTag, WorldTransform>,
+    ...(cameras === undefined ? {} : { cameras }),
   };
+}
+
+/** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */
+export function parseCameras(value: unknown): Record<string, CameraIntrinsics> | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value)) fail(400, "invalid_request", "快照的 cameras 段必须是对象。");
+  const cameras: Record<string, CameraIntrinsics> = {};
+  for (const [id, raw] of Object.entries(value)) {
+    if (!isPlainObject(raw)) fail(400, "invalid_request", `相机 ${id} 的内参不是对象。`);
+    const entry: Partial<CameraIntrinsics> = {};
+    for (const key of ["lens", "sensorWidth", "aspect"] as const) {
+      const item = raw[key];
+      if (typeof item !== "number" || !Number.isFinite(item) || item <= 0) {
+        fail(400, "invalid_request", `相机 ${id} 的 ${key} 必须是正数。`);
+      }
+      entry[key] = item;
+    }
+    cameras[id] = entry as CameraIntrinsics;
+  }
+  return cameras;
 }
 
 /** 错误码到 HTTP 状态的对照，供扩展与网页按同一口径恢复。 */

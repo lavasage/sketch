@@ -5,7 +5,8 @@
     "Mock payloads and synthetic credentials. Omitted Cookie, Set-Cookie, Authorization and Origin headers are still required as specified.",
     "列表里的 commandId 就是那次 read_scene 的指令 ID；result.frame 只出现在扩展回执里，网页读的指令视图只有 snapshot。",
     "第 5 条取图返回二进制 PNG，样例里只写状态与响应头，不放图体。",
-    "第 11、12 条是 v0.2 的可选 lessonId：关卡 ID 决定打开哪份副本，回执里的 unit 说明是哪个单元；不认的关卡回 404，不拿别的单元的副本顶替。"
+    "第 11、12 条是 v0.2 的可选 lessonId：关卡 ID 决定打开哪份副本，回执里的 unit 说明是哪个单元；不认的关卡回 404，不拿别的单元的副本顶替。",
+    "第 13–18 条是 v0.2 第 6 节「拍一张」：每个回执只对应一个观察位置，连接器按回执 ID（commandId）去重；练习视图与 /status 都带 views，画面与观察来自同一次调用。"
   ],
   "cases": [
     {
@@ -421,6 +422,345 @@
           "error": {
             "code": "template_not_found",
             "message": "没有这个关卡对应的练习副本。"
+          }
+        }
+      }
+    },
+    {
+      "name": "queue-capture-view",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands",
+        "definition": "enqueueCommand",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000030",
+          "type": "capture_view"
+        }
+      },
+      "response": {
+        "status": 202,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000030",
+          "type": "capture_view",
+          "state": "queued"
+        }
+      }
+    },
+    {
+      "name": "poll-capture-view-carries-frame-path",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/poll",
+        "definition": "extensionPollRequest",
+        "body": {
+          "protocolVersion": "0.2",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "document": {
+            "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "template": {
+              "templateId": "light",
+              "templateVersion": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "extensionPollResponse",
+        "body": {
+          "protocolVersion": "0.2",
+          "command": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "commandId": "44ca3000-0700-4000-8000-000000000030",
+            "leaseId": "44ca3000-0700-4000-8000-000000000033",
+            "leaseExpiresAt": "2026-11-19T08:00:15.000Z",
+            "type": "capture_view",
+            "exercisePath": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "framePath": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\frames\\44ca3000-0700-4000-8000-000000000003\\44ca3000-0700-4000-8000-000000000030.png"
+          }
+        }
+      }
+    },
+    {
+      "name": "receipt-capture-view-with-view-and-frame",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/receipts",
+        "definition": "extensionReceipt",
+        "body": {
+          "protocolVersion": "0.2",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000030",
+          "leaseId": "44ca3000-0700-4000-8000-000000000033",
+          "type": "capture_view",
+          "document": {
+            "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "template": {
+              "templateId": "light",
+              "templateVersion": 1
+            }
+          },
+          "outcome": "succeeded",
+          "result": {
+            "view": {
+              "viewRotation": [0.80229, 0.59693, 0, 0],
+              "viewLocation": [-0.725, 0.425, 0.9],
+              "viewDistance": 7.3082,
+              "viewPerspective": "PERSP"
+            },
+            "frame": {
+              "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\frames\\44ca3000-0700-4000-8000-000000000003\\44ca3000-0700-4000-8000-000000000030.png",
+              "width": 1200,
+              "height": 690,
+              "bytes": 342118,
+              "captureMs": 214.0
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "accepted",
+        "body": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "receipt-capture-view-viewport-missing",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/receipts",
+        "definition": "extensionReceipt",
+        "body": {
+          "protocolVersion": "0.2",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "leaseId": "44ca3000-0700-4000-8000-000000000034",
+          "type": "capture_view",
+          "document": {
+            "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "template": {
+              "templateId": "light",
+              "templateVersion": 1
+            }
+          },
+          "outcome": "failed",
+          "error": {
+            "code": "viewport_missing",
+            "message": "找不到 3D 视口。请把 Blender 的 3D 视图切到前面，再点「拍一张」。"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "accepted",
+        "body": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "attempt-lists-captured-views",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003",
+        "definition": "empty"
+      },
+      "response": {
+        "status": 200,
+        "definition": "attempt",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "lessonId": "studio-01-walk-around",
+          "unit": "studio",
+          "state": "connected",
+          "initialSnapshot": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "capturedAt": "2026-11-19T08:00:00.000Z",
+            "objects": {
+              "key-light": {
+                "location": [-3.0, -3.2, 4.9],
+                "rotationQuaternion": [0.859419, 0.355201, -0.140463, -0.339855],
+                "scale": [1, 1, 1]
+              },
+              "camera-main": {
+                "location": [0.4, -9.6, 4.3],
+                "rotationQuaternion": [0.81858, 0.57167, 0.03198, 0.04579],
+                "scale": [1, 1, 1]
+              },
+              "shape-cube": {
+                "location": [-2.0, 0.7, 0.8],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [0.8, 0.8, 0.8]
+              },
+              "shape-sphere": {
+                "location": [0.55, 0.15, 1.0],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [1, 1, 1]
+              }
+            },
+            "cameras": {
+              "camera-main": {
+                "lens": 42.0,
+                "sensorWidth": 36.0,
+                "aspect": 1.333333
+              }
+            }
+          },
+          "submissionId": null,
+          "problem": null,
+          "views": [
+            {
+              "commandId": "44ca3000-0700-4000-8000-000000000030",
+              "capturedAt": "2026-11-19T08:00:00.000Z",
+              "viewRotation": [0.80229, 0.59693, 0, 0],
+              "viewLocation": [-0.725, 0.425, 0.9],
+              "viewDistance": 7.3082,
+              "viewPerspective": "PERSP"
+            },
+            {
+              "commandId": "44ca3000-0700-4000-8000-000000000031",
+              "capturedAt": "2026-11-19T08:01:30.000Z",
+              "viewRotation": [0.56731, 0.42209, 0.42209, 0.56731],
+              "viewLocation": [-0.725, 0.425, 0.9],
+              "viewDistance": 7.3082,
+              "viewPerspective": "PERSP"
+            },
+            {
+              "commandId": "44ca3000-0700-4000-8000-000000000032",
+              "capturedAt": "2026-11-19T08:03:00.000Z",
+              "viewRotation": [-0.20765, -0.1545, 0.57659, 0.77496],
+              "viewLocation": [-0.725, 0.425, 0.9],
+              "viewDistance": 7.3082,
+              "viewPerspective": "PERSP"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "status-by-lesson-carries-views",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status?lessonId=studio-01-walk-around",
+        "definition": "empty"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.2",
+          "blender": {
+            "state": "running",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "online",
+            "lastSeenAt": "2026-11-19T08:03:05.000Z",
+            "problem": null
+          },
+          "attempt": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "lessonId": "studio-01-walk-around",
+            "unit": "studio",
+            "state": "connected",
+            "initialSnapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-19T08:00:00.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [-3.0, -3.2, 4.9],
+                  "rotationQuaternion": [0.859419, 0.355201, -0.140463, -0.339855],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [0.4, -9.6, 4.3],
+                  "rotationQuaternion": [0.81858, 0.57167, 0.03198, 0.04579],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2.0, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1.0],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              },
+              "cameras": {
+                "camera-main": {
+                  "lens": 42.0,
+                  "sensorWidth": 36.0,
+                  "aspect": 1.333333
+                }
+              }
+            },
+            "submissionId": null,
+            "problem": null,
+            "views": [
+              {
+                "commandId": "44ca3000-0700-4000-8000-000000000030",
+                "capturedAt": "2026-11-19T08:00:00.000Z",
+                "viewRotation": [0.80229, 0.59693, 0, 0],
+                "viewLocation": [-0.725, 0.425, 0.9],
+                "viewDistance": 7.3082,
+                "viewPerspective": "PERSP"
+              },
+              {
+                "commandId": "44ca3000-0700-4000-8000-000000000031",
+                "capturedAt": "2026-11-19T08:01:30.000Z",
+                "viewRotation": [0.56731, 0.42209, 0.42209, 0.56731],
+                "viewLocation": [-0.725, 0.425, 0.9],
+                "viewDistance": 7.3082,
+                "viewPerspective": "PERSP"
+              },
+              {
+                "commandId": "44ca3000-0700-4000-8000-000000000032",
+                "capturedAt": "2026-11-19T08:03:00.000Z",
+                "viewRotation": [-0.20765, -0.1545, 0.57659, 0.77496],
+                "viewLocation": [-0.725, 0.425, 0.9],
+                "viewDistance": 7.3082,
+                "viewPerspective": "PERSP"
+              }
+            ]
           }
         }
       }

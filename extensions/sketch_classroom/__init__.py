@@ -18,7 +18,7 @@ from . import api, roles, runner
 bl_info = {
     "name": "Sketch 课堂",
     "author": "Sheencity",
-    "version": (0, 2, 0),
+    "version": (0, 2, 2),
     "blender": (4, 5, 0),
     "location": "3D 视图 > 侧栏 > 课堂",
     "description": "连通本机 Sketch 连接器，执行课堂指令并回传场景读数。",
@@ -424,11 +424,26 @@ def _guard_after_load(_dummy):
         traceback.print_exc()
 
 
+@persistent
+def _clamp_camera(_scene, _depsgraph=None):
+    """每帧把相机推回静物正前方的半圆里。
+
+    只有 `sketch_guard.operable[].cameraBounds` 这一段存在时才动；别的文件里
+    `clamp_camera` 第一行就返回，所以挂全局也不影响普通 Blender 使用。
+    """
+    try:
+        roles.clamp_camera()
+    except Exception:  # noqa: BLE001 - 拖拽期间不能抛，宁可这一帧不钳
+        pass
+
+
 def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.VIEW3D_MT_editor_menus.append(_draw_classroom_menu)
     bpy.app.handlers.load_post.append(_guard_after_load)
+    if _clamp_camera not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(_clamp_camera)
     if not bpy.app.background:
         bpy.app.timers.register(_autoshow_pair_dialog, first_interval=1.5)
     _start_timer()
@@ -437,6 +452,10 @@ def register():
 def unregister():
     _stop_timer()
     _runner.stop()
+    try:
+        bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
+    except ValueError:
+        pass
     if bpy.app.timers.is_registered(_autoshow_pair_dialog):
         bpy.app.timers.unregister(_autoshow_pair_dialog)
     try:

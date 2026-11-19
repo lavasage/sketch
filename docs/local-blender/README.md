@@ -2,21 +2,22 @@
 
 学生在本机真实 Blender 里操作，Sketch 网页只派发任务、回读结果。这个目录放四样东西：
 
-| 文件                                     | 用途                                                                 |
-| ---------------------------------------- | -------------------------------------------------------------------- |
-| [protocol-v0.1.md](protocol-v0.1.md)     | 协议正文：调用方、状态机、错误与恢复口径                             |
-| [schema-v0.1.json](schema-v0.1.json)     | Draft-07 机读定义，P0-24 扩展与 P0-25 网页都照它实现；含 v0.2 增量   |
-| [examples-v0.1.json](examples-v0.1.json) | 33 组 HTTP 交换样例，可直接当 mock 数据                              |
-| [protocol-v0.2.md](protocol-v0.2.md)     | 能力账本与检查画面增量：事件上报、判分回填、账本读取、画面回传       |
-| [examples-v0.2.json](examples-v0.2.json) | 10 组画面回传样例：`framePath`、回执 `frame`、列表、取图、缺图与拒收 |
+| 文件                                     | 用途                                                        |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| [protocol-v0.1.md](protocol-v0.1.md)     | 协议正文：调用方、状态机、错误与恢复口径                    |
+| [schema-v0.1.json](schema-v0.1.json)     | v0.1 冻结件，Draft-07 机读定义；不再改动                    |
+| [examples-v0.1.json](examples-v0.1.json) | 33 组 HTTP 交换样例，可直接当 mock 数据                     |
+| [protocol-v0.2.md](protocol-v0.2.md)     | v0.2 增量：能力账本、检查画面回传、按关卡选副本、「拍一张」 |
+| [schema-v0.2.json](schema-v0.2.json)     | v0.2 的独立机读定义（v0.1 加增量），两份样例分别对表        |
+| [examples-v0.2.json](examples-v0.2.json) | 18 组 v0.2 样例：画面回传、「拍一张」、缺图与拒收           |
 
 实现见 [`services/local-connector`](../../services/local-connector)。
 
 ## v0.2 只加不改
 
-v0.2 给课程「用一次记一次」的能力账本加了三条接口，并让「检查」顺带回传一张画面；v0.1 的指令、回执与快照一字未动，连接器仍接受 `0.1` 客户端。要点：只传能力 ID 与时间、不传场景内容；计步按「操作段」而不是按键次数；掌握判定只认网页回填的「达成画面目标」；检查图宽 1200 px、Rec.601 灰度、每份练习留最近 12 张。详见 [protocol-v0.2.md](protocol-v0.2.md)。
+v0.2 给课程「用一次记一次」的能力账本加了三条接口，让「检查」顺带回传一张画面，并给「走进画室」加了只读的「拍一张」；v0.1 的指令、回执与快照一字未动，连接器仍接受 `0.1` 客户端。要点：只传能力 ID 与时间、不传场景内容；计步按「操作段」而不是按键次数；掌握判定只认网页回填的「达成画面目标」；检查图宽 1200 px、Rec.601 灰度、每份练习留最近 12 张；「拍一张」一次一个观察位置，按回执 ID 去重，最多留 24 条。详见 [protocol-v0.2.md](protocol-v0.2.md)。
 
-`schema-v0.1.json` 只做了放宽：`protocolVersion` 接受 `0.1`／`0.2`，`read_scene` 指令可带 `framePath`，回执 `result` 可带 `frame`，并补了 `frame`／`attemptFrames` 两个定义与 `frame_not_found` 错误码。老客户端照旧通过。
+机读定义分为两份：`schema-v0.1.json` 是冻结件，恢复原定义、不再改动；v0.2 的增量（`protocolVersion` 接受 `0.1`／`0.2`、`framePath`／`result.frame`、`lessonId`／`unit`、快照 `cameras`、`capture_view` 与 `views`、`viewport_missing`）都写在独立的 `schema-v0.2.json` 里。`validate-protocol.ts` 让两份样例各对各自那一版，避免"顺手放宽冻结件"。
 
 ## 跑起来
 
@@ -70,10 +71,10 @@ Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不�
 ## 自检
 
 ```sh
-# 协议行为单测（当前 29 例，含检查画面回传两条）
+# 协议行为单测（当前 32 例，含检查画面回传与「拍一张」）
 node_modules/.bin/vitest run services/local-connector
 
-# 响应是否都符合 schema（两份样例共 43 组 + 实跑载荷，条数为当前值并随用例增长）
+# 响应是否都符合 schema（v0.1 样例对冻结件、v0.2 样例对 v0.2，共 87 份载荷）
 node services/local-connector/src/validate-protocol.ts
 
 # 真实 blender.exe 实机：进程启动 → 未连接 → 回执 → 已连接 → 关掉 → 断连

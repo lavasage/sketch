@@ -14,6 +14,7 @@ import {
   type CommandType,
   type ProtocolErrorBody,
   type Snapshot,
+  type ViewRecord,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
 } from "./protocol.ts";
@@ -53,6 +54,8 @@ export interface AttemptRecord {
   outcomes: AttemptOutcome[];
   /** 每次「检查」回传的视口图，与回执一一对应。v0.2 起写入。 */
   frames: FrameRecord[];
+  /** 学生「拍一张」读回的观察位置，按回执 ID 去重。v0.2 起写入。 */
+  views: ViewRecord[];
   createdAt: string;
   updatedAt: string;
   launchStartedAt: string | null;
@@ -135,8 +138,14 @@ export interface ConnectorState {
   blenderPath: string | null;
   blenderVersion: string | null;
   attempts: Record<string, AttemptRecord>;
-  /** 每个课程模板保留一份当前练习，旧的尝试与提交仍按 ID 留档。 */
-  attemptByTemplate: Record<string, string>;
+  /**
+   * 当前练习槽 → 尝试 ID，旧的尝试与提交仍按 ID 留档。
+   *
+   * 键是「槽」而不是模板：同一条关卡用它自己的槽（`composition-01-how-big`），
+   * 没给 `lessonId` 的老流程仍用模板文件名（v0.1 口径）。两个构图关因此各占一槽，
+   * 不会互相顶掉。
+   */
+  attemptBySlot: Record<string, string>;
   commands: Record<string, CommandRecord>;
   submissions: Record<string, SubmissionRecord>;
   /** 记录了指令但制品未确认的提交，重启后不得作为已提交列出。 */
@@ -163,7 +172,7 @@ export function emptyState(): ConnectorState {
     blenderPath: null,
     blenderVersion: null,
     attempts: {},
-    attemptByTemplate: {},
+    attemptBySlot: {},
     commands: {},
     submissions: {},
     quarantined: [],
@@ -208,12 +217,18 @@ export async function acquireDataDir(dir: string): Promise<void> {
  * 这里统一补默认值，保证升级连接器不用清数据目录。
  */
 export function normalizeState(state: ConnectorState): ConnectorState {
+  // v0.2 之前把「槽」写成 `attemptByTemplate`：搬过来再删掉旧字段，
+  // 已在做的练习升级后仍是当前练习。
+  const legacy = state as ConnectorState & { attemptByTemplate?: Record<string, string> };
+  if (!state.attemptBySlot) state.attemptBySlot = legacy.attemptByTemplate ?? {};
+  delete legacy.attemptByTemplate;
   for (const attempt of Object.values(state.attempts ?? {})) {
     if (!attempt.capabilityUsage) attempt.capabilityUsage = {};
     if (!attempt.capabilityEventIds) attempt.capabilityEventIds = [];
     if (attempt.achievedAt === undefined) attempt.achievedAt = null;
     if (!attempt.outcomes) attempt.outcomes = [];
     if (!attempt.frames) attempt.frames = [];
+    if (!attempt.views) attempt.views = [];
   }
   return state;
 }

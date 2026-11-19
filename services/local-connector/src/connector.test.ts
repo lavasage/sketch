@@ -396,9 +396,11 @@ describe("断网可开课", () => {
     await test.browser.bootstrap();
     const templatesDir = join(test.dataDir, "..", "templates");
     const studioBytes = Buffer.from("走进画室副本");
-    const compositionBytes = Buffer.from("构图副本");
+    const howBigBytes = Buffer.from("构图·主体多大副本");
+    const whereBytes = Buffer.from("构图·放在哪里副本");
     await writeFile(join(templatesDir, "unit-studio.blend"), studioBytes);
-    await writeFile(join(templatesDir, "unit-composition.blend"), compositionBytes);
+    await writeFile(join(templatesDir, "unit-composition-how-big.blend"), howBigBytes);
+    await writeFile(join(templatesDir, "unit-composition-where.blend"), whereBytes);
 
     const studio = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
@@ -447,6 +449,89 @@ describe("断网可开课", () => {
     });
     expect(unknown.status).toBe(404);
     expect((unknown.body["error"] as Record<string, unknown>)["code"]).toBe("template_not_found");
+  });
+
+  it("两个构图关共用基础场景也各占一槽，重开不串关", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const templatesDir = join(test.dataDir, "..", "templates");
+    const howBigBytes = Buffer.from("构图·主体多大副本");
+    const whereBytes = Buffer.from("构图·放在哪里副本");
+    await writeFile(join(templatesDir, "unit-composition-how-big.blend"), howBigBytes);
+    await writeFile(join(templatesDir, "unit-composition-where.blend"), whereBytes);
+
+    const first = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-01-how-big",
+    });
+    expect(first.status).toBe(200);
+    expect(first.body["unit"]).toBe("composition");
+    const firstId = String(first.body["attemptId"]);
+
+    // 第二关拿到的是它自己的尝试与副本，不是第一关的。
+    const second = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-02-where",
+    });
+    expect(second.status).toBe(200);
+    const secondId = String(second.body["attemptId"]);
+    expect(secondId).not.toBe(firstId);
+    expect(second.body["lessonId"]).toBe("composition-02-where");
+    expect(await readFile(join(test.dataDir, "attempts", secondId, "exercise.blend"))).toEqual(
+      whereBytes,
+    );
+    expect(await readFile(join(test.dataDir, "attempts", firstId, "exercise.blend"))).toEqual(
+      howBigBytes,
+    );
+
+    // 按关卡查状态各回各的，不会串。
+    const firstStatus = await test.browser.call(
+      "GET",
+      "/local-blender/v1/status?lessonId=composition-01-how-big",
+    );
+    expect((firstStatus.body["attempt"] as Record<string, unknown>)["attemptId"]).toBe(firstId);
+    const secondStatus = await test.browser.call(
+      "GET",
+      "/local-blender/v1/status?lessonId=composition-02-where",
+    );
+    expect((secondStatus.body["attempt"] as Record<string, unknown>)["attemptId"]).toBe(secondId);
+
+    // 同一关再要一次还是同一份。
+    const again = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-01-how-big",
+    });
+    expect(again.body["attemptId"]).toBe(firstId);
+
+    // 重开第二关换新尝试，第一关保持不动。
+    const restarted = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-02-where",
+      restartFromAttemptId: secondId,
+    });
+    expect(restarted.status).toBe(200);
+    const restartedId = String(restarted.body["attemptId"]);
+    expect(restartedId).not.toBe(secondId);
+    expect(await readFile(join(test.dataDir, "attempts", restartedId, "exercise.blend"))).toEqual(
+      whereBytes,
+    );
+    const afterRestart = await test.browser.call(
+      "GET",
+      "/local-blender/v1/status?lessonId=composition-01-how-big",
+    );
+    expect((afterRestart.body["attempt"] as Record<string, unknown>)["attemptId"]).toBe(firstId);
+
+    // 省略 lessonId 的明暗老入口仍走默认模板槽，不受两关影响。
+    const legacy = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    expect(legacy.status).toBe(200);
+    expect(legacy.body["attemptId"]).not.toBe(firstId);
   });
 
   it("拒绝越出静态目录的路径", async () => {
@@ -1299,6 +1384,117 @@ describe("检查画面回传 v0.2", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toBe("image/png");
     expect((await image.arrayBuffer()).byteLength).toBe(png.length);
+  });
+
+  it("「拍一张」回执带本次视口状态与同一次的画面，重发同一回执只留一条", async () => {
+    const test = await harness();
+    const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+
+    async function capture(view: Record<string, unknown>): Promise<Record<string, unknown>> {
+      const queued = await test.browser.call(
+        "POST",
+        `/local-blender/v1/attempts/${attemptId}/commands`,
+        { commandId: nextId(), type: "capture_view" },
+      );
+      expect(queued.status).toBe(202);
+      const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        document,
+      });
+      const command = polled.body["command"] as Record<string, unknown>;
+      const framePath = String(command["framePath"]);
+      const png = grayPng(1200, 900);
+      await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+      await writeFile(framePath, png);
+      const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        sessionId,
+        attemptId,
+        templateId: "light",
+        templateVersion: 1,
+        commandId: String(command["commandId"]),
+        leaseId: String(command["leaseId"]),
+        type: "capture_view",
+        document,
+        outcome: "succeeded",
+        result: {
+          view,
+          frame: { path: framePath, width: 1200, height: 900, bytes: png.length, captureMs: 180 },
+        },
+      });
+      expect(receipt.status).toBe(200);
+      return { commandId: String(command["commandId"]), receipt };
+    }
+
+    const front = await capture({
+      viewRotation: [0.80229, 0.59693, 0, 0],
+      viewLocation: [-0.725, 0.425, 0.9],
+      viewDistance: 7.3082,
+      viewPerspective: "PERSP",
+    });
+
+    const attempt = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    expect(attempt.status).toBe(200);
+    const views = attempt.body["views"] as Record<string, unknown>[];
+    expect(views).toHaveLength(1);
+    expect(views[0]?.["commandId"]).toBe(front.commandId);
+    expect(views[0]?.["viewDistance"]).toBe(7.3082);
+    expect(views[0]?.["viewRotation"]).toEqual([0.80229, 0.59693, 0, 0]);
+
+    // 回执里带回这一张画面的可取地址，网页不用再猜是哪一张。
+    const command = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/commands/${front.commandId}`,
+    );
+    const frame = (command.body["result"] as Record<string, unknown>)["frame"] as Record<
+      string,
+      unknown
+    >;
+    expect(frame["commandId"]).toBe(front.commandId);
+    expect(String(frame["url"]).endsWith(`/frames/${front.commandId}.png`)).toBe(true);
+    expect(frame["width"]).toBe(1200);
+
+    // 同一条回执重发不新增观察位置：一遍「拍一张」只算一个位置。
+    const again = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: front.commandId,
+      leaseId: nextId(),
+      type: "capture_view",
+      document,
+      outcome: "succeeded",
+      result: {
+        view: { viewRotation: [0.5, 0.5, 0.5, 0.5], viewLocation: [0, 0, 0], viewDistance: 5 },
+      },
+    });
+    expect(again.status).toBe(200);
+    const after = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    expect((after.body["views"] as unknown[]).length).toBe(1);
+
+    // 第二个位置另记一条，画面按回执可取。
+    await capture({
+      viewRotation: [0.56731, 0.42209, 0.42209, 0.56731],
+      viewLocation: [-0.725, 0.425, 0.9],
+      viewDistance: 7.3082,
+    });
+    const listed = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}/frames`);
+    const frames = listed.body["frames"] as Record<string, unknown>[];
+    expect(frames).toHaveLength(2);
+    const image = await fetch(`${test.base}${String(frames[1]?.["url"])}`, {
+      headers: { cookie: test.browser.cookie ?? "" },
+    });
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const statusAttempt = status.body["attempt"] as Record<string, unknown>;
+    expect((statusAttempt["views"] as unknown[]).length).toBe(2);
   });
 
   it("视口图不在给定路径上就拒收", async () => {

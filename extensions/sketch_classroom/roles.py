@@ -6,6 +6,7 @@
 
 import datetime
 import json
+import math
 import os
 import uuid
 
@@ -126,6 +127,30 @@ def _now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _camera_intrinsics():
+    """场景相机内参：判分把静物投到画框上要用，不靠渲染比对。
+
+    键优先用角色标签（`camera-main`），没有标签才退回对象名。
+    """
+    scene = _scene()
+    camera = scene.camera if scene is not None else None
+    if camera is None or camera.type != "CAMERA":
+        return {}
+    render = scene.render
+    scale = max(1, render.resolution_percentage) / 100.0
+    width = max(1.0, render.resolution_x * scale)
+    height = max(1.0, render.resolution_y * scale)
+    role = camera.get(ROLE_ATTR)
+    key = role if isinstance(role, str) and role else camera.name
+    return {
+        key: {
+            "lens": round(float(camera.data.lens), 6),
+            "sensorWidth": round(float(camera.data.sensor_width), 6),
+            "aspect": round(width / height, 6),
+        }
+    }
+
+
 def snapshot(session_id, attempt_id):
     identity = template_identity()
     if identity is None:
@@ -138,6 +163,7 @@ def snapshot(session_id, attempt_id):
         "templateVersion": identity[1],
         "capturedAt": _now(),
         "objects": objects,
+        "cameras": _camera_intrinsics(),
     }
 
 
@@ -156,6 +182,64 @@ def select(role):
     obj.select_set(True)
     view_layer.objects.active = obj
     return obj
+
+
+def capture_view_state():
+    """读回学生当前 3D 视口的观察状态，供网页「拍一张」。
+
+    只读：不改视角、不改选择、不碰场景相机。观察容器是 `region_3d`：
+    `view_rotation` 是视口朝向，`view_location` 是旋转中心，眼睛在它沿视图 +Z
+    退 `view_distance` 处——与判分参考实现的 `viewEye` 同口径。
+
+    画幅比例取这块视口的宽高比，出图才和学生看到的一致。
+    """
+    context = bpy.context
+    scene = context.scene
+    windows = [
+        window
+        for window in context.window_manager.windows
+        if window.scene is scene and window.screen is not None
+    ]
+    # 当前窗口优先：多开窗口时学生正在看的那块才是「现在的位置」。
+    active = context.window
+    if active in windows:
+        windows.remove(active)
+        windows.insert(0, active)
+    for window in windows:
+        for area in window.screen.areas:
+            if area.type != "VIEW_3D" or area.height <= 0:
+                continue
+            space = area.spaces.active
+            view = space.region_3d
+            if view is None:
+                continue
+            rotation = view.view_rotation
+            location = view.view_location
+            return {
+                "view": {
+                    "viewRotation": [
+                        round(float(rotation.w), 6),
+                        round(float(rotation.x), 6),
+                        round(float(rotation.y), 6),
+                        round(float(rotation.z), 6),
+                    ],
+                    "viewLocation": [
+                        round(float(location.x), 6),
+                        round(float(location.y), 6),
+                        round(float(location.z), 6),
+                    ],
+                    "viewDistance": round(float(view.view_distance), 6),
+                    "viewPerspective": str(view.view_perspective),
+                },
+                # 视口自带的焦距：拍下的画面才和这一眼里的大小一致。
+                "lens": float(space.lens),
+                # 画幅比例按「高／宽」给：出图时高度 = 1200 × 这个数。
+                "frameAspect": round(float(area.height) / float(area.width), 6),
+            }
+    raise RoleError(
+        "viewport_missing",
+        "找不到 3D 视口。请把 Blender 的 3D 视图切到前面，再点「拍一张」。",
+    )
 
 
 def _frame_key_light(space, region, key_light, scene):
@@ -276,6 +360,8 @@ def ensure_level_guards():
     key_light = index.get(LIGHT_ROLE)
     if key_light is None:
         raise RoleError("object_missing", "场景里找不到 key-light，无法建立关卡边界。")
+    # 老模板没有相机半圆这一段；换到老模板时把上一份的钳制清掉。
+    _clear_camera_clamp()
     scene = _scene()
     locked = 0
     for obj in scene.objects:
@@ -297,6 +383,7 @@ def ensure_level_guards():
 def _apply_spec_guards(spec):
     """单元副本的边界：逐个角色照 `operable` 放开，其余锁死。"""
     scene = _scene()
+    _clear_camera_clamp()
     operable = {}
     for item in spec.get("operable", []):
         if isinstance(item, dict) and isinstance(item.get("role"), str):
@@ -321,6 +408,9 @@ def _apply_spec_guards(spec):
         bounds = rule.get("bounds")
         if isinstance(bounds, dict) and all(axis in bounds for axis in ("x", "y", "z")):
             _apply_bounds(obj, bounds)
+        camera_bounds = rule.get("cameraBounds")
+        if isinstance(camera_bounds, dict):
+            _set_camera_clamp(obj, camera_bounds)
     return {
         "lockedObjects": locked,
         "operableRoles": sorted(unlocked),
@@ -337,4 +427,94 @@ def light_out_of_bounds():
         value = float(getattr(location, axis))
         if value < low - 1e-6 or value > high + 1e-6:
             return axis, value, low, high
+    return None
+
+
+# ------------------------------------------------------------ 相机半圆边界
+
+# 只记当前这份课堂副本要钳制的相机。别写成 class：换文件时 state 对象也要换。
+_camera_clamp = {"object": None, "scene": None, "bounds": None, "busy": False}
+
+
+def _set_camera_clamp(obj, bounds):
+    _camera_clamp["object"] = obj
+    _camera_clamp["scene"] = _scene()
+    _camera_clamp["bounds"] = bounds
+
+
+def _clear_camera_clamp():
+    _camera_clamp["object"] = None
+    _camera_clamp["scene"] = None
+    _camera_clamp["bounds"] = None
+
+
+def clamp_camera():
+    """把相机推回静物正前方的半圆里。
+
+    「放在哪里」这一关允许学生挪机位，但只能在正面看静物：越过中线、离得太近或
+    太远、抬得太高，都推回边界上。由 depsgraph 处理器每帧调用，所以学生的拖拽
+    一停下就在界内，不用等下一次「检查」。
+
+    只在本扩展认得的课堂副本里生效；别的文件、别的场景一概不碰。
+    """
+    state = _camera_clamp
+    obj = state["object"]
+    bounds = state["bounds"]
+    if obj is None or bounds is None or state["busy"]:
+        return
+    scene = getattr(bpy.context, "scene", None)
+    if scene is None or scene is not state["scene"]:
+        return
+    location = obj.location
+    center_x = float(bounds.get("centerX", 0.0))
+    center_y = float(bounds.get("centerY", 0.0))
+    front = float(bounds.get("frontSign", -1.0))
+    min_radius = float(bounds.get("minRadius", 0.0))
+    max_radius = float(bounds.get("maxRadius", 1e9))
+    x = float(location.x) - center_x
+    y = float(location.y) - center_y
+    radius = math.hypot(x, y)
+    if radius <= 1e-9:
+        x, y, radius = 0.0, front, 1.0
+    nx, ny = x / radius, y / radius
+    if ny * front < 0.0:
+        # 越到静物背面了：压回中线，半径不变。
+        nx, ny = (1.0 if nx >= 0.0 else -1.0), 0.0
+    radius = min(max(radius, min_radius), max_radius)
+    z = min(max(float(location.z), float(bounds.get("minZ", -1e9))), float(bounds.get("maxZ", 1e9)))
+    target = (
+        center_x + nx * radius,
+        center_y + ny * radius,
+        z,
+    )
+    if (
+        abs(target[0] - float(location.x)) < 1e-6
+        and abs(target[1] - float(location.y)) < 1e-6
+        and abs(target[2] - float(location.z)) < 1e-6
+    ):
+        return
+    state["busy"] = True
+    try:
+        obj.location = target
+    finally:
+        state["busy"] = False
+
+
+def camera_out_of_bounds():
+    """相机现在是否在允许的半圆外；给回执与网页一个可读的原因。"""
+    state = _camera_clamp
+    if state["object"] is None or state["bounds"] is None:
+        return None
+    bounds = state["bounds"]
+    location = state["object"].location
+    x = float(location.x) - float(bounds.get("centerX", 0.0))
+    y = float(location.y) - float(bounds.get("centerY", 0.0))
+    front = float(bounds.get("frontSign", -1.0))
+    radius = math.hypot(x, y)
+    if y * front < 0.0:
+        return "behind"
+    if radius < float(bounds.get("minRadius", 0.0)) - 1e-6:
+        return "too_close"
+    if radius > float(bounds.get("maxRadius", 1e9)) + 1e-6:
+        return "too_far"
     return None

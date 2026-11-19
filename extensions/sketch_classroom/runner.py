@@ -56,7 +56,7 @@ def run_command(command):
     try:
         if kind == "open_exercise":
             return _open_exercise(command)
-        if kind in ("read_scene", "select_key_light", "save_submission"):
+        if kind in ("read_scene", "select_key_light", "save_submission", "capture_view"):
             if not roles.same_path(bpy.data.filepath, command.get("exercisePath")):
                 return Outcome(
                     False,
@@ -79,6 +79,8 @@ def run_command(command):
             return Outcome(True, {"selectedRole": "key-light"})
         if kind == "save_submission":
             return _save_submission(command)
+        if kind == "capture_view":
+            return _capture_view(command)
         return Outcome(False, code="unsupported_command", message="扩展不认识这条指令：%s。" % kind)
     except roles.RoleError as exc:
         return Outcome(False, code=exc.code, message=exc.message)
@@ -103,6 +105,26 @@ def _open_exercise(command):
     _ensure_guards()
     roles.present_key_light()
     return Outcome(True, {"snapshot": _as_snapshot(command)})
+
+
+def _capture_view(command):
+    """「拍一张」：只读学生当前视口，再按这一眼出图。
+
+    观察状态与画面必须来自同一次调用：网页按回执 ID 去重，一个回执只算一个位置。
+    """
+    state = roles.capture_view_state()
+    result = {"view": state["view"]}
+    frame_path = command.get("framePath")
+    if isinstance(frame_path, str) and frame_path:
+        report = frame.capture_view(
+            frame_path,
+            state["view"],
+            state.get("lens"),
+            state.get("frameAspect"),
+        )
+        if report:
+            result["frame"] = report
+    return Outcome(True, result)
 
 
 def _save_submission(command):

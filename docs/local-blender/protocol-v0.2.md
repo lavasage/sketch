@@ -226,6 +226,108 @@ POST /local-blender/v1/attempts
         "lessonId": "studio-01-walk-around", "unit": "studio", "state": "created", … }
 ```
 
+## 6. 「拍一张」：读回一次观察
+
+「走进画室」要学生绕静物走三个位置、各拍一张。这一节定义那条**只读**指令：它不改场景、不改学生视角，只把这一眼的视口状态与同一次的画面交回来。构图两关的判分也在这条链路上：快照带相机内参，网页把这些数与 `views` 一起交给判分参考实现。
+
+### 6.1 新指令 `capture_view`
+
+```
+POST /local-blender/v1/attempts/{attemptId}/commands
+{ "commandId": "<uuid>", "type": "capture_view" }
+```
+
+- 白名单指令，与 `read_scene` 同级；不带任何参数。
+- 练习必须已连接（`open_exercise` 成功过），否则 `409 attempt_not_connected`。
+- 连接器派发时同样多给一个 `framePath`，扩展只许往那一个路径写这次画面。
+- 一个成功的回执只对应**一个**观察位置；去重键就是回执 ID（`commandId`）。
+
+### 6.2 扩展回执
+
+```json
+"result": {
+  "view": {
+    "viewRotation": [0.80229, 0.59693, 0, 0],
+    "viewLocation": [-0.725, 0.425, 0.9],
+    "viewDistance": 7.3082,
+    "viewPerspective": "PERSP"
+  },
+  "frame": { "path": "…\\frames\\<attemptId>\\<commandId>.png", "width": 1200, "height": 680, "bytes": 1182792, "captureMs": 438.0 }
+}
+```
+
+| 字段              | 口径                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `viewRotation`    | 视口朝向，`[w, x, y, z]`；与 `region_3d.view_rotation` 逐位一致                        |
+| `viewLocation`    | 视口旋转中心，`[x, y, z]`                                                              |
+| `viewDistance`    | 眼睛到旋转中心的距离；**眼睛 = viewLocation + R(viewRotation) · (0, 0, viewDistance)** |
+| `viewPerspective` | `PERSP`／`ORTHO`／`CAMERA`，只作来历说明，判分不用                                     |
+| `frame`           | 可选。这一眼的灰度画面，字段同 4.2；出不了图就不带，回执照常成功                       |
+
+- 视角、选择、场景相机一概不动：读 `region_3d` 是只读操作；出图时临时把场景相机摆到这一眼的位置，出完立刻还原机位、焦距与传感器。
+- 画幅取**这块 3D 视口**的高宽比（不是练习的渲染尺寸）：学生看到什么比例，图就是什么比例。宽固定 1200 px，高 = 1200 × 高宽比。
+- 找不到 3D 视口（学生把窗口切到别的编辑器）时回执 `failed`，`error.code = "viewport_missing"`，`message` 提示把 3D 视图切到前面。网页显示这句提示即可，不要让整节课失败。
+
+### 6.3 连接器留档与回读
+
+```json
+GET /local-blender/v1/attempts/{attemptId}
+{
+  "…": "同 v0.1 的练习视图",
+  "views": [
+    {
+      "commandId": "…",
+      "capturedAt": "2026-11-19T02:10:37.097Z",
+      "viewRotation": [0.80229, 0.59693, 0, 0],
+      "viewLocation": [-0.725, 0.425, 0.9],
+      "viewDistance": 7.3082,
+      "viewPerspective": "PERSP"
+    }
+  ]
+}
+```
+
+- `GET /status?lessonId=…` 的 `attempt` 同样带 `views`，网页刷新后不用重拍就能恢复「已拍 n/3」。
+- 顺序按回执先后；同一 `commandId` 只留一条（重发回执不会多算一个位置）。
+- 每份练习最多留 24 条，超出丢最旧的。三个位置是课程要求，不是上限。
+- 指令视图（`GET …/commands/{commandId}`）的 `result` 是 `{ "view": …, "frame": { commandId, url, width, height, bytes, captureMs, capturedAt } }`：`url` 就是 4.4 的取图地址，网页拿它直接 `<img src>`，不用在列表里猜哪张是这一次的。
+- 画面与观察同属一个回执：`frame.commandId === view.commandId`。
+
+### 6.4 快照带相机内参
+
+`read_scene` 的快照在 v0.2 里多一段（v0.1 没有这段，判分遇到老快照按默认 36 mm／画幅 4:3 处理）：
+
+```json
+"cameras": {
+  "camera-main": { "lens": 42.0, "sensorWidth": 36.0, "aspect": 1.333333 }
+}
+```
+
+- 键是相机角色（`camera-main`），值是这一关副本的实际内参。
+- `aspect` 是**宽／高**（判分里 `y` 方向要乘它），与 6.2 画幅高宽比不是同一个数，别混。
+- 判分时组一份快照：`{ ...initialSnapshot, views: attempt.views }`，`objects` 与 `cameras` 用快照的。
+
+### 6.5 判分口径（参考实现 `docs/design/levels/tools/score-frame.mjs`）
+
+| 可判分量               | 用途                       | 算法                                                  |
+| ---------------------- | -------------------------- | ----------------------------------------------------- |
+| `views.minSeparation`  | 三个位置是否真的换了方位   | 三个眼睛绕静物重心的水平方位角，两两最小差（度）      |
+| `views.framed`         | 每次是否把静物放在视线中央 | 视线与「眼睛→静物重心」夹角 ≤ `maxOffAxis` 的视图占比 |
+| `frame.fill`           | 主体占比                   | 静物包围盒投影到画框的面积比                          |
+| `frame.balanceX`       | 左右重心                   | 投影框横向中心 − 0.5                                  |
+| `frame.marginMin`      | 四边留白                   | `min(上, 下, 左, 右)` 留白                            |
+| `frame.bottomMinusTop` | 上紧下松                   | 下留白 − 上留白                                       |
+
+判分只用数值，不渲染比对；投影按 Blender 默认 AUTO 传感器适配（横幅取传感器宽度定水平视角）。
+
+### 6.6 与 v0.1 的兼容
+
+| v0.1 客户端            | 结果                                                                                      |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| 不排 `capture_view`    | 完全不受影响：不产生 `views`，`attempts` 的 `attempt` 里没有这一段                        |
+| 快照不带 `cameras`     | 允许；判分按默认内参，或由网页用关卡配置兜底                                              |
+| 老扩展（0.2.0／0.2.1） | 不认识 `capture_view`，会回 `unsupported_command`；网页把「拍一张」判为失败并提示升级插件 |
+
 ## 判定口径
 
 | 状态         | 条件                                 |

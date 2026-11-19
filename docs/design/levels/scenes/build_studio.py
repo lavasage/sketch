@@ -18,10 +18,12 @@
                P0-28 的判分与 `verify.mjs` 对账不受影响。
   still-life   统一静物：立方体、球体、圆柱、圆锥、衬布、台面、背景板、两盏灯、相机。
                `stillLife.objects` 里的十个 id 全在，模板身份是 `still-life` v1。
-  composition  与 still-life 同场景，相机换成构图单元的起始取景（24 mm、4:3）。
-  units        三个单元的练习副本各一份：`unit-studio.blend`（全锁，只动视角）、
-               `unit-composition.blend`（只开相机朝向与焦距）、`unit-light.blend`
-               （六件套，只开主光平移）。边界写在场景的 `sketch_guard` 里。
+  composition  构图单元的六件套：立方体、球体、地面、两盏灯、相机。与 `light` 同一组静物，
+               相机换成构图第一关的起始取景（24 mm、4:3）。
+  units        四份练习副本：`unit-studio.blend`（全锁，只动视角）、
+               `unit-composition-how-big.blend` 与 `unit-composition-where.blend`
+               （同一组六件套，各自的起始机位与镜头，边界写在 `sketch_guard` 里）、
+               `unit-light.blend`（六件套，只开主光平移）。
 
 设计约束（改脚本前先看这一节）：
 
@@ -108,6 +110,33 @@ COMPOSITION_CAMERA = {
     "sensor": 36.0,
 }
 
+# 构图两关各自的起始机位与镜头，与 studio-frame.levels.json 的 `start` 同口径。
+# 两关共用同一组六件套（立方体、球体、地面、两盏灯、相机），只差相机：
+#   第一关「主体多大」位置与朝向锁定，只开放焦距，起点 24 mm；
+#   第二关「放在哪里」可以转向，起点偏向一侧，参考解是正对静物。
+COMPOSITION_LEVELS = {
+    "composition-01-how-big": COMPOSITION_CAMERA,
+    "composition-02-where": {
+        "location": (0.4, -9.6, 4.3),
+        "quaternion": (0.8107, 0.58243, -0.03473, -0.04835),
+        "lens": 55.0,
+        "sensor": 36.0,
+    },
+}
+
+# 构图第二关：机位可挪，但只能待在静物正前方的半圆里。
+#   相机与静物都在 z 轴上方，半圆按水平面算：中心 (0, 0)、半径 6–14 米、高度 1–8 米，
+#   `frontSign = -1` 表示只许待在 -Y 一侧（静物的正面），越过中线就推回直径上。
+COMPOSITION_CAMERA_BOUNDS = {
+    "centerX": 0.0,
+    "centerY": 0.0,
+    "frontSign": -1.0,
+    "minRadius": 6.0,
+    "maxRadius": 14.0,
+    "minZ": 1.0,
+    "maxZ": 8.0,
+}
+
 # 台面与背景纸要够宽：走进画室的三个视角绕到侧面（75°）时，窄台面会露出边沿。
 # 只有一面后墙时，侧面视角越过台面尽头就是空场，台面的厚度还会在画面上切出一道台阶；
 # 所以背景纸做成 U 形围合（后墙 + 左右侧墙），三个方位看到的后景都是连续纸面。
@@ -152,13 +181,35 @@ GUARD_SPECS = {
         "operable": [],
         "locked": list(STILL_ROLES),
     },
-    "composition": {
+    "composition-01-how-big": {
         "unit": "composition",
+        "level": "composition-01-how-big",
         "operable": [
-            # 位置锁死，朝向与焦距放开：构图两关要学生自己取景，不让他们挪机位。
-            {"role": "camera-main", "translate": False, "rotate": True, "scale": False, "lens": [18, 120]}
+            {
+                "role": "camera-main",
+                "translate": False,
+                "rotate": False,
+                "scale": False,
+                "lens": [18, 120],
+            }
         ],
-        "locked": [role for role in STILL_ROLES if role != "camera-main"],
+        "locked": [role for role in LIGHT_ROLES if role != "camera-main"],
+    },
+    # 构图第二关：可以转向，也可以小范围挪机位，但只许待在静物正前方的半圆里。
+    "composition-02-where": {
+        "unit": "composition",
+        "level": "composition-02-where",
+        "operable": [
+            {
+                "role": "camera-main",
+                "translate": True,
+                "rotate": True,
+                "scale": False,
+                "lens": [18, 120],
+                "cameraBounds": dict(COMPOSITION_CAMERA_BOUNDS),
+            }
+        ],
+        "locked": [role for role in LIGHT_ROLES if role != "camera-main"],
     },
     "light": {
         "unit": "light",
@@ -502,8 +553,8 @@ def build_core(scene, plaster, cube_material):
     return cube, sphere
 
 
-def build_light(scene):
-    """光影单元的课堂场景：与 P0-28 固件逐位一致，只有六件套加地面。"""
+def build_six_piece(scene):
+    """六件套的静态物：立方体、球体、地面、主光、辅光。相机由各单元自己取景。"""
     plaster = principled("Matte plaster", PLASTER, 0.68)
     cube_material = principled("Stone cube", PLASTER, 0.68)
     ground_material = principled("Drawing ground", PAPER, 0.84)
@@ -512,6 +563,11 @@ def build_light(scene):
         scene, mesh_plane("Plane", (-100.0, 100.0), (-100.0, 100.0)), "Ground", "ground", ground_material
     )
     place(ground, FROZEN["ground"])
+
+
+def build_light(scene):
+    """光影单元的课堂场景：与 P0-28 固件逐位一致，只有六件套加地面。"""
+    build_six_piece(scene)
     add_camera(scene, "camera-main", "Camera", FROZEN["camera-main"])
     scene.name = "Light and shadow"
     scene.render.resolution_x = 1600
@@ -519,7 +575,25 @@ def build_light(scene):
     return "light"
 
 
-def build_still_life(scene, composition_camera=False):
+def build_composition(scene, camera_spec):
+    """构图单元的六件套：与光影同一组静物，相机换成这一关的起始取景。"""
+    build_six_piece(scene)
+    add_camera(
+        scene,
+        "camera-main",
+        "Camera",
+        camera_spec,
+        location=camera_spec["location"],
+        quaternion=camera_spec["quaternion"],
+    )
+    scene.name = "Composition"
+    # 4:3 与关卡配置的 aspect 一致；判分按这个画幅投影。
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 900
+    return "composition"
+
+
+def build_still_life(scene):
     """统一静物：六件套 + 圆柱、圆锥、衬布、台面、背景板。"""
     plaster = principled("Matte plaster", PLASTER, 0.68)
     cube_material = principled("Stone cube", PLASTER, 0.68)
@@ -584,25 +658,14 @@ def build_still_life(scene, composition_camera=False):
     )
     backdrop.location = (0.0, 0.0, 0.0)
 
-    if composition_camera:
-        # 构图单元的起始取景：关卡配置里的机位，24 mm，4:3。
-        add_camera(
-            scene,
-            "camera-main",
-            "Camera",
-            COMPOSITION_CAMERA,
-            location=COMPOSITION_CAMERA["location"],
-            quaternion=COMPOSITION_CAMERA["quaternion"],
-        )
-    else:
-        add_camera(
-            scene,
-            "camera-main",
-            "Camera",
-            STILL_CAMERA,
-            location=STILL_CAMERA["location"],
-            target=STILL_CAMERA["target"],
-        )
+    add_camera(
+        scene,
+        "camera-main",
+        "Camera",
+        STILL_CAMERA,
+        location=STILL_CAMERA["location"],
+        target=STILL_CAMERA["target"],
+    )
 
     scene.name = "Still life"
     scene.render.resolution_x = 1200
@@ -615,38 +678,55 @@ def stamp(scene, template_id):
     scene[TEMPLATE_VERSION_ATTR] = 1
 
 
-def stamp_guard(scene, unit):
+def stamp_guard(scene, guard_key):
     """把单元边界写进场景：扩展打开副本时照它上锁，不靠外部再传一份配置。"""
-    spec = GUARD_SPECS[unit]
-    scene[UNIT_ATTR] = unit
+    spec = GUARD_SPECS[guard_key]
+    scene[UNIT_ATTR] = spec["unit"]
     scene[GUARD_ATTR] = json.dumps(spec, ensure_ascii=False, sort_keys=True)
 
 
 def build_units(out_dir):
-    """三个单元的练习副本，一次生成。
+    """四份练习副本，一次生成。
 
-    明暗副本用六件套（与 P0-28 的三关、既有对照图逐位一致）；走进画室与构图副本用
-    整组十件静物。三份都写 `sketch_template_id=light`／`v1`，扩展才认得出这是课堂文档。
+    明暗副本用六件套（与 P0-28 的三关、既有对照图逐位一致）；走进画室副本用整组
+    十件静物；构图两关共用同一组六件套，各存一份、各自带本关的起始机位与镜头，
+    学生换关时看到的就是这一关的起点。四份都写 `sketch_template_id=light`／`v1`，
+    扩展才认得出这是课堂文档；边界写在各自的 `sketch_guard` 里。
     """
     os.makedirs(out_dir, exist_ok=True)
+    plans = (
+        ("unit-studio", "studio", build_still_life),
+        (
+            "unit-composition-how-big",
+            "composition-01-how-big",
+            lambda scene: build_composition(scene, COMPOSITION_LEVELS["composition-01-how-big"]),
+        ),
+        (
+            "unit-composition-where",
+            "composition-02-where",
+            lambda scene: build_composition(scene, COMPOSITION_LEVELS["composition-02-where"]),
+        ),
+        ("unit-light", "light", build_light),
+    )
     record = []
-    for unit in ("studio", "composition", "light"):
+    for name, guard_key, builder in plans:
         scene = reset_scene()
-        if unit == "light":
-            build_light(scene)
-        else:
-            build_still_life(scene, composition_camera=(unit == "composition"))
+        builder(scene)
         stamp(scene, "light")
-        stamp_guard(scene, unit)
-        document = report(scene, "unit-%s" % unit)
-        path = os.path.join(out_dir, "unit-%s.blend" % unit)
+        stamp_guard(scene, guard_key)
+        document = report(scene, name)
+        path = os.path.join(out_dir, "%s.blend" % name)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(path), compress=False)
         record.append(
             {
-                "unit": unit,
                 "file": os.path.basename(path),
-                "guard": GUARD_SPECS[unit],
+                "unit": GUARD_SPECS[guard_key]["unit"],
+                "level": GUARD_SPECS[guard_key].get("level"),
+                "guard": GUARD_SPECS[guard_key],
                 "objects": sorted(document["objects"]),
+                "poses": document["objects"],
+                "lights": document["lights"],
+                "cameras": document["cameras"],
                 "resolution": document["resolution"],
                 "camera": document["cameras"].get("camera-main"),
             }
@@ -741,7 +821,7 @@ def main():
     if options["variant"] == "light":
         template_id = build_light(scene)
     elif options["variant"] == "composition":
-        template_id = build_still_life(scene, composition_camera=True)
+        template_id = build_composition(scene, COMPOSITION_LEVELS["composition-01-how-big"])
     else:
         template_id = build_still_life(scene)
     stamp(scene, template_id)

@@ -1,5 +1,8 @@
 /**
- * 协议一致性校验：把真实连接器的每一份响应回喂 docs/local-blender/schema-v0.1.json。
+ * 协议一致性校验：把真实连接器的每一份响应回喂机读定义。
+ *
+ * v0.1 是冻结件（`schema-v0.1.json`），v0.2 是独立的一份（`schema-v0.2.json`），
+ * 两份样例各按自己那一版验：旧样例对新定义、新样例对新定义，谁也不许被"顺带放宽"。
  *
  * 用法：node src/validate-protocol.ts
  * 兼容 Node 24 的类型剥离，不需要构建，也不引入新依赖（JSON Schema 校验用联调树里
@@ -14,9 +17,13 @@ import { Connector } from "./connector.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const docsDir = join(repoRoot, "docs", "local-blender");
-const schemaPath = join(docsDir, "schema-v0.1.json");
-// v0.2 只加不改，样例单独一份；两份都要对得上同一套定义。
+// v0.2 只加不改，样例单独一份；样例按文件名里的版本各自对表。
 const examplesFiles = ["examples-v0.1.json", "examples-v0.2.json"];
+const schemaFiles = {
+  "0.1": join(docsDir, "schema-v0.1.json"),
+  "0.2": join(docsDir, "schema-v0.2.json"),
+} as const;
+type ProtocolDoc = keyof typeof schemaFiles;
 
 interface Validator {
   (value: unknown): boolean;
@@ -60,35 +67,50 @@ function grayPng(width: number, height: number): Buffer {
 
 async function main(): Promise<void> {
   const Ajv = await loadAjv();
-  const schema = JSON.parse(await readFile(schemaPath, "utf8")) as {
-    $id: string;
-    definitions: Record<string, object>;
-  };
-  const ajv = new Ajv({ allErrors: true, schemaId: "auto" });
-  ajv.addSchema(schema as unknown as object);
+  const schemas = {} as Record<ProtocolDoc, { $id: string; definitions: Record<string, object> }>;
+  const ajvs = {} as Record<ProtocolDoc, AjvLike>;
+  for (const [version, path] of Object.entries(schemaFiles) as [ProtocolDoc, string][]) {
+    const schema = JSON.parse(await readFile(path, "utf8")) as {
+      $id: string;
+      definitions: Record<string, object>;
+    };
+    const ajv = new Ajv({ allErrors: true, schemaId: "auto" });
+    ajv.addSchema(schema as unknown as object);
+    schemas[version] = schema;
+    ajvs[version] = ajv;
+  }
 
   const compiled = new Map<string, Validator>();
-  function validator(definition: string): Validator {
-    const cached = compiled.get(definition);
+  function validator(version: ProtocolDoc, definition: string): Validator {
+    const key = `${version}:${definition}`;
+    const cached = compiled.get(key);
     if (cached) return cached;
-    if (!(definition in schema.definitions)) throw new Error(`schema 里没有 ${definition}`);
-    const found = ajv.getSchema(`${schema.$id}#/definitions/${definition}`);
-    if (!found) throw new Error(`无法编译 ${definition}`);
-    compiled.set(definition, found);
+    const schema = schemas[version];
+    if (!(definition in schema.definitions)) {
+      throw new Error(`schema ${version} 里没有 ${definition}`);
+    }
+    const found = ajvs[version].getSchema(`${schema.$id}#/definitions/${definition}`);
+    if (!found) throw new Error(`无法编译 ${version} 的 ${definition}`);
+    compiled.set(key, found);
     return found;
   }
 
   let checked = 0;
   const failures: string[] = [];
 
-  async function check(label: string, definition: string, response: Response): Promise<unknown> {
+  async function check(
+    label: string,
+    definition: string,
+    response: Response,
+    version: ProtocolDoc = "0.2",
+  ): Promise<unknown> {
     const text = await response.text();
     const body = text.length > 0 ? JSON.parse(text) : {};
-    const validate = validator(definition);
+    const validate = validator(version, definition);
     checked += 1;
     if (!validate(body)) {
       failures.push(
-        `${label} (${definition}) 不符合 schema：${JSON.stringify(validate.errors)} 响应：${text.slice(0, 200)}`,
+        `${label} (${definition}, ${version}) 不符合 schema：${JSON.stringify(validate.errors)} 响应：${text.slice(0, 200)}`,
       );
     }
     return body;
@@ -96,6 +118,7 @@ async function main(): Promise<void> {
 
   // 先确认文档里的样例本身是自洽的（条数随 examples 增长，不写死）。
   for (const file of examplesFiles) {
+    const version: ProtocolDoc = file.includes("0.1") ? "0.1" : "0.2";
     const examples = JSON.parse(await readFile(join(docsDir, file), "utf8")) as {
       cases: { name: string; response: { status: number; definition?: string; body?: unknown } }[];
     };
@@ -103,10 +126,10 @@ async function main(): Promise<void> {
       const definition = item.response.definition;
       // 取图返回二进制 PNG，样例里没有 JSON 体，只核状态与响应头。
       if (!definition) continue;
-      const validate = validator(definition);
+      const validate = validator(version, definition);
       if (!validate(item.response.body ?? {})) {
         failures.push(
-          `样例 ${file} / ${item.name} 的 ${definition} 不符合 schema：${JSON.stringify(validate.errors)}`,
+          `样例 ${file} / ${item.name} 的 ${definition} 不符合 ${version} schema：${JSON.stringify(validate.errors)}`,
         );
       }
       checked += 1;
