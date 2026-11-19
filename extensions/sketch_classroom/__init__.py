@@ -608,9 +608,11 @@ class SKETCH_MT_classroom(bpy.types.Menu):
         prefs = _prefs(context)
         paired = prefs is not None and bool(prefs.access_token)
         if not paired:
-            layout.operator("sketch.pair_dialog", text="配对这台 Blender…", icon="LINKED")
+            # 主路径：地址来自本机登记，点一下就把这一扇交给课堂（第 9.3 节）。
+            layout.operator("sketch.attach_window", text="接入此窗口", icon="LINKED")
             layout.separator()
-            layout.label(text="先在课程网页生成六位配对码", icon="INFO")
+            layout.operator("sketch.pair_dialog", text="用配对码连接…", icon="URL")
+            layout.label(text="课堂没起来时先启动课堂，再点接入", icon="INFO")
             return
         state = "已连接" if _runner.online else "已配对，等待连接器"
         layout.label(text="状态：%s" % state, icon="CHECKMARK" if _runner.online else "SORTTIME")
@@ -650,10 +652,11 @@ CLASSES = (
 _autoshow_done = False
 
 
-def _autoshow_pair_dialog():
-    """未配对时开机自动弹一次配对框。
+def _autoshow_classroom_panel():
+    """未接入时开机把侧栏「课堂」展开一次。
 
-    只弹一次：学生点「取消」之后不再打扰，之后还能从顶部按钮或侧栏叫回来。
+    以前这里弹的是配对码输入框；现在学生的动作是点「接入此窗口」（地址来自本机登记，
+    不用抄码），所以不再弹框，只把入口摆在眼前。手填短码仍在侧栏和顶部菜单里。
     """
     global _autoshow_done
     if _autoshow_done:
@@ -671,10 +674,6 @@ def _autoshow_pair_dialog():
             for space in area.spaces:
                 if space.type == "VIEW_3D":
                     space.show_region_ui = True
-    try:
-        bpy.ops.sketch.pair_dialog("INVOKE_DEFAULT")
-    except Exception:
-        traceback.print_exc()
     return None
 
 
@@ -714,11 +713,11 @@ def register():
     if _clamp_camera not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_clamp_camera)
     # 课堂拉起的窗口带一次性码：进来先自己兑换，学生不用手抄短码（第 9.2 节）。
-    # 没有码时（学生自己双击打开）仍照旧弹一次配对框；坐标来自本机登记。
+    # 没有码时（学生自己双击打开）只把侧栏展开一次，接不接入由学生点按钮决定。
     if os.environ.get("SKETCH_CLASSROOM_STARTUP_CODE"):
         bpy.app.timers.register(_connect_from_classroom, first_interval=0.25)
     elif not bpy.app.background:
-        bpy.app.timers.register(_autoshow_pair_dialog, first_interval=1.5)
+        bpy.app.timers.register(_autoshow_classroom_panel, first_interval=1.5)
     _start_timer()
 
 
@@ -729,7 +728,7 @@ def unregister():
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:
         pass
-    for timer in (_autoshow_pair_dialog, _connect_from_classroom):
+    for timer in (_autoshow_classroom_panel, _connect_from_classroom):
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
     try:
