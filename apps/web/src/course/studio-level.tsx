@@ -240,8 +240,51 @@ export function StudioLevel({
     }
   }
 
+  async function checkComposition() {
+    if (!level || !attempt) return;
+    setPending("capturing");
+    patch({ error: "", notice: "" });
+    try {
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
+        type: "read_scene",
+        commandId,
+      });
+      const receipt = await waitForReceipt(attempt.attemptId, commandId);
+      if (receipt.state !== "succeeded")
+        throw new Error(
+          receipt.error?.message ?? "没有读到当前取景。请确认 Blender 已打开这份练习。",
+        );
+      const snapshot = receipt.result?.snapshot;
+      if (!snapshot) throw new Error("回执里没有相机快照。请更新课堂插件后再检查。");
+      const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
+      const result = scoreFrameLevel(configured, snapshot);
+      patch({
+        snapshot,
+        grade: result,
+        error: "",
+        notice: result.passed
+          ? `过关：${feedbackFor(level, result.score)}`
+          : feedbackFor(level, result.score),
+      });
+      void submitOutcome(attempt.attemptId, {
+        achieved: result.passed,
+        score: result.stars,
+      }).catch(() => undefined);
+    } catch (cause) {
+      patch({ error: cause instanceof Error ? cause.message : "判分失败，请重新检查。" });
+    } finally {
+      setPending(undefined);
+    }
+  }
+
   async function check() {
     if (!level) return;
+    // 构图两关判的是这一眼的相机取景：读一次当前场景，用快照里的相机位姿与内参判分。
+    if (level.courseUnit !== "studio") {
+      await checkComposition();
+      return;
+    }
     if (state.captures.length === 0) {
       patch({ error: "还没有拍下观察位置。请先「拍一张」，并确认插件已更新。" });
       return;
@@ -281,6 +324,8 @@ export function StudioLevel({
     return <p className="course-note">这个单元的实练关卡尚未配置。</p>;
   }
 
+  // 画室按三次「拍一张」判分；构图判这一眼的相机取景，不要求拍摄次数。
+  const walkAround = level.courseUnit === "studio";
   const toolSkill = toolSkillId ? findSkill(toolSkillId) : undefined;
 
   return (
@@ -339,22 +384,28 @@ export function StudioLevel({
       <div className="studio-views">
         {attemptReady ? (
           <>
-            <p>已拍下 {state.captures.length}/3 个观察位置</p>
-            <button
-              type="button"
-              className="course-secondary"
-              disabled={pending !== undefined || state.captures.length >= MAX_CAPTURES}
-              onClick={() => void capture()}
-            >
-              {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
-            </button>
+            {walkAround ? (
+              <>
+                <p>已拍下 {state.captures.length}/3 个观察位置</p>
+                <button
+                  type="button"
+                  className="course-secondary"
+                  disabled={pending !== undefined || state.captures.length >= MAX_CAPTURES}
+                  onClick={() => void capture()}
+                >
+                  {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
+                </button>
+              </>
+            ) : (
+              <p>取好景后点「检查取景」：判分读这一眼的机位、朝向与焦距，不做渲染比对。</p>
+            )}
             <button
               type="button"
               className="course-primary"
-              disabled={pending !== undefined || state.captures.length === 0}
+              disabled={pending !== undefined || (walkAround && state.captures.length === 0)}
               onClick={() => void check()}
             >
-              检查画面
+              {walkAround ? "检查画面" : "检查取景"}
             </button>
             <button
               type="button"

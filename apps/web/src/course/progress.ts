@@ -177,7 +177,10 @@ async function loadPassedLessons(): Promise<string[]> {
   }
 }
 
-export async function loadProgress(lessonId?: string): Promise<Progress> {
+export async function loadProgress(
+  lessonId?: string,
+  frameSource: "views" | "checks" = "checks",
+): Promise<Progress> {
   // 先做一次连接探测；连接器不在时不再发出后续请求，避免控制台反复报错。
   // 带 lessonId 时读该关卡槽位的当前练习，「比」页才看得到这一关自己的画面。
   let status: { attempt?: { attemptId?: string } | null } | undefined;
@@ -202,7 +205,7 @@ export async function loadProgress(lessonId?: string): Promise<Progress> {
   const attemptId = status.attempt?.attemptId;
   const [ledger, frames, passedLessons] = await Promise.all([
     loadLedger(),
-    lessonId ? loadCaptureFrames(attemptId) : loadMyFrames(attemptId),
+    lessonId && frameSource === "views" ? loadCaptureFrames(attemptId) : loadMyFrames(attemptId),
     loadPassedLessons(),
   ]);
   const passed = new Set(passedLessons);
