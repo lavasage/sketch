@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { requestLocal, submitOutcome } from "../blender-classroom-live";
+import {
+  blockingDiagnosis,
+  receiptError,
+  type ConnectionStatus,
+  type Diagnosis,
+} from "../connection-diagnosis";
 import doc from "../studio-frame.levels.json";
 import {
   applyFramePatch,
@@ -78,26 +84,6 @@ function feedbackFor(level: LevelConfig, score: number): string {
   return tiers.find((tier) => score >= tier.minScore)?.text ?? tiers.at(-1)?.text ?? "";
 }
 
-/** 连接器回执里的错误码 → 学生下一步该做什么；没有对应项的才显示原始 message。 */
-const recovery: Record<string, string> = {
-  attempt_not_connected: "这份练习还没在 Blender 里连上。先点「打开练习」。",
-  different_project: "Blender 当前打开的是别的工程。请切回这份课堂练习。",
-  edit_in_progress: "请先在 Blender 里按 Enter 完成移动，或按 Esc 取消，再回来检查。",
-  unsupported_command: "当前课堂插件还不支持这一步。请等插件更新后再做。",
-  viewport_missing: "把 Blender 的 3D 视图切到前面，让视口可见，再拍一张。",
-  blender_unavailable: "没找到可用的 Blender。请到准备工具页检查安装路径。",
-  extension_unpaired: "课堂插件还没和网页配对。请到准备工具页生成配对码。",
-  object_missing: "练习里的参考形体不见了。请重新打开练习。",
-  duplicate_role: "练习里有重复的角色标记。请重新打开练习。",
-  unsaved_changes: "Blender 里有未保存的改动。请先处理，再打开课堂练习。",
-};
-
-function receiptError(error?: { code?: string; message?: string }) {
-  return new Error(
-    (error?.code && recovery[error.code]) || error?.message || "没有读到 Blender 的回执，请重试。",
-  );
-}
-
 type Receipt = {
   state: "queued" | "running" | "failed" | "succeeded";
   error?: { code: string; message: string };
@@ -138,6 +124,9 @@ export function StudioLevel({
   const [pending, setPending] = useState<"opening" | "capturing" | undefined>();
   const [hintIndex, setHintIndex] = useState(0);
   const [toolSkillId, setToolSkillId] = useState<string>();
+  /** P0-38：/status 的连接增量（commands／target／legacy／conflict），用来在发指令前诊断。 */
+  const [connection, setConnection] = useState<ConnectionStatus>();
+  const [block, setBlock] = useState<Diagnosis>();
 
   const state = (level && byLevel[level.id]) || emptyState;
   const attempt = level ? attempts[level.id] : undefined;
@@ -151,20 +140,35 @@ export function StudioLevel({
     }));
   }
 
+  /**
+   * 发指令前先看 `/status`（P0-38）：能明确判定「连接器不认识」「目标掉线」「多窗口」
+   * 「插件太旧或无法确认」时就不发指令，直接给下一步；老连接器缺字段时放行，交给回执错误码。
+   */
+  function guard(command: string): Diagnosis | undefined {
+    const found = blockingDiagnosis(connection, command);
+    if (found) {
+      setBlock(found);
+      patch({ error: "" });
+    }
+    return found;
+  }
+
   useEffect(() => {
     setHintIndex(0);
+    setBlock(undefined);
     if (!level) return;
     onLessonChange?.(level.id);
-    // 已有这一关的练习就不再查；换关或首进时按 lessonId 取该槽的当前练习。
-    if (attempts[level.id]) return;
     let active = true;
     void (async () => {
       try {
-        const status = await requestLocal<{ attempt: LessonAttempt | null }>(
+        // 同一个 /status 既给这一槽的练习，也给连接增量（§8），不必额外再查一次。
+        const status = await requestLocal<ConnectionStatus & { attempt: LessonAttempt | null }>(
           `/status?lessonId=${encodeURIComponent(level.id)}`,
         );
-        if (!active || !status.attempt) return;
+        if (!active) return;
+        setConnection(status);
         const found = status.attempt;
+        if (!found) return;
         // 老连接器忽略 lessonId 会回默认槽；不把别的单元当成这一关。
         if (found.lessonId && found.lessonId !== level.id) return;
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
@@ -204,6 +208,16 @@ export function StudioLevel({
       });
       const receipt = await waitForReceipt(created.attemptId, commandId);
       if (receipt.state !== "succeeded") throw receiptError(receipt.error);
+      setBlock(undefined);
+      // 打开后连接器可能刚拉起目标窗口，重读一次连接状态，别拿旧目标拦下一次拍摄。
+      try {
+        const latest = await requestLocal<ConnectionStatus>(
+          `/status?lessonId=${encodeURIComponent(level.id)}`,
+        );
+        setConnection(latest);
+      } catch {
+        // 读不到状态不影响已经打开的练习。
+      }
       // 回执成功即这一关已连上；后续拍摄按它取视口与快照。
       setAttempts((previous) => ({
         ...previous,
@@ -224,6 +238,7 @@ export function StudioLevel({
 
   async function capture() {
     if (!level || !attempt) return;
+    if (guard(CAPTURE_VIEW_COMMAND)) return;
     setPending("capturing");
     patch({ error: "", notice: "" });
     try {
@@ -252,6 +267,7 @@ export function StudioLevel({
         ...(receipt.result?.snapshot ? { snapshot: receipt.result.snapshot } : {}),
         notice: `已记下第 ${nextCaptures.length}/${MAX_CAPTURES} 个观察位置。`,
       });
+      setBlock(undefined);
     } catch (cause) {
       patch({ error: cause instanceof Error ? cause.message : "读取视口失败，请重新检测连接。" });
     } finally {
@@ -261,6 +277,7 @@ export function StudioLevel({
 
   async function checkComposition() {
     if (!level || !attempt) return;
+    if (guard("read_scene")) return;
     setPending("capturing");
     patch({ error: "", notice: "" });
     try {
@@ -275,6 +292,7 @@ export function StudioLevel({
       if (!snapshot) throw new Error("回执里没有相机快照。请更新课堂插件后再检查。");
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
       const result = scoreFrameLevel(configured, snapshot);
+      setBlock(undefined);
       patch({
         snapshot,
         grade: result,
@@ -343,6 +361,9 @@ export function StudioLevel({
   // 画室按三次「拍一张」判分；构图判这一眼的相机取景，不要求拍摄次数。
   const walkAround = level.courseUnit === "studio";
   const toolSkill = toolSkillId ? findSkill(toolSkillId) : undefined;
+  // 进来就先报：这一关的主要动作现在能不能做，以及该去哪里修。
+  const gate = blockingDiagnosis(connection, walkAround ? CAPTURE_VIEW_COMMAND : "read_scene");
+  const issue = block ?? gate;
 
   return (
     <section className="studio-level" aria-labelledby="studio-level-title">
@@ -398,6 +419,20 @@ export function StudioLevel({
       </div>
 
       <div className="studio-views">
+        {issue && (
+          <div className="course-diagnosis" data-kind={issue.kind} role="status">
+            <strong>{issue.title}</strong>
+            <p>{issue.detail}</p>
+            <a href="#prepare">
+              {issue.action === "update_connector"
+                ? "到准备工具页更新连接器"
+                : issue.action === "update_extension"
+                  ? "到准备工具页更新插件并重新配对"
+                  : "到准备工具页重新配对"}
+              →
+            </a>
+          </div>
+        )}
         {attemptReady ? (
           <>
             {walkAround ? (
@@ -406,7 +441,11 @@ export function StudioLevel({
                 <button
                   type="button"
                   className="course-secondary"
-                  disabled={pending !== undefined || state.captures.length >= MAX_CAPTURES}
+                  disabled={
+                    pending !== undefined ||
+                    state.captures.length >= MAX_CAPTURES ||
+                    gate !== undefined
+                  }
                   onClick={() => void capture()}
                 >
                   {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
@@ -418,7 +457,12 @@ export function StudioLevel({
             <button
               type="button"
               className="course-primary"
-              disabled={pending !== undefined || (walkAround && state.captures.length === 0)}
+              disabled={
+                pending !== undefined ||
+                (walkAround && state.captures.length === 0) ||
+                gate !== undefined
+              }
+              title={gate?.title}
               onClick={() => void check()}
             >
               {walkAround ? "检查画面" : "检查取景"}

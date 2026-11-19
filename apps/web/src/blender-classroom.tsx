@@ -14,22 +14,21 @@ import {
   type ShadowGrade,
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
+import { diagnose, type ConnectionStatus, type Diagnosis } from "./connection-diagnosis";
 import catalog from "./light-unit.levels.json";
 import "./sketch-paper.css";
 import "./blender-classroom.css";
 
 const assets = "/blender-lessons";
 const api = "/local-blender/v1";
+/** 影子进格关卡的 lessonId：归档与「我的作业」按关卡查都用这一个（P0-38 §7）。 */
+const shadowLessonId = "light-01-shadow-tile";
 const { levels } = catalog;
 
 type Level = (typeof levels)[number];
 type View = { page: "map" | "prepare" } | { page: "level"; index: number };
-type Connection = {
-  protocolVersion: string;
-  blender: { state: string; version?: string | null };
-  extension: { state: string };
-};
-type PairCode = { code: string; expiresAt: string };
+type Connection = ConnectionStatus;
+type PairCode = { code: string; expiresAt: string; rotated?: boolean };
 
 function readView(): View {
   const hash = window.location.hash;
@@ -99,6 +98,36 @@ function ConnectionLine({
   );
 }
 
+/** P0-38 诊断卡：把 /status 增量字段翻成一句原因 + 一个可执行动作。 */
+function DiagnosisLine({
+  status,
+  onRepair,
+}: {
+  status: Connection | undefined;
+  onRepair: () => void;
+}) {
+  const diagnosis: Diagnosis | undefined = status ? diagnose(status) : undefined;
+  if (!diagnosis || diagnosis.kind === "healthy") return null;
+  const actionText: Record<Diagnosis["action"], string> = {
+    update_connector: "更新本机连接器",
+    update_extension: "安装插件 0.2.4 后重新配对",
+    repair: "到下方重新配对",
+    back_to_lesson: "返回练习",
+    none: "",
+  };
+  return (
+    <div className="game-diagnosis" data-kind={diagnosis.kind} role="status">
+      <strong>{diagnosis.title}</strong>
+      <p>{diagnosis.detail}</p>
+      {diagnosis.action !== "none" && (
+        <button type="button" className="game-text-button" onClick={onRepair}>
+          {actionText[diagnosis.action]} →
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PrepareTools({
   status,
   onStatus,
@@ -109,8 +138,18 @@ function PrepareTools({
   const [checking, setChecking] = useState(false);
   const [notice, setNotice] = useState("");
   const [pair, setPair] = useState<PairCode>();
+  const [confirmRepair, setConfirmRepair] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const blenderReady = status?.blender.state === "ready" || status?.blender.state === "running";
   const extensionReady = status?.extension.state === "online";
+  const pairExpired = pair ? new Date(pair.expiresAt).getTime() <= now : false;
+
+  // 短码有效期按秒走；到期就把码收起，明确告诉学生要重新取，而不是留一个点不动的旧码。
+  useEffect(() => {
+    if (!pair) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [pair]);
 
   const [extensionDownload, setExtensionDownload] = useState(false);
   useEffect(() => {
@@ -136,7 +175,10 @@ function PrepareTools({
       const data = await localRequest("/status");
       if (!isConnection(data)) throw new Error("Invalid status");
       onStatus(data);
-      if (data.extension.state === "online") setPair(undefined);
+      if (data.extension.state === "online") {
+        if (pair) setNotice("配对成功：这扇 Blender 窗口已连上课堂。");
+        setPair(undefined);
+      }
     } catch {
       onStatus(undefined);
       setPair(undefined);
@@ -146,24 +188,48 @@ function PrepareTools({
     }
   }
 
-  async function action(path: "/setup/blender-picker" | "/pairing-codes") {
+  /**
+   * P0-38：在线也能重配。二次确认后才 POST /pairing-codes（发码即重配），
+   * rotated 表示这次换了目标——旧窗口当场失效，新短码只在想用的窗口输入。
+   */
+  async function issuePairCode() {
     setChecking(true);
     setNotice("");
     try {
-      const data = await localRequest(path, "POST");
-      if (path === "/setup/blender-picker") {
-        setNotice("已请求打开本机文件选择器。选好 Blender 后重新检测。");
-      } else {
-        const result = data as Partial<PairCode> | null;
-        if (typeof result?.code !== "string" || typeof result.expiresAt !== "string")
-          throw new Error("Invalid pairing code");
-        setPair({ code: result.code, expiresAt: result.expiresAt });
-      }
+      const data = await localRequest("/pairing-codes", "POST");
+      const result = data as Partial<PairCode> | null;
+      if (typeof result?.code !== "string" || typeof result.expiresAt !== "string")
+        throw new Error("Invalid pairing code");
+      setPair({ code: result.code, expiresAt: result.expiresAt, rotated: result.rotated === true });
+      setConfirmRepair(false);
+      setNotice(
+        result.rotated
+          ? "已重新配对。旧窗口当场失效；只在你正在用的 Blender 窗口输入下面的新短码。"
+          : "新短码已生成。请在你要使用的 Blender 窗口输入。",
+      );
     } catch {
-      setNotice("操作未完成，请重新检测连接。已有插件在线时，请继续使用原 Blender 窗口。");
+      setNotice("重配未完成。请确认连接器仍在本机运行，再试一次。");
     } finally {
       setChecking(false);
     }
+  }
+
+  async function action(path: "/setup/blender-picker") {
+    setChecking(true);
+    setNotice("");
+    try {
+      await localRequest(path, "POST");
+      setNotice("已请求打开本机文件选择器。选好 Blender 后重新检测。");
+    } catch {
+      setNotice("操作未完成，请重新检测连接。");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function scrollToPair() {
+    setConfirmRepair(true);
+    document.getElementById("game-pair-action")?.scrollIntoView({ block: "center" });
   }
 
   return (
@@ -214,9 +280,30 @@ function PrepareTools({
               <dt>课堂插件</dt>
               <dd>
                 {status ? (extensionState[status.extension.state] ?? status.extension.state) : "—"}
+                {status?.extension.target?.addonVersion
+                  ? ` · v${status.extension.target.addonVersion}`
+                  : ""}
               </dd>
             </div>
+            {status?.extension && "target" in status.extension && (
+              <div>
+                <dt>目标窗口</dt>
+                <dd>
+                  {status.extension.target
+                    ? `${status.extension.target.sessionId?.slice(0, 8) ?? "未命名"} · ${
+                        status.extension.target.online ? "在线" : "掉线"
+                      }`
+                    : status.extension.legacy
+                      ? "老插件单窗口"
+                      : "未确定"}
+                  {(status.extension.conflict?.activeSessions ?? 0) > 1
+                    ? ` · 检测到 ${status.extension.conflict?.activeSessions} 扇窗口`
+                    : ""}
+                </dd>
+              </div>
+            )}
           </dl>
+          <DiagnosisLine status={status} onRepair={scrollToPair} />
           {status?.blender.state === "incompatible" && (
             <p className="game-annotation game-error">
               请安装 Blender 4.5 LTS，并在下方重新选择路径。
@@ -230,29 +317,81 @@ function PrepareTools({
               {checking ? "处理中…" : "检测连接"}
             </button>
             {status && (
-              <>
-                <button
-                  className="game-secondary"
-                  disabled={checking}
-                  onClick={() => void action("/setup/blender-picker")}
-                >
-                  选择 Blender 路径
-                </button>
-                <button
-                  className="game-secondary"
-                  disabled={checking || extensionReady}
-                  onClick={() => void action("/pairing-codes")}
-                >
-                  生成配对码
-                </button>
-              </>
+              <button
+                className="game-secondary"
+                disabled={checking}
+                onClick={() => void action("/setup/blender-picker")}
+              >
+                选择 Blender 路径
+              </button>
             )}
           </div>
+          {/* P0-38：在线也能重配。按钮常驻，点后先二次确认，再发新码。 */}
+          {status && (
+            <div className="game-repair" id="game-pair-action">
+              <h3>重新配对</h3>
+              <p>
+                想换一扇 Blender 窗口时使用。重配会当场作废旧窗口的配对和未完成的指令；
+                你自己打开的工程和未保存改动不受影响。
+              </p>
+              {!confirmRepair ? (
+                <button
+                  type="button"
+                  className="game-secondary"
+                  disabled={checking}
+                  onClick={() => setConfirmRepair(true)}
+                >
+                  重新配对
+                </button>
+              ) : (
+                <div className="game-repair-confirm" role="group" aria-label="确认重新配对">
+                  <p>确认让旧窗口失效、只认接下来输入新短码的那扇窗口吗？</p>
+                  <button
+                    type="button"
+                    className="game-primary"
+                    disabled={checking}
+                    onClick={() => void issuePairCode()}
+                  >
+                    {checking ? "处理中…" : "确认重配"}
+                  </button>
+                  <button
+                    type="button"
+                    className="game-secondary"
+                    disabled={checking}
+                    onClick={() => {
+                      setConfirmRepair(false);
+                      setNotice("已取消重配，原配对继续使用。");
+                    }}
+                  >
+                    取消
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {notice && <p role="status">{notice}</p>}
-          {pair && (
+          {pair && !pairExpired && (
             <div className="game-pair-code" role="status">
-              在 Blender 扩展面板输入 <strong>{pair.code}</strong>
-              <span>有效至 {new Date(pair.expiresAt).toLocaleTimeString("zh-CN")}</span>
+              {pair.rotated && <strong>重配新短码：</strong>}在 Blender 扩展面板输入{" "}
+              <strong>{pair.code}</strong>
+              <span>
+                只在你正在用的那扇窗口输入；有效至{" "}
+                {new Date(pair.expiresAt).toLocaleTimeString("zh-CN")}
+              </span>
+            </div>
+          )}
+          {pair && pairExpired && (
+            <div className="game-pair-code" role="status">
+              <strong>短码已失效。</strong>
+              <span>旧短码不再能用，请重新取一个新的。</span>
+              <button
+                type="button"
+                className="game-secondary"
+                disabled={checking}
+                onClick={() => void issuePairCode()}
+              >
+                {checking ? "处理中…" : "重新取码"}
+              </button>
             </div>
           )}
         </section>
@@ -425,20 +564,16 @@ export function LiveShadowLevel({
   const connected = attempt?.state === "connected";
   const score = grade ? Math.round(grade.score * 100) : undefined;
 
-  // 换练习或重开时重读这台电脑上的作业记录；读不到按空列表处理，不影响评分。
+  // 作业按 lessonId 跨多次练习汇总：换练习／重开也读同一关，重开后旧作业仍在。
   useEffect(() => {
     let active = true;
-    if (!attempt?.attemptId) {
-      setHomework([]);
-      return;
-    }
-    void listHomework(attempt.attemptId).then((list) => {
+    void listHomework(shadowLessonId).then((list) => {
       if (active) setHomework(list);
     });
     return () => {
       active = false;
     };
-  }, [attempt?.attemptId]);
+  }, []);
 
   async function work(action: () => Promise<void>) {
     setError("");
@@ -516,12 +651,12 @@ export function LiveShadowLevel({
         const saved = await archiveHomework(attempt.attemptId, {
           homeworkId,
           commandId: result.commandId,
-          lessonId: "light-01-shadow-tile",
+          lessonId: shadowLessonId,
           score: next.score,
           stars: next.stars,
           passed: next.passed,
         });
-        setHomework(await listHomework(attempt.attemptId));
+        setHomework(await listHomework(shadowLessonId));
         setHomeworkNote(
           saved?.imageState === "missing"
             ? "本次成绩已存为作业；画面没取到，成绩仍然有效。"

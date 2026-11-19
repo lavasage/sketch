@@ -833,3 +833,53 @@
   color: var(--pencil-2b);
   text-align: center;
 }
+
+/* P0-38 连接诊断与在线重配：四类原因分开，给出可执行下一步。 */
+.game-diagnosis {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-inline-start: 3px solid var(--vermilion);
+  background: var(--paper-shade);
+}
+.game-diagnosis[data-kind="limited"] {
+  border-inline-start-color: var(--pencil-hb);
+}
+.game-diagnosis[data-kind="healthy"] {
+  border-inline-start-color: var(--blue-pencil);
+}
+.game-diagnosis strong {
+  display: block;
+  font: 700 16px / 26px var(--font-body);
+  color: var(--pencil-8b);
+}
+.game-diagnosis p {
+  margin: 2px 0 6px;
+  font: 400 14px / 22px var(--font-body);
+  color: var(--pencil-2b);
+}
+.game-repair {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: var(--line) solid var(--pencil-2h);
+}
+.game-repair h3 {
+  margin: 0 0 4px;
+  font: 700 16px / 26px var(--font-body);
+}
+.game-repair p {
+  margin: 0 0 10px;
+  font: 400 14px / 22px var(--font-body);
+  color: var(--pencil-2b);
+}
+.game-repair-confirm {
+  padding: 10px 12px;
+  border: var(--line) solid var(--vermilion);
+  background: var(--paper);
+}
+.game-repair-confirm p {
+  color: var(--pencil-8b);
+  font-weight: 700;
+}
+.game-repair-confirm button {
+  margin-inline-end: 8px;
+}

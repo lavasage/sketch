@@ -1045,6 +1045,31 @@
   }
 }
 
+/* P0-38 连接诊断：四类原因分开写，就地给出下一步，不弹层。 */
+.course-diagnosis {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-inline-start: 3px solid var(--vermilion);
+  background: var(--paper-shade);
+}
+.course-diagnosis[data-kind="limited"] {
+  border-inline-start-color: var(--pencil-hb);
+}
+.course-diagnosis strong {
+  display: block;
+  color: var(--pencil-8b);
+  font: 700 16px / 26px var(--font-body);
+}
+.course-diagnosis p {
+  margin: 2px 0 6px;
+  color: var(--pencil-2b);
+  font: 400 14px / 22px var(--font-body);
+}
+.course-diagnosis a {
+  color: var(--vermilion);
+  font: 500 14px / 22px var(--font-body);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tool-card-demo-draw {
     animation: none;

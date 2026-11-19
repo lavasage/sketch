@@ -96,10 +96,14 @@ export function archiveHomework(
   return requestLocal<HomeworkEntry>(`/attempts/${encodeURIComponent(attemptId)}/homework`, entry);
 }
 
-export async function listHomework(attemptId: string): Promise<HomeworkEntry[]> {
+/**
+ * P0-38 按关卡列作业：GET /homework?lessonId=… 跨同一关卡的多次练习汇总，
+ * 学生重开练习后旧作业仍在列表里（§7）。老连接器没有这个接口时按空列表降级。
+ */
+export async function listHomework(lessonId: string): Promise<HomeworkEntry[]> {
   try {
     const body = await requestLocal<{ homework?: HomeworkEntry[] }>(
-      `/attempts/${encodeURIComponent(attemptId)}/homework`,
+      `/homework?lessonId=${encodeURIComponent(lessonId)}`,
     );
     // 连接器或代理回的是未校验 JSON：只收带 homeworkId 的条目，坏数据不往列表里塞。
     return Array.isArray(body?.homework)
