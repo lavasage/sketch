@@ -768,8 +768,6 @@ export function BlenderClassroom() {
     };
   }, [checkNonce]);
   const [sound, setSound] = useState(false);
-  const scene = new URLSearchParams(window.location.search).get("scene");
-  const library = `/blender?view=library${scene ? `&scene=${encodeURIComponent(scene)}` : ""}`;
 
   useEffect(() => {
     document.title = "光影 · 素描场景";
@@ -793,7 +791,6 @@ export function BlenderClassroom() {
             <a href="#map" aria-current={view.page !== "prepare" ? "page" : undefined}>
               关卡地图
             </a>
-            <a href={library}>资料库</a>
             <a href="#prepare" aria-current={view.page === "prepare" ? "page" : undefined}>
               准备工具
             </a>

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BlenderClassroom } from "./blender-classroom";
-import { BlenderLessons } from "./blender-lessons";
 import { CourseHome } from "./course/course-home";
 import { UnitPage } from "./course/unit-page";
 
 /**
  * 课程网页入口。网页工作室与浏览器模拟关卡已按 P0-32 删除；
  * 实练只在学生本机的真实 Blender 中进行。
+ *
+ * 独立资料库视图也已按 Sage 裁决移除：原四个观察模块并入对应单元的「看」，
+ * 旧地址 `?view=library` 与 `#volume|perspective|light|material` 转到对应课堂。
  *
  * 路由是 React 状态：hash 变化必须触发重新渲染，否则链接看起来能点、
  * 地址栏也会变，但页面停在原地。
@@ -17,10 +19,15 @@ const unitStepIds = ["read", "look", "do", "compare", "gain"] as const;
 type UnitStepId = (typeof unitStepIds)[number];
 
 type Route =
-  | { kind: "home" }
-  | { kind: "library" }
-  | { kind: "classroom" }
-  | { kind: "unit"; unitId: string; step: UnitStepId };
+  { kind: "home" } | { kind: "classroom" } | { kind: "unit"; unitId: string; step: UnitStepId };
+
+/** 旧资料库章节 → 现在所在的单元。 */
+const libraryUnit: Record<string, string> = {
+  volume: "studio",
+  perspective: "perspective",
+  light: "light",
+  material: "light",
+};
 
 function readRoute(): Route {
   const raw = window.location.hash;
@@ -35,9 +42,17 @@ function readRoute(): Route {
   const hash = window.location.hash;
   const query = new URLSearchParams(window.location.search);
 
-  // 资料库用独立视图，课件章节 hash 由资料库组件自己消费。
-  if (query.get("view") === "library" || /^#(volume|perspective|light|material)$/.test(hash))
-    return { kind: "library" };
+  // 旧资料库入口与章节 hash 一并转到课堂观察，地址栏换成单元地址，后退仍可用。
+  const chapter = /^#(volume|perspective|light|material)$/.exec(hash)?.[1];
+  if (query.get("view") === "library" || chapter) {
+    const unitId = (chapter && libraryUnit[chapter]) || "studio";
+    const url = new URL(window.location.href);
+    url.searchParams.delete("view");
+    url.searchParams.delete("scene");
+    url.hash = `#/unit/${unitId}/look`;
+    window.history.replaceState(null, "", url);
+    return { kind: "unit", unitId, step: "look" };
+  }
 
   // 准备工具页保留教室自己的 #map / #level/n 内部路由。
   if (/^#(prepare|map|level\/[1-3])$/.test(hash)) return { kind: "classroom" };
@@ -67,8 +82,6 @@ function App() {
   }, []);
 
   switch (route.kind) {
-    case "library":
-      return <BlenderLessons />;
     case "classroom":
       return <BlenderClassroom />;
     case "unit":

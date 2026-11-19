@@ -482,6 +482,44 @@
 .unit-feedback.is-right {
   border-left-color: var(--pencil-8b);
 }
+/* 原资料库的观察模块并入「看」步：观察在上，预测题在下，同一屏只留一处强调。 */
+.observation {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: var(--line) solid var(--pencil-2h);
+}
+.observation .lecture-grid {
+  margin: 0;
+}
+.observation-kicker {
+  margin: 0 0 12px;
+  color: var(--blue-pencil);
+  font: 500 14px / 22px var(--font-body);
+}
+.observation-note {
+  margin: 12px 0 0;
+  color: var(--pencil-2b);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.observation-extension {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: var(--line) solid var(--pencil-2h);
+}
+.observation-extension > summary {
+  cursor: pointer;
+  color: var(--pencil-8b);
+  font: 500 16px / 26px var(--font-body);
+}
+.observation-extension > summary span {
+  margin-left: 10px;
+  color: var(--pencil-2b);
+  font-size: 14px;
+}
+.unit-gain-next {
+  margin-top: 26px;
+}
 .unit-frame {
   width: 360px;
   margin: 0;

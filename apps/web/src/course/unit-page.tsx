@@ -8,12 +8,15 @@ import {
   imageForSlide,
   stageOrder,
   drawingStages,
+  units,
   type Unit,
 } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
+import { Observation } from "./observation";
 import { StudioLevel } from "./studio-level";
 import { StillLife } from "./still-life";
 import { ToolCard } from "./tool-tray";
+import type { LessonId } from "../i18n/blender-zh-CN";
 
 const steps = [
   { id: "read", label: "读" },
@@ -24,6 +27,17 @@ const steps = [
 ] as const;
 
 type StepId = (typeof steps)[number]["id"];
+
+/** 观察模块的归属：体积进画室，透视进透视，光影与材质进明暗（材质可展开）。 */
+const observationMap: Partial<Record<string, Array<{ id: LessonId; expandable?: boolean }>>> = {
+  studio: [{ id: "volume" }],
+  perspective: [{ id: "perspective" }],
+  light: [{ id: "light" }, { id: "material", expandable: true }],
+};
+
+function observationsForUnit(unitId: string) {
+  return observationMap[unitId] ?? [];
+}
 
 function ReadStep({ unit }: { unit: Unit }) {
   const reading = unit.steps?.read ?? [];
@@ -68,55 +82,74 @@ function ReadStep({ unit }: { unit: Unit }) {
 
 function LookStep({ unit }: { unit: Unit }) {
   const look = unit.steps?.look;
+  // 原资料库的观察模块按裁决并入课堂：体积→画室，透视→透视，光影与材质→明暗。
+  const observations = observationsForUnit(unit.id);
   const [choice, setChoice] = useState<number>();
   const [checked, setChecked] = useState(false);
-  if (!look) return <p className="course-note">这一单元的观察问题尚未接入。</p>;
+  if (!look && observations.length === 0)
+    return <p className="course-note">这一单元的观察问题尚未接入。</p>;
 
-  const images = "images" in look ? (look.images ?? []) : look.image ? [look.image] : [];
+  const images = look
+    ? "images" in look
+      ? (look.images ?? [])
+      : look.image
+        ? [look.image]
+        : []
+    : [];
   return (
     <section className="unit-step-panel" aria-labelledby="unit-look-title">
       <h2 id="unit-look-title">看 · 先预测，再验证</h2>
-      <p className="unit-prompt">{look.prompt}</p>
-      {images.length > 0 && (
-        <div className="unit-look-images">
-          {images.map((image) => (
-            <img key={image} src={imageForCourseImage(image)} alt={`观察用图 · ${image}`} />
-          ))}
-        </div>
+      {look && (
+        <>
+          <p className="unit-prompt">{look.prompt}</p>
+          {images.length > 0 && (
+            <div className="unit-look-images">
+              {images.map((image) => (
+                <img key={image} src={imageForCourseImage(image)} alt={`观察用图 · ${image}`} />
+              ))}
+            </div>
+          )}
+          <fieldset className="unit-choices">
+            <legend>你的判断</legend>
+            {look.options.map((option, index) => (
+              <label key={option}>
+                <input
+                  type="radio"
+                  name={`look-${unit.id}`}
+                  checked={choice === index}
+                  onChange={() => {
+                    setChoice(index);
+                    setChecked(false);
+                  }}
+                />
+                {option}
+              </label>
+            ))}
+          </fieldset>
+          <button
+            type="button"
+            className="course-secondary"
+            disabled={choice === undefined}
+            onClick={() => setChecked(true)}
+          >
+            看解释
+          </button>
+          {checked && (
+            <p
+              className={`unit-feedback${choice === look.answer ? " is-right" : ""}`}
+              role="status"
+            >
+              {choice === look.answer ? "看对了。" : "再看一眼："} {look.explain}
+            </p>
+          )}
+          {"assets" in look && typeof look.assets === "string" && (
+            <p className="course-note">{look.assets}</p>
+          )}
+        </>
       )}
-      <fieldset className="unit-choices">
-        <legend>你的判断</legend>
-        {look.options.map((option, index) => (
-          <label key={option}>
-            <input
-              type="radio"
-              name={`look-${unit.id}`}
-              checked={choice === index}
-              onChange={() => {
-                setChoice(index);
-                setChecked(false);
-              }}
-            />
-            {option}
-          </label>
-        ))}
-      </fieldset>
-      <button
-        type="button"
-        className="course-secondary"
-        disabled={choice === undefined}
-        onClick={() => setChecked(true)}
-      >
-        看解释
-      </button>
-      {checked && (
-        <p className={`unit-feedback${choice === look.answer ? " is-right" : ""}`} role="status">
-          {choice === look.answer ? "看对了。" : "再看一眼："} {look.explain}
-        </p>
-      )}
-      {"assets" in look && typeof look.assets === "string" && (
-        <p className="course-note">{look.assets}</p>
-      )}
+      {observations.map((entry) => (
+        <Observation key={entry.id} lessonId={entry.id} expandable={entry.expandable} />
+      ))}
     </section>
   );
 }
@@ -384,6 +417,8 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   });
   const stage = unit.advancesTo;
   const stageIndex = stageOrder(stage);
+  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
+  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
   return (
     <section className="unit-step-panel" aria-labelledby="unit-gain-title">
       <h2 id="unit-gain-title">得 · 画纸往前一步</h2>
@@ -407,6 +442,18 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           画纸从上一阶段推进到「{drawingStages[stageIndex]?.title}」。
         </p>
       )}
+      <div className="unit-gain-next">
+        {following ? (
+          <a className="course-primary" href={`#/unit/${following.id}`}>
+            进入下一单元
+            <span className="course-primary-name">{following.title}</span>
+          </a>
+        ) : (
+          <a className="course-primary" href="#/">
+            回到画纸
+          </a>
+        )}
+      </div>
     </section>
   );
 }
@@ -471,7 +518,6 @@ export function UnitPage({
       <header className="course-header">
         <a href="#/">← 素描场景</a>
         <nav aria-label="单元导航">
-          <a href="/blender?view=library">资料库</a>
           <a href="#prepare">准备工具</a>
         </nav>
       </header>
