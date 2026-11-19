@@ -8,7 +8,8 @@
     "第 11、12 条是 v0.2 的可选 lessonId：关卡 ID 决定打开哪份副本，回执里的 unit 说明是哪个单元；不认的关卡回 404，不拿别的单元的副本顶替。",
     "第 13–18 条是 v0.2 第 6 节「拍一张」：每个回执只对应一个观察位置，连接器按回执 ID（commandId）去重；练习视图与 /status 都带 views，画面与观察来自同一次调用。",
     "第 19–30 条是 v0.2 第 7 节「作业归档」：先确认回执是同一练习、同一关卡的成功检查，再复制那张检查图；同一 homeworkId 幂等，同一 commandId 只归档一次；合法缺图标 missing，错练习或错关卡的回执拒绝；「我的作业」按关卡跨 attemptId 倒序。",
-    "第 31–38 条是 v0.2 第 8 节「会话归属与重配」：扩展报 extensionSession 与 addonVersion，兑换短码的窗口成为目标；非目标轮询回 superseded 且不刷心跳，非目标回执被拒；在线发码即重配，旧凭据与旧排队指令同一次切换里作废；「拍一张」要求目标报过可核对的插件版本。"
+    "第 31–38 条是 v0.2 第 8 节「会话归属与重配」：扩展报 extensionSession 与 addonVersion，兑换短码的窗口成为目标；非目标轮询回 superseded 且不刷心跳，非目标回执被拒；在线发码即重配，旧凭据与旧排队指令同一次切换里作废；「拍一张」要求目标报过可核对的插件版本。",
+    "第 39–45 条是 v0.2 第 9 节「选定窗口」：网页显式启动用一次性 claim 选定新窗口；桌面已开的窗口在面板点「接入此窗口」，地址取自本机登记，已有选定需 confirm 换窗；心跳不改变选定，别的窗口只作为候选出现在 /status；没有选定时拍摄回 selection_required。"
   ],
   "cases": [
     {
@@ -692,7 +693,9 @@
             "problem": null,
             "target": null,
             "legacy": false,
-            "conflict": null
+            "conflict": null,
+            "selection": null,
+            "candidates": []
           },
           "attempt": {
             "sessionId": "44ca3000-0700-4000-8000-000000000002",
@@ -1354,7 +1357,9 @@
             "conflict": {
               "activeSessions": 2,
               "message": "本机有两个 Blender 窗口同时连着课堂，指令只发给配对时的那一个。请在多余窗口里断开配对，或把它关掉。"
-            }
+            },
+            "selection": null,
+            "candidates": []
           },
           "attempt": null
         }
@@ -1391,9 +1396,242 @@
               "captureView": false
             },
             "legacy": true,
-            "conflict": null
+            "conflict": null,
+            "selection": null,
+            "candidates": []
           },
           "attempt": null
+        }
+      }
+    },
+    {
+      "name": "attach-window-from-desktop",
+      "actor": "extension",
+      "note": "桌面上已经开着的 Blender 点「接入此窗口」：地址来自本机登记，不输入配对码，接入即选定。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/attach",
+        "body": {
+          "protocolVersion": "0.2",
+          "instanceId": "11111111-1111-4111-8111-111111111111",
+          "extensionSession": "ccccccc3-0000-4000-8000-000000000003",
+          "addonVersion": "0.2.6",
+          "blenderVersion": "4.5.16",
+          "document": {
+            "path": "C:\\Users\\s\\Documents\\unit-studio.blend",
+            "template": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "extensionAttachResponse",
+        "body": {
+          "protocolVersion": "0.2",
+          "accessToken": "mock-token-0123456789abcdefghijklmnopqrstuvwxyz",
+          "selected": {
+            "state": "selected_online",
+            "sessionId": "ccccccc3-0000-4000-8000-000000000003",
+            "addonVersion": "0.2.6",
+            "lastSeenAt": "2026-11-19T08:25:00.000Z",
+            "document": {
+              "name": "unit-studio.blend",
+              "exerciseOpen": true
+            },
+            "captureView": true
+          }
+        }
+      }
+    },
+    {
+      "name": "attach-requires-confirm-when-another-window-selected",
+      "actor": "extension",
+      "note": "已有另一扇窗口被选定且在线上：不带 confirm 的接入被拒，面板据此显示「确认换到本窗口？」。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/attach",
+        "body": {
+          "protocolVersion": "0.2",
+          "instanceId": "11111111-1111-4111-8111-111111111111",
+          "extensionSession": "ddddddd4-0000-4000-8000-000000000004",
+          "addonVersion": "0.2.6",
+          "blenderVersion": "4.5.16",
+          "document": {
+            "path": "C:\\Users\\s\\未命名.blend",
+            "template": null
+          }
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "selectionConflict",
+        "body": {
+          "error": {
+            "code": "selection_in_use",
+            "message": "另一扇窗口正在使用课堂。确认换到本窗口后，原窗口保留，不会被关闭。"
+          },
+          "selection": {
+            "state": "selected_online",
+            "sessionId": "ccccccc3-0000-4000-8000-000000000003",
+            "addonVersion": "0.2.6",
+            "lastSeenAt": "2026-11-19T08:25:00.000Z",
+            "document": {
+              "name": "unit-studio.blend",
+              "exerciseOpen": true
+            },
+            "captureView": true
+          }
+        }
+      }
+    },
+    {
+      "name": "classroom-launch",
+      "actor": "browser",
+      "note": "网页「启动并连接 Blender」：连接器拉起指定 Blender，并把本次一次性配对码交给这个子进程；启动本身不建练习。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/setup/blender-launch"
+      },
+      "response": {
+        "status": 200,
+        "definition": "classroomLaunch",
+        "body": {
+          "blender": {
+            "state": "running",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "pairingCode": "204815",
+          "pairingCodeExpiresAt": "2026-11-19T08:27:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "status-waiting-for-selection",
+      "actor": "browser",
+      "note": "两扇窗口都在轮询，但学生还没选：状态说「等选窗口」，候选只作参考，不接管。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.2",
+          "commands": ["open_exercise", "select_key_light", "read_scene", "capture_view"],
+          "blender": {
+            "state": "running",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "offline",
+            "lastSeenAt": null,
+            "problem": null,
+            "target": null,
+            "legacy": false,
+            "conflict": null,
+            "selection": {
+              "state": "waiting",
+              "sessionId": null,
+              "addonVersion": "0.2.6",
+              "lastSeenAt": null,
+              "document": {
+                "name": null,
+                "exerciseOpen": false
+              },
+              "captureView": false
+            },
+            "candidates": [
+              {
+                "sessionId": "ccccccc3-0000-4000-8000-000000000003",
+                "addonVersion": "0.2.6",
+                "lastSeenAt": "2026-11-19T08:25:00.000Z",
+                "documentName": "未命名.blend"
+              },
+              {
+                "sessionId": "ddddddd4-0000-4000-8000-000000000004",
+                "addonVersion": "0.2.6",
+                "lastSeenAt": "2026-11-19T08:25:02.000Z",
+                "documentName": "unit-studio.blend"
+              }
+            ]
+          },
+          "attempt": null
+        }
+      }
+    },
+    {
+      "name": "status-selected-window-offline",
+      "actor": "browser",
+      "note": "选定窗口掉线：状态转 selected_offline，别的窗口不接管；网页提示回那扇窗口或重新选定。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.2",
+          "commands": ["open_exercise", "select_key_light", "read_scene", "capture_view"],
+          "blender": {
+            "state": "ready",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "offline",
+            "lastSeenAt": "2026-11-19T08:25:00.000Z",
+            "problem": null,
+            "target": null,
+            "legacy": false,
+            "conflict": null,
+            "selection": {
+              "state": "selected_offline",
+              "sessionId": "ccccccc3-0000-4000-8000-000000000003",
+              "addonVersion": "0.2.6",
+              "lastSeenAt": "2026-11-19T08:25:00.000Z",
+              "document": {
+                "name": "unit-studio.blend",
+                "exerciseOpen": true
+              },
+              "captureView": false
+            },
+            "candidates": [
+              {
+                "sessionId": "ddddddd4-0000-4000-8000-000000000004",
+                "addonVersion": "0.2.6",
+                "lastSeenAt": "2026-11-19T08:25:02.000Z",
+                "documentName": "未命名.blend"
+              }
+            ]
+          },
+          "attempt": null
+        }
+      }
+    },
+    {
+      "name": "capture-requires-selection",
+      "actor": "browser",
+      "note": "还没选定窗口就点拍摄：不猜目标，直接要求先选窗口。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/commands",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000054",
+          "type": "capture_view"
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "selection_required",
+            "message": "还没有选定 Blender 窗口。请先在准备工具里启动并连接，或在 Blender 面板点「接入此窗口」。"
+          }
         }
       }
     }

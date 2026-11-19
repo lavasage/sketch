@@ -122,7 +122,9 @@
             "session_not_target",
             "target_ambiguous",
             "target_offline",
-            "extension_outdated"
+            "extension_outdated",
+            "selection_required",
+            "selection_in_use"
           ]
         },
         "message": {
@@ -323,7 +325,16 @@
         "extension": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["state", "lastSeenAt", "problem", "target", "legacy", "conflict"],
+          "required": [
+            "state",
+            "lastSeenAt",
+            "problem",
+            "target",
+            "legacy",
+            "conflict",
+            "selection",
+            "candidates"
+          ],
           "properties": {
             "state": {
               "enum": ["unpaired", "online", "offline", "incompatible"]
@@ -427,6 +438,23 @@
                   }
                 }
               ]
+            },
+            "selection": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/definitions/selectionView"
+                }
+              ]
+            },
+            "candidates": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "$ref": "#/definitions/selectionCandidate"
+              }
             }
           }
         },
@@ -2142,6 +2170,225 @@
         "addonVersion": {
           "type": "string",
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "selectionView": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "sessionId", "addonVersion", "lastSeenAt", "document", "captureView"],
+      "properties": {
+        "state": {
+          "enum": ["waiting", "selected_online", "selected_offline"]
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          ]
+        },
+        "addonVersion": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            }
+          ]
+        },
+        "lastSeenAt": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "format": "date-time"
+            }
+          ]
+        },
+        "document": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "exerciseOpen"],
+          "properties": {
+            "name": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 260
+                }
+              ]
+            },
+            "exerciseOpen": {
+              "type": "boolean"
+            }
+          }
+        },
+        "captureView": {
+          "type": "boolean"
+        }
+      }
+    },
+    "selectionCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sessionId", "addonVersion", "lastSeenAt"],
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "addonVersion": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            }
+          ]
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "documentName": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 260
+            }
+          ]
+        }
+      }
+    },
+    "extensionAttachRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocolVersion",
+        "instanceId",
+        "extensionSession",
+        "blenderVersion",
+        "document"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "enum": ["0.1", "0.2"]
+        },
+        "instanceId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "extensionSession": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "addonVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "blenderVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "document": {
+          "$ref": "#/definitions/extensionDocument"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      }
+    },
+    "extensionAttachResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocolVersion", "accessToken", "selected"],
+      "properties": {
+        "protocolVersion": {
+          "enum": ["0.1", "0.2"]
+        },
+        "accessToken": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43,128}$"
+        },
+        "selected": {
+          "$ref": "#/definitions/selectionView"
+        }
+      }
+    },
+    "selectionConflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error", "selection"],
+      "properties": {
+        "error": {
+          "$ref": "#/definitions/error"
+        },
+        "selection": {
+          "$ref": "#/definitions/selectionView"
+        }
+      }
+    },
+    "classroomLaunch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blender", "pairingCode", "pairingCodeExpiresAt"],
+      "properties": {
+        "blender": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "version", "problem"],
+          "properties": {
+            "state": {
+              "enum": ["unconfigured", "picking", "ready", "incompatible", "starting", "running"]
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+                }
+              ]
+            },
+            "problem": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/definitions/error"
+                }
+              ]
+            }
+          }
+        },
+        "pairingCode": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+        },
+        "pairingCodeExpiresAt": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     }
