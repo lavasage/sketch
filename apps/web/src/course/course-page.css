@@ -339,6 +339,24 @@
     stroke-dashoffset: 0;
   }
 }
+.tool-card-demo[data-paused] .tool-card-demo-draw {
+  animation-play-state: paused;
+}
+.tool-card-motion {
+  display: block;
+  margin: 2px auto 0;
+  padding: 3px 10px;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
+  background: var(--paper);
+  color: var(--pencil-2b);
+  font: 400 13px / 20px var(--font-note);
+  cursor: pointer;
+}
+.tool-card-motion:hover {
+  color: var(--pencil-8b);
+  border-color: var(--pencil-8b);
+}
 .tool-card-note {
   font: 400 18px / 32px var(--font-note);
 }
@@ -363,29 +381,55 @@
   color: var(--pencil-8b);
 }
 
-.unit-heading {
+/* 课堂目录式页签：静态有序列表展示单元进度，当前步骤用语义标记，不承担操作。 */
+.unit-directory-tabs {
   max-width: 1200px;
-  margin: 44px auto 0;
+  margin: 28px auto 0;
   padding: 0 48px;
 }
-.unit-kicker {
+.unit-directory-tabs ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
   margin: 0;
-  color: var(--pencil-2b);
-  font-size: 14px;
+  padding: 0;
+  list-style: none;
 }
-.unit-heading h1 {
-  margin: 6px 0 8px;
-}
-.unit-question {
-  margin: 0;
-  font: 400 20px / 34px var(--font-note);
+.unit-directory-tabs li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 2px solid var(--pencil-2h);
   color: var(--pencil-2b);
+}
+.unit-directory-tabs li[aria-current="step"] {
+  border-bottom-color: var(--blue-pencil);
+  color: var(--pencil-8b);
+}
+.unit-tab-index {
+  font: 700 15px / 22px var(--font-display);
+  color: var(--pencil-hb);
+  font-variant-numeric: tabular-nums;
+}
+.unit-directory-tabs li[aria-current="step"] .unit-tab-index {
+  color: var(--blue-pencil);
+}
+.unit-tab-name {
+  font: 500 15px / 22px var(--font-body);
+}
+.unit-tab-status {
+  margin-left: auto;
+  font: 400 13px / 22px var(--font-note);
+}
+.unit-directory-tabs li[data-state="done"] .unit-tab-status {
+  color: var(--vermilion);
 }
 .unit-steps {
   display: flex;
   gap: 0;
   max-width: 1200px;
-  margin: 28px auto 0;
+  margin: 16px auto 0;
   padding: 0 48px;
   border-bottom: var(--line) solid var(--pencil-2h);
 }
@@ -408,6 +452,14 @@
   max-width: 1200px;
   margin: 0 auto;
   padding: 36px 48px;
+}
+.unit-body-head {
+  margin-bottom: 30px;
+  padding-bottom: 18px;
+  border-bottom: var(--line) solid var(--pencil-2h);
+}
+.unit-body-head h1 {
+  margin: 0 0 8px;
 }
 .unit-step-panel > h2 {
   margin: 0 0 20px;
@@ -434,6 +486,10 @@
   width: 100%;
   border: var(--line) solid var(--pencil-2h);
 }
+/* 整页导出的课件页（第 5 页）：宽度放宽到与正文栏一致，保留页码图注。 */
+.unit-reading-image.unit-reading-fullpage img {
+  max-width: 560px;
+}
 .unit-reading-image p,
 .unit-reading-image span {
   color: var(--pencil-2b);
@@ -453,6 +509,49 @@
   flex-wrap: wrap;
   gap: 24px;
   margin: 22px 0;
+}
+
+/* 画室六图位：上下两排各三个等宽图位，同列对齐；缺位保留空框不挪位。 */
+.unit-six-grid {
+  display: grid;
+  gap: 26px;
+  margin: 22px 0;
+}
+.unit-six-row-label {
+  margin: 0 0 12px;
+  font: 500 16px / 24px var(--font-body);
+  color: var(--pencil-4b);
+}
+.unit-six-cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.unit-six-cells .unit-frame {
+  width: 100%;
+  padding: 10px;
+}
+.unit-six-cells .unit-frame img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.unit-six-cells .unit-frame-empty {
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  padding: 12px;
+}
+.unit-six-cells .unit-frame-empty span {
+  font-size: 18px;
+}
+.unit-six-cells .unit-frame-empty p {
+  font-size: 13px;
+  line-height: 20px;
+}
+.unit-six-cells .unit-frame figcaption {
+  padding-top: 8px;
 }
 .unit-look-images img,
 .unit-frame img {
@@ -840,7 +939,7 @@
   .course-header,
   .course-spread,
   .tool-tray,
-  .unit-heading,
+  .unit-directory-tabs,
   .unit-steps,
   .unit-body {
     padding-left: 20px;
@@ -870,6 +969,18 @@
     max-width: 100%;
     width: 100%;
   }
+  .unit-six-cells {
+    grid-template-columns: 1fr;
+  }
+  .unit-directory-tabs ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .unit-tab-name {
+    font-size: 13px;
+  }
+  .unit-tab-status {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -884,7 +995,7 @@
     font-size: 52px;
     line-height: 64px;
   }
-  .unit-heading h1 {
+  .unit-body-head h1 {
     font-size: 52px;
   }
 }

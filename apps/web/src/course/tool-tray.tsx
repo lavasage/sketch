@@ -7,6 +7,7 @@ export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void
   const dialog = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const [paused, setPaused] = useState(false);
 
   useEffect(() => {
     const panel = dialog.current;
@@ -47,7 +48,12 @@ export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void
             合上
           </button>
         </header>
-        <svg className="tool-card-demo" viewBox="0 0 320 120" aria-hidden="true">
+        <svg
+          className="tool-card-demo"
+          data-paused={paused || undefined}
+          viewBox="0 0 320 120"
+          aria-hidden="true"
+        >
           <path className="tool-card-demo-base" d="M28 86 118 62l70 26-92 28z" />
           <path className="tool-card-demo-draw" d="M28 86 118 62l70 26-92 28z" />
           <path
@@ -55,6 +61,9 @@ export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void
             d="M188 88c22-30 58-30 80 0-22 20-58 20-80 0Z"
           />
         </svg>
+        <button type="button" className="tool-card-motion" onClick={() => setPaused((p) => !p)}>
+          {paused ? "播放示意动画" : "暂停示意动画"}
+        </button>
         <p className="tool-card-note">{skill.card}</p>
         <dl className="tool-card-facts">
           <div>

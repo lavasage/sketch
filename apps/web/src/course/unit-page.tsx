@@ -39,6 +39,14 @@ function observationsForUnit(unitId: string) {
   return observationMap[unitId] ?? [];
 }
 
+/**
+ * 整页导出的课件页（原课件纯文字、无单独插图）。清单 image 为 null 时按 slide 号取。
+ * 文件与课件页图同放 public/blender-lessons/ppt/，不写进课程清单。
+ */
+const fullPageSlides: Record<number, string> = {
+  5: "slide-05.png",
+};
+
 function ReadStep({ unit }: { unit: Unit }) {
   const reading = unit.steps?.read ?? [];
   return (
@@ -48,32 +56,34 @@ function ReadStep({ unit }: { unit: Unit }) {
         <p className="course-note">这一单元的课件页尚未接入。</p>
       ) : (
         <ol className="unit-reading-list">
-          {reading.map((item) => (
-            <li key={`${item.slide}-${item.title}`} className="unit-reading course-sheet">
-              <div className="unit-reading-image">
-                {imageForSlide(item.image) ? (
-                  <img
-                    src={imageForSlide(item.image)}
-                    alt={`课件第 ${item.slide} 页 · ${item.title}`}
-                  />
-                ) : (
-                  <p>第 {item.slide} 页原图见资料库</p>
-                )}
-                <span>课件第 {item.slide} 页</span>
-              </div>
-              <div>
-                <h3>{item.title}</h3>
-                <ul>
-                  {item.points.map((point) => (
-                    <li key={point}>{point}</li>
-                  ))}
-                </ul>
-                {"review" in item && typeof item.review === "string" && (
-                  <p className="course-note">{item.review}</p>
-                )}
-              </div>
-            </li>
-          ))}
+          {reading.map((item) => {
+            const pageImage =
+              imageForSlide(item.image) ?? imageForSlide(fullPageSlides[item.slide]);
+            const fullPage = !item.image && Boolean(fullPageSlides[item.slide]);
+            return (
+              <li key={`${item.slide}-${item.title}`} className="unit-reading course-sheet">
+                <div className={`unit-reading-image${fullPage ? " unit-reading-fullpage" : ""}`}>
+                  {pageImage ? (
+                    <img src={pageImage} alt={`课件第 ${item.slide} 页 · ${item.title}`} />
+                  ) : (
+                    <p>第 {item.slide} 页为纯文字，见右侧原文。</p>
+                  )}
+                  <span>课件第 {item.slide} 页</span>
+                </div>
+                <div>
+                  <h3>{item.title}</h3>
+                  <ul>
+                    {item.points.map((point) => (
+                      <li key={point}>{point}</li>
+                    ))}
+                  </ul>
+                  {"review" in item && typeof item.review === "string" && (
+                    <p className="course-note">{item.review}</p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>
@@ -187,7 +197,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   if (!compare) return <p className="course-note">这一单元的对照素材尚未接入。</p>;
 
   const threeViews = compare.mine === "three-views";
-  // 画室按一次练习的三张拍摄并排看：只取最近三张，与 0/3 计数口径一致。
+  // 画室按三次拍摄的固定顺序入位：第 1/2/3 张各占一个图位，缺位不补、不移动。
   const threeViewFrames = threeViews ? frames.slice(-3) : [];
   // 示范图由 P0-33 出图，清单里给了才显示；没有示范的单元仍走名作占位。
   const demonstrations = "demonstrations" in compare ? (compare.demonstrations ?? []) : [];
@@ -207,6 +217,14 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const anchoredMissing = Boolean(anchor && frames.length > 0 && anchorIndex < 0);
   const frameUnavailable = (url: string) => Boolean(broken[url]);
 
+  // 画室：上下两排各三个等宽图位，同列对齐。学生位按拍摄顺序固定第 1/2/3 位，
+  // 0/3 时也保留三个空位，不因缺图减少或挪位。
+  const studentSlots = [0, 1, 2].map((position) => ({
+    position,
+    frame: threeViewFrames[position],
+    index: frames.length - threeViewFrames.length + position,
+  }));
+
   return (
     <section className="unit-step-panel" aria-labelledby="unit-compare-title">
       <h2 id="unit-compare-title">比 · 把画摆在一起</h2>
@@ -216,43 +234,77 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           这次检查的画面已不在本机（只保留最近 12 张）。分数仍然有效，下面显示的是其它检查的画面。
         </p>
       )}
-      <div className="unit-compare-grid">
-        {threeViews && threeViewFrames.length > 0 ? (
-          threeViewFrames.map((frame, position) => {
-            const index = frames.length - threeViewFrames.length + position;
-            return (
-              <figure className="unit-frame course-sheet" key={frame.commandId}>
-                {frameUnavailable(frame.url) ? (
-                  <div className="unit-frame-empty">
-                    <span>画面缺失</span>
-                    <p>这张画面已不在本机。分数仍然有效。</p>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="unit-frame-image"
-                    onClick={() => {
-                      setActive(index);
-                      setZoomed(true);
-                    }}
-                    aria-label={`放大第 ${position + 1} 个观察位置`}
-                  >
+      {threeViews ? (
+        <div className="unit-six-grid">
+          <div className="unit-six-row">
+            <h3 className="unit-six-row-label">
+              我的三张观察位置 · 按拍摄顺序（{threeViewFrames.length}/3）
+            </h3>
+            <div className="unit-six-cells">
+              {studentSlots.map(({ position, frame, index }) => (
+                <figure
+                  className="unit-frame course-sheet"
+                  key={frame?.commandId ?? `mine-slot-${position}`}
+                >
+                  {frame ? (
+                    frameUnavailable(frame.url) ? (
+                      <div className="unit-frame-empty">
+                        <span>画面缺失</span>
+                        <p>这张画面已不在本机。分数仍然有效。</p>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="unit-frame-image"
+                        onClick={() => {
+                          setActive(index);
+                          setZoomed(true);
+                        }}
+                        aria-label={`放大第 ${position + 1} 个观察位置`}
+                      >
+                        <img
+                          src={frame.url}
+                          alt={`第 ${position + 1} 个观察位置`}
+                          onError={() =>
+                            setBroken((previous) => ({ ...previous, [frame.url]: true }))
+                          }
+                        />
+                        <span className="unit-frame-zoomhint">点图放大</span>
+                      </button>
+                    )
+                  ) : (
+                    <div className="unit-frame-empty">
+                      <span>第 {position + 1} 位</span>
+                      <p>等你在 Blender 里拍下这个位置</p>
+                    </div>
+                  )}
+                  <figcaption>
+                    第 {position + 1} 位
+                    {frame ? (isThisCheck(frame.commandId) ? " · 本次拍摄" : "") : " · 待拍摄"}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+          {hasDemonstrations && (
+            <div className="unit-six-row">
+              <h3 className="unit-six-row-label">Blender 示范 · 三个观察位置</h3>
+              <div className="unit-six-cells">
+                {demonstrations.map((demonstration) => (
+                  <figure className="unit-frame course-sheet" key={demonstration.image}>
                     <img
-                      src={frame.url}
-                      alt={`第 ${position + 1} 个观察位置`}
-                      onError={() => setBroken((previous) => ({ ...previous, [frame.url]: true }))}
+                      src={imageForCourseImage(demonstration.image)}
+                      alt={`Blender 示范 · ${demonstration.title}`}
                     />
-                    <span className="unit-frame-zoomhint">点图放大</span>
-                  </button>
-                )}
-                <figcaption>
-                  第 {position + 1} 个观察位置
-                  {isThisCheck(frame.commandId) ? " · 本次拍摄" : ""}
-                </figcaption>
-              </figure>
-            );
-          })
-        ) : (
+                    <figcaption>{demonstration.title}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="unit-compare-grid">
           <figure className="unit-frame course-sheet">
             {current ? (
               <>
@@ -326,38 +378,25 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               </>
             )}
           </figure>
-        )}
-        {compare.references.map((reference) => (
-          <figure className="unit-frame course-sheet" key={reference.image}>
-            <img src={imageForSlide(reference.image)} alt={`名作 · 课件第 ${reference.slide} 页`} />
-            <figcaption>名作 · 课件第 {reference.slide} 页</figcaption>
-          </figure>
-        ))}
-        {compare.references.length === 0 && !hasDemonstrations && (
-          <figure className="unit-frame course-sheet">
-            <div className="unit-frame-empty">
-              <span>名作</span>
-              <p>本单元的名作对照将随课件页接入。</p>
-            </div>
-            <figcaption>名作</figcaption>
-          </figure>
-        )}
-      </div>
-      {hasDemonstrations && (
-        <section className="unit-demonstrations" aria-labelledby="unit-demonstrations-title">
-          <h3 id="unit-demonstrations-title">Blender 示范 · 三个观察位置</h3>
-          <div className="unit-compare-grid">
-            {demonstrations.map((demonstration) => (
-              <figure className="unit-frame course-sheet" key={demonstration.image}>
-                <img
-                  src={imageForCourseImage(demonstration.image)}
-                  alt={`Blender 示范 · ${demonstration.title}`}
-                />
-                <figcaption>{demonstration.title}</figcaption>
-              </figure>
-            ))}
-          </div>
-        </section>
+          {compare.references.map((reference) => (
+            <figure className="unit-frame course-sheet" key={reference.image}>
+              <img
+                src={imageForSlide(reference.image)}
+                alt={`名作 · 课件第 ${reference.slide} 页`}
+              />
+              <figcaption>名作 · 课件第 {reference.slide} 页</figcaption>
+            </figure>
+          ))}
+          {compare.references.length === 0 && (
+            <figure className="unit-frame course-sheet">
+              <div className="unit-frame-empty">
+                <span>名作</span>
+                <p>本单元的名作对照将随课件页接入。</p>
+              </div>
+              <figcaption>名作</figcaption>
+            </figure>
+          )}
+        </div>
       )}
       {zoomed && current && !frameUnavailable(current.url) && (
         <div
@@ -538,13 +577,30 @@ export function UnitPage({
         </nav>
       </header>
 
-      <header className="unit-heading">
-        <p className="unit-kicker">
-          单元 {String(unit.index + 1).padStart(2, "0")} · 约 {unit.minutes} 分钟
-        </p>
-        <h1>{unit.title}</h1>
-        <p className="unit-question">{unit.question}</p>
-      </header>
+      {/* 目录式页签只展示进度：按作画顺序列单元，标当前与已完成；实际操作仍由五步承担。 */}
+      <nav className="unit-directory-tabs" aria-label="课程单元进度">
+        <ol>
+          {units
+            .filter((item) => item.phase === "A")
+            .map((item) => {
+              const done = (progress?.completedUnits ?? []).includes(item.id);
+              const current = item.id === unit.id;
+              return (
+                <li
+                  key={item.id}
+                  data-state={done ? "done" : current ? "current" : "upcoming"}
+                  aria-current={current ? "step" : undefined}
+                >
+                  <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
+                  <span className="unit-tab-name">{item.title}</span>
+                  <span className="unit-tab-status">
+                    {done ? "已学" : current ? "当前" : "后续"}
+                  </span>
+                </li>
+              );
+            })}
+        </ol>
+      </nav>
 
       <nav className="unit-steps" aria-label="单元五步">
         {steps.map((item) => (
@@ -560,6 +616,10 @@ export function UnitPage({
       </nav>
 
       <div className="unit-body">
+        <header className="unit-body-head">
+          <h1>{unit.title}</h1>
+          <p className="unit-question">{unit.question}</p>
+        </header>
         {step === "read" && <ReadStep unit={unit} />}
         {step === "look" && <LookStep unit={unit} />}
         {step === "do" && (
