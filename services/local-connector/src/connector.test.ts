@@ -313,6 +313,18 @@ async function openConnectedExercise(
   const attemptId = String(created.body["attemptId"]);
   const sessionId = String(created.body["sessionId"]);
 
+  // 新插件开练只发给已经在线的选定窗口，不再用开练去拉起 Blender。
+  // 先报一次心跳，后面的 open_exercise 才能排队；老插件没有会话，仍走离线拉起。
+  if (test.extension.identity !== null) {
+    const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    expect(heartbeat.status).toBe(200);
+    expect(heartbeat.body["command"]).toBeNull();
+  }
+
   const queued = await test.browser.call(
     "POST",
     `/local-blender/v1/attempts/${attemptId}/commands`,
@@ -668,6 +680,8 @@ describe("请求来源校验", () => {
 describe("进程启动与练习打开是两种状态", () => {
   it("进程启动中仍不算已连接，收到扩展回执后才变成 connected", async () => {
     const test = await harness();
+    // 旧插件单窗口才允许开练拉起进程；新插件必须先选定在线窗口。
+    test.extension.identity = null;
     await test.browser.bootstrap();
     const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
     const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
@@ -749,7 +763,16 @@ describe("进程启动与练习打开是两种状态", () => {
 
   it("Blender 启动失败给出可恢复状态", async () => {
     const test = await harness();
+    test.extension.identity = null;
     await test.browser.bootstrap();
+    const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+    const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.1",
+      instanceId: test.instanceId,
+      code: String(pairing.body["code"]),
+      blenderVersion: "4.5.16",
+    });
+    test.extension.bearer = String(paired.body["accessToken"]);
     const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
       templateId: "light",
@@ -1637,6 +1660,15 @@ describe("作业归档 v0.2", () => {
     expect(created.status).toBe(200);
     const attemptId = String(created.body["attemptId"]);
     const sessionId = String(created.body["sessionId"]);
+
+    if (test.extension.identity !== null) {
+      const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        document: { path: null, template: null },
+      });
+      expect(heartbeat.status).toBe(200);
+    }
 
     const queued = await test.browser.call(
       "POST",
@@ -2612,6 +2644,69 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     );
     expect(capture.status).toBe(409);
     expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("target_offline");
+
+    // 开练同样不改派、不拉起另一扇窗口，也不把指令留给还在心跳的候选。
+    const before = test.launches.length;
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(opened.status).toBe(409);
+    expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("target_offline");
+    expect(test.launches.length).toBe(before);
+    const claimed = await other.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(claimed.body["command"]).toBeNull();
+  });
+
+  it("没选定窗口时开练不排队，也不再拉起一扇新窗口", async () => {
+    const test = await harness();
+    const { attemptId } = await openConnectedExercise(test);
+    const before = test.launches.length;
+
+    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(launched.status).toBe(200);
+    await settle();
+
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(opened.status).toBe(409);
+    expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
+    // 多出来的那一次只是准备页的显式启动，开练自己没有再拉进程。
+    expect(test.launches.length).toBe(before + 1);
+    expect(test.launches.at(-1)?.exercisePath).toBeUndefined();
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
+      string,
+      unknown
+    >;
+    expect(selection["state"]).toBe("waiting");
+  });
+
+  it("还没配对就开练，直接要求先选窗口，不拉起 Blender", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    const attemptId = String(created.body["attemptId"]);
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(opened.status).toBe(409);
+    expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
+    expect(test.launches).toHaveLength(0);
   });
 
   it("启动写本机登记，退出只删自己写的那份", async () => {

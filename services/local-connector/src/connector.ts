@@ -1391,14 +1391,10 @@ export class Connector {
   }
 
   /**
-   * 启动进程；`starting` 只代表请求已发出，练习是否打开仍等扩展回执。
+   * 旧插件单窗口的开练拉起。`starting` 只代表请求已发出，练习是否打开仍等扩展回执。
    *
-   * 新进程的扩展会话是新的，拿的又是偏好里留着的老凭据——不带一次性码它就永远
-   * 不是选定窗口，也就领不到 `open_exercise`。所以这里也发一个一次性码，让被拉起来的
-   * 窗口凭授权接管。
-   *
-   * 这里**不**提前清掉选定：清早了，正等回执的那扇窗口会在回执时被判「还没选窗口」，
-   * 练习就停在打开中。新窗口兑换一次性码时自然接管，旧窗口只掉出选定。
+   * 新插件的开练不会进这里。显式启动走 `launchClassroomBlender`，不建练习。
+   * 这里仍带一次性码，是为了旧流程拉起的那一扇能完成配对；不提前清掉已有选定。
    */
   private async startBlender(attempt: AttemptRecord): Promise<void> {
     const state = this.store.read();
@@ -1822,6 +1818,7 @@ export class Connector {
 
     // 先问「有没有选定窗口」：没选就说不出该发给谁，这时回「请先打开练习」
     // 会把学生支到错的方向（练习其实已经开着，只是没选窗口）。
+    // 开练也走这里：待选、掉线直接拒绝，不排队、不拉起另一扇窗口。
     this.assertDispatchTarget(type);
 
     const state = this.attemptState(attempt);
@@ -1865,11 +1862,14 @@ export class Connector {
    *
    * 第 9 节起不再拿报到顺序猜目标：没选窗口就说不出该发给谁（`selection_required`），
    * 选了但掉线就等它回来（`target_offline`），「拍一张」还要求选定窗口上报过够新的
-   * 插件版本。老插件单窗口没有「选定」这个概念，仍按第 1–8 节继续，只是不认拍摄。
+   * 插件版本。开练同样只发给选定且在线的窗口，不在离线时拉起新进程。
+   * 老插件单窗口没有「选定」这个概念，仍按第 1–8 节继续，只是不认拍摄。
    */
   private assertDispatchTarget(type: BrowserCommandType): void {
-    // 开练是入口：目标不在线时正是要靠它拉起 Blender，不在这里挡。
-    if (type === "open_exercise") return;
+    if (type === "open_exercise") {
+      this.assertOpenExerciseTarget();
+      return;
+    }
     const pairing = this.store.read().pairing;
     if (!pairing) fail(409, "extension_unpaired", "请先在 Blender 里配对。");
     if (pairing.selectionMode === "legacy") {
@@ -1903,9 +1903,39 @@ export class Connector {
     }
   }
 
-  /** 已配对扩展在线就派发；否则在 Blender 路径可用时拉起进程等扩展连上。 */
+  /**
+   * 开练只在「已经有明确目标」时排队。
+   *
+   * 新插件：没选定回 `selection_required`，选定掉线回 `target_offline`。
+   * 两条都不写队列，避免另一扇窗口稍后轮询把这条指令领走，也不拉起新进程。
+   * 拉起 Blender 只留在准备页的显式启动。旧插件单窗口没有选定，这里放行，
+   * 仍按第 1–8 节在离线时拉起。
+   */
+  private assertOpenExerciseTarget(): void {
+    const pairing = this.store.read().pairing;
+    if (pairing?.selectionMode === "legacy") return;
+    if (!pairing || pairing.targetSession === null) {
+      fail(
+        409,
+        "selection_required",
+        "还没有选定 Blender 窗口。请先在准备工具里「启动并连接」，或在 Blender 面板点「接入此窗口」。",
+      );
+    }
+    if (!this.isExtensionOnline()) {
+      fail(409, "target_offline", "选定的 Blender 窗口不在线。请回到那扇窗口，或重新选定窗口。");
+    }
+  }
+
+  /**
+   * 旧插件单窗口离线时才拉起进程。
+   *
+   * 新插件走到这里时目标已经在线，直接返回。不再为开练发一次性码：
+   * 那会让后启动的窗口接管选定，把「点打开练习」变成另一次隐式选窗。
+   */
   private async openExercise(attempt: AttemptRecord): Promise<void> {
     if (this.isExtensionOnline()) return;
+    const pairing = this.store.read().pairing;
+    if (pairing && pairing.selectionMode !== "legacy") return;
     await this.startBlender(attempt);
     await this.store.mutate((next) => {
       const record = next.attempts[attempt.attemptId];

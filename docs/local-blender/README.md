@@ -53,7 +53,7 @@ Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不�
 | 网页「启动并连接 Blender」        | `POST /setup/blender-launch` | 连接器拉起 Blender，把 `SKETCH_CLASSROOM_CONNECTOR`／`SKETCH_CLASSROOM_STARTUP_CODE`／`SKETCH_CLASSROOM_UPDATE_DIR` 交给子进程；子进程自己兑一次性码（120 秒），兑成功的窗口即选定。**不建练习** |
 | 桌面已开窗口「课堂 → 接入此窗口」 | `POST /extension/attach`     | 不带短码，接入即选定；已有别的在线选定窗口时回 `409 selection_in_use`，学生确认后带 `confirm: true` 重发换窗——原窗口不关闭、未保存内容不动                                                       |
 
-心跳永远不改选定：别的窗口轮询只出现在 `extension.candidates` 里。`extension.selection` 三态 `waiting`／`selected_online`／`selected_offline`；没选定就拍摄/检查回 `409 selection_required`，选定掉线回 `409 target_offline`，且不会自动改派。
+心跳永远不改选定：别的窗口轮询只出现在 `extension.candidates` 里。`extension.selection` 三态 `waiting`／`selected_online`／`selected_offline`。没选定就拍摄、检查和开练回 `409 selection_required`，选定掉线回 `409 target_offline`。开练不拉起新进程、不自动改派；只有准备页「启动并连接」会拉起 Blender。旧插件单窗口仍按第 1–8 节。
 
 ## 状态口径（三条最容易做错的）
 

@@ -814,6 +814,17 @@ async function main(): Promise<void> {
     if (waiting.extension.selection.state !== "waiting") {
       failures.push(`显式启动后应显示 waiting，实际 ${waiting.extension.selection.state}。`);
     }
+    const openWhileWaiting = (await check(
+      "待选时开练被拒",
+      "errorResponse",
+      await call("POST", `${attemptPath}/commands`, {
+        commandId: "12121212-1212-4121-8121-121212121212",
+        type: "open_exercise",
+      }),
+    )) as { error: { code: string } };
+    if (openWhileWaiting.error.code !== "selection_required") {
+      failures.push(`待选时开练应回 selection_required，实际 ${openWhileWaiting.error.code}。`);
+    }
 
     const attach = (session: string, confirm: boolean) =>
       fetch(`${api}/extension/attach`, {
