@@ -68,6 +68,46 @@ export async function submitOutcome(
   );
 }
 
+/** P0-37 作业记录：一次评分一条，画面由连接器从同一次检查的回执复制留存。 */
+export type HomeworkEntry = {
+  homeworkId: string;
+  attemptId: string;
+  lessonId: string;
+  commandId: string;
+  score: number;
+  stars: number;
+  passed: boolean;
+  savedAt: string;
+  imageState: "ready" | "missing";
+  image: { url: string; width: number; height: number; bytes: number } | null;
+};
+
+export function archiveHomework(
+  attemptId: string,
+  entry: {
+    homeworkId: string;
+    commandId: string;
+    lessonId: string;
+    score: number;
+    stars: number;
+    passed: boolean;
+  },
+) {
+  return requestLocal<HomeworkEntry>(`/attempts/${encodeURIComponent(attemptId)}/homework`, entry);
+}
+
+export async function listHomework(attemptId: string): Promise<HomeworkEntry[]> {
+  try {
+    const body = await requestLocal<{ homework?: HomeworkEntry[] }>(
+      `/attempts/${encodeURIComponent(attemptId)}/homework`,
+    );
+    return Array.isArray(body?.homework) ? body.homework : [];
+  } catch {
+    // 老连接器没有这个接口（404）：按「还没有作业」处理，不影响评分。
+    return [];
+  }
+}
+
 type Receipt = {
   state: "queued" | "running" | "failed" | "succeeded";
   error?: { code: string; message: string };

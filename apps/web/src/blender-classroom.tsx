@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AttemptView } from "../../../services/local-connector/src/protocol";
 import {
+  archiveHomework,
   bestSavedShadowStars,
   classroomStatus,
   createShadowAttempt,
   gradeShadow,
+  listHomework,
   loadShadowSubmission,
   runClassroomCommand,
   submitOutcome,
+  type HomeworkEntry,
   type ShadowGrade,
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
@@ -413,15 +416,34 @@ export function LiveShadowLevel({
   const [hint, setHint] = useState(false);
   const [explanation, setExplanation] = useState("");
   const [prediction, setPrediction] = useState<"front" | "back">();
+  const [homework, setHomework] = useState<HomeworkEntry[]>([]);
+  const [homeworkNote, setHomeworkNote] = useState("");
+  const homeworkIds = useRef(new Map<string, string>());
   const coverage = grade?.terms.find(({ id }) => id === "cover");
   const tip = grade?.terms.find(({ id }) => id === "tip-band");
   const yellowLine = level.scene.overlays?.find(({ id }) => id === "limit-line")?.from?.[1];
   const connected = attempt?.state === "connected";
   const score = grade ? Math.round(grade.score * 100) : undefined;
 
+  // 换练习或重开时重读这台电脑上的作业记录；读不到按空列表处理，不影响评分。
+  useEffect(() => {
+    let active = true;
+    if (!attempt?.attemptId) {
+      setHomework([]);
+      return;
+    }
+    void listHomework(attempt.attemptId).then((list) => {
+      if (active) setHomework(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [attempt?.attemptId]);
+
   async function work(action: () => Promise<void>) {
     setError("");
     setNotice("");
+    setHomeworkNote("");
     setPending(true);
     try {
       await action();
@@ -487,6 +509,31 @@ export function LiveShadowLevel({
         commandId: result.commandId,
         passed: next.passed,
       });
+      // 评分即存档：同一次检查只归档一条；重试沿用同一 homeworkId，连接器按 commandId 去重。
+      const homeworkId = homeworkIds.current.get(result.commandId) ?? crypto.randomUUID();
+      homeworkIds.current.set(result.commandId, homeworkId);
+      try {
+        const saved = await archiveHomework(attempt.attemptId, {
+          homeworkId,
+          commandId: result.commandId,
+          lessonId: "light-01-shadow-tile",
+          score: next.score,
+          stars: next.stars,
+          passed: next.passed,
+        });
+        setHomework((previous) => [
+          saved,
+          ...previous.filter((entry) => entry.homeworkId !== saved.homeworkId),
+        ]);
+        setHomeworkNote(
+          saved.imageState === "missing"
+            ? "本次成绩已存为作业；画面没取到，成绩仍然有效。"
+            : "本次成绩已存为作业，可在下面「我的作业」查看。",
+        );
+      } catch {
+        // 出图或保存失败不影响分数显示，只说明这次作业的保存状态。
+        setHomeworkNote("分数已算出，这次作业未存下。可更新课堂插件后再检查一次。");
+      }
       // 把本次评分回填到连接器，v0.2 账本据此把用过的操作记为「掌握」。
       // 回填失败不抹掉分数，只提示——账本晚一次同步不影响这一次的判分显示。
       try {
@@ -713,6 +760,53 @@ export function LiveShadowLevel({
               )}
             </section>
           )}
+          {homeworkNote && (
+            <p className="game-annotation" role="status">
+              {homeworkNote}
+            </p>
+          )}
+          <section className="game-homework" aria-labelledby="game-homework-title">
+            <h3 id="game-homework-title">我的作业</h3>
+            {homework.length === 0 ? (
+              <p className="game-annotation">
+                检查并得到分数后，这里会留下这一次的画面与成绩；刷新、断网、重开都能查。
+              </p>
+            ) : (
+              <ol>
+                {homework.map((entry) => (
+                  <li key={entry.homeworkId}>
+                    {entry.imageState === "ready" && entry.image ? (
+                      <a
+                        href={entry.image.url}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
+                      >
+                        <img
+                          src={entry.image.url}
+                          alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
+                        />
+                      </a>
+                    ) : (
+                      <div className="game-homework-missing">
+                        <span>画面缺失</span>
+                        <p>成绩仍然有效。</p>
+                      </div>
+                    )}
+                    <p>
+                      <strong>
+                        {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
+                      </strong>
+                      {entry.stars > 0 && <span> · {entry.stars} 星</span>}
+                    </p>
+                    <time dateTime={entry.savedAt}>
+                      {new Date(entry.savedAt).toLocaleString("zh-CN")}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </aside>
       </div>
     </>

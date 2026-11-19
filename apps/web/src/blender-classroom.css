@@ -782,3 +782,54 @@
   gap: 0.35rem;
   margin-inline-end: 1rem;
 }
+
+/* P0-37 我的作业：评分即存档，画面独立留存，缺图时保留成绩。 */
+.game-homework {
+  margin-top: 21px;
+  padding: 16px 18px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+}
+.game-homework h3 {
+  margin: 0 0 10px;
+}
+.game-homework ol {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.game-homework li {
+  display: grid;
+  gap: 5px;
+  padding-top: 12px;
+  border-top: var(--line) solid var(--pencil-2h);
+}
+.game-homework li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.game-homework img {
+  display: block;
+  width: 100%;
+  border: var(--line) solid var(--pencil-2h);
+}
+.game-homework p {
+  margin: 0;
+  font: 400 15px / 24px var(--font-body);
+}
+.game-homework time {
+  color: var(--pencil-2b);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.game-homework-missing {
+  display: grid;
+  place-items: center;
+  min-height: 96px;
+  border: var(--line) dashed var(--pencil-2h);
+  color: var(--pencil-2b);
+  text-align: center;
+}
