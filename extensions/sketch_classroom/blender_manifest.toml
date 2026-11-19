@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sketch_classroom"
-version = "0.2.4"
+version = "0.2.6"
 name = "Sketch 课堂"
 tagline = "把 Blender 变成 Sketch 光影课的练习场"
 maintainer = "Sheencity"

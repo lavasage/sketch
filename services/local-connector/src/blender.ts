@@ -50,19 +50,51 @@ export function isSupportedVersion(version: string): boolean {
   return version.startsWith(`${SUPPORTED_BLENDER_SERIES}.`);
 }
 
+/**
+ * 显式启动时交给子进程的三样东西（第 9.2 节、第 10 节）。
+ *
+ * 子进程里的插件靠它们自己完成配对：地址不必手填、一次性码不必手抄、
+ * 随包更新目录也不必问学生。缺 `SKETCH_CLASSROOM_UPDATE_DIR` 时插件不提供更新。
+ */
+export interface ClassroomStartup {
+  connectorUrl: string;
+  pairingCode?: string;
+  updatesDir: string;
+  /** 本机登记的 profile：子进程里的插件读同名那一份登记，非 student 不碰学生的。 */
+  profile?: string;
+  /** 登记目录；隔离试产把目录也换掉时，子进程要知道去哪儿读。 */
+  registryDir?: string;
+}
+
 export async function launchBlender(
   executable: string,
-  exercisePath: string,
+  exercisePath?: string,
+  startup?: ClassroomStartup,
 ): Promise<LaunchedProcess> {
-  if (!isAbsolute(executable) || !isAbsolute(exercisePath)) {
+  if (!isAbsolute(executable) || (exercisePath !== undefined && !isAbsolute(exercisePath))) {
     throw new Error("启动参数必须是绝对路径。");
   }
-  const child = spawn(executable, ["--offline-mode", "--disable-autoexec", exercisePath], {
-    cwd: dirname(exercisePath),
+  const args = ["--offline-mode", "--disable-autoexec"];
+  // 显式启动不打开任何练习：只把 Blender 打开并接上课堂（第 9.2 节）。
+  if (exercisePath) args.push(exercisePath);
+  const child = spawn(executable, args, {
+    cwd: dirname(exercisePath ?? executable),
     detached: true,
     stdio: "ignore",
     shell: false,
     windowsHide: false,
+    ...(startup
+      ? {
+          env: {
+            ...process.env,
+            SKETCH_CLASSROOM_CONNECTOR: startup.connectorUrl,
+            SKETCH_CLASSROOM_UPDATE_DIR: startup.updatesDir,
+            ...(startup.profile ? { SKETCH_CLASSROOM_PROFILE: startup.profile } : {}),
+            ...(startup.registryDir ? { SKETCH_CLASSROOM_REGISTRY_DIR: startup.registryDir } : {}),
+            ...(startup.pairingCode ? { SKETCH_CLASSROOM_STARTUP_CODE: startup.pairingCode } : {}),
+          },
+        }
+      : {}),
   });
   await once(child, "spawn");
   const exited = once(child, "exit").then(() => undefined);

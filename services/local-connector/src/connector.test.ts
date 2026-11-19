@@ -14,8 +14,9 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { LaunchedProcess } from "./blender.ts";
+import type { ClassroomStartup, LaunchedProcess } from "./blender.ts";
 import { Connector } from "./connector.ts";
+import { registryPath, removeOwnRegistry, writeRegistry } from "./registry.ts";
 
 const templateBytes = Buffer.from("BLENDER-v405-STUB-template-for-protocol-tests");
 const courseTemplateBytes = Buffer.from("BLENDER-v405-STUB-course-template-shadow-tile");
@@ -114,6 +115,9 @@ interface Harness {
   extension: HttpClient;
   instanceId: string;
   blenderPath: string;
+  /** 每次启动记下练习路径与交给子进程的三件东西（第 9.2 节）。 */
+  launches: { exercisePath?: string; startup?: ClassroomStartup }[];
+  registryDir: string;
   holdLaunch(): void;
   releaseLaunch(): void;
   failLaunch(): void;
@@ -133,17 +137,26 @@ afterEach(async () => {
 async function harness(options?: {
   withBlender?: boolean;
   withCourseTemplate?: boolean;
+  /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
+  profile?: string;
+  withUpdates?: boolean;
 }): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), "sketch-connector-"));
   const dataDir = join(root, "data");
   const webRoot = join(root, "web");
   const templatesDir = join(root, "templates");
+  const registryDir = join(root, "registry");
+  const updatesDir = join(root, "updates");
   await mkdir(webRoot, { recursive: true });
   await mkdir(templatesDir, { recursive: true });
   await writeFile(join(webRoot, "index.html"), "<!doctype html><title>课程</title>", "utf8");
   await writeFile(join(templatesDir, "light.blend"), templateBytes);
   if (options?.withCourseTemplate === true) {
     await writeFile(join(templatesDir, "light-01-shadow-tile.blend"), courseTemplateBytes);
+  }
+  if (options?.withUpdates === true) {
+    await mkdir(updatesDir, { recursive: true });
+    await writeFile(join(updatesDir, "sketch_classroom-update.json"), "{}", "utf8");
   }
 
   const clock = new Clock();
@@ -153,18 +166,29 @@ async function harness(options?: {
   const launched: LaunchedProcess[] = [];
   const blenderPath = "C:\\Program Files\\Blender Foundation\\Blender 4.5\\blender.exe";
 
+  const launches: { exercisePath?: string; startup?: ClassroomStartup }[] = [];
   const connector = await Connector.open({
     dataDir,
     webRoot,
     templatesDir,
     ...(options?.withBlender === false ? {} : { blenderPath }),
+    ...(options?.withUpdates === true ? { updatesDir } : {}),
+    ...(options?.profile === undefined ? {} : { profile: options.profile, registryDir }),
     hooks: {
       now: clock.now,
       newId: nextId,
       probeBlender: async () => "4.5.16",
-      launchBlender: async () => {
+      launchBlender: async (
+        _executable: string,
+        exercisePath?: string,
+        startup?: ClassroomStartup,
+      ) => {
         if (launchMode === "fail") throw new Error("启动失败");
         if (launchMode === "pending") await gate.promise;
+        launches.push({
+          ...(exercisePath ? { exercisePath } : {}),
+          ...(startup ? { startup } : {}),
+        });
         const process: LaunchedProcess = { pid: 4242, exited: exit.promise };
         launched.push(process);
         return process;
@@ -196,6 +220,8 @@ async function harness(options?: {
     extension,
     instanceId: "00000000-0000-4000-8000-00000000ffff",
     blenderPath,
+    launches,
+    registryDir,
     holdLaunch: () => {
       launchMode = "pending";
       gate = deferred();
@@ -219,6 +245,9 @@ async function settle(): Promise<void> {
   for (let index = 0; index < 8; index += 1) {
     await new Promise((done) => setImmediate(done));
   }
+  // 启动链里还有几次真实落盘（一次性启动码、本机登记），光靠 setImmediate 跑不完；
+  // 再给事件循环一个真实时间片，保证「启动完成」的状态已经写出来。
+  await new Promise((done) => setTimeout(done, 25));
 }
 
 function snapshotFor(
@@ -2263,5 +2292,374 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     expect(String((capture.body["error"] as Record<string, unknown>)["message"])).toContain(
       "0.2.4",
     );
+  });
+});
+
+describe("选定窗口与本机登记 v0.2 第 9 节", () => {
+  const DESKTOP = "ccccccc3-0000-4000-8000-000000000003";
+  const QA = "ddddddd4-0000-4000-8000-000000000004";
+  const PAIRED_SESSION = "aaaa0000-0000-4000-8000-00000000000a";
+
+  const blankDocument = { path: null, template: null };
+  const exerciseDocument = (path: string) => ({
+    path,
+    template: { templateId: "light", templateVersion: 1 },
+  });
+
+  /** 一扇只有会话身份的窗口：模拟桌面上已经开着的 Blender。 */
+  function windowClient(test: Harness, session: string, addonVersion = "0.2.6"): HttpClient {
+    const client = new HttpClient(test.base);
+    client.identity = { session, addonVersion };
+    return client;
+  }
+
+  function attachBody(
+    test: Harness,
+    session: string,
+    document: unknown,
+    extra: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      extensionSession: session,
+      addonVersion: "0.2.6",
+      blenderVersion: "4.5.16",
+      document,
+      ...extra,
+    };
+  }
+
+  it("桌面上已开的窗口点「接入此窗口」即选定，不用配对码", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP);
+
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument),
+    );
+    expect(attached.status).toBe(200);
+    expect(attached.body["protocolVersion"]).toBe("0.2");
+    const token = String(attached.body["accessToken"]);
+    // bearer 是 32 字节 base64url：够长且只在这一份响应里出现。
+    expect(token.length).toBeGreaterThanOrEqual(43);
+    const selected = attached.body["selected"] as Record<string, unknown>;
+    expect(selected["state"]).toBe("selected_online");
+    expect(selected["sessionId"]).toBe(DESKTOP);
+    expect(selected["addonVersion"]).toBe("0.2.6");
+    expect(selected["document"]).toEqual({ name: null, exerciseOpen: false });
+    expect(selected["captureView"]).toBe(true);
+
+    desktop.bearer = token;
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const extension = status.body["extension"] as Record<string, unknown>;
+    expect(extension["legacy"]).toBe(false);
+    expect((extension["selection"] as Record<string, unknown>)["sessionId"]).toBe(DESKTOP);
+    expect((extension["selection"] as Record<string, unknown>)["state"]).toBe("selected_online");
+    expect(extension["candidates"]).toEqual([]);
+
+    // 接入后这扇窗口就是唯一目标：能领到指令、回执也被认。
+    const attempt = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    const attemptId = String(attempt.body["attemptId"]);
+    const sessionId = String(attempt.body["sessionId"]);
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(queued.status).toBe(202);
+
+    const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: blankDocument,
+    });
+    expect(polled.body["superseded"]).toBe(false);
+    const command = polled.body["command"] as Record<string, unknown>;
+    expect(command["type"]).toBe("open_exercise");
+
+    const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "open_exercise",
+      document: exerciseDocument(String(command["exercisePath"])),
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId) },
+    });
+    expect(receipt.status).toBe(200);
+  });
+
+  it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {
+    const test = await harness();
+    const { exercisePath } = await openConnectedExercise(test);
+    const desktop = windowClient(test, DESKTOP);
+
+    // 不带 confirm：拒绝，并把当前选定摘要交回去给面板显示。
+    const blocked = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, exerciseDocument(exercisePath)),
+    );
+    expect(blocked.status).toBe(409);
+    const error = blocked.body["error"] as Record<string, unknown>;
+    expect(error["code"]).toBe("selection_in_use");
+    const current = blocked.body["selection"] as Record<string, unknown>;
+    expect(current["sessionId"]).toBe(PAIRED_SESSION);
+    expect(current["state"]).toBe("selected_online");
+
+    // 确认换窗：归属切到桌面窗口。
+    const switched = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, exerciseDocument(exercisePath), { confirm: true }),
+    );
+    expect(switched.status).toBe(200);
+    const selected = switched.body["selected"] as Record<string, unknown>;
+    expect(selected["sessionId"]).toBe(DESKTOP);
+    expect((selected["document"] as Record<string, unknown>)["name"]).toBe("exercise.blend");
+    expect((selected["document"] as Record<string, unknown>)["exerciseOpen"]).toBe(true);
+    desktop.bearer = String(switched.body["accessToken"]);
+
+    // 旧窗口没有被踢下线：凭据照旧有效，只是收 superseded、领不到指令。
+    const oldWindow = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: exerciseDocument(exercisePath),
+    });
+    expect(oldWindow.status).toBe(200);
+    expect(oldWindow.body["superseded"]).toBe(true);
+    expect(oldWindow.body["command"]).toBeNull();
+
+    // 旧窗口迟到的东西一律被拒。
+    const late = await test.extension.call(
+      "POST",
+      "/local-blender/v1/extension/capability-events",
+      {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        attemptId: "00000000-0000-4000-8000-000000000999",
+        events: [
+          {
+            eventId: nextId(),
+            capabilityId: "transform.move",
+            at: new Date().toISOString(),
+            startsStep: true,
+          },
+        ],
+      },
+    );
+    expect(late.status).toBe(409);
+    expect((late.body["error"] as Record<string, unknown>)["code"]).toBe("session_not_target");
+
+    // 状态里旧窗口降级成候选，选定只剩桌面窗口。
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const extension = status.body["extension"] as Record<string, unknown>;
+    expect((extension["selection"] as Record<string, unknown>)["sessionId"]).toBe(DESKTOP);
+    const candidates = extension["candidates"] as Record<string, unknown>[];
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.["sessionId"]).toBe(PAIRED_SESSION);
+    expect(candidates[0]?.["documentName"]).toBe("exercise.blend");
+  });
+
+  it("两扇窗口都在轮询也不替学生选：状态是 waiting，候选不接管", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    // 显式启动让旧选定让位：之后谁先报到都不算选窗口。
+    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(launched.status).toBe(200);
+    await settle();
+
+    const sibling = windowClient(test, QA);
+    sibling.bearer = test.extension.bearer;
+    const document = exerciseDocument(exercisePath);
+
+    const first = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(first.status).toBe(200);
+    expect(first.body["superseded"]).toBe(false);
+    expect(first.body["command"]).toBeNull();
+    const second = await sibling.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(second.body["command"]).toBeNull();
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const extension = status.body["extension"] as Record<string, unknown>;
+    const selection = extension["selection"] as Record<string, unknown>;
+    expect(selection["state"]).toBe("waiting");
+    expect(selection["sessionId"]).toBeNull();
+    expect(selection["captureView"]).toBe(false);
+    const candidates = extension["candidates"] as Record<string, unknown>[];
+    expect(candidates.map((item) => item["sessionId"]).sort()).toEqual([PAIRED_SESSION, QA].sort());
+
+    // 没选窗口就点拍摄：不猜目标，直接要求先选窗口。
+    const capture = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "capture_view" },
+    );
+    expect(capture.status).toBe(409);
+    expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
+  });
+
+  it("显式启动把地址、一次性码、更新目录交给子进程，兑换即接管", async () => {
+    const test = await harness({ withUpdates: true });
+    const { exercisePath } = await openConnectedExercise(test);
+    const before = test.launches.length;
+
+    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(launched.status).toBe(200);
+    const code = String(launched.body["pairingCode"]);
+    expect(code).toMatch(/^\d{6}$/);
+    expect(Date.parse(String(launched.body["pairingCodeExpiresAt"]))).toBeGreaterThan(
+      test.clock.current.getTime(),
+    );
+    const blender = launched.body["blender"] as Record<string, unknown>;
+    expect(["starting", "running"]).toContain(blender["state"]);
+    expect(blender["version"]).toBe("4.5.16");
+
+    // 启动本身不建练习、不打开副本：只把 Blender 打开。
+    expect(test.launches.length).toBe(before + 1);
+    const startup = test.launches.at(-1)?.startup;
+    expect(test.launches.at(-1)?.exercisePath).toBeUndefined();
+    expect(startup?.connectorUrl).toBe(test.base);
+    expect(startup?.pairingCode).toBe(code);
+    expect(startup?.updatesDir).toContain("updates");
+
+    // 新窗口兑一次性码：不需要手抄短码，兑完就是选定窗口。
+    const qa = windowClient(test, QA);
+    const paired = await qa.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      code,
+      blenderVersion: "4.5.16",
+    });
+    expect(paired.status).toBe(200);
+    qa.bearer = String(paired.body["accessToken"]);
+    const polled = await qa.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: exerciseDocument(exercisePath),
+    });
+    expect(polled.body["superseded"]).toBe(false);
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
+      string,
+      unknown
+    >;
+    expect(selection["sessionId"]).toBe(QA);
+    expect(selection["state"]).toBe("selected_online");
+
+    // 一次性码只能兑一次。
+    const replay = windowClient(test, DESKTOP);
+    const again = await replay.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      code,
+      blenderVersion: "4.5.16",
+    });
+    expect(again.status).toBe(403);
+    expect((again.body["error"] as Record<string, unknown>)["code"]).toBe("pairing_code_invalid");
+  });
+
+  it("选定窗口掉线转 selected_offline，别的窗口不接管", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const other = windowClient(test, QA);
+    other.bearer = test.extension.bearer;
+    const document = exerciseDocument(exercisePath);
+
+    test.clock.advance(9_000);
+    // 另一扇窗口一直在轮询：它只能进候选，不能顶替选定。
+    const polled = await other.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    expect(polled.body["superseded"]).toBe(true);
+
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
+      string,
+      unknown
+    >;
+    expect(selection["state"]).toBe("selected_offline");
+    expect(selection["sessionId"]).toBe(PAIRED_SESSION);
+    expect(selection["captureView"]).toBe(false);
+    expect((selection["document"] as Record<string, unknown>)["exerciseOpen"]).toBe(true);
+
+    const capture = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "capture_view" },
+    );
+    expect(capture.status).toBe(409);
+    expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("target_offline");
+  });
+
+  it("启动写本机登记，退出只删自己写的那份", async () => {
+    const test = await harness({ profile: "student" });
+    const file = join(test.registryDir, "classroom.json");
+    const raw = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    expect(raw["profile"]).toBe("student");
+    expect(raw["baseUrl"]).toBe(test.base);
+    expect(raw["dataDir"]).toBe(test.dataDir);
+    expect(raw["protocolVersion"]).toBe("0.2");
+    expect(raw["pid"]).toBe(process.pid);
+
+    await test.connector.close();
+    expect(await stat(file).catch(() => null)).toBeNull();
+  });
+});
+
+describe("本机登记文件 v0.2 第 9.1 节", () => {
+  it("开发 profile 另开一份文件，不碰学生那份，也不删别人的", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sketch-registry-"));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+    const student = registryPath(dir, "student");
+    expect(student.endsWith("classroom.json")).toBe(true);
+    await writeFile(
+      student,
+      JSON.stringify({ profile: "student", baseUrl: "http://127.0.0.1:47821", pid: 1 }),
+      "utf8",
+    );
+
+    const devFile = await writeRegistry(dir, {
+      profile: "dev-qa",
+      baseUrl: "http://127.0.0.1:47850",
+      dataDir: "D:////qa////课堂数据",
+      startedAt: "2026-11-19T08:20:00.000Z",
+    });
+    expect(devFile.endsWith("classroom-dev-qa.json")).toBe(true);
+    const dev = JSON.parse(await readFile(devFile, "utf8")) as Record<string, unknown>;
+    expect(dev["profile"]).toBe("dev-qa");
+    expect(dev["baseUrl"]).toBe("http://127.0.0.1:47850");
+
+    // 学生那份没被覆盖。
+    const studentRaw = JSON.parse(await readFile(student, "utf8")) as Record<string, unknown>;
+    expect(studentRaw["baseUrl"]).toBe("http://127.0.0.1:47821");
+
+    // 只删自己写的：别人 pid 的那份留着。
+    await removeOwnRegistry(dir, "dev-qa");
+    expect(await stat(devFile).catch(() => null)).toBeNull();
+    await removeOwnRegistry(dir, "student");
+    expect(await stat(student).catch(() => null)).not.toBeNull();
   });
 });

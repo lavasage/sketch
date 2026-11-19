@@ -9,7 +9,7 @@ API_PREFIX = "/local-blender/v1"
 PROTOCOL_VERSION = "0.2"
 
 # 版本号唯一来源：`blender_manifest.toml` 的 version 与它保持一致（打包脚本按 manifest 命名 ZIP）。
-ADDON_VERSION = "0.2.4"
+ADDON_VERSION = "0.2.6"
 # 本进程的会话 ID：每个 Blender 进程启动时随机生成一次，整个运行期不变。
 # 连接器靠它区分「哪扇窗口」，两个窗口共用一份配对凭据时也只有它能分得开。
 EXTENSION_SESSION = str(uuid.uuid4())
@@ -21,13 +21,18 @@ def identity():
 
 
 class ApiError(Exception):
-    """一次可解释的失败：status 为 0 表示根本没连上。"""
+    """一次可解释的失败：status 为 0 表示根本没连上。
 
-    def __init__(self, status, code, message):
+    `detail` 留着连接器的完整响应体：`409 selection_in_use` 会连当前选定窗口的摘要
+    一起回来，面板要靠它说「另一扇窗口正在用课堂」。
+    """
+
+    def __init__(self, status, code, message, detail=None):
         Exception.__init__(self, message)
         self.status = status
         self.code = code
         self.message = message
+        self.detail = detail or {}
 
     def __str__(self):
         return "%s（%s）" % (self.message, self.code)
@@ -59,6 +64,7 @@ def post(base_url, path, body, token=None, timeout=2.5):
             exc.code,
             error.get("code", "http_%d" % exc.code),
             error.get("message", "连接器返回 %d。" % exc.code),
+            detail,
         )
     except urllib.error.URLError as exc:
         raise ApiError(0, "connector_offline", "连不上本机连接器（%s）。" % exc.reason)
@@ -75,6 +81,23 @@ def pair(base_url, code, instance_id, blender_version):
     }
     body.update(identity())
     return post(base_url, "/extension/pair", body)
+
+
+def attach(base_url, instance_id, document, blender_version, confirm=False):
+    """「接入此窗口」（协议第 9.3 节）：不带短码，接入即选定。
+
+    地址来自本机登记文件，学生不输入任何东西；已有别的窗口在用时连接器回 409，
+    面板据此问一句再带 confirm 重发。
+    """
+    body = {
+        "protocolVersion": PROTOCOL_VERSION,
+        "instanceId": instance_id,
+        "blenderVersion": blender_version,
+        "document": document,
+        "confirm": bool(confirm),
+    }
+    body.update(identity())
+    return post(base_url, "/extension/attach", body)
 
 
 def poll(base_url, token, instance_id, document):

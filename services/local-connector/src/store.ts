@@ -148,13 +148,36 @@ export interface PairingCredentials {
   blenderVersion: string;
   pairedAt: string;
   /**
-   * 配对的**目标窗口**（第 8 节增量）：兑换短码的那扇 Blender 的会话 ID。
+   * 配对的**选定窗口**（第 9 节）：最后一次由学生动作定下的那扇 Blender 的会话 ID。
    * 指令只派给它，别的窗口的心跳不覆盖它的状态。老插件不发会话，这里为 null，
    * 连接器按旧协议单窗口解析。
    */
   targetSession: string | null;
-  /** 目标窗口内存里实际加载的插件版本；老插件为 null。 */
+  /** 选定窗口内存里实际加载的插件版本；老插件为 null。 */
   addonVersion: string | null;
+  /**
+   * 这次配对是「有会话」还是「老插件单窗口」。
+   *
+   * 老插件不报 `extensionSession`，永远选不出窗口；升级后的插件即使还没选窗口，
+   * 也该显示「等待选窗口」而不是「插件版本未知」。两种都表现为 `targetSession === null`，
+   * 只看这一个字段分不开，所以在配对时就记下来。
+   */
+  selectionMode: "session" | "legacy";
+  /**
+   * 「接入此窗口」换窗后仍然有效的旧凭据（第 9.3 节）。
+   *
+   * 换窗只换归属：原窗口不关闭、不覆盖未保存内容，它的轮询照常收 `superseded`，
+   * 因此旧 bearer 继续可用。显式重配（`POST /pairing-codes`）才让它们一起失效。
+   */
+  retiredTokenHashes: string[];
+  /**
+   * 认得的 Blender 实例。
+   *
+   * 一次配对只记一个 `instanceId`，但同一台机器上可能有两个 Blender 安装（学生桌面
+   * 一扇、QA 一扇），各有自己的实例标识；「接入此窗口」会带来新的实例标识，旧窗口
+   * 仍在轮询。只认一个的话，换窗就等于把另一扇踢下线（401），候选列表也跟着消失。
+   */
+  trustedInstanceIds: string[];
 }
 
 export interface PendingPairing {
@@ -163,11 +186,27 @@ export interface PendingPairing {
   failedAttempts: number;
 }
 
+/**
+ * 显式启动发出的一次性授权（第 9.2 节）。
+ *
+ * 与 `pendingPairing` 分开：手动发码会撤销旧凭据并作废在途指令，是一次「重配」；
+ * 显式启动只等新窗口带着这个码报到，不撤销还在用的旧窗口凭据。
+ */
+export interface PendingLaunch {
+  code: string;
+  expiresAt: string;
+  startedAt: string;
+  /** 和手动短码同口径地数错次数：一次性码也只能错几次。 */
+  failedAttempts: number;
+}
+
 export interface ConnectorState {
   version: 1;
   sessions: Record<string, SessionRecord>;
   pairing: PairingCredentials | null;
   pendingPairing: PendingPairing | null;
+  /** 显式启动留给子进程的一次性码；兑换成功即清空。第 9.2 节起写入。 */
+  pendingLaunch: PendingLaunch | null;
   blenderPath: string | null;
   blenderVersion: string | null;
   attempts: Record<string, AttemptRecord>;
@@ -204,6 +243,7 @@ export function emptyState(): ConnectorState {
     sessions: {},
     pairing: null,
     pendingPairing: null,
+    pendingLaunch: null,
     blenderPath: null,
     blenderVersion: null,
     attempts: {},
@@ -259,10 +299,19 @@ export function normalizeState(state: ConnectorState): ConnectorState {
   if (!state.attemptBySlot) state.attemptBySlot = legacy.attemptByTemplate ?? {};
   delete legacy.attemptByTemplate;
   if (!state.homework) state.homework = {};
+  if (state.pendingLaunch === undefined) state.pendingLaunch = null;
   // 第 8 节之前写下的配对没有目标会话与插件版本：按老插件处理，单窗口照常上课。
   if (state.pairing) {
     if (state.pairing.targetSession === undefined) state.pairing.targetSession = null;
     if (state.pairing.addonVersion === undefined) state.pairing.addonVersion = null;
+    // 第 9 节之前没有这个标记：老状态只可能来自不发会话的插件（新插件一定带目标）。
+    if (state.pairing.selectionMode === undefined) {
+      state.pairing.selectionMode = state.pairing.targetSession === null ? "legacy" : "session";
+    }
+    if (state.pairing.retiredTokenHashes === undefined) state.pairing.retiredTokenHashes = [];
+    if (state.pairing.trustedInstanceIds === undefined) {
+      state.pairing.trustedInstanceIds = [state.pairing.instanceId];
+    }
   }
   for (const attempt of Object.values(state.attempts ?? {})) {
     if (!attempt.capabilityUsage) attempt.capabilityUsage = {};

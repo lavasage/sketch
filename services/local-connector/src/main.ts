@@ -21,6 +21,10 @@ interface LaunchOptions {
   webRoot: string;
   templatesDir: string;
   blenderPath: string | null;
+  /** 本机登记的 profile：学生是 `student`，开发与 QA 必须另起名字（第 9.1 节）。 */
+  profile: string;
+  registryDir: string;
+  updatesDir: string | null;
 }
 
 function argument(name: string): string | null {
@@ -37,11 +41,25 @@ function defaultDataDir(): string {
     : join(process.cwd(), ".sketch-blender-classroom");
 }
 
+/**
+ * 登记目录默认 `%LOCALAPPDATA%\Sketch`：学生双击入口就是这个位置，
+ * 插件读同一份文件找课堂地址。自动化与隔离试产用 `--registry` 指到自己的目录，
+ * 再加非 student profile，两样都做到才不会在学生入口上留下预配对。
+ */
+function defaultRegistryDir(): string {
+  const localAppData = process.env["LOCALAPPDATA"];
+  return localAppData ? join(localAppData, "Sketch") : join(process.cwd(), ".sketch");
+}
+
 function readOptions(): LaunchOptions {
   const portValue = argument("port") ?? process.env["SKETCH_LOCAL_PORT"] ?? String(defaultPort);
   const port = Number(portValue);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`端口无效：${portValue}`);
+  }
+  const profile = (argument("profile") ?? process.env["SKETCH_PROFILE"] ?? "student").trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(profile)) {
+    throw new Error(`profile 只能用小写字母、数字与连字符：${profile}`);
   }
   return {
     port,
@@ -53,6 +71,9 @@ function readOptions(): LaunchOptions {
       process.env["SKETCH_TEMPLATES_DIR"] ??
       join(repoRoot, "apps", "web", "public", "blender-lessons"),
     blenderPath: argument("blender") ?? process.env["BLENDER_EXE"] ?? null,
+    profile,
+    registryDir: argument("registry") ?? process.env["SKETCH_REGISTRY_DIR"] ?? defaultRegistryDir(),
+    updatesDir: argument("updates") ?? process.env["SKETCH_UPDATES_DIR"] ?? null,
   };
 }
 
@@ -63,6 +84,9 @@ async function main(): Promise<void> {
     webRoot: options.webRoot,
     templatesDir: options.templatesDir,
     ...(options.blenderPath ? { blenderPath: options.blenderPath } : {}),
+    profile: options.profile,
+    registryDir: options.registryDir,
+    ...(options.updatesDir === null ? {} : { updatesDir: options.updatesDir }),
   });
   try {
     await connector.listen(options.port);
@@ -79,6 +103,9 @@ async function main(): Promise<void> {
   console.log(`Sketch 本机课堂已启动：${connector.address}/blender`);
   console.log(`本机接口：${connector.address}/local-blender/v1`);
   console.log(`状态目录：${options.dataDir}`);
+  console.log(
+    `本机登记：${join(options.registryDir, options.profile === "student" ? "classroom.json" : `classroom-${options.profile}.json`)}（profile ${options.profile}）`,
+  );
   // 网页按指令名排活；这一行写出来，装到旧连接器时能立刻看出少了「拍一张」。
   console.log(`支持指令：${BROWSER_COMMAND_TYPES.join("、")}`);
 

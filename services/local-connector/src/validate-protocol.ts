@@ -799,6 +799,95 @@ async function main(): Promise<void> {
     });
     await check("未配对扩展", "errorResponse", unpaired);
 
+    // 第 9 节现场：显式启动发一次性码、桌面窗口接入即选定、换窗不带 confirm 被拒。
+    const launched = (await check(
+      "显式启动",
+      "classroomLaunch",
+      await call("POST", "/setup/blender-launch", {}),
+    )) as { pairingCode: string; pairingCodeExpiresAt: string };
+    if (!/^[0-9]{6}$/.test(launched.pairingCode)) {
+      failures.push("显式启动没有给出六位一次性码。");
+    }
+    const waiting = (await check("等选窗口", "status", await call("GET", "/status"))) as {
+      extension: { selection: { state: string; sessionId: string | null } };
+    };
+    if (waiting.extension.selection.state !== "waiting") {
+      failures.push(`显式启动后应显示 waiting，实际 ${waiting.extension.selection.state}。`);
+    }
+
+    const attach = (session: string, confirm: boolean) =>
+      fetch(`${api}/extension/attach`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          protocolVersion: "0.2",
+          instanceId,
+          extensionSession: session,
+          addonVersion: "0.2.6",
+          blenderVersion: "4.5.16",
+          document: { path: null, template: null },
+          confirm,
+        }),
+      });
+
+    const desktop = "ccccccc3-0000-4000-8000-000000000003";
+    const attached = (await check(
+      "接入此窗口",
+      "extensionAttachResponse",
+      await attach(desktop, false),
+    )) as {
+      accessToken: string;
+      selected: { state: string; sessionId: string | null; captureView: boolean };
+    };
+    if (attached.selected.state !== "selected_online" || attached.selected.sessionId !== desktop) {
+      failures.push("接入后没有把这扇窗口设成选定窗口。");
+    }
+
+    // 第二扇窗口不确认就接入：409，并带回当前选定摘要。
+    const other = "ddddddd4-0000-4000-8000-000000000004";
+    await check("换窗要确认", "selectionConflict", await attach(other, false));
+    const switched = (await check(
+      "确认换窗",
+      "extensionAttachResponse",
+      await attach(other, true),
+    )) as {
+      selected: { sessionId: string | null };
+    };
+    if (switched.selected.sessionId !== other) failures.push("确认后没有把选定切到新窗口。");
+
+    // 换窗后旧窗口只是候选：还能轮询，但拿不到指令。
+    const oldPoll = await fetch(`${api}/extension/poll`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${attached.accessToken}`,
+      },
+      body: JSON.stringify({
+        protocolVersion: "0.2",
+        instanceId,
+        extensionSession: desktop,
+        addonVersion: "0.2.6",
+        document: { path: null, template: null },
+      }),
+    });
+    const oldBody = (await check("旧窗口照常轮询", "extensionPollResponse", oldPoll)) as {
+      command: unknown;
+      superseded: boolean;
+    };
+    if (oldBody.superseded !== true || oldBody.command !== null) {
+      failures.push("换窗后旧窗口没有被降级成候选。");
+    }
+
+    const afterSwitch = (await check("换窗后状态", "status", await call("GET", "/status"))) as {
+      extension: { selection: { sessionId: string | null }; candidates: { sessionId: string }[] };
+    };
+    if (afterSwitch.extension.selection.sessionId !== other) {
+      failures.push("换窗后状态里的 selection 不是新窗口。");
+    }
+    if (!afterSwitch.extension.candidates.some((item) => item.sessionId === desktop)) {
+      failures.push("换窗后旧窗口没有出现在 candidates 里。");
+    }
+
     const exercise = await stat(join(dataDir, "attempts", attempt.attemptId, "exercise.blend"));
     if (!exercise.isFile()) failures.push("练习副本没有落在数据目录里。");
   } finally {

@@ -6,14 +6,16 @@
 
 import json
 import os
+from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 import traceback
 import uuid
 
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, roles, runner
+from . import api, roles, runner, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -30,6 +32,10 @@ bl_info = {
 
 _runner = runner.Runner()
 _TIMER_INTERVAL = 0.25
+_update_message = ""
+_update_ready = False
+# 「接入此窗口」被拒时记住当前选定摘要，确认对话框要把它念给学生听。
+_attach_conflict = ""
 
 
 def _prefs(context=None):
@@ -42,12 +48,61 @@ def _version_string():
     return "%d.%d.%d" % tuple(bpy.app.version[:3])
 
 
-def _announced_base_url():
-    """读连接器写在状态目录里的地址。
+_LOOPBACK = r"^http://(127\.0\.0\.1|localhost):\d+$"
 
-    地址只有一个（演示环境与打包版都是 5188），学生不该被要求记住它。
-    配对框留空时用这个地址；读不到就交给手填。
+
+def _registry_profile():
+    """这扇窗口属于哪个 profile：学生默认 `student`，开发与 QA 用环境变量另起名字。"""
+    profile = (os.environ.get("SKETCH_CLASSROOM_PROFILE") or "student").strip().lower()
+    return profile if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", profile) else "student"
+
+
+def _registry_path():
+    """本机课堂登记文件（协议第 9.1 节）。
+
+    只读**自己 profile** 那一份：学生是 `classroom.json`，开发与 QA 各占一个文件名。
+    这样自动测试与命令行试产就算在同一台机器上跑，也不会读到、更不会写坏学生的登记。
+    隔离试产可以用 `SKETCH_CLASSROOM_REGISTRY_DIR` 把目录也换掉。
     """
+    profile = _registry_profile()
+    name = "classroom.json" if profile == "student" else "classroom-%s.json" % profile
+    folder = (os.environ.get("SKETCH_CLASSROOM_REGISTRY_DIR") or "").strip()
+    if folder:
+        return Path(folder) / name
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        return None
+    return Path(local) / "Sketch" / name
+
+
+def _classroom_base_url():
+    """从本机登记里读课堂地址：学生不输入地址、也不记端口。
+
+    登记过期也不要紧：连接器没起来时请求会自己失败，面板会提示「先启动课堂」。
+    """
+    path = _registry_path()
+    if path is None:
+        return ""
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return ""
+    address = str(data.get("baseUrl") or "").strip()
+    if not re.match(_LOOPBACK, address):
+        return ""
+    return address
+
+
+def _announced_base_url():
+    """地址发现：本机登记优先，再退回旧连接器写在状态目录里的 endpoint.json。
+
+    地址只有一个（打包版默认 47821），学生不该被要求记住它。
+    两处都读不到才交给手填。
+    """
+    registered = _classroom_base_url()
+    if registered:
+        return registered
     local = os.environ.get("LOCALAPPDATA")
     if not local:
         return ""
@@ -58,7 +113,7 @@ def _announced_base_url():
     except (OSError, ValueError):
         return ""
     address = str(data.get("baseUrl") or "").strip()
-    if not re.match(r"^http://(127\.0\.0\.1|localhost):\d+$", address):
+    if not re.match(_LOOPBACK, address):
         return ""
     return address
 
@@ -170,6 +225,188 @@ def _pair_with(prefs, base_url, code):
     prefs.last_error = ""
     _sync_runner(prefs)
     return True, "配对成功，课堂已连接。"
+
+
+def _connect_from_classroom():
+    """课堂启动 Blender 时交给子进程的三件东西（协议第 9.2 节）。
+
+    有一次性码就自己兑换：兑成功的这扇窗口就是本次选定的课堂窗口，学生不用手抄短码。
+    码只兑一次，所以先 pop 掉——重载插件、重开面板都不会拿旧码反复试。
+    没有码时只对齐地址（学生自己双击打开、或老连接器拉起的情况），接不接入由面板决定。
+    """
+    code = os.environ.pop("SKETCH_CLASSROOM_STARTUP_CODE", "")
+    address = os.environ.pop("SKETCH_CLASSROOM_CONNECTOR", "")
+    if not re.match(_LOOPBACK, address):
+        address = _announced_base_url()
+    prefs = _prefs()
+    if prefs is None:
+        return None
+    if not code:
+        if address and not prefs.base_url:
+            prefs.base_url = address
+        return None
+    ok, message = _pair_with(prefs, address, code)
+    if ok:
+        bpy.ops.wm.save_userpref()
+    else:
+        prefs.last_error = message
+    return None
+
+
+def _attach_document():
+    """接入时报的当前文档：路径与课堂模板身份，别的都不传。"""
+    path = bpy.data.filepath or None
+    return {"path": path, "template": roles.template_document()}
+
+
+def _attach_window(prefs, address=None, confirm=False):
+    """「接入此窗口」（协议第 9.3 节）：不输入地址、不输入配对码。
+
+    返回 `(成功, 说明, 是否需要确认)`。需要确认说明另一扇窗口正在用课堂，
+    面板要问一句再带 `confirm` 重发——换窗只换归属，不关窗口、不动未保存内容。
+    """
+    address = (address or "").strip() or prefs.base_url or _announced_base_url()
+    if not address:
+        return False, "没找到本机课堂。请先启动课堂，再点「接入此窗口」。", False
+    if not re.match(r"^https?://", address):
+        return False, "连接器地址要以 http:// 开头。", False
+    instance_id = _ensure_instance_id(prefs)
+    try:
+        result = api.attach(
+            address, instance_id, _attach_document(), _version_string(), confirm,
+        )
+    except api.ApiError as exc:
+        if exc.code == "selection_in_use":
+            return False, str(exc), True
+        if exc.code == "invalid_request" and "extensionSession" in str(exc):
+            return False, "本机课堂版本太旧，请更新课堂包后再接入。", False
+        prefs.last_error = str(exc)
+        return False, str(exc), False
+    prefs.base_url = address
+    prefs.access_token = result.get("accessToken", "")
+    prefs.last_error = ""
+    _runner.superseded = False
+    _sync_runner(prefs)
+    return True, "已接入此窗口，课堂现在用这一扇。", False
+
+
+def _refresh_sidebar():
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
+
+
+class SKETCH_OT_check_update(bpy.types.Operator):
+    bl_idname = "sketch.check_update"
+    bl_label = "检查更新"
+    bl_description = "读课堂随附目录的清单，看有没有更新的插件"
+
+    def execute(self, context):
+        global _update_message, _update_ready
+        try:
+            update = updates.available(ADDON_VERSION)
+            _update_ready = update is not None
+            _update_message = (
+                "课堂提供 v%s" % update.version if update else "当前已是课堂提供的最新版本。"
+            )
+        except (OSError, ValueError) as exc:
+            _update_ready = False
+            _update_message = str(exc)
+        _refresh_sidebar()
+        self.report({"INFO"}, _update_message)
+        return {"FINISHED"}
+
+
+def _install_update():
+    """装课堂随附的那一份：清单、摘要、包里 manifest 都验过才动手。"""
+    global _update_message, _update_ready
+    try:
+        update = updates.available(ADDON_VERSION)
+        if update is None:
+            _update_message = "当前已是课堂提供的最新版本。"
+            _update_ready = False
+            return None
+        repository = __package__.split(".")[-2]
+        with TemporaryDirectory(prefix="sketch-classroom-update-") as directory:
+            package = Path(directory) / "sketch_classroom.zip"
+            package.write_bytes(update.payload)
+            result = bpy.ops.extensions.package_install_files(
+                filepath=str(package), repo=repository, enable_on_install=True,
+            )
+        if "FINISHED" not in result:
+            raise ValueError("Blender 未完成安装，请重新检查更新。")
+        _update_ready = False
+        _update_message = "已安装 v%s。保存工程后，从课堂重新启动 Blender。" % update.version
+    except (OSError, RuntimeError, ValueError) as exc:
+        _update_message = str(exc)
+    finally:
+        _refresh_sidebar()
+    return None
+
+
+class SKETCH_OT_install_update(bpy.types.Operator):
+    bl_idname = "sketch.install_update"
+    bl_label = "安装更新"
+    bl_description = "用课堂随附的插件包更新，装完保存工程并重新从课堂启动"
+
+    def execute(self, context):
+        if not bpy.app.timers.is_registered(_install_update):
+            bpy.app.timers.register(_install_update, first_interval=0.1)
+        return {"FINISHED"}
+
+
+class SKETCH_OT_attach_window(bpy.types.Operator):
+    """把当前这扇 Blender 接入课堂。
+
+    地址来自本机登记（第 9.1 节），学生不输入地址、也不需要配对码；
+    点了就是一次明确的选择，接入即选定。另一扇窗口正在用时先问一句。
+    """
+
+    bl_idname = "sketch.attach_window"
+    bl_label = "接入此窗口"
+    bl_description = "让课堂改用当前这扇 Blender 窗口，不关闭、不影响别的窗口"
+
+    confirm: bpy.props.BoolProperty(name="确认换到本窗口", default=False)
+
+    def invoke(self, context, event):
+        prefs = _prefs(context)
+        if prefs is None:
+            self.report({"ERROR"}, "读不到扩展偏好设置。")
+            return {"CANCELLED"}
+        ok, message, need_confirm = _attach_window(prefs)
+        if ok:
+            self.report({"INFO"}, message)
+            return {"FINISHED"}
+        if not need_confirm:
+            self.report({"ERROR"}, message)
+            return {"CANCELLED"}
+        global _attach_conflict
+        _attach_conflict = message
+        context.window_manager.invoke_props_dialog(self, width=460)
+        return {"RUNNING_MODAL"}
+
+    def draw(self, context):
+        column = self.layout.column()
+        column.label(text="另一扇 Blender 正在使用课堂。", icon="ERROR")
+        if _attach_conflict:
+            column.label(text=_attach_conflict)
+        box = self.layout.box()
+        box.label(text="换到本窗口后：原窗口保留，未保存的内容不受影响，")
+        box.label(text="只是不再接收课堂指令。")
+        self.layout.prop(self, "confirm", text="确认换到本窗口")
+
+    def execute(self, context):
+        if not self.confirm:
+            self.report({"INFO"}, "已取消换窗。")
+            return {"CANCELLED"}
+        prefs = _prefs(context)
+        if prefs is None:
+            self.report({"ERROR"}, "读不到扩展偏好设置。")
+            return {"CANCELLED"}
+        ok, message, _ = _attach_window(prefs, confirm=True)
+        self.report({"INFO"} if ok else {"ERROR"}, message)
+        return {"FINISHED"} if ok else {"CANCELLED"}
 
 
 class SKETCH_OT_pair(bpy.types.Operator):
@@ -296,13 +533,25 @@ class SKETCH_PT_classroom(bpy.types.Panel):
             layout.label(text="读不到扩展偏好设置。", icon="ERROR")
             return
 
+        # 随包更新（协议第 10 节）：只在课堂拉起的窗口里可用，清单来自课堂包。
+        row = layout.row(align=True)
+        row.operator("sketch.check_update", icon="FILE_REFRESH")
+        if _update_ready:
+            row.operator("sketch.install_update", icon="IMPORT")
+        if _update_message:
+            layout.label(text=_update_message)
+
         if not prefs.access_token:
             box = layout.box()
-            box.label(text="未配对", icon="UNLINKED")
+            box.label(text="未接入课堂", icon="UNLINKED")
+            # 主路径：地址来自本机登记，学生什么都不用抄。
+            box.operator("sketch.attach_window", text="接入此窗口", icon="LINKED")
+            box.label(text="先在课堂里点「启动并连接 Blender」，或直接在这里接入。")
+            column = box.column(align=True)
+            column.label(text="也可以手填配对码（课堂准备工具里生成）：")
+            column.prop(prefs, "pairing_code", text="")
+            column.operator("sketch.pair", text="用配对码连接", icon="URL")
             box.prop(prefs, "base_url", text="连接器")
-            box.label(text="在课程网页生成六位配对码，填到这里：")
-            box.prop(prefs, "pairing_code", text="")
-            box.operator("sketch.pair", icon="LINKED")
             if prefs.last_error:
                 box.label(text=prefs.last_error, icon="ERROR")
             return
@@ -315,14 +564,15 @@ class SKETCH_PT_classroom(bpy.types.Panel):
         )
         box.label(text="连接器：%s" % prefs.base_url)
         if _runner.superseded:
-            box.label(text="本窗口已被另一个 Blender 接管，指令不会送到这里。", icon="ERROR")
-            box.label(text="请关掉本窗口，或到准备页重新配对。")
+            box.label(text="课堂正在用另一扇 Blender 窗口，指令不会送到这里。", icon="ERROR")
+            box.label(text="要用这一扇上课，点下面的「接入此窗口」。")
         if _runner.last_command:
             box.label(text="最近指令：%s" % _runner.last_command)
         if prefs.last_error:
             box.label(text=prefs.last_error, icon="ERROR")
 
         column = layout.column(align=True)
+        column.operator("sketch.attach_window", text="接入此窗口", icon="LINKED")
         column.operator("sketch.sync", icon="FILE_REFRESH")
         column.operator("sketch.locate_key", icon="LIGHT")
 
@@ -364,7 +614,11 @@ class SKETCH_MT_classroom(bpy.types.Menu):
             return
         state = "已连接" if _runner.online else "已配对，等待连接器"
         layout.label(text="状态：%s" % state, icon="CHECKMARK" if _runner.online else "SORTTIME")
+        if _runner.superseded:
+            layout.label(text="课堂正在用另一扇窗口", icon="ERROR")
         layout.separator()
+        # 换窗与首次接入都走这一条：点了就是学生明确说了「用这一扇」。
+        layout.operator("sketch.attach_window", text="接入此窗口", icon="LINKED")
         layout.operator("sketch.sync", text="立即同步", icon="FILE_REFRESH")
         layout.operator("sketch.locate_key", text="定位主光", icon="LIGHT")
         if roles.template_identity() is not None:
@@ -380,6 +634,9 @@ def _draw_classroom_menu(self, context):
 
 CLASSES = (
     SKETCH_AddonPreferences,
+    SKETCH_OT_check_update,
+    SKETCH_OT_install_update,
+    SKETCH_OT_attach_window,
     SKETCH_OT_pair,
     SKETCH_OT_pair_dialog,
     SKETCH_OT_unpair,
@@ -456,7 +713,11 @@ def register():
     bpy.app.handlers.load_post.append(_guard_after_load)
     if _clamp_camera not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_clamp_camera)
-    if not bpy.app.background:
+    # 课堂拉起的窗口带一次性码：进来先自己兑换，学生不用手抄短码（第 9.2 节）。
+    # 没有码时（学生自己双击打开）仍照旧弹一次配对框；坐标来自本机登记。
+    if os.environ.get("SKETCH_CLASSROOM_STARTUP_CODE"):
+        bpy.app.timers.register(_connect_from_classroom, first_interval=0.25)
+    elif not bpy.app.background:
         bpy.app.timers.register(_autoshow_pair_dialog, first_interval=1.5)
     _start_timer()
 
@@ -468,8 +729,9 @@ def unregister():
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:
         pass
-    if bpy.app.timers.is_registered(_autoshow_pair_dialog):
-        bpy.app.timers.unregister(_autoshow_pair_dialog)
+    for timer in (_autoshow_pair_dialog, _connect_from_classroom):
+        if bpy.app.timers.is_registered(timer):
+            bpy.app.timers.unregister(timer)
     try:
         bpy.app.handlers.load_post.remove(_guard_after_load)
     except ValueError:

@@ -2,14 +2,14 @@
 
 学生在本机真实 Blender 里操作，Sketch 网页只派发任务、回读结果。这个目录放四样东西：
 
-| 文件                                     | 用途                                                        |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| [protocol-v0.1.md](protocol-v0.1.md)     | 协议正文：调用方、状态机、错误与恢复口径                    |
-| [schema-v0.1.json](schema-v0.1.json)     | v0.1 冻结件，Draft-07 机读定义；不再改动                    |
-| [examples-v0.1.json](examples-v0.1.json) | 33 组 HTTP 交换样例，可直接当 mock 数据                     |
-| [protocol-v0.2.md](protocol-v0.2.md)     | v0.2 增量：能力账本、检查画面回传、按关卡选副本、「拍一张」 |
-| [schema-v0.2.json](schema-v0.2.json)     | v0.2 的独立机读定义（v0.1 加增量），两份样例分别对表        |
-| [examples-v0.2.json](examples-v0.2.json) | 18 组 v0.2 样例：画面回传、「拍一张」、缺图与拒收           |
+| 文件                                     | 用途                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| [protocol-v0.1.md](protocol-v0.1.md)     | 协议正文：调用方、状态机、错误与恢复口径                                        |
+| [schema-v0.1.json](schema-v0.1.json)     | v0.1 冻结件，Draft-07 机读定义；不再改动                                        |
+| [examples-v0.1.json](examples-v0.1.json) | 33 组 HTTP 交换样例，可直接当 mock 数据                                         |
+| [protocol-v0.2.md](protocol-v0.2.md)     | v0.2 增量：能力账本、检查画面回传、按关卡选副本、「拍一张」、会话归属、选定窗口 |
+| [schema-v0.2.json](schema-v0.2.json)     | v0.2 的独立机读定义（v0.1 加增量），两份样例分别对表                            |
+| [examples-v0.2.json](examples-v0.2.json) | 44 组 v0.2 样例：画面回传、「拍一张」、作业归档、会话归属、选定窗口与本机登记   |
 
 实现见 [`services/local-connector`](../../services/local-connector)。
 
@@ -30,17 +30,30 @@ node services/local-connector/src/main.ts
 
 参数与环境变量：
 
-| 项           | 参数          | 环境变量                | 默认                                     |
-| ------------ | ------------- | ----------------------- | ---------------------------------------- |
-| 端口         | `--port`      | `SKETCH_LOCAL_PORT`     | `47821`                                  |
-| 状态目录     | `--data-dir`  | `SKETCH_LOCAL_DATA_DIR` | `%LOCALAPPDATA%\Sketch\BlenderClassroom` |
-| 课程构建产物 | `--web`       | `SKETCH_WEB_DIST`       | `apps/web/dist`                          |
-| 练习模板     | `--templates` | `SKETCH_TEMPLATES_DIR`  | `apps/web/public/blender-lessons`        |
-| Blender 路径 | `--blender`   | `BLENDER_EXE`           | 未设置时走文件选择器                     |
+| 项           | 参数                      | 环境变量                                | 默认                                           |
+| ------------ | ------------------------- | --------------------------------------- | ---------------------------------------------- |
+| 端口         | `--port`                  | `SKETCH_LOCAL_PORT`                     | `47821`                                        |
+| 状态目录     | `--data-dir`              | `SKETCH_LOCAL_DATA_DIR`                 | `%LOCALAPPDATA%\Sketch\BlenderClassroom`       |
+| 课程构建产物 | `--web`                   | `SKETCH_WEB_DIST`                       | `apps/web/dist`                                |
+| 练习模板     | `--templates`             | `SKETCH_TEMPLATES_DIR`                  | `apps/web/public/blender-lessons`              |
+| Blender 路径 | `--blender`               | `BLENDER_EXE`                           | 未设置时走文件选择器                           |
+| 本机登记     | `--profile`／`--registry` | `SKETCH_PROFILE`／`SKETCH_REGISTRY_DIR` | `student`，`%LOCALAPPDATA%\Sketch`             |
+| 随包更新目录 | `--updates`               | `SKETCH_UPDATES_DIR`                    | 先找 `web/downloads`，再找它的同级 `downloads` |
 
 Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不使用任何第三方运行时依赖。
 
 「影子进格」从 `light-01-shadow-tile.blend` 创建个人练习，沿用协议模板身份 `light`／`1`。连接器启动时识别专用模板并恢复对应练习。旧资料库的 `light.blend` 以及此前的练习和提交继续保留。只提供旧模板的测试目录仍可按旧流程运行。
+
+## 选定窗口与一键启动（v0.2 第 9 节）
+
+连接器启动时写 `<registry>\classroom.json`（学生；开发与 QA 用 `classroom-<profile>.json`），插件只读自己 profile 那一份，学生不输入地址。
+
+| 学生动作                          | 接口                         | 结果                                                                                                                                                                                             |
+| --------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 网页「启动并连接 Blender」        | `POST /setup/blender-launch` | 连接器拉起 Blender，把 `SKETCH_CLASSROOM_CONNECTOR`／`SKETCH_CLASSROOM_STARTUP_CODE`／`SKETCH_CLASSROOM_UPDATE_DIR` 交给子进程；子进程自己兑一次性码（120 秒），兑成功的窗口即选定。**不建练习** |
+| 桌面已开窗口「课堂 → 接入此窗口」 | `POST /extension/attach`     | 不带短码，接入即选定；已有别的在线选定窗口时回 `409 selection_in_use`，学生确认后带 `confirm: true` 重发换窗——原窗口不关闭、未保存内容不动                                                       |
+
+心跳永远不改选定：别的窗口轮询只出现在 `extension.candidates` 里。`extension.selection` 三态 `waiting`／`selected_online`／`selected_offline`；没选定就拍摄/检查回 `409 selection_required`，选定掉线回 `409 target_offline`，且不会自动改派。
 
 ## 状态口径（三条最容易做错的）
 
@@ -71,10 +84,10 @@ Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不�
 ## 自检
 
 ```sh
-# 协议行为单测（当前 32 例，含检查画面回传与「拍一张」）
+# 协议行为单测（当前 49 例，含检查画面回传、「拍一张」、会话归属与选定窗口）
 node_modules/.bin/vitest run services/local-connector
 
-# 响应是否都符合 schema（v0.1 样例对冻结件、v0.2 样例对 v0.2，共 87 份载荷）
+# 响应是否都符合 schema（v0.1 样例对冻结件、v0.2 样例对 v0.2，共 140 份载荷）
 node services/local-connector/src/validate-protocol.ts
 
 # 真实 blender.exe 实机：进程启动 → 未连接 → 回执 → 已连接 → 关掉 → 断连

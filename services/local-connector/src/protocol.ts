@@ -35,6 +35,8 @@ export type ErrorCode =
   | "target_ambiguous"
   | "target_offline"
   | "extension_outdated"
+  | "selection_required"
+  | "selection_in_use"
   | "request_conflict"
   | "extension_busy"
   | "attempt_not_connected"
@@ -347,9 +349,116 @@ export function parseExtensionIdentity(body: Record<string, unknown>): Extension
   };
 }
 
+// ----------------------------------------------------------------- 选定窗口 v0.2 第 9 节
+
+/**
+ * 「谁在被使用」与「谁还活着」分开之后的三种状态（第 9.5 节）。
+ *
+ * `waiting`：还没有选定窗口（或选定被清掉），网页显示两个入口；
+ * `selected_online`：选定窗口在线，可以拍照、检查；
+ * `selected_offline`：选定窗口掉线，**不自动改派**给别的窗口。
+ */
+export type SelectionState = "waiting" | "selected_online" | "selected_offline";
+
+export interface SelectionView {
+  state: SelectionState;
+  sessionId: string | null;
+  addonVersion: string | null;
+  lastSeenAt: string | null;
+  document: { name: string | null; exerciseOpen: boolean };
+  captureView: boolean;
+}
+
+/** 候选窗口只作诊断：网页据此显示「本机还连着几扇窗口」，永远不拿来接管。 */
+export interface SelectionCandidateView {
+  sessionId: string;
+  addonVersion: string | null;
+  lastSeenAt: string;
+  documentName?: string | null;
+}
+
+/**
+ * 「接入此窗口」的请求体（第 9.3 节）。
+ *
+ * 与 `extension/pair` 的差别：没有短码，靠本机登记找到连接器；`extensionSession`
+ * 与 `instanceId` 都必填——接入的前提是连接器能把这扇窗口认出来。
+ */
+export interface AttachRequest {
+  instanceId: string;
+  extensionSession: string;
+  addonVersion: string | null;
+  blenderVersion: string;
+  document: ExtensionDocument;
+  confirm: boolean;
+}
+
+/**
+ * 校验接入请求。`instanceId` 与 `extensionSession` 必填：没有会话就没法说清
+ * 「接的是哪一扇」，宁可让面板报错也不要认错窗口。
+ */
+export function parseAttachRequest(value: unknown): AttachRequest {
+  const body = asBody(value);
+  if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
+    fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
+  }
+  const instanceId = body["instanceId"];
+  if (!isUuid(instanceId)) fail(400, "invalid_request", "字段 instanceId 必须是 UUID。");
+  const session = body["extensionSession"];
+  if (!isUuid(session)) {
+    fail(400, "invalid_request", "字段 extensionSession 必须是 UUID。");
+  }
+  const addonVersion = body["addonVersion"];
+  if (addonVersion !== undefined && !isSemanticVersion(addonVersion)) {
+    fail(400, "invalid_request", "字段 addonVersion 必须是 x.y.z。");
+  }
+  const blenderVersion = body["blenderVersion"];
+  if (!isSemanticVersion(blenderVersion)) {
+    fail(400, "invalid_request", "字段 blenderVersion 必须是 x.y.z。");
+  }
+  if (!isSupportedBlenderSeries(blenderVersion)) {
+    fail(426, "version_mismatch", `课堂需要 Blender 4.5.x，扩展报告 ${blenderVersion}。`);
+  }
+  const confirm = body["confirm"];
+  if (confirm !== undefined && typeof confirm !== "boolean") {
+    fail(400, "invalid_request", "字段 confirm 必须是布尔值。");
+  }
+  return {
+    instanceId,
+    extensionSession: session,
+    addonVersion: typeof addonVersion === "string" ? addonVersion : null,
+    blenderVersion,
+    document: parseExtensionDocument(body["document"]),
+    confirm: confirm === true,
+  };
+}
+
+/** 扩展报的当前文档：路径可以省略为空文档，但形状必须对。 */
+export function parseExtensionDocument(value: unknown): ExtensionDocument {
+  if (!isPlainObject(value)) fail(400, "invalid_request", "字段 document 必须是对象。");
+  const rawPath = value["path"];
+  let path: string | null;
+  if (rawPath === null || rawPath === undefined) path = null;
+  else if (isManagedWindowsPath(rawPath)) path = rawPath;
+  else fail(400, "invalid_request", "document.path 必须是 Windows 绝对路径或 null。");
+
+  const template = value["template"];
+  if (template === null || template === undefined) return { path, template: null };
+  if (!isPlainObject(template)) {
+    fail(400, "invalid_request", "document.template 必须是对象或 null。");
+  }
+  if (template["templateId"] !== TEMPLATE_ID || template["templateVersion"] !== TEMPLATE_VERSION) {
+    fail(400, "invalid_request", "document.template 不是合法的课堂模板身份。");
+  }
+  return { path, template: { templateId: TEMPLATE_ID, templateVersion: TEMPLATE_VERSION } };
+}
+
+/** 课堂支持的 Blender 系列；与 `blender.ts` 的探测口径一致。 */
+export function isSupportedBlenderSeries(version: string): boolean {
+  return version.startsWith("4.5.");
+}
+
 /** 能用「拍一张」的最低插件版本；更老的窗口会被要求升级，而不是被当成可拍摄。 */
 export const CAPTURE_VIEW_MIN_VERSION = "0.2.2";
-
 /** 比较 x.y.z；只认数字段，够用。 */
 export function compareVersions(left: string, right: string): number {
   const a = left.split(".").map((part) => Number(part));
@@ -504,6 +613,8 @@ export const statusByCode: Partial<Record<ErrorCode, number>> = {
   target_ambiguous: 409,
   target_offline: 409,
   extension_outdated: 409,
+  selection_required: 409,
+  selection_in_use: 409,
   request_conflict: 409,
   extension_busy: 409,
   attempt_not_connected: 409,
