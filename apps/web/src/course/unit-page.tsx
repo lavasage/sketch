@@ -90,12 +90,39 @@ function ReadStep({ unit }: { unit: Unit }) {
   );
 }
 
+/** 课件主观察题的作答留存：题目标识用 unit.id，切步骤／回首页／刷新后一致（P0-32 验收）。 */
+type LookAnswer = { choice: number; checked: boolean };
+const lookStorageKey = (unitId: string) => `sketch.look.${unitId}`;
+function readLookAnswer(unitId: string): LookAnswer | undefined {
+  try {
+    const raw = window.localStorage.getItem(lookStorageKey(unitId));
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<LookAnswer>;
+    if (typeof parsed.choice !== "number" || typeof parsed.checked !== "boolean") return undefined;
+    return { choice: parsed.choice, checked: parsed.checked };
+  } catch {
+    return undefined;
+  }
+}
+function writeLookAnswer(unitId: string, answer: LookAnswer) {
+  try {
+    window.localStorage.setItem(lookStorageKey(unitId), JSON.stringify(answer));
+  } catch {
+    // 隐私模式或存储被禁用时只丢持久化，不影响当次作答。
+  }
+}
+
 function LookStep({ unit }: { unit: Unit }) {
   const look = unit.steps?.look;
   // 原资料库的观察模块按裁决并入课堂：体积→画室，透视→透视，光影与材质→明暗。
   const observations = observationsForUnit(unit.id);
-  const [choice, setChoice] = useState<number>();
-  const [checked, setChecked] = useState(false);
+  const [saved, setSaved] = useState<LookAnswer | undefined>(() => readLookAnswer(unit.id));
+  const choice = saved?.choice;
+  const checked = saved?.checked ?? false;
+  const update = (answer: LookAnswer) => {
+    setSaved(answer);
+    writeLookAnswer(unit.id, answer);
+  };
   if (!look && observations.length === 0)
     return <p className="course-note">这一单元的观察问题尚未接入。</p>;
 
@@ -127,10 +154,7 @@ function LookStep({ unit }: { unit: Unit }) {
                   type="radio"
                   name={`look-${unit.id}`}
                   checked={choice === index}
-                  onChange={() => {
-                    setChoice(index);
-                    setChecked(false);
-                  }}
+                  onChange={() => update({ choice: index, checked: false })}
                 />
                 {option}
               </label>
@@ -140,7 +164,7 @@ function LookStep({ unit }: { unit: Unit }) {
             type="button"
             className="course-secondary"
             disabled={choice === undefined}
-            onClick={() => setChecked(true)}
+            onClick={() => choice !== undefined && update({ choice, checked: true })}
           >
             看解释
           </button>
