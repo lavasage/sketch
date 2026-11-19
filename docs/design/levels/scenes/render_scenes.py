@@ -204,6 +204,8 @@ def contact_overlay(scene, width, height):
                 1.0,
                 1.6,
                 0.62,
+                wobble=0.35,
+                seed=0.4,
             )
 
     cube = role("shape-cube")
@@ -266,6 +268,74 @@ def posterize(field, levels):
     return box_blur(values[index].astype(np.float32), 1)
 
 
+TOOTH_CACHE = {}
+
+
+def paper_tooth(shape, seed=20261118):
+    """纸的牙口：细颗粒 + 纸浆纤维 + 低频起伏，-1..1。
+
+    铅笔是「蹭在纸的凸处」才挂住的，所以这张图既要做纸纹，也要拿来打断笔触：
+    线条乘上它以后会自然断续、起灰，比均匀的实线像素描。
+    """
+    key = (shape, seed)
+    if key in TOOTH_CACHE:
+        return TOOTH_CACHE[key]
+    rng = np.random.default_rng(seed)
+    height, width = shape
+    fine = rng.normal(0.0, 1.0, shape).astype(np.float32)
+    # 纸浆纤维：把一条窄噪声横向拉长，看出「丝」的方向感。
+    strip = rng.normal(0.0, 1.0, (height, max(2, width // 40))).astype(np.float32)
+    fibres = np.repeat(strip, 40, axis=1)[:, :width]
+    if fibres.shape[1] < width:
+        fibres = np.pad(fibres, ((0, 0), (0, width - fibres.shape[1])), mode="edge")
+    coarse = rng.normal(0.0, 1.0, (height // 6 + 2, width // 6 + 2)).astype(np.float32)
+    coarse = np.kron(coarse, np.ones((6, 6), dtype=np.float32))[:height, :width]
+    tooth = 0.58 * fine + 0.30 * box_blur(fibres, 1) + 0.12 * box_blur(coarse, 2)
+    tooth = tooth / (np.abs(tooth).max() + 1e-6)
+    TOOTH_CACHE[key] = tooth
+    return tooth
+
+
+def graphite(lines, tooth, pressure_gain=0.85):
+    """把硬边线变成铅笔线：按笔段压出轻重，再让纸牙口把线条打断。
+
+    轻重来自「这条线有多长、周围还有多少线」——沿一条长线中段更重、端点更轻，
+    孤立的噪点几乎压不出来，正好是铅笔起收笔的样子。
+    """
+    soft = box_blur(lines, 22)
+    peak = float(soft.max())
+    if peak <= 1e-6:
+        return lines
+    pressure = 0.55 + pressure_gain * (soft / peak)
+    grit = np.clip(1.0 + 0.42 * tooth, 0.0, 1.5)
+    return np.clip(lines * pressure * grit, 0.0, 1.0)
+
+
+def pencil_finish(stroke, second=0.32, soft=0.45, shift=1):
+    """再落一笔：主线旁边补一道更淡的重线，再整体柔化一点。
+
+    真实铅笔不是一条等宽黑线：手上会回来补第二遍，边缘也带点石墨的灰。
+    这一步不改形体，只改线的手感。
+    """
+    if second <= 0.0:
+        mixed = stroke
+    else:
+        shifted = np.zeros_like(stroke)
+        shifted[shift:, shift:] = stroke[:-shift, :-shift]
+        mixed = np.clip(stroke + shifted * second, 0.0, 1.0)
+    return np.clip(mixed * (1.0 - soft) + box_blur(mixed, 1) * soft, 0.0, 1.0)
+
+
+PENCIL = {
+    # 起稿用 2H：线淡、看得见纸；结构是 HB 加蓝铅辅助；后三张线只是收边。
+    "outline": {"second": 0.55, "soft": 0.55},
+    "structure": {"second": 0.42, "soft": 0.45},
+    "value": {"second": 0.25, "soft": 0.35},
+    "space": {"second": 0.22, "soft": 0.35},
+    "finish": {"second": 0.30, "soft": 0.30},
+}
+
+
 def paper_grain(shape, strength, seed=20261118):
     """纸纹：低频起伏加一点细颗粒。固定种子，重跑完全一样。"""
     rng = np.random.default_rng(seed)
@@ -277,8 +347,8 @@ def paper_grain(shape, strength, seed=20261118):
     return 1.0 + grain * strength * 0.06
 
 
-def draw_line(canvas, start, end, color, width=1.0, alpha=0.5, dashed=False):
-    """在画布上画一条抗锯齿感很弱的细线，够表达辅助线。"""
+def draw_line(canvas, start, end, color, width=1.0, alpha=0.5, dashed=False, wobble=0.0, seed=0.0):
+    """在画布上画一条细线；`wobble` 给一点手抖，让辅助线不像 CAD 画的。"""
     height, width_px = canvas.shape[:2]
     length = math.hypot(end[0] - start[0], end[1] - start[1])
     steps = max(2, int(length * 2))
@@ -286,14 +356,18 @@ def draw_line(canvas, start, end, color, width=1.0, alpha=0.5, dashed=False):
         t = index / steps
         if dashed and (t * 100) % 14 > 8:
             continue
-        x = start[0] + (end[0] - start[0]) * t
-        y = start[1] + (end[1] - start[1]) * t
+        drift_x = math.sin(t * 9.0 + seed) * wobble
+        drift_y = math.cos(t * 7.0 + seed * 1.7) * wobble
+        x = start[0] + (end[0] - start[0]) * t + drift_x
+        y = start[1] + (end[1] - start[1]) * t + drift_y
+        # 压力随笔画走：中段略重、起收笔轻。
+        pressure = alpha * (0.78 + 0.22 * math.sin(math.pi * t))
         if not (0 <= x < width_px and 0 <= y < height):
             continue
         radius = max(0, int(round(width / 2.0)))
         x0, x1 = max(0, int(x) - radius), min(width_px, int(x) + radius + 1)
         y0, y1 = max(0, int(y) - radius), min(height, int(y) + radius + 1)
-        canvas[y0:y1, x0:x1] = canvas[y0:y1, x0:x1] * (1 - alpha) + color * alpha
+        canvas[y0:y1, x0:x1] = canvas[y0:y1, x0:x1] * (1 - pressure) + color * pressure
 
 
 def project(scene, point, width, height):
@@ -322,7 +396,7 @@ def construction_overlay(scene, width, height):
         half = obj.dimensions.z / 2.0
         low = project(scene, Vector((location.x, location.y, location.z - half)), width, height)
         high = project(scene, Vector((location.x, location.y, location.z + half + top_extra)), width, height)
-        draw_line(canvas, low, high, 1.0, 1.4, 0.55, dashed=True)
+        draw_line(canvas, low, high, 1.0, 1.4, 0.55, dashed=True, wobble=0.6, seed=1.7)
 
     for name, extra in (("shape-cone", 0.35), ("shape-cylinder", 0.2), ("shape-cube", 0.25)):
         obj = role(name)
@@ -343,7 +417,7 @@ def construction_overlay(scene, width, height):
             )
             points.append(project(scene, Vector(point), width, height))
         for index in range(len(points) - 1):
-            draw_line(canvas, points[index], points[index + 1], 1.0, 1.4, 0.50)
+            draw_line(canvas, points[index], points[index + 1], 1.0, 1.4, 0.50, wobble=0.5, seed=0.9)
         axis_mark(sphere, radius * 0.4)
 
     # 落点横线：只在每件物体的接触点两侧拉一小段。整幅拉通会从球体中间穿过去，
@@ -355,7 +429,7 @@ def construction_overlay(scene, width, height):
         centre = obj.matrix_world.translation
         left = project(scene, Vector((centre.x - half, centre.y, 0.0)), width, height)
         right = project(scene, Vector((centre.x + half, centre.y, 0.0)), width, height)
-        draw_line(canvas, left, right, 1.0, 1.4, 0.45)
+        draw_line(canvas, left, right, 1.0, 1.4, 0.45, wobble=0.4, seed=2.6)
     return canvas
 
 
@@ -380,15 +454,18 @@ def compose(stage_id, shade, lines, construction, paper_strength, space_mix, gam
         value = value * (1.0 - (1.0 - depth) * space_mix * 0.22)
 
     base = PAPER[None, None, :] * value[:, :, None]
+    tooth = paper_tooth((height, width))
     stroke = lines[:, :, None] if lines.ndim == 2 else lines
-    image = base * (1.0 - stroke * 0.88) + GRAPHITE[None, None, :] * (stroke * 0.88)
+    # 铅笔：压出轻重、被纸牙口打断；石墨色带一点点冷，和暖纸分开。
+    pencil = np.clip(stroke * (1.0 + 0.16 * tooth[:, :, None]), 0.0, 1.0)
+    image = base * (1.0 - pencil * 0.88) + GRAPHITE[None, None, :] * (pencil * 0.88)
 
     if construction is not None:
-        overlay = construction[:, :, None]
+        overlay = np.clip(construction[:, :, None] * (1.0 + 0.22 * tooth[:, :, None]), 0.0, 1.0)
         # 结构线叠到 0.8：单独一步只多这一层，得让学生一眼看出来多的是什么。
         image = image * (1.0 - overlay * 0.80) + CONSTRUCTION[None, None, :] * (overlay * 0.80)
 
-    grain = paper_grain((height, width), paper_strength)
+    grain = 1.0 + tooth * paper_strength * 0.09
     image = image * grain[:, :, None]
     return np.clip(image, 0.0, 1.0)
 
@@ -439,6 +516,10 @@ def render_stages(out_dir, width=1200, height=900):
     lines = line_weight(raw_shade, line_pass(lines_path, width, height, 1.8))
     # Freestyle 不画「落桌那一圈」，按几何补上，否则方体、圆柱、圆锥都像悬空的。
     contact = contact_overlay(scene, width, height)
+    # 铅笔化：压出轻重、被纸牙口打断，两张都走同一条处理，风格才一致。
+    tooth = paper_tooth((height, width))
+    lines = graphite(lines, tooth)
+    contact = graphite(contact, tooth, pressure_gain=0.5)
     shade = normalize(raw_shade)
     construction = construction_overlay(scene, width, height)
 
@@ -458,6 +539,12 @@ def render_stages(out_dir, width=1200, height=900):
         value = 1.0 - (1.0 - shade) * shade_mix
         value = posterize(value, bands)
         line_field = np.clip((lines + contact) * line_depth, 0.0, 1.0)
+        config = PENCIL.get(stage_id, {})
+        line_field = pencil_finish(
+            line_field,
+            second=config.get("second", 0.3),
+            soft=config.get("soft", 0.4),
+        )
         overlay = construction * structure if structure > 0.0 else None
         image = compose(stage_id, value, line_field, overlay, paper, space, gamma)
         image = np.clip(image, 0.0, 1.0)
