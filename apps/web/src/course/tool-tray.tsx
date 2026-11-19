@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { skills, type Skill } from "./course-data";
 import { skillStatus, type LedgerEntry } from "./progress";
 
-/** 工具卡：第一次需要某项能力时弹出，快捷键、菜单路径与 3 秒笔迹动画都来自 skills.json。 */
-export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void }) {
+/** 工具卡：第一次需要某项能力时弹出，快捷键、菜单路径与 3 秒笔迹动画都来自 skills.json。 */ export function ToolCard({
+  skill,
+  onClose,
+}: {
+  skill: Skill;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -77,6 +82,58 @@ export function ToolCard({ skill, onClose }: { skill: Skill; onClose: () => void
         </dl>
       </div>
     </dialog>
+  );
+}
+
+const hintKey = (skillId: string) => `sketch.toolhint.${skillId}`;
+
+function readHintOpen(skillId: string) {
+  try {
+    return window.localStorage.getItem(hintKey(skillId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 「怎么操作」小卡：贴在需要它的那条指令旁边，展开后才有内容，状态记在本机。
+ * 取代原先一进「做」就自动弹、还会跨步骤悬浮的工具卡。
+ */
+export function ToolHint({ skill }: { skill: Skill }) {
+  const [open, setOpen] = useState(() => readHintOpen(skill.id));
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    try {
+      window.localStorage.setItem(hintKey(skill.id), next ? "1" : "0");
+    } catch {
+      // 存不了就只在本次展开，不影响操作。
+    }
+  }
+
+  return (
+    <div className="tool-hint" data-open={open}>
+      <button type="button" className="tool-hint-toggle" aria-expanded={open} onClick={toggle}>
+        怎么操作：{skill.name}
+        <span aria-hidden="true">{open ? "收起" : "展开"}</span>
+      </button>
+      {open && (
+        <div className="tool-hint-body">
+          <p>{skill.card}</p>
+          <dl>
+            <div>
+              <dt>快捷键</dt>
+              <dd>{skill.keys}</dd>
+            </div>
+            <div>
+              <dt>菜单路径</dt>
+              <dd>{skill.menu}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
+    </div>
   );
 }
 

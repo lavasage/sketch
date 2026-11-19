@@ -2,22 +2,14 @@ import type {
   AttemptView,
   BrowserCommandType,
   Snapshot,
-  StatusView,
   WorldTransform,
 } from "../../../services/local-connector/src/protocol";
 import catalog from "./light-unit.levels.json";
+import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 
 const api = "/local-blender/v1";
 const level = resolveLevel(catalog, catalog.levels[0]!);
-
-const recovery: Record<string, string> = {
-  attempt_not_connected: "请重新打开这份练习，再检查。",
-  different_project: "Blender 当前打开的是另一份工程。请切回课堂练习，或点击「打开练习」。",
-  edit_in_progress: "请在 Blender 中按 Enter 完成移动，或按 Esc 取消，再检查。",
-  unsaved_changes: "当前 Blender 工程有未保存的改动。请先在 Blender 里处理，再打开课堂练习。",
-  execution_unknown: "这次操作未获 Blender 确认。请查看 Blender 窗口，再重试。",
-};
 
 export async function requestLocal<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   const response = await fetch(api + path, {
@@ -34,19 +26,19 @@ export async function requestLocal<T>(path: string, body?: Record<string, unknow
     throw new Error("请先启动本机课堂连接器。");
   }
   const data = await response.json();
-  if (!response.ok) throw commandError(data?.error);
+  // 错误码统一走 connection-diagnosis 的一张表：新增的四码也在这里落到学生能执行的下一步。
+  if (!response.ok) throw receiptError(data?.error, "课堂连接未就绪，请重新检测。");
   return data as T;
 }
 
-function commandError(error?: { code?: string; message?: string }) {
-  return new Error(
-    (error?.code && recovery[error.code]) || error?.message || "课堂连接未就绪，请重新检测。",
-  );
-}
-
-export async function classroomStatus() {
+/**
+ * 读连接状态。返回的是网页自己的 §8 形状（`connection-diagnosis`）：
+ * `/status` 的 `commands`／`extension.target`／`legacy`／`conflict` 只在连接器 0.2 起出现，
+ * 老连接器缺字段时按可选处理，页面降级为「诊断信息有限」。
+ */
+export async function classroomStatus(): Promise<ConnectionStatus> {
   await requestLocal("/browser/session", {});
-  return requestLocal<StatusView>("/status");
+  return requestLocal<ConnectionStatus>("/status");
 }
 
 export function createShadowAttempt(restartFromAttemptId?: string) {
@@ -139,7 +131,7 @@ export async function runClassroomCommand(
     await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
     receipt = await requestLocal<Receipt>(`${root}/commands/${commandId}`);
   }
-  if (receipt.state !== "succeeded") throw commandError(receipt.error);
+  if (receipt.state !== "succeeded") throw receiptError(receipt.error);
   // 带上本次指令 ID：网页据此把「比」页的画面与这一次检查回执对齐。
   return { ...(receipt.result ?? {}), commandId };
 }

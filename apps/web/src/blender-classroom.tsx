@@ -15,8 +15,10 @@ import {
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
 import { diagnose, type ConnectionStatus, type Diagnosis } from "./connection-diagnosis";
+import { CourseTopbarUnit } from "./course/topbar";
 import catalog from "./light-unit.levels.json";
 import "./sketch-paper.css";
+import "./course/course-page.css";
 import "./blender-classroom.css";
 
 const assets = "/blender-lessons";
@@ -482,7 +484,7 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
         </div>
         <ConnectionLine status={status} />
       </header>
-      <section className="game-book" aria-label="光影关卡路径">
+      <section className="game-book" aria-label="光影练习路径">
         <svg
           className="game-path game-path-wide"
           viewBox="0 0 1200 540"
@@ -522,7 +524,7 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
                     进入实练
                   </a>
                 )}
-                {state === "locked" && <p className="game-annotation game-locked">未解锁</p>}
+                {state === "locked" && <p className="game-annotation game-locked">未开放</p>}
                 {state === "done" && (
                   <div className="game-node-complete">
                     <Stamp count={stars} />
@@ -542,7 +544,7 @@ export function LiveShadowLevel({
   sound,
   onSaved,
 }: {
-  sound: boolean;
+  sound?: boolean;
   onSaved: (stars: number) => void;
 }) {
   const level = levels[0]!;
@@ -816,7 +818,7 @@ export function LiveShadowLevel({
           )}
         </article>
         <aside className="game-tracker" aria-labelledby="game-tracker-title">
-          <h2 id="game-tracker-title">关卡反馈</h2>
+          <h2 id="game-tracker-title">这次检查</h2>
           <div className="game-score" aria-live="polite">
             <span>命中度</span>
             <strong>{score === undefined ? "—" : `${score}%`}</strong>
@@ -993,7 +995,6 @@ export function BlenderClassroom() {
       timers.forEach((timer) => window.clearTimeout(timer));
     };
   }, [checkNonce]);
-  const [sound, setSound] = useState(false);
 
   useEffect(() => {
     document.title = "光影 · 素描场景";
@@ -1006,54 +1007,37 @@ export function BlenderClassroom() {
   }, []);
   const canEnter = view.page === "level" && view.index === 0;
   return (
-    <main className="blender-game">
-      <header className="game-header">
-        <div className="game-wrap game-header-inner">
-          <a className="game-brand" href="#/">
-            素描场景
-          </a>
-          <nav aria-label="课堂导航">
-            <a href="#/">课程主页</a>
-            <a href="#map" aria-current={view.page !== "prepare" ? "page" : undefined}>
-              关卡地图
-            </a>
-            <a href="#prepare" aria-current={view.page === "prepare" ? "page" : undefined}>
-              准备工具
-            </a>
-          </nav>
-          {needsManualCheck && (
+    <main className="blender-game blender-course">
+      {/* 全站同一顶栏：左画架回首页，右插头进准备页。旧文字导航与「声音」已删。 */}
+      <CourseTopbarUnit />
+      <div className="game-wrap game-main">
+        {needsManualCheck && (
+          <p className="game-annotation">
+            还没连上本机课堂。确认连接器已启动后，
             <button
+              type="button"
               className="game-text-button"
               onClick={() => setCheckNonce((value) => value + 1)}
             >
               重新检测连接
             </button>
-          )}
-          <button
-            className="game-text-button game-sound"
-            aria-pressed={sound}
-            onClick={() => setSound(!sound)}
-          >
-            声音 {sound ? "开" : "关"}
-          </button>
-        </div>
-      </header>
-      <div className="game-wrap game-main">
+            。
+          </p>
+        )}
         {view.page === "map" ? (
           <LevelMap status={status} savedStars={savedStars} />
         ) : view.page === "prepare" ? (
           <PrepareTools status={status} onStatus={setStatus} />
         ) : canEnter ? (
           <LiveShadowLevel
-            sound={sound}
             onSaved={(stars) => setSavedStars((previous) => Math.max(previous, stars))}
           />
         ) : (
           <section className="game-page-heading">
-            <h1>这关尚未开放</h1>
-            <p>请在真实 Blender 中完成当前实练后再进入下一关。</p>
+            <h1>这个练习还没开放</h1>
+            <p>先在 Blender 里完成当前的练习，再进入下一个。</p>
             <a className="game-primary" href="#map">
-              返回关卡
+              返回练习列表
             </a>
           </section>
         )}

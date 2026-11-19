@@ -74,7 +74,7 @@ export function CourseHome() {
               const doLevels = (unit.steps?.do ?? []).map((entry) => entry.level);
               const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
               const state = done ? "done" : current ? "current" : open ? "open" : "locked";
-              const status = done ? "已学" : current ? "当前" : open ? "未学" : "后续开放";
+              const status = done ? "已学" : current ? "正在学" : open ? "未学" : "未开放";
               return (
                 <li key={unit.id} data-state={state}>
                   <span className="course-unit-index">
@@ -88,7 +88,7 @@ export function CourseHome() {
                     </small>
                     {doLevels.length > 0 && (
                       <small className="course-unit-levels">
-                        关卡 {passedCount}/{doLevels.length} 过关
+                        练习 {passedCount}/{doLevels.length} 过关
                         {!done && passedCount > 0 && "（单元尚未全部完成）"}
                       </small>
                     )}

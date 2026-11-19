@@ -339,6 +339,59 @@
   font: 400 13px / 20px var(--font-note);
 }
 
+/* 「怎么操作」小卡：贴在需要它的那条指令旁边，可展开收起，状态记在本机（P0-39 速改 1）。 */
+.tool-hint {
+  margin: 8px 0 14px;
+}
+.tool-hint-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: var(--line) dashed var(--pencil-hb);
+  background: none;
+  color: var(--pencil-8b);
+  font: 500 15px / 24px var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.tool-hint-toggle span {
+  color: var(--pencil-hb);
+  font: 400 13px / 20px var(--font-note);
+}
+.tool-hint-toggle:hover {
+  color: var(--vermilion);
+}
+.tool-hint-body {
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-inline-start: 2px solid var(--blue-pencil);
+  background: var(--paper-shade);
+}
+.tool-hint-body p {
+  margin: 0 0 8px;
+  color: var(--pencil-2b);
+  font: 400 15px / 24px var(--font-body);
+}
+.tool-hint-body dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+}
+.tool-hint-body dt {
+  color: var(--pencil-hb);
+  font: 400 13px / 20px var(--font-note);
+}
+.tool-hint-body dd {
+  margin: 0;
+  color: var(--pencil-4b);
+  font: 500 14px / 22px var(--font-body);
+}
+
 .tool-card {
   position: fixed;
   inset: 50% auto auto 50%;
@@ -542,6 +595,10 @@
   grid-template-columns: 280px 1fr;
   gap: 32px;
   padding: 24px;
+}
+/* 不放原图的课件页（翻译截图、黑底文字页）：只排要点，整行给文字，卡片宽度与其它页一致。 */
+.unit-reading-text {
+  grid-template-columns: 1fr;
 }
 .unit-reading-image img {
   display: block;
@@ -1006,6 +1063,12 @@
   .unit-body {
     padding-left: 20px;
     padding-right: 20px;
+  }
+  /* 五步在 390 宽必须五个都在：按钮等分，别让「得」掉出屏幕。 */
+  .unit-steps button {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0 12px;
   }
   .course-drawing {
     padding: 22px 20px 26px;

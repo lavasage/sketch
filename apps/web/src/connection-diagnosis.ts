@@ -4,6 +4,8 @@
  * 只依赖普通对象，便于单测；旧连接器缺字段时一律降级为「诊断信息有限」，不误判成故障。
  */
 
+import type { AttemptView } from "../../../services/local-connector/src/protocol";
+
 export type ExtensionTarget = {
   sessionId?: string;
   addonVersion?: string | null;
@@ -24,7 +26,7 @@ export type ConnectionStatus = {
     legacy?: boolean;
     conflict?: { activeSessions: number; message?: string } | null;
   };
-  attempt?: unknown;
+  attempt?: AttemptView | null;
 };
 
 export type DiagnosisKind =

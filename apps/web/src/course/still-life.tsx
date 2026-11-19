@@ -115,10 +115,12 @@ export function StillLife({
           )}
         </svg>
       )}
-      <figcaption>
-        <span className="still-caption-label">画面进度</span>
-        <strong>{stage?.title}</strong>
-      </figcaption>
+      {compact && (
+        <figcaption>
+          <span className="still-caption-label">画面进度</span>
+          <strong>{stage?.title}</strong>
+        </figcaption>
+      )}
     </figure>
   );
 }

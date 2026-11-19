@@ -16,7 +16,6 @@ import { Observation } from "./observation";
 import { StudioLevel } from "./studio-level";
 import { StillLife } from "./still-life";
 import { CourseTopbarUnit } from "./topbar";
-import { ToolCard } from "./tool-tray";
 import type { LessonId } from "../i18n/blender-zh-CN";
 
 const steps = [
@@ -29,11 +28,14 @@ const steps = [
 
 type StepId = (typeof steps)[number]["id"];
 
-/** 观察模块的归属：体积进画室，透视进透视，光影与材质进明暗（材质可展开）。 */
+/**
+ * 观察模块的归属：体积进画室，透视进透视，材质作明暗的拓展。
+ * 光影模块不再挂在明暗「看」：它的伦勃朗图与主观察题重复，又带一套并列小题，拼在一起像两节课。
+ */
 const observationMap: Partial<Record<string, Array<{ id: LessonId; expandable?: boolean }>>> = {
   studio: [{ id: "volume" }],
   perspective: [{ id: "perspective" }],
-  light: [{ id: "light" }, { id: "material", expandable: true }],
+  light: [{ id: "material", expandable: true }],
 };
 
 function observationsForUnit(unitId: string) {
@@ -41,12 +43,10 @@ function observationsForUnit(unitId: string) {
 }
 
 /**
- * 整页导出的课件页（原课件纯文字、无单独插图）。清单 image 为 null 时按 slide 号取。
- * 文件与课件页图同放 public/blender-lessons/ppt/，不写进课程清单。
+ * 不放原图的课件页：走进画室第 4 页原图是一张翻译网页截图，第 5 页是黑底文字幻灯片。
+ * 这两页只把要点排成文字，不把不该给学生看的原图挂在课堂上。
  */
-const fullPageSlides: Record<number, string> = {
-  5: "slide-05.png",
-};
+const textOnlySlides = new Set(["studio:4", "studio:5"]);
 
 function ReadStep({ unit }: { unit: Unit }) {
   const reading = unit.steps?.read ?? [];
@@ -58,19 +58,23 @@ function ReadStep({ unit }: { unit: Unit }) {
       ) : (
         <ol className="unit-reading-list">
           {reading.map((item) => {
-            const pageImage =
-              imageForSlide(item.image) ?? imageForSlide(fullPageSlides[item.slide]);
-            const fullPage = !item.image && Boolean(fullPageSlides[item.slide]);
+            const textOnly = textOnlySlides.has(`${unit.id}:${item.slide}`);
+            const pageImage = textOnly ? undefined : imageForSlide(item.image);
             return (
-              <li key={`${item.slide}-${item.title}`} className="unit-reading course-sheet">
-                <div className={`unit-reading-image${fullPage ? " unit-reading-fullpage" : ""}`}>
-                  {pageImage ? (
-                    <img src={pageImage} alt={`课件第 ${item.slide} 页 · ${item.title}`} />
-                  ) : (
-                    <p>第 {item.slide} 页为纯文字，见右侧原文。</p>
-                  )}
-                  <span>课件第 {item.slide} 页</span>
-                </div>
+              <li
+                key={`${item.slide}-${item.title}`}
+                className={`unit-reading course-sheet${textOnly ? " unit-reading-text" : ""}`}
+              >
+                {!textOnly && (
+                  <div className="unit-reading-image">
+                    {pageImage ? (
+                      <img src={pageImage} alt={`课件第 ${item.slide} 页 · ${item.title}`} />
+                    ) : (
+                      <p>第 {item.slide} 页为纯文字，见右侧原文。</p>
+                    )}
+                    <span>课件第 {item.slide} 页</span>
+                  </div>
+                )}
                 <div>
                   <h3>{item.title}</h3>
                   <ul>
@@ -165,10 +169,12 @@ function LookStep({ unit }: { unit: Unit }) {
             type="button"
             className="course-secondary"
             disabled={choice === undefined}
+            title={choice === undefined ? "先选一个答案，再看解释" : undefined}
             onClick={() => choice !== undefined && update({ choice, checked: true })}
           >
             看解释
           </button>
+          {choice === undefined && <p className="course-note">先选一个答案，再看解释。</p>}
           {checked && (
             <p
               className={`unit-feedback${choice === look.answer ? " is-right" : ""}`}
@@ -176,9 +182,6 @@ function LookStep({ unit }: { unit: Unit }) {
             >
               {choice === look.answer ? "看对了。" : "再看一眼："} {look.explain}
             </p>
-          )}
-          {"assets" in look && typeof look.assets === "string" && (
-            <p className="course-note">{look.assets}</p>
           )}
         </>
       )}
@@ -547,8 +550,6 @@ export function UnitPage({
   const unit = findUnit(unitId);
   const [step, setStep] = useState<StepId>(initialStep);
   const [progress, setProgress] = useState<Progress | undefined>();
-  const [toolSkillId, setToolSkillId] = useState<string>();
-  const toolShown = useRef(false);
   // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
   const usesLessonSlot = unit?.id === "studio" || unit?.id === "composition";
@@ -571,14 +572,6 @@ export function UnitPage({
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";
   }, [unit]);
-
-  useEffect(() => {
-    if (step !== "do" || toolShown.current || !unit?.steps?.gain?.skills?.length) return;
-    toolShown.current = true;
-    setToolSkillId(unit.steps.gain.skills[0]);
-  }, [step, unit]);
-
-  const toolSkill = toolSkillId ? findSkill(toolSkillId) : undefined;
 
   if (!unit) {
     return (
@@ -614,7 +607,7 @@ export function UnitPage({
                   <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
                   <span className="unit-tab-name">{item.title}</span>
                   <span className="unit-tab-status">
-                    {done ? "已学" : current ? "当前" : "后续"}
+                    {done ? "已学" : current ? "正在学" : "未开放"}
                   </span>
                 </li>
               );
@@ -687,8 +680,6 @@ export function UnitPage({
           />
         )}
       </div>
-
-      {toolSkill && <ToolCard skill={toolSkill} onClose={() => setToolSkillId(undefined)} />}
     </main>
   );
 }

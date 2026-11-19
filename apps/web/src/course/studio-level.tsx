@@ -15,7 +15,7 @@ import {
   type FrameSnapshot,
 } from "../frame-scoring";
 import { findSkill, type Unit } from "./course-data";
-import { ToolCard } from "./tool-tray";
+import { ToolHint } from "./tool-tray";
 
 /**
  * 「走进画室」「构图」单元的实练框架。
@@ -123,7 +123,6 @@ export function StudioLevel({
   const [attempts, setAttempts] = useState<Record<string, LessonAttempt>>({});
   const [pending, setPending] = useState<"opening" | "capturing" | undefined>();
   const [hintIndex, setHintIndex] = useState(0);
-  const [toolSkillId, setToolSkillId] = useState<string>();
   /** P0-38：/status 的连接增量（commands／target／legacy／conflict），用来在发指令前诊断。 */
   const [connection, setConnection] = useState<ConnectionStatus>();
   const [block, setBlock] = useState<Diagnosis>();
@@ -355,19 +354,19 @@ export function StudioLevel({
   }
 
   if (!level) {
-    return <p className="course-note">这个单元的实练关卡尚未配置。</p>;
+    return <p className="course-note">这个单元的练习还没配好。</p>;
   }
 
   // 画室按三次「拍一张」判分；构图判这一眼的相机取景，不要求拍摄次数。
   const walkAround = level.courseUnit === "studio";
-  const toolSkill = toolSkillId ? findSkill(toolSkillId) : undefined;
+  const toolSkill = findSkill(level.skills[0] ?? "");
   // 进来就先报：这一关的主要动作现在能不能做，以及该去哪里修。
   const gate = blockingDiagnosis(connection, walkAround ? CAPTURE_VIEW_COMMAND : "read_scene");
   const issue = block ?? gate;
 
   return (
     <section className="studio-level" aria-labelledby="studio-level-title">
-      <nav className="studio-level-levels" aria-label="实练关卡">
+      <nav className="studio-level-levels" aria-label="实练练习">
         {levels.map((item, index) => (
           <button
             key={item.id}
@@ -383,6 +382,7 @@ export function StudioLevel({
       <article className="studio-task game-sheet">
         <h3 id="studio-level-title">{level.title}</h3>
         <p className="studio-goal">{level.goal}</p>
+        {toolSkill && <ToolHint skill={toolSkill} />}
         <p className="studio-limit">
           约 {Math.floor(level.durationSec / 60)} 分钟 · 只动允许的视角或相机
         </p>
@@ -401,13 +401,6 @@ export function StudioLevel({
       </article>
 
       <div className="studio-actions">
-        <button
-          type="button"
-          className="course-secondary"
-          onClick={() => setToolSkillId(level.skills[0])}
-        >
-          看工具卡
-        </button>
         <button
           type="button"
           className="course-secondary"
@@ -437,7 +430,10 @@ export function StudioLevel({
           <>
             {walkAround ? (
               <>
-                <p>已拍下 {state.captures.length}/3 个观察位置</p>
+                <p>
+                  已拍下 {state.captures.length}/3 个观察位置
+                  {state.captures.length === 0 && " · 先拍下第 1 张，才能检查画面"}
+                </p>
                 <button
                   type="button"
                   className="course-secondary"
@@ -445,6 +441,14 @@ export function StudioLevel({
                     pending !== undefined ||
                     state.captures.length >= MAX_CAPTURES ||
                     gate !== undefined
+                  }
+                  title={
+                    gate?.title ??
+                    (state.captures.length >= MAX_CAPTURES
+                      ? "三个位置都拍好了，可以直接检查画面"
+                      : pending
+                        ? "正在等 Blender 回执"
+                        : undefined)
                   }
                   onClick={() => void capture()}
                 >
@@ -462,7 +466,12 @@ export function StudioLevel({
                 (walkAround && state.captures.length === 0) ||
                 gate !== undefined
               }
-              title={gate?.title}
+              title={
+                gate?.title ??
+                (walkAround && state.captures.length === 0
+                  ? "先在 Blender 里拍下第 1 张观察位置"
+                  : undefined)
+              }
               onClick={() => void check()}
             >
               {walkAround ? "检查画面" : "检查取景"}
@@ -473,12 +482,12 @@ export function StudioLevel({
               disabled={pending !== undefined}
               onClick={() => void openExercise(true)}
             >
-              重新开始这一关
+              重新开始这个练习
             </button>
           </>
         ) : (
           <>
-            <p>这一关还没打开。网页按关卡 ID 打开对应副本，不会顶掉别的单元。</p>
+            <p>这个练习还没打开。打开后，同一组静物会出现在你的 Blender 里。</p>
             <button
               type="button"
               className="course-primary"
@@ -514,8 +523,6 @@ export function StudioLevel({
           {state.error}
         </p>
       )}
-
-      {toolSkill && <ToolCard skill={toolSkill} onClose={() => setToolSkillId(undefined)} />}
     </section>
   );
 }
