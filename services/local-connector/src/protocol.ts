@@ -328,12 +328,15 @@ export function requireUuid(body: Record<string, unknown>, field: string): strin
   return value;
 }
 
-const browserCommandTypes: readonly CommandType[] = [
+/** 网页能排的全部指令。启动日志打出来，装错连接器时一眼能看出少了哪条。 */
+export const BROWSER_COMMAND_TYPES: readonly BrowserCommandType[] = [
   "open_exercise",
   "select_key_light",
   "read_scene",
   "capture_view",
 ];
+
+const browserCommandTypes: readonly CommandType[] = BROWSER_COMMAND_TYPES;
 
 export function isBrowserCommandType(value: unknown): value is BrowserCommandType {
   return typeof value === "string" && (browserCommandTypes as readonly string[]).includes(value);

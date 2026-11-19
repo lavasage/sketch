@@ -15,10 +15,13 @@ from bpy.app.handlers import persistent
 
 from . import api, roles, runner
 
+# 版本号只在这里写一次：`blender_manifest.toml` 的 version 与此同步（打包脚本按 manifest 命名 ZIP）。
+ADDON_VERSION = "0.2.3"
+
 bl_info = {
     "name": "Sketch 课堂",
     "author": "Sheencity",
-    "version": (0, 2, 2),
+    "version": tuple(int(part) for part in ADDON_VERSION.split(".")),
     "blender": (4, 5, 0),
     "location": "3D 视图 > 侧栏 > 课堂",
     "description": "连通本机 Sketch 连接器，执行课堂指令并回传场景读数。",
@@ -282,6 +285,8 @@ class SKETCH_PT_classroom(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        # 面板上直接写版本：装上旧版时这里会显示旧号，一眼能看出没换成功。
+        layout.label(text="插件 v%s · 支持「拍一张」" % ADDON_VERSION, icon="INFO")
         prefs = _prefs(context)
         if prefs is None:
             layout.label(text="读不到扩展偏好设置。", icon="ERROR")
