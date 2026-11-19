@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "status": "draft",
+  "courseId": "sketch",
+  "title": "素描场景",
+  "units": [
+    {
+      "unitId": "studio",
+      "title": "走进画室",
+      "phase": "A",
+      "referenceSlides": [1, 2, 3, 4, 5],
+      "points": [
+        {
+          "id": "sketch.studio.sketch-types",
+          "title": "素描的定义与分类",
+          "referenceSlides": [2, 3, 4],
+          "relatedSkillIds": [],
+          "evidenceSources": [
+            {
+              "kind": "observationQuestion",
+              "step": "look"
+            }
+          ]
+        },
+        {
+          "id": "sketch.studio.viewpoint",
+          "title": "观察位置与形体关系",
+          "referenceSlides": [5],
+          "relatedSkillIds": ["view.orbit", "view.pan", "view.zoom"],
+          "evidenceSources": [
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "studio-01-walk-around",
+              "criteria": ["spread", "framed"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "unitId": "composition",
+      "title": "构图",
+      "phase": "A",
+      "referenceSlides": [10],
+      "points": [
+        {
+          "id": "sketch.composition.subject-scale",
+          "title": "主体大小与画框留白",
+          "referenceSlides": [10],
+          "relatedSkillIds": ["camera.view", "camera.lens"],
+          "evidenceSources": [
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "composition-01-how-big",
+              "criteria": ["fill", "margin"]
+            }
+          ]
+        },
+        {
+          "id": "sketch.composition.balance",
+          "title": "主体位置、重心与留白分布",
+          "referenceSlides": [10],
+          "relatedSkillIds": ["camera.view", "camera.align"],
+          "evidenceSources": [
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "composition-02-where",
+              "criteria": ["balance", "top-tight", "margin"]
+            }
+          ]
+        },
+        {
+          "id": "sketch.composition.visual-hierarchy",
+          "title": "主次与形体间距",
+          "referenceSlides": [10],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        }
+      ]
+    },
+    {
+      "unitId": "perspective",
+      "title": "透视",
+      "phase": "B",
+      "referenceSlides": [8, 9],
+      "points": [
+        {
+          "id": "sketch.perspective.one-point",
+          "title": "一点透视与消失点",
+          "referenceSlides": [8],
+          "relatedSkillIds": ["view.perspective"],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.perspective.two-point",
+          "title": "两点透视与转角",
+          "referenceSlides": [8],
+          "relatedSkillIds": ["view.perspective"],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.perspective.three-point",
+          "title": "三点透视与俯仰",
+          "referenceSlides": [9],
+          "relatedSkillIds": ["view.perspective"],
+          "evidenceSources": []
+        }
+      ]
+    },
+    {
+      "unitId": "structure",
+      "title": "结构",
+      "phase": "B",
+      "referenceSlides": [6, 12],
+      "points": [
+        {
+          "id": "sketch.structure.planes-and-axis",
+          "title": "基本形、轴线与转折面",
+          "referenceSlides": [6],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.structure.simplification",
+          "title": "从外形到结构提炼",
+          "referenceSlides": [12],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        }
+      ]
+    },
+    {
+      "unitId": "light",
+      "title": "明暗",
+      "phase": "A",
+      "referenceSlides": [6, 11],
+      "points": [
+        {
+          "id": "sketch.light.cast-shadow",
+          "title": "光源位置与投影方向、覆盖和长度",
+          "referenceSlides": [6, 11],
+          "relatedSkillIds": ["select.light", "transform.move", "transform.move.axisY"],
+          "evidenceSources": [
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "light-01-shadow-tile",
+              "criteria": ["cover", "tip-band"]
+            }
+          ]
+        },
+        {
+          "id": "sketch.light.light-direction",
+          "title": "主光方向与明暗交界",
+          "referenceSlides": [6, 11],
+          "relatedSkillIds": ["select.light", "transform.move"],
+          "evidenceSources": [
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "light-02-rembrandt-key",
+              "criteria": ["azimuth", "elevation"]
+            }
+          ]
+        },
+        {
+          "id": "sketch.light.contrast",
+          "title": "受光范围与主辅光对比",
+          "referenceSlides": [11],
+          "relatedSkillIds": ["light.energy"],
+          "evidenceSources": [
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "light-02-rembrandt-key",
+              "criteria": ["key-fill-ratio"]
+            },
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "light-03-ask-the-agent",
+              "criteria": ["sphere-lit", "key-fill-ratio"]
+            }
+          ]
+        },
+        {
+          "id": "sketch.light.value-structure",
+          "title": "明暗如何交代结构",
+          "referenceSlides": [11],
+          "relatedSkillIds": ["shading.material"],
+          "evidenceSources": [
+            {
+              "kind": "observationQuestion",
+              "step": "look"
+            }
+          ]
+        },
+        {
+          "id": "sketch.light.value-zones",
+          "title": "三大面与五大调子",
+          "referenceSlides": [6, 11],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        }
+      ]
+    },
+    {
+      "unitId": "space",
+      "title": "空间",
+      "phase": "C",
+      "referenceSlides": [6, 7],
+      "points": [
+        {
+          "id": "sketch.space.overlap-depth",
+          "title": "遮挡与前后层次",
+          "referenceSlides": [6, 7],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.space.edge-depth",
+          "title": "边缘虚实与空间层次",
+          "referenceSlides": [6, 7],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        }
+      ]
+    },
+    {
+      "unitId": "creation",
+      "title": "赏析与创作",
+      "phase": "C",
+      "referenceSlides": [13, 14, 15, 16, 17, 18],
+      "points": [
+        {
+          "id": "sketch.creation.work-analysis",
+          "title": "用画面证据赏析作品",
+          "referenceSlides": [13, 14, 15, 16, 17, 18],
+          "relatedSkillIds": [],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.creation.still-life-review",
+          "title": "布置静物并比较创作结果",
+          "referenceSlides": [13, 14, 15, 16, 17, 18],
+          "relatedSkillIds": ["render.image", "file.save"],
+          "evidenceSources": []
+        }
+      ]
+    }
+  ]
+}

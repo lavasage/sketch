@@ -21,11 +21,11 @@
   },
   "drawingStages": [
     { "id": "blank", "title": "白纸" },
-    { "id": "outline", "title": "起稿" },
-    { "id": "structure", "title": "结构" },
-    { "id": "value", "title": "明暗" },
-    { "id": "space", "title": "空间" },
-    { "id": "finish", "title": "完成" }
+    { "id": "outline", "title": "起稿", "image": "still-life-outline.jpg" },
+    { "id": "structure", "title": "结构", "image": "still-life-structure.jpg" },
+    { "id": "value", "title": "明暗", "image": "still-life-value.jpg" },
+    { "id": "space", "title": "空间", "image": "still-life-space.jpg" },
+    { "id": "finish", "title": "完成", "image": "still-life-finish.jpg" }
   ],
   "units": [
     {
@@ -74,10 +74,10 @@
         "look": {
           "slide": 3,
           "image": "image4.png",
-          "prompt": "今天画室里摆的是石膏立方体和球体。按课件第 3 页的分类，它属于哪一类素描对象？",
-          "options": ["静物素描", "石膏素描", "风景素描"],
-          "answer": 1,
-          "explain": "石膏几何体是石膏素描的入门对象：形体单纯、颜色统一，最适合观察结构与明暗。"
+          "prompt": "按画面中的题材来看，这张图属于哪一类素描？",
+          "options": ["静物素描", "人物素描", "风景素描"],
+          "answer": 0,
+          "explain": "画面描绘桌上摆放的水果和器皿，属于静物素描。接下来我们观察另一组静物：石膏几何体。"
         },
         "do": [
           { "levels": "../levels/studio-frame.levels.json", "level": "studio-01-walk-around" }
@@ -85,7 +85,12 @@
         "compare": {
           "mine": "three-views",
           "prompt": "把三张并排看：哪个位置的前后关系最清楚，哪个最有意思？选一张作为你的画位，下一单元从这里构图。",
-          "references": []
+          "references": [],
+          "demonstrations": [
+            { "image": "studio-view-front.jpg", "title": "正面" },
+            { "image": "studio-view-oblique.jpg", "title": "斜侧面" },
+            { "image": "studio-view-side.jpg", "title": "侧面" }
+          ]
         },
         "gain": {
           "skills": ["view.orbit", "view.pan", "view.zoom"],

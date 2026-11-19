@@ -58,3 +58,28 @@ export function nextUnit(completedUnitIds: readonly string[]): Unit | undefined 
 export function imageForSlide(image: string | null | undefined): string | undefined {
   return image ? `${pptRoot}${image}` : undefined;
 }
+
+/**
+ * P0-33 交付的关卡静态图。清单里只写原文件名，文件放在 public/blender-lessons/levels/。
+ * 名单显式列出并在构建期对齐，避免把课件页图片错指到关卡目录。
+ */
+export const levelAssetsRoot = "/blender-lessons/levels";
+const levelAssetNames = new Set([
+  "still-life-outline.jpg",
+  "still-life-structure.jpg",
+  "still-life-value.jpg",
+  "still-life-space.jpg",
+  "still-life-finish.jpg",
+  "studio-view-front.jpg",
+  "studio-view-oblique.jpg",
+  "studio-view-side.jpg",
+  "composition-small.jpg",
+  "composition-fit.jpg",
+  "composition-full.jpg",
+]);
+
+/** 课程图：关卡图走 public 关卡目录，课件页图仍走 PPT 图片根。 */
+export function imageForCourseImage(image: string | null | undefined): string | undefined {
+  if (!image) return undefined;
+  return levelAssetNames.has(image) ? `${levelAssetsRoot}/${image}` : `${pptRoot}${image}`;
+}

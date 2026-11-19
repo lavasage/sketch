@@ -4,13 +4,14 @@ import { getCheckAnchor } from "./check-anchor";
 import {
   findSkill,
   findUnit,
+  imageForCourseImage,
   imageForSlide,
-  pptRoot,
   stageOrder,
   drawingStages,
   type Unit,
 } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
+import { StudioLevel } from "./studio-level";
 import { StillLife } from "./still-life";
 import { ToolCard } from "./tool-tray";
 
@@ -79,7 +80,7 @@ function LookStep({ unit }: { unit: Unit }) {
       {images.length > 0 && (
         <div className="unit-look-images">
           {images.map((image) => (
-            <img key={image} src={`${pptRoot}${image}`} alt={`观察用图 · ${image}`} />
+            <img key={image} src={imageForCourseImage(image)} alt={`观察用图 · ${image}`} />
           ))}
         </div>
       )}
@@ -153,9 +154,15 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   if (!compare) return <p className="course-note">这一单元的对照素材尚未接入。</p>;
 
   const threeViews = compare.mine === "three-views";
+  // 画室按一次练习的三张拍摄并排看：只取最近三张，与 0/3 计数口径一致。
+  const threeViewFrames = threeViews ? frames.slice(-3) : [];
+  // 示范图由 P0-33 出图，清单里给了才显示；没有示范的单元仍走名作占位。
+  const demonstrations = "demonstrations" in compare ? (compare.demonstrations ?? []) : [];
+  const hasDemonstrations = demonstrations.length > 0;
   const mineLabel = threeViews ? "我的三张观察位置" : "我的取景画面";
   const emptyHint =
-    unit.id === "light" && (anchor || (progress.passedLessons ?? []).includes("light-01-shadow-tile"))
+    unit.id === "light" &&
+    (anchor || (progress.passedLessons ?? []).includes("light-01-shadow-tile"))
       ? "已有评分，这次没有收到 Blender 画面。请在准备工具页确认已安装最新版课堂插件，下一次检查会重新取图。"
       : threeViews
         ? "在真实 Blender 中绕静物拍下三个观察位置后，画面会回传到这里。"
@@ -177,84 +184,123 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         </p>
       )}
       <div className="unit-compare-grid">
-        <figure className="unit-frame course-sheet">
-          {current ? (
-            <>
-              {frameUnavailable(current.url) ? (
+        {threeViews && threeViewFrames.length > 0 ? (
+          threeViewFrames.map((frame, position) => {
+            const index = frames.length - threeViewFrames.length + position;
+            return (
+              <figure className="unit-frame course-sheet" key={frame.commandId}>
+                {frameUnavailable(frame.url) ? (
+                  <div className="unit-frame-empty">
+                    <span>画面缺失</span>
+                    <p>这张画面已不在本机。分数仍然有效。</p>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="unit-frame-image"
+                    onClick={() => {
+                      setActive(index);
+                      setZoomed(true);
+                    }}
+                    aria-label={`放大第 ${position + 1} 个观察位置`}
+                  >
+                    <img
+                      src={frame.url}
+                      alt={`第 ${position + 1} 个观察位置`}
+                      onError={() => setBroken((previous) => ({ ...previous, [frame.url]: true }))}
+                    />
+                    <span className="unit-frame-zoomhint">点图放大</span>
+                  </button>
+                )}
+                <figcaption>
+                  第 {position + 1} 个观察位置
+                  {isThisCheck(frame.commandId) ? " · 本次拍摄" : ""}
+                </figcaption>
+              </figure>
+            );
+          })
+        ) : (
+          <figure className="unit-frame course-sheet">
+            {current ? (
+              <>
+                {frameUnavailable(current.url) ? (
+                  <div className="unit-frame-empty">
+                    <span>画面缺失</span>
+                    <p>这张画面已不在本机。分数仍然有效。</p>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="unit-frame-image"
+                    onClick={() => setZoomed(true)}
+                    aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
+                  >
+                    <img
+                      src={current.url}
+                      alt={mineLabel}
+                      onError={() =>
+                        setBroken((previous) => ({ ...previous, [current.url]: true }))
+                      }
+                    />
+                    <span className="unit-frame-zoomhint">点图放大</span>
+                  </button>
+                )}
+                {frames.length > 1 && (
+                  <div
+                    className="unit-frame-strip"
+                    role="group"
+                    aria-label={`${mineLabel} · 前后切换`}
+                  >
+                    {frames.map((frame, index) => (
+                      <button
+                        type="button"
+                        key={frame.commandId}
+                        className="unit-frame-thumb"
+                        aria-pressed={index === currentIndex}
+                        aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
+                        onClick={() => setActive(index)}
+                      >
+                        {frameUnavailable(frame.url) ? (
+                          <span className="unit-frame-thumb-missing" aria-hidden="true">
+                            ×
+                          </span>
+                        ) : (
+                          <img
+                            src={frame.url}
+                            alt=""
+                            onError={() =>
+                              setBroken((previous) => ({ ...previous, [frame.url]: true }))
+                            }
+                          />
+                        )}
+                        <span>{index + 1}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <figcaption>
+                  {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
+                  {currentIndex + 1} 张
+                </figcaption>
+              </>
+            ) : (
+              <>
                 <div className="unit-frame-empty">
-                  <span>画面缺失</span>
-                  <p>这张画面已不在本机。分数仍然有效。</p>
+                  <span>{mineLabel}</span>
+                  <p>{emptyHint}</p>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  className="unit-frame-image"
-                  onClick={() => setZoomed(true)}
-                  aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
-                >
-                  <img
-                    src={current.url}
-                    alt={mineLabel}
-                    onError={() => setBroken((previous) => ({ ...previous, [current.url]: true }))}
-                  />
-                  <span className="unit-frame-zoomhint">点图放大</span>
-                </button>
-              )}
-              {frames.length > 1 && (
-                <div
-                  className="unit-frame-strip"
-                  role="group"
-                  aria-label={`${mineLabel} · 前后切换`}
-                >
-                  {frames.map((frame, index) => (
-                    <button
-                      type="button"
-                      key={frame.commandId}
-                      className="unit-frame-thumb"
-                      aria-pressed={index === currentIndex}
-                      aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
-                      onClick={() => setActive(index)}
-                    >
-                      {frameUnavailable(frame.url) ? (
-                        <span className="unit-frame-thumb-missing" aria-hidden="true">
-                          ×
-                        </span>
-                      ) : (
-                        <img
-                          src={frame.url}
-                          alt=""
-                          onError={() =>
-                            setBroken((previous) => ({ ...previous, [frame.url]: true }))
-                          }
-                        />
-                      )}
-                      <span>{index + 1}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <figcaption>
-                {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
-                {currentIndex + 1} 张
-              </figcaption>
-            </>
-          ) : (
-            <>
-              <div className="unit-frame-empty">
-                <span>{mineLabel}</span>
-                <p>{emptyHint}</p>
-              </div>
-              <figcaption>{mineLabel}</figcaption>
-            </>
-          )}
-        </figure>
+                <figcaption>{mineLabel}</figcaption>
+              </>
+            )}
+          </figure>
+        )}
         {compare.references.map((reference) => (
           <figure className="unit-frame course-sheet" key={reference.image}>
             <img src={imageForSlide(reference.image)} alt={`名作 · 课件第 ${reference.slide} 页`} />
             <figcaption>名作 · 课件第 {reference.slide} 页</figcaption>
           </figure>
         ))}
-        {compare.references.length === 0 && (
+        {compare.references.length === 0 && !hasDemonstrations && (
           <figure className="unit-frame course-sheet">
             <div className="unit-frame-empty">
               <span>名作</span>
@@ -264,6 +310,22 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           </figure>
         )}
       </div>
+      {hasDemonstrations && (
+        <section className="unit-demonstrations" aria-labelledby="unit-demonstrations-title">
+          <h3 id="unit-demonstrations-title">Blender 示范 · 三个观察位置</h3>
+          <div className="unit-compare-grid">
+            {demonstrations.map((demonstration) => (
+              <figure className="unit-frame course-sheet" key={demonstration.image}>
+                <img
+                  src={imageForCourseImage(demonstration.image)}
+                  alt={`Blender 示范 · ${demonstration.title}`}
+                />
+                <figcaption>{demonstration.title}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
       {zoomed && current && !frameUnavailable(current.url) && (
         <div
           className="frame-lightbox"
@@ -361,18 +423,23 @@ export function UnitPage({
   const [progress, setProgress] = useState<Progress | undefined>();
   const [toolSkillId, setToolSkillId] = useState<string>();
   const toolShown = useRef(false);
+  // 画室与构图按 lessonId 分槽保存练习；「比」要读这一关自己的尝试，不能读默认槽。
+  const usesLessonSlot = unit?.id === "studio" || unit?.id === "composition";
+  const [activeLessonId, setActiveLessonId] = useState<string | undefined>(
+    unit?.steps?.do?.[0]?.level,
+  );
 
   // 进入单元与每次切到「比」时重新取画面：检查发生在「做」步，
   // 若不刷新，「比」页会停在进入单元时的旧 frames，无法与本次检查对齐。
   useEffect(() => {
     let active = true;
-    void loadProgress().then((value) => {
+    void loadProgress(usesLessonSlot ? activeLessonId : undefined).then((value) => {
       if (active) setProgress(value);
     });
     return () => {
       active = false;
     };
-  }, [step === "compare"]);
+  }, [step === "compare", activeLessonId, usesLessonSlot]);
 
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";
@@ -397,6 +464,7 @@ export function UnitPage({
 
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
+  const studioLevel = unit.id === "studio" || unit.id === "composition";
 
   return (
     <main className="blender-course unit-page">
@@ -437,6 +505,8 @@ export function UnitPage({
             <h2 id="unit-do-title">做 · 在 Blender 里回答画面问题</h2>
             {liveLevel ? (
               <LiveShadowLevel sound={false} onSaved={() => undefined} />
+            ) : studioLevel ? (
+              <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
             ) : hasLevels ? (
               <p className="course-note">实练正在接入，请先用准备工具页完成连接。</p>
             ) : (

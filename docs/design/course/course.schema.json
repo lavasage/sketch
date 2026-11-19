@@ -30,7 +30,11 @@
       "items": {
         "type": "object",
         "required": ["id", "title"],
-        "properties": { "id": { "$ref": "#/definitions/id" }, "title": { "type": "string" } }
+        "properties": {
+          "id": { "$ref": "#/definitions/id" },
+          "title": { "type": "string" },
+          "image": { "type": "string" }
+        }
       }
     },
     "units": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/unit" } },
@@ -108,6 +112,17 @@
           "properties": {
             "mine": { "enum": ["three-views", "camera-frame"] },
             "prompt": { "type": "string" },
+            "demonstrations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["image", "title"],
+                "properties": {
+                  "image": { "type": "string" },
+                  "title": { "type": "string" }
+                }
+              }
+            },
             "references": {
               "type": "array",
               "items": {

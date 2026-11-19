@@ -1,4 +1,4 @@
-import { classroomStatus, requestLocal } from "../blender-classroom-live";
+import { requestLocal } from "../blender-classroom-live";
 import { furthestStage, units } from "./course-data";
 
 /** 连接器未就绪时全部返回空账本，页面按「未掌握」的淡线轮廓渲染。 */
@@ -63,11 +63,8 @@ async function loadLedger(): Promise<LedgerEntry[]> {
   }
 }
 
-async function loadMyFrames(
-  status: Awaited<ReturnType<typeof classroomStatus>>,
-): Promise<FrameView[]> {
+async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]> {
   try {
-    const attemptId = status.attempt?.attemptId;
     if (!attemptId) return [];
     const response = await fetch(`${localApi}/attempts/${encodeURIComponent(attemptId)}/frames`, {
       signal: AbortSignal.timeout(2500),
@@ -128,9 +125,18 @@ async function loadPassedLessons(): Promise<string[]> {
   }
 }
 
-export async function loadProgress(): Promise<Progress> {
+export async function loadProgress(lessonId?: string): Promise<Progress> {
   // 先做一次连接探测；连接器不在时不再发出后续请求，避免控制台反复报错。
-  const status = await classroomStatus().catch(() => undefined);
+  // 带 lessonId 时读该关卡槽位的当前练习，「比」页才看得到这一关自己的画面。
+  let status: { attempt?: { attemptId?: string } | null } | undefined;
+  try {
+    await requestLocal("/browser/session", {});
+    status = await requestLocal<{ attempt?: { attemptId?: string } | null }>(
+      lessonId ? `/status?lessonId=${encodeURIComponent(lessonId)}` : "/status",
+    );
+  } catch {
+    status = undefined;
+  }
   if (!status) {
     return {
       completedUnits: [],
@@ -141,9 +147,10 @@ export async function loadProgress(): Promise<Progress> {
       passedLessons: [],
     };
   }
+  const attemptId = status.attempt?.attemptId;
   const [ledger, frames, passedLessons] = await Promise.all([
     loadLedger(),
-    loadMyFrames(status),
+    loadMyFrames(attemptId),
     loadPassedLessons(),
   ]);
   const passed = new Set(passedLessons);
