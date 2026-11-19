@@ -597,11 +597,13 @@ def main():
     options = args()
     out_dir = os.path.abspath(options["out"])
     os.makedirs(out_dir, exist_ok=True)
+    width = int(options.get("width", 1200))
+    height = int(options.get("height", 900))
     others = []
     if options["set"] in ("stages", "all"):
-        others.append(render_stages(out_dir))
+        others.append(render_stages(out_dir, width, height))
     if options["set"] in ("composition", "all"):
-        others.append(render_composition(out_dir))
+        others.append(render_composition(out_dir, width, height))
     print("RENDER_JSON_BEGIN")
     print(json.dumps(others, ensure_ascii=False))
     print("RENDER_JSON_END")
