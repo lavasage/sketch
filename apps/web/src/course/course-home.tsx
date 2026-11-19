@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { courseTitle, nextUnit, units } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
 import { StillLife } from "./still-life";
+import { CourseTopbarHome } from "./topbar";
 import "./course-page.css";
 
 function pagesLabel(slides: readonly number[]) {
@@ -40,12 +41,7 @@ export function CourseHome() {
 
   return (
     <main className="blender-course course-home">
-      <header className="course-header">
-        <span className="course-brand">{courseTitle}</span>
-        <nav aria-label="课程导航">
-          <a href="#prepare">准备工具</a>
-        </nav>
-      </header>
+      <CourseTopbarHome />
 
       <div className="course-spread">
         <section className="course-drawing course-sheet" aria-labelledby="course-title">

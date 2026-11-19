@@ -34,6 +34,68 @@
   text-underline-offset: 0.23em;
 }
 
+/* P0-32 顶栏图标：视觉图形 28px，交互目标不小于 44×44px。
+   左侧画架+箭头回工作室，右侧视口+插头进准备页；hover 与键盘 focus 都出提示。 */
+.course-header-links {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.topbar-icon-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  border-radius: 4px;
+  text-decoration: none;
+}
+.topbar-icon-link img {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.topbar-back-arrow {
+  color: var(--pencil-2b);
+  font-size: 18px;
+  line-height: 1;
+}
+.topbar-icon-link:hover {
+  background: var(--pencil-2h);
+  text-decoration: none;
+}
+.topbar-icon-link:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 2px;
+}
+.topbar-icon-link::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+  color: var(--pencil-8b);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.topbar-icon-link:hover::after,
+.topbar-icon-link:focus-visible::after {
+  opacity: 1;
+}
+
 .course-spread {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);

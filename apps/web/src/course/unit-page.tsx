@@ -15,6 +15,7 @@ import { loadProgress, skillStatus, type Progress } from "./progress";
 import { Observation } from "./observation";
 import { StudioLevel } from "./studio-level";
 import { StillLife } from "./still-life";
+import { CourseTopbarUnit } from "./topbar";
 import { ToolCard } from "./tool-tray";
 import type { LessonId } from "../i18n/blender-zh-CN";
 
@@ -594,12 +595,7 @@ export function UnitPage({
 
   return (
     <main className="blender-course unit-page">
-      <header className="course-header">
-        <a href="#/">← 素描场景</a>
-        <nav aria-label="单元导航">
-          <a href="#prepare">准备工具</a>
-        </nav>
-      </header>
+      <CourseTopbarUnit />
 
       {/* 目录式页签只展示进度：按作画顺序列单元，标当前与已完成；实际操作仍由五步承担。 */}
       <nav className="unit-directory-tabs" aria-label="课程单元进度">
