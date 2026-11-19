@@ -49,6 +49,7 @@ import {
   isAcceptedProtocolVersion,
   parseCapabilityEvents,
   parseFrameReport,
+  parseHomeworkBody,
   reject,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
@@ -59,7 +60,13 @@ import {
   summarize as summarizeCapabilities,
 } from "./capability-ledger.ts";
 import { serveStatic } from "./static.ts";
-import { StateStore, type AttemptRecord, type CommandRecord, type FrameRecord } from "./store.ts";
+import {
+  StateStore,
+  type AttemptRecord,
+  type CommandRecord,
+  type FrameRecord,
+  type HomeworkRecord,
+} from "./store.ts";
 
 /** 心跳间隔 2 秒，超过 8 秒视为失联。 */
 const HEARTBEAT_TIMEOUT_MS = 8_000;
@@ -614,6 +621,26 @@ export class Connector {
         return;
       }
 
+      if (segments.length === 3 && segments[2] === "homework" && method === "POST") {
+        const body = asBody(await this.readBody(request));
+        const archived = await this.archiveHomework(attempt, body);
+        this.sendJson(response, archived.status, archived.view);
+        return;
+      }
+
+      if (segments.length === 3 && segments[2] === "homework" && method === "GET") {
+        this.sendJson(response, 200, {
+          attemptId: attempt.attemptId,
+          homework: await this.homeworkViews(
+            Object.values(this.store.read().homework).filter(
+              (homework) => homework.attemptId === attempt.attemptId,
+            ),
+          ),
+        });
+        await this.touchSession(sessionId);
+        return;
+      }
+
       if (segments.length === 3 && segments[2] === "submissions" && method === "POST") {
         const body = asBody(await this.readBody(request));
         const command = await this.enqueueSubmission(attempt, body);
@@ -656,6 +683,45 @@ export class Connector {
 
       if (segments.length === 3 && segments[2] === "file" && method === "GET") {
         await this.sendSubmissionFile(response, submission.submissionId);
+        return;
+      }
+    }
+
+    if (segments[0] === "homework" && segments.length <= 3 && method === "GET") {
+      if (segments.length === 1) {
+        const lessonId = url.searchParams.get("lessonId");
+        if (lessonId === null) {
+          fail(400, "invalid_request", "按关卡查作业要带 lessonId。");
+        }
+        if (lessonTemplates[lessonId] === undefined) {
+          fail(400, "invalid_request", "没有这门课的作业列表。");
+        }
+        // 按关卡跨练习汇总：学生换过练习、重开过副本，同一关的作业仍是同一条线。
+        this.sendJson(response, 200, {
+          lessonId,
+          homework: await this.homeworkViews(
+            Object.values(this.store.read().homework).filter(
+              (homework) => homework.lessonId === lessonId,
+            ),
+          ),
+        });
+        await this.touchSession(sessionId);
+        return;
+      }
+
+      const homeworkId = segments[1] ?? "";
+      if (!isUuid(homeworkId)) fail(404, "homework_not_found", "没有这条作业。");
+      const homework = this.store.read().homework[homeworkId];
+      if (!homework) fail(404, "homework_not_found", "没有这条作业。");
+
+      if (segments.length === 2) {
+        this.sendJson(response, 200, await this.homeworkView(homework));
+        await this.touchSession(sessionId);
+        return;
+      }
+
+      if (segments[2] === "image.png") {
+        await this.sendHomeworkFile(response, homework);
         return;
       }
     }
@@ -1911,6 +1977,189 @@ export class Connector {
     const info = await stat(filePath).catch(() => null);
     if (info === null || !info.isFile() || info.size === 0) {
       fail(404, "frame_not_found", "这张画面已不在本机。");
+    }
+    response.writeHead(200, {
+      "Content-Type": "image/png",
+      "Content-Length": String(info.size),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    createReadStream(filePath).pipe(response);
+  }
+
+  // ----------------------------------------------------------------- 作业归档（第 7 节）
+
+  /**
+   * 一条作业归到哪一关。
+   *
+   * 权威是练习自己的 `lessonId`（创建练习时就定下）；请求里给的 `lessonId` 只用来对账，
+   * 对不上就是「错关卡的作业」，宁可拒绝也不要挂到别的关下面。v0.1 老流程开的练习
+   * 没有关卡标识，那时只有明暗课，按 `light` 认。
+   */
+  private homeworkLesson(attempt: AttemptRecord, requested: string | undefined): string {
+    const own = attempt.lessonId ?? null;
+    if (requested === undefined) {
+      if (own === null) fail(400, "invalid_request", "这份练习没有关卡标识，归档要带 lessonId。");
+      return own;
+    }
+    const lesson = lessonTemplates[requested];
+    if (lesson === undefined) fail(400, "invalid_request", "没有这个关卡。");
+    if (own !== null && own !== requested) {
+      fail(409, "receipt_conflict", `这份练习是 ${own}，不是 ${requested}。`);
+    }
+    if (own === null && lesson.unit !== this.attemptUnit(attempt)) {
+      fail(409, "receipt_conflict", `这条回执不属于「${lesson.unit}」单元。`);
+    }
+    return requested;
+  }
+
+  /** 这份练习属于哪个单元；没有关卡标识的老练习按 v0.1 的明暗课算。 */
+  private attemptUnit(attempt: AttemptRecord): UnitName {
+    const lesson = attempt.lessonId === undefined ? null : lessonTemplates[attempt.lessonId];
+    return lesson?.unit ?? "light";
+  }
+
+  /**
+   * 归档一条作业。
+   *
+   * 顺序按 Leader 的裁决：**先**校验这条回执是同一练习、同一关卡的成功检查，
+   * **再**去找它关联的那张图。合法缺图照常建档、成绩不丢；错练习或错关卡的回执拒绝。
+   */
+  private async archiveHomework(
+    attempt: AttemptRecord,
+    body: Record<string, unknown>,
+  ): Promise<{ status: number; view: Record<string, unknown> }> {
+    const request = parseHomeworkBody(body);
+    const state = this.store.read();
+
+    const existing = state.homework[request.homeworkId];
+    if (existing) {
+      if (existing.attemptId !== attempt.attemptId) {
+        fail(409, "request_conflict", "这个作业号已经用在别的练习上。");
+      }
+      // 同一 ID 重试：原样回同一条，不再复制第二张图。
+      return { status: 201, view: await this.homeworkView(existing) };
+    }
+
+    const lessonId = this.homeworkLesson(attempt, request.lessonId);
+
+    const command = state.commands[request.commandId];
+    if (!command) fail(404, "command_not_found", "没有这次检查。");
+    if (command.attemptId !== attempt.attemptId) {
+      fail(409, "receipt_conflict", "这条回执不是这份练习的检查。");
+    }
+    if (command.type !== "read_scene" && command.type !== "capture_view") {
+      fail(400, "invalid_request", "只有「检查」的回执能存成作业。");
+    }
+    if (command.state !== "succeeded") {
+      fail(409, "receipt_conflict", "这次检查还没有成功回执，等结果出来再存。");
+    }
+
+    // 一次检查只归档一次：换一个 homeworkId 再来，就是重复归档。
+    const replay = Object.values(state.homework).find(
+      (item) => item.attemptId === attempt.attemptId && item.commandId === request.commandId,
+    );
+    if (replay) {
+      fail(409, "request_conflict", `这次检查已经存过作业了（${replay.homeworkId}）。`);
+    }
+
+    // 回执通过了，再找它关联的那张图；没有照常建档。
+    const frame = attempt.frames.find((item) => item.commandId === request.commandId) ?? null;
+    let imagePath: string | null = null;
+    let image: { width: number; height: number; bytes: number } | null = null;
+    if (frame) {
+      const target = this.homeworkImagePath(attempt.attemptId, request.homeworkId);
+      const copied = await mkdir(dirname(target), { recursive: true })
+        .then(() => copyFile(frame.filePath, target))
+        .then(() => true)
+        .catch(() => false);
+      if (copied) {
+        imagePath = target;
+        image = { width: frame.width, height: frame.height, bytes: frame.bytes };
+      } else {
+        // 检查图可能已被轮转删掉：作业照建，只是没有画面。
+        await rm(target, { force: true }).catch(() => undefined);
+      }
+    }
+
+    const record: HomeworkRecord = {
+      homeworkId: request.homeworkId,
+      attemptId: attempt.attemptId,
+      lessonId,
+      commandId: request.commandId,
+      score: request.score,
+      stars: request.stars ?? null,
+      passed: request.passed,
+      savedAt: iso(this.hooks.now()),
+      imagePath,
+      imageWidth: image?.width ?? null,
+      imageHeight: image?.height ?? null,
+      imageBytes: image?.bytes ?? null,
+    };
+    await this.store.mutate((next) => {
+      next.homework[record.homeworkId] = record;
+    });
+    return { status: 201, view: await this.homeworkView(record) };
+  }
+
+  /**
+   * 作业图独立留在 `homework/<attemptId>/<homeworkId>.png`，不参与检查图那 12 张的轮转。
+   * 键用网页给的 `homeworkId`，同一 ID 重试覆盖同一份，不会堆出第二张。
+   */
+  private homeworkImagePath(attemptId: string, homeworkId: string): string {
+    return join(this.options.dataDir, "homework", attemptId, `${homeworkId}.png`);
+  }
+
+  /** 一条作业的对外视图。图在不在每次都看盘：学生手工清掉后要显示 `missing`，不能报 ready。 */
+  private async homeworkView(record: HomeworkRecord): Promise<Record<string, unknown>> {
+    const info = record.imagePath === null ? null : await stat(record.imagePath).catch(() => null);
+    const ready = info !== null && info.isFile() && info.size > 0;
+    let width = record.imageWidth;
+    let height = record.imageHeight;
+    if (ready && (width === null || height === null) && record.imagePath !== null) {
+      const size = await this.readPngSize(record.imagePath);
+      width = size?.width ?? null;
+      height = size?.height ?? null;
+    }
+    return {
+      homeworkId: record.homeworkId,
+      attemptId: record.attemptId,
+      lessonId: record.lessonId,
+      commandId: record.commandId,
+      score: record.score,
+      ...(record.stars === null ? {} : { stars: record.stars }),
+      passed: record.passed,
+      savedAt: record.savedAt,
+      imageState: ready ? "ready" : "missing",
+      image: ready
+        ? {
+            url: `/local-blender/v1/homework/${record.homeworkId}/image.png`,
+            width: width ?? 0,
+            height: height ?? 0,
+            bytes: info.size,
+          }
+        : null,
+    };
+  }
+
+  /** 「我的作业」统一倒序：`savedAt` 相同（同一毫秒）时后归档的排前面。 */
+  private async homeworkViews(records: HomeworkRecord[]): Promise<Record<string, unknown>[]> {
+    const ordered = records
+      .map((record, index) => ({ record, index }))
+      .sort((left, right) => {
+        const delta = Date.parse(right.record.savedAt) - Date.parse(left.record.savedAt);
+        return delta !== 0 ? delta : right.index - left.index;
+      });
+    const views: Record<string, unknown>[] = [];
+    for (const item of ordered) views.push(await this.homeworkView(item.record));
+    return views;
+  }
+
+  private async sendHomeworkFile(response: ServerResponse, record: HomeworkRecord): Promise<void> {
+    const filePath = record.imagePath;
+    const info = filePath === null ? null : await stat(filePath).catch(() => null);
+    if (filePath === null || info === null || !info.isFile() || info.size === 0) {
+      fail(404, "homework_image_not_found", "这条作业的画面已不在本机。");
     }
     response.writeHead(200, {
       "Content-Type": "image/png",

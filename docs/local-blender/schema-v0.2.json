@@ -100,6 +100,8 @@
             "command_not_found",
             "submission_not_found",
             "frame_not_found",
+            "homework_not_found",
+            "homework_image_not_found",
             "request_conflict",
             "extension_busy",
             "attempt_not_connected",
@@ -1785,6 +1787,149 @@
         "capturedAt": {
           "type": "string",
           "format": "date-time"
+        }
+      }
+    },
+    "homeworkArchiveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["homeworkId", "commandId", "score", "passed"],
+      "properties": {
+        "homeworkId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "stars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "passed": {
+          "type": "boolean"
+        }
+      }
+    },
+    "homeworkImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "width", "height", "bytes"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^/local-blender/v1/homework/[0-9a-f-]{36}/image\\.png$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "homework": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "homeworkId",
+        "attemptId",
+        "lessonId",
+        "commandId",
+        "score",
+        "passed",
+        "savedAt",
+        "imageState",
+        "image"
+      ],
+      "properties": {
+        "homeworkId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "attemptId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "commandId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "stars": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "savedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "imageState": {
+          "enum": ["ready", "missing"]
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/definitions/homeworkImage"
+            }
+          ]
+        }
+      }
+    },
+    "homeworkList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["homework"],
+      "properties": {
+        "attemptId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "homework": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/definitions/homework"
+          }
         }
       }
     }

@@ -426,6 +426,122 @@ async function main(): Promise<void> {
     }
     checked += 1;
 
+    // 作业归档（第 7 节）：先认回执再找图；同一 ID 幂等；缺图与错关卡都验一遍。
+    const homeworkId = "a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1";
+    const archived = (await check(
+      "归档作业",
+      "homework",
+      await call("POST", `${attemptPath}/homework`, {
+        homeworkId,
+        commandId: framing.command.commandId,
+        lessonId: "light-01-shadow-tile",
+        score: 0.8,
+        stars: 2,
+        passed: true,
+      }),
+    )) as { homeworkId: string; imageState: string; savedAt: string };
+    if (archived.imageState !== "ready") {
+      failures.push(`归档后画面状态应为 ready，实际 ${archived.imageState}。`);
+    }
+    const replayed = (await check(
+      "重发同一作业号",
+      "homework",
+      await call("POST", `${attemptPath}/homework`, {
+        homeworkId,
+        commandId: framing.command.commandId,
+        lessonId: "light-01-shadow-tile",
+        score: 0.8,
+        stars: 2,
+        passed: true,
+      }),
+    )) as { savedAt: string };
+    if (replayed.savedAt !== archived.savedAt) failures.push("同一作业号重试没有回同一条作业。");
+
+    await check("按练习列作业", "homeworkList", await call("GET", `${attemptPath}/homework`));
+    await check(
+      "按关卡列作业",
+      "homeworkList",
+      await call("GET", "/homework?lessonId=light-01-shadow-tile"),
+    );
+    await check("作业详情", "homework", await call("GET", `/homework/${homeworkId}`));
+    const homeworkImage = await fetch(`${base}/local-blender/v1/homework/${homeworkId}/image.png`, {
+      headers: { cookie },
+    });
+    const homeworkBytes = Buffer.from(await homeworkImage.arrayBuffer());
+    if (homeworkImage.status !== 200 || homeworkBytes.length !== png.length) {
+      failures.push(
+        `作业取图应回 200 且与检查图同字节，实际 ${homeworkImage.status}、${homeworkBytes.length} 字节。`,
+      );
+    }
+    checked += 1;
+
+    // 合法缺图：没出图的检查也建档，成绩保留、图状态 missing。
+    const missingCheckId = "b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2";
+    await check(
+      "排队无图检查",
+      "command",
+      await call("POST", `${attemptPath}/commands`, {
+        commandId: missingCheckId,
+        type: "read_scene",
+      }),
+    );
+    const noFrame = (await check(
+      "取无图检查指令",
+      "extensionPollResponse",
+      await call("POST", "/extension/poll", { protocolVersion: "0.2", instanceId, document }),
+    )) as { command: { commandId: string; leaseId: string } };
+    await check(
+      "无图检查回执",
+      "accepted",
+      await call("POST", "/extension/receipts", {
+        protocolVersion: "0.2",
+        instanceId,
+        sessionId: attempt.sessionId,
+        attemptId: attempt.attemptId,
+        templateId: "light",
+        templateVersion: 1,
+        commandId: noFrame.command.commandId,
+        leaseId: noFrame.command.leaseId,
+        document,
+        type: "read_scene",
+        outcome: "succeeded",
+        result: { snapshot: { ...movedSnapshot, capturedAt: new Date().toISOString() } },
+      }),
+    );
+    const missingId = "b3b3b3b3-b3b3-4b3b-8b3b-b3b3b3b3b3b3";
+    const missing = (await check(
+      "归档缺图作业",
+      "homework",
+      await call("POST", `${attemptPath}/homework`, {
+        homeworkId: missingId,
+        commandId: noFrame.command.commandId,
+        lessonId: "light-01-shadow-tile",
+        score: 0.35,
+        passed: false,
+      }),
+    )) as { imageState: string; image: unknown };
+    if (missing.imageState !== "missing" || missing.image !== null) {
+      failures.push(`缺图作业应标 missing 且 image 为 null，实际 ${missing.imageState}。`);
+    }
+    await check(
+      "缺图作业取图",
+      "errorResponse",
+      await call("GET", `/homework/${missingId}/image.png`),
+    );
+
+    // 错关卡：画室的作业不能挂到明暗关。
+    await check(
+      "错关卡拒绝归档",
+      "errorResponse",
+      await call("POST", `${attemptPath}/homework`, {
+        homeworkId: "c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3",
+        commandId: noFrame.command.commandId,
+        lessonId: "studio-01-walk-around",
+        score: 1,
+        passed: true,
+      }),
+    );
+
     const submitId = "66666666-6666-4666-8666-666666666666";
     await check(
       "排队提交",

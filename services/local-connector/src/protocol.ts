@@ -29,6 +29,8 @@ export type ErrorCode =
   | "command_not_found"
   | "submission_not_found"
   | "frame_not_found"
+  | "homework_not_found"
+  | "homework_image_not_found"
   | "request_conflict"
   | "extension_busy"
   | "attempt_not_connected"
@@ -440,6 +442,8 @@ export const statusByCode: Partial<Record<ErrorCode, number>> = {
   attempt_not_found: 404,
   command_not_found: 404,
   submission_not_found: 404,
+  homework_not_found: 404,
+  homework_image_not_found: 404,
   request_conflict: 409,
   extension_busy: 409,
   attempt_not_connected: 409,
@@ -482,6 +486,58 @@ export function isAcceptedProtocolVersion(value: unknown): value is AcceptedProt
 
 export function isCapabilityId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && capabilityIdPattern.test(value);
+}
+
+// ----------------------------------------------------------------- 作业归档 v0.2 第 7 节
+
+/**
+ * 网页归档一条作业时报的字段（协议 v0.2 第 7 节）。
+ *
+ * 只报「哪一次检查、多少分、归到哪一关」，**不带任何画面**：图片由连接器按
+ * `commandId` 从本机检查图里另存一份。`lessonId` 可省略，省略时按这份练习自己的关卡。
+ */
+export interface HomeworkBody {
+  homeworkId: string;
+  commandId: string;
+  lessonId?: string;
+  score: number;
+  stars?: number;
+  passed: boolean;
+}
+
+/**
+ * 校验归档请求体。分数用 0–1 的比例（进度条与星级同源），星数是可选的 0–5 整数。
+ * 宁可拒绝一份写错的请求，也不要在本机留下一条对不上成绩的作业。
+ */
+export function parseHomeworkBody(value: unknown): HomeworkBody {
+  const body = asBody(value);
+  const homeworkId = requireUuid(body, "homeworkId");
+  const commandId = requireUuid(body, "commandId");
+  const score = body["score"];
+  if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1) {
+    fail(400, "invalid_request", "字段 score 必须是 0–1 之间的数。");
+  }
+  const stars = body["stars"];
+  if (
+    stars !== undefined &&
+    (typeof stars !== "number" || !Number.isInteger(stars) || stars < 0 || stars > 5)
+  ) {
+    fail(400, "invalid_request", "字段 stars 必须是 0–5 的整数。");
+  }
+  const passed = body["passed"];
+  if (typeof passed !== "boolean") fail(400, "invalid_request", "字段 passed 必须是布尔值。");
+  const lessonId = body["lessonId"];
+  if (lessonId !== undefined && (typeof lessonId !== "string" || lessonId === "")) {
+    fail(400, "invalid_request", "字段 lessonId 必须是非空字符串。");
+  }
+  return {
+    homeworkId,
+    commandId,
+    score,
+    passed,
+    ...(lessonId === undefined ? {} : { lessonId }),
+    ...(stars === undefined ? {} : { stars }),
+  };
 }
 
 /**

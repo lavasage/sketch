@@ -6,7 +6,8 @@
     "列表里的 commandId 就是那次 read_scene 的指令 ID；result.frame 只出现在扩展回执里，网页读的指令视图只有 snapshot。",
     "第 5 条取图返回二进制 PNG，样例里只写状态与响应头，不放图体。",
     "第 11、12 条是 v0.2 的可选 lessonId：关卡 ID 决定打开哪份副本，回执里的 unit 说明是哪个单元；不认的关卡回 404，不拿别的单元的副本顶替。",
-    "第 13–18 条是 v0.2 第 6 节「拍一张」：每个回执只对应一个观察位置，连接器按回执 ID（commandId）去重；练习视图与 /status 都带 views，画面与观察来自同一次调用。"
+    "第 13–18 条是 v0.2 第 6 节「拍一张」：每个回执只对应一个观察位置，连接器按回执 ID（commandId）去重；练习视图与 /status 都带 views，画面与观察来自同一次调用。",
+    "第 19–30 条是 v0.2 第 7 节「作业归档」：先确认回执是同一练习、同一关卡的成功检查，再复制那张检查图；同一 homeworkId 幂等，同一 commandId 只归档一次；合法缺图标 missing，错练习或错关卡的回执拒绝；「我的作业」按关卡跨 attemptId 倒序。"
   ],
   "cases": [
     {
@@ -761,6 +762,386 @@
                 "viewPerspective": "PERSP"
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "archive-homework",
+      "actor": "browser",
+      "note": "主动检查拿到分数后归档一条作业；连接器按 commandId 把那张检查图复制成独立的作业图。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "lessonId": "studio-01-walk-around",
+          "score": 0.87,
+          "stars": 2,
+          "passed": true
+        }
+      },
+      "response": {
+        "status": 201,
+        "definition": "homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+          "attemptId": "44ca3000-0700-4000-8000-000000000019",
+          "lessonId": "studio-01-walk-around",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "score": 0.87,
+          "stars": 2,
+          "passed": true,
+          "savedAt": "2026-11-19T08:05:00.000Z",
+          "imageState": "ready",
+          "image": {
+            "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
+            "width": 1200,
+            "height": 680,
+            "bytes": 386920
+          }
+        }
+      }
+    },
+    {
+      "name": "archive-homework-idempotent-retry",
+      "actor": "browser",
+      "note": "同一个 homeworkId 重试是幂等的：还回同一条，不复制第二张图，也不新增一条作业。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "lessonId": "studio-01-walk-around",
+          "score": 0.87,
+          "stars": 2,
+          "passed": true
+        }
+      },
+      "response": {
+        "status": 201,
+        "definition": "homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+          "attemptId": "44ca3000-0700-4000-8000-000000000019",
+          "lessonId": "studio-01-walk-around",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "score": 0.87,
+          "stars": 2,
+          "passed": true,
+          "savedAt": "2026-11-19T08:05:00.000Z",
+          "imageState": "ready",
+          "image": {
+            "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
+            "width": 1200,
+            "height": 680,
+            "bytes": 386920
+          }
+        }
+      }
+    },
+    {
+      "name": "archive-homework-without-image",
+      "actor": "browser",
+      "note": "回执合法但那次检查没出图：照常建档、成绩保留，imageState 标 missing，image 为 null。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000042",
+          "commandId": "44ca3000-0700-4000-8000-000000000033",
+          "lessonId": "studio-01-walk-around",
+          "score": 0.4,
+          "stars": 1,
+          "passed": false
+        }
+      },
+      "response": {
+        "status": 201,
+        "definition": "homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000042",
+          "attemptId": "44ca3000-0700-4000-8000-000000000019",
+          "lessonId": "studio-01-walk-around",
+          "commandId": "44ca3000-0700-4000-8000-000000000033",
+          "score": 0.4,
+          "stars": 1,
+          "passed": false,
+          "savedAt": "2026-11-19T08:06:00.000Z",
+          "imageState": "missing",
+          "image": null
+        }
+      }
+    },
+    {
+      "name": "archive-homework-rejects-other-lesson",
+      "actor": "browser",
+      "note": "回执来自别的关卡：练习是画室，作业却说是构图，先认回执时就拒绝（错关卡）。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000043",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "lessonId": "composition-01-how-big",
+          "score": 1,
+          "passed": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "receipt_conflict",
+            "message": "这份练习是 studio-01-walk-around，不是 composition-01-how-big。"
+          }
+        }
+      }
+    },
+    {
+      "name": "archive-homework-rejects-other-exercise",
+      "actor": "browser",
+      "note": "回执属于另一份练习（别的 attemptId）：先认回执、再找图，这条在第一步就被拒。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000020/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000044",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "lessonId": "studio-01-walk-around",
+          "score": 1,
+          "passed": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "receipt_conflict",
+            "message": "这条回执不是这份练习的检查。"
+          }
+        }
+      }
+    },
+    {
+      "name": "archive-homework-rejects-duplicate-receipt",
+      "actor": "browser",
+      "note": "同一次检查换个 homeworkId 再来，就是重复归档；一个回执只对应一条作业。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000045",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "lessonId": "studio-01-walk-around",
+          "score": 0.87,
+          "stars": 2,
+          "passed": true
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "request_conflict",
+            "message": "这次检查已经存过作业了（44ca3000-0700-4000-8000-000000000041）。"
+          }
+        }
+      }
+    },
+    {
+      "name": "list-homework-by-attempt",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework"
+      },
+      "response": {
+        "status": 200,
+        "definition": "homeworkList",
+        "body": {
+          "attemptId": "44ca3000-0700-4000-8000-000000000019",
+          "homework": [
+            {
+              "homeworkId": "44ca3000-0700-4000-8000-000000000042",
+              "attemptId": "44ca3000-0700-4000-8000-000000000019",
+              "lessonId": "studio-01-walk-around",
+              "commandId": "44ca3000-0700-4000-8000-000000000033",
+              "score": 0.4,
+              "stars": 1,
+              "passed": false,
+              "savedAt": "2026-11-19T08:06:00.000Z",
+              "imageState": "missing",
+              "image": null
+            },
+            {
+              "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+              "attemptId": "44ca3000-0700-4000-8000-000000000019",
+              "lessonId": "studio-01-walk-around",
+              "commandId": "44ca3000-0700-4000-8000-000000000031",
+              "score": 0.87,
+              "stars": 2,
+              "passed": true,
+              "savedAt": "2026-11-19T08:05:00.000Z",
+              "imageState": "ready",
+              "image": {
+                "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
+                "width": 1200,
+                "height": 680,
+                "bytes": 386920
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "list-homework-by-lesson",
+      "actor": "browser",
+      "note": "「我的作业」按关卡看：跨同一关卡的 attemptId 汇总，按 savedAt 倒序；重开练习后的旧作业仍在。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/homework?lessonId=studio-01-walk-around"
+      },
+      "response": {
+        "status": 200,
+        "definition": "homeworkList",
+        "body": {
+          "lessonId": "studio-01-walk-around",
+          "homework": [
+            {
+              "homeworkId": "44ca3000-0700-4000-8000-000000000042",
+              "attemptId": "44ca3000-0700-4000-8000-000000000019",
+              "lessonId": "studio-01-walk-around",
+              "commandId": "44ca3000-0700-4000-8000-000000000033",
+              "score": 0.4,
+              "stars": 1,
+              "passed": false,
+              "savedAt": "2026-11-19T08:06:00.000Z",
+              "imageState": "missing",
+              "image": null
+            },
+            {
+              "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+              "attemptId": "44ca3000-0700-4000-8000-000000000019",
+              "lessonId": "studio-01-walk-around",
+              "commandId": "44ca3000-0700-4000-8000-000000000031",
+              "score": 0.87,
+              "stars": 2,
+              "passed": true,
+              "savedAt": "2026-11-19T08:05:00.000Z",
+              "imageState": "ready",
+              "image": {
+                "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
+                "width": 1200,
+                "height": 680,
+                "bytes": 386920
+              }
+            },
+            {
+              "homeworkId": "44ca3000-0700-4000-8000-000000000040",
+              "attemptId": "44ca3000-0700-4000-8000-000000000020",
+              "lessonId": "studio-01-walk-around",
+              "commandId": "44ca3000-0700-4000-8000-000000000030",
+              "score": 1,
+              "stars": 3,
+              "passed": true,
+              "savedAt": "2026-11-19T07:40:00.000Z",
+              "imageState": "ready",
+              "image": {
+                "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000040/image.png",
+                "width": 1200,
+                "height": 680,
+                "bytes": 371204
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "get-homework-detail",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041"
+      },
+      "response": {
+        "status": 200,
+        "definition": "homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000041",
+          "attemptId": "44ca3000-0700-4000-8000-000000000019",
+          "lessonId": "studio-01-walk-around",
+          "commandId": "44ca3000-0700-4000-8000-000000000031",
+          "score": 0.87,
+          "stars": 2,
+          "passed": true,
+          "savedAt": "2026-11-19T08:05:00.000Z",
+          "imageState": "ready",
+          "image": {
+            "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
+            "width": 1200,
+            "height": 680,
+            "bytes": 386920
+          }
+        }
+      }
+    },
+    {
+      "name": "fetch-homework-image",
+      "actor": "browser",
+      "note": "作业图独立留在本机，不参与检查图那 12 张的轮转；样例里只写状态与响应头，不放图体。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "image/png",
+          "cache-control": "no-store"
+        }
+      }
+    },
+    {
+      "name": "fetch-homework-image-missing",
+      "actor": "browser",
+      "note": "缺图时分数照留，取图回 404；网页按 imageState 显示「画面缺失」。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000042/image.png"
+      },
+      "response": {
+        "status": 404,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "homework_image_not_found",
+            "message": "这条作业的画面已不在本机。"
+          }
+        }
+      }
+    },
+    {
+      "name": "list-homework-unknown-lesson",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/homework?lessonId=volume"
+      },
+      "response": {
+        "status": 400,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "没有这门课的作业列表。"
           }
         }
       }

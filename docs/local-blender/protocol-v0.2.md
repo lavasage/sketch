@@ -2,7 +2,7 @@
 
 v0.2 只**加**，不改：v0.1 的配对、指令、回执、快照与错误码一字未动。连接器同时接受 `protocolVersion` 为 `0.1` 与 `0.2` 的扩展，装着旧插件的机器照常上课；`9.9` 这类未知版本仍按 `version_mismatch`（426）拒绝。
 
-新增五件事：扩展上报能力事件、网页回填判分结果、两个账本读取接口，以及「检查」顺带回传一张画面（第 4 节）。另加一个可选的 `lessonId`（第 5 节），让同一个连接器按关卡打开不同单元的副本。
+新增五件事：扩展上报能力事件、网页回填判分结果、两个账本读取接口，以及「检查」顺带回传一张画面（第 4 节）。另加一个可选的 `lessonId`（第 5 节），让同一个连接器按关卡打开不同单元的副本；「拍一张」的只读指令在第六节；作业归档在第七节。
 
 ## 为什么要记
 
@@ -328,9 +328,16 @@ GET /local-blender/v1/attempts/{attemptId}
 | 快照不带 `cameras`     | 允许；判分按默认内参，或由网页用关卡配置兜底                                              |
 | 老扩展（0.2.0／0.2.1） | 不认识 `capture_view`，会回 `unsupported_command`；网页把「拍一张」判为失败并提示升级插件 |
 
-## 7. 作业归档（P0-37 草案，待 Leader 批准）
+## 7. 作业归档（P0-37）
 
-「评分即存档」：学生主动「检查」并拿到分数后，网页把这一次存成一条作业，附同一次检查的画面。**图片不上传**：网页只报「哪条检查、多少分」，连接器自己把那张 PNG 另存一份。
+「评分即存档」：学生主动「检查」并拿到分数后，网页把这一次存成一条作业，附同一次检查的画面。**图片不上传**：网页只报「哪条检查、多少分、归到哪一关」，连接器自己把那张 PNG 另存一份。
+
+裁决口径（Leader 2026-11-19）：
+
+- 旧 `submissions` 继续走原接口（v0.1 第 6 节），**不并入「我的作业」、不迁移**；作业是另一条线，只有 `POST …/homework` 写进来的才算。
+- P0-37 **不另存一份课程统计**：进度证据由 P0-25 复用这里已有的 `homeworkId`、`lessonId`、`savedAt`、`score`、`stars`、`passed`，知识点映射沿用课程知识树。平台统计接口发布前不另立账本。
+- 「我的作业」按**关卡**看：同一关卡的作业跨 `attemptId` 汇总（学生重开过副本也还是同一关），按时间倒序。按练习查的旧路径保留。
+- **先认回执、后找图**：先确认这条回执是同一练习、同一关卡的成功检查，再去找它关联的那张图。回执合法但没有图时照常建档、标 `missing`，成绩不丢；来自其他练习或关卡的回执拒绝。
 
 ### 7.1 归档一条作业
 
@@ -339,31 +346,42 @@ POST /local-blender/v1/attempts/{attemptId}/homework
 {
   "homeworkId": "<uuid>",
   "commandId": "<本次检查的指令 ID>",
-  "lessonId": "studio-01-walk-around",
+  "lessonId": "light-01-shadow-tile",
   "score": 0.87,
   "stars": 2,
   "passed": true
 }
 ```
 
-- `homeworkId` 由网页生成并作去重键：同一 ID 重试返回同一条（幂等）。
-- 同一 `commandId` 只允许归档一次；换一个 `homeworkId` 再来一次回 `409 request_conflict`。
-- 连接器只认**这份练习自己**的检查回执：`commandId` 不在该练习的 `frames` 里就 `400 invalid_request`；该检查还没出图时照常建档，`image` 为 `null`。
-- 成功 `201`，返回 7.2 的作业详情。
+| 字段         | 必填 | 口径                                                                       |
+| ------------ | ---- | -------------------------------------------------------------------------- |
+| `homeworkId` | 是   | 网页生成的去重键。同一 ID 重试返回同一条（幂等），不会再复制一张图         |
+| `commandId`  | 是   | 本次「检查」的指令 ID，也就是 `read_scene`／`capture_view` 的回执 ID       |
+| `lessonId`   | 否   | 这条作业归到哪一关。给了就必须与这份练习的关卡一致；省略时用练习自己的关卡 |
+| `score`      | 是   | 0–1 的比例，与网页进度条同源                                               |
+| `stars`      | 否   | 0–5 的整数；网页没算星就不传                                               |
+| `passed`     | 是   | 这次检查是否通过                                                           |
 
-### 7.2 读列表与详情
+校验顺序固定为「先回执、后图」，任一步不过都不建档：
 
-```
-GET /local-blender/v1/attempts/{attemptId}/homework   → { attemptId, homework: [ … ] }
-GET /local-blender/v1/homework/{homeworkId}           → 单条详情
-GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 homework_image_not_found
-```
+| 序号 | 检查                                           | 不过时                                                                        |
+| ---- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1    | 请求体形状                                     | `400 invalid_request`                                                         |
+| 2    | 同一 `homeworkId` 已归档过                     | 同一练习：`201` 原样返回那条；换了练习：`409 request_conflict`                |
+| 3    | `lessonId` 是已知关卡，且与练习关卡一致        | 不认识：`400 invalid_request`；对不上：`409 receipt_conflict`（错关卡的作业） |
+| 4    | `commandId` 存在                               | `404 command_not_found`                                                       |
+| 5    | 这条指令属于这份练习                           | `409 receipt_conflict`（错练习的回执）                                        |
+| 6    | 指令类型是检查（`read_scene`／`capture_view`） | `400 invalid_request`（保存提交之类的回执不能当作业）                         |
+| 7    | 指令已经有成功回执                             | `409 receipt_conflict`（还在排队或失败了，等结果出来再存）                    |
+| 8    | 这次检查还没归档过                             | `409 request_conflict`（换个 `homeworkId` 再存同一次检查就是重复归档）        |
+
+过了 8 条再去找图：本次检查确实有图就把 PNG **复制**到 `dataDir/homework/<attemptId>/<homeworkId>.png`，`imageState` 为 `ready`；没有图就是 `missing`。第一次归档与幂等重试都回 `201`，响应体是 7.2 的作业详情。
 
 ```json
 {
   "homeworkId": "…",
   "attemptId": "…",
-  "lessonId": "studio-01-walk-around",
+  "lessonId": "light-01-shadow-tile",
   "commandId": "…",
   "score": 0.87,
   "stars": 2,
@@ -373,22 +391,34 @@ GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 
   "image": {
     "url": "/local-blender/v1/homework/…/image.png",
     "width": 1200,
-    "height": 680,
+    "height": 900,
     "bytes": 386920
   }
 }
 ```
 
-- 列表按 `savedAt` 倒序，只列本机还在记录里的作业。
-- `imageState`：`ready`／`missing`（建档时没图，或文件被手工清掉）。缺图时分数照留，详情与列表都显示状态。
-- 作业图独立留在 `dataDir/homework/<attemptId>/<homeworkId>.png`，**不参与检查图那 12 张的轮转**；学生重开练习或轮转后仍可打开。
+### 7.2 读列表与详情
+
+```
+GET /local-blender/v1/attempts/{attemptId}/homework   → { attemptId, homework: [ … ] }
+GET /local-blender/v1/homework?lessonId=…             → { lessonId, homework: [ … ] }
+GET /local-blender/v1/homework/{homeworkId}           → 单条详情
+GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 homework_image_not_found
+```
+
+- 两份列表元素同形（7.1 的详情），按 `savedAt` 倒序；同一毫秒归档的两条，后存的排前面。
+- `GET …/homework?lessonId=…` 是「我的作业」用的那条：**跨同一关卡的 `attemptId`** 汇总，学生重开练习后旧的仍在列表里。`lessonId` 必填且必须是已知关卡，否则 `400 invalid_request`；这一关还没作业就回空列表。
+- `GET /attempts/{id}/homework` 仍按单份练习列（兼容与排查用），不带别的练习的作业。
+- `imageState`：`ready`／`missing`（建档时没图，或文件被手工清掉）。每次读都看盘，不缓存成 `ready`；缺图时分数照留，`image` 为 `null`。
+- 作业图独立留在 `dataDir/homework/<attemptId>/<homeworkId>.png`，**不参与检查图那 12 张的轮转**：学生重开练习、检查图被挤掉之后，正式作业图仍能打开。
+- 作业未配对扩展也能读：归档与取图都走浏览器同源会话，不需要 Blender 在跑。
 
 ### 7.3 边界
 
 - 只在学生**主动**检查并拿到分数后归档；只读状态、翻历史、刷新页面都不触发。
-- 沿用本机访问边界：同源会话 + 白名单，图片不出本机。
-- 旧版 `POST /attempts/{id}/submissions`、`GET /submissions/{id}`、`GET /submissions/{id}/file` 原样保留，历史数据不动。
-- 待 Leader 定：旧提交是否并入作业列表；是否另存一份课程统计（P0-25）。
+- 沿用本机访问边界：同源会话 + 白名单，图片不出本机；作业默认只存学生这台机器，断网可用。
+- 旧版 `POST /attempts/{id}/submissions`、`GET /submissions/{id}`、`GET /submissions/{id}/file` 原样保留，历史数据不动，也不出现在作业列表里。
+- 归档不写课程统计；`outcome`（第 2 节）与能力账本继续各自的用处。
 
 ## 判定口径
 

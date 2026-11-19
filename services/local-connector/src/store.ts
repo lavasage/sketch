@@ -86,6 +86,31 @@ export interface AttemptOutcome {
   at: string;
 }
 
+/**
+ * 一条归档作业（P0-37）：某一次「检查」的画面与成绩，独立留档。
+ *
+ * 与 `SubmissionRecord` 是两条线：旧提交走 `POST /attempts/{id}/submissions`，原样保留、
+ * 不并入「我的作业」；作业只记「哪一次检查、多少分」。图片复制到 `homework/` 下，
+ * **不参与检查图那 12 张的轮转**，学生重开练习后仍能打开。
+ */
+export interface HomeworkRecord {
+  homeworkId: string;
+  attemptId: string;
+  /** 归到哪一关；列表按它跨 attemptId 汇总。 */
+  lessonId: string;
+  /** 这次检查的指令 ID，兼作「一次检查只归档一次」的去重键。 */
+  commandId: string;
+  score: number;
+  stars: number | null;
+  passed: boolean;
+  savedAt: string;
+  /** 复制过来的作业图；合法缺图时为 null，成绩照留。 */
+  imagePath: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  imageBytes: number | null;
+}
+
 export interface CommandRecord {
   commandId: string;
   attemptId: string;
@@ -148,6 +173,8 @@ export interface ConnectorState {
   attemptBySlot: Record<string, string>;
   commands: Record<string, CommandRecord>;
   submissions: Record<string, SubmissionRecord>;
+  /** 归档作业，键是网页生成的 `homeworkId`；旧提交不并入这里。v0.2 第 7 节起写入。 */
+  homework: Record<string, HomeworkRecord>;
   /** 记录了指令但制品未确认的提交，重启后不得作为已提交列出。 */
   quarantined: { commandId: string; artifactPath: string | null; notedAt: string }[];
   /** requestId 去重：同 ID 同参数复用，同 ID 不同参数报 409。 */
@@ -175,6 +202,7 @@ export function emptyState(): ConnectorState {
     attemptBySlot: {},
     commands: {},
     submissions: {},
+    homework: {},
     quarantined: [],
     requestIds: {},
   };
@@ -222,6 +250,7 @@ export function normalizeState(state: ConnectorState): ConnectorState {
   const legacy = state as ConnectorState & { attemptByTemplate?: Record<string, string> };
   if (!state.attemptBySlot) state.attemptBySlot = legacy.attemptByTemplate ?? {};
   delete legacy.attemptByTemplate;
+  if (!state.homework) state.homework = {};
   for (const attempt of Object.values(state.attempts ?? {})) {
     if (!attempt.capabilityUsage) attempt.capabilityUsage = {};
     if (!attempt.capabilityEventIds) attempt.capabilityEventIds = [];
