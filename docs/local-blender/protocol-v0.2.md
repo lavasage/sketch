@@ -328,6 +328,68 @@ GET /local-blender/v1/attempts/{attemptId}
 | 快照不带 `cameras`     | 允许；判分按默认内参，或由网页用关卡配置兜底                                              |
 | 老扩展（0.2.0／0.2.1） | 不认识 `capture_view`，会回 `unsupported_command`；网页把「拍一张」判为失败并提示升级插件 |
 
+## 7. 作业归档（P0-37 草案，待 Leader 批准）
+
+「评分即存档」：学生主动「检查」并拿到分数后，网页把这一次存成一条作业，附同一次检查的画面。**图片不上传**：网页只报「哪条检查、多少分」，连接器自己把那张 PNG 另存一份。
+
+### 7.1 归档一条作业
+
+```
+POST /local-blender/v1/attempts/{attemptId}/homework
+{
+  "homeworkId": "<uuid>",
+  "commandId": "<本次检查的指令 ID>",
+  "lessonId": "studio-01-walk-around",
+  "score": 0.87,
+  "stars": 2,
+  "passed": true
+}
+```
+
+- `homeworkId` 由网页生成并作去重键：同一 ID 重试返回同一条（幂等）。
+- 同一 `commandId` 只允许归档一次；换一个 `homeworkId` 再来一次回 `409 request_conflict`。
+- 连接器只认**这份练习自己**的检查回执：`commandId` 不在该练习的 `frames` 里就 `400 invalid_request`；该检查还没出图时照常建档，`image` 为 `null`。
+- 成功 `201`，返回 7.2 的作业详情。
+
+### 7.2 读列表与详情
+
+```
+GET /local-blender/v1/attempts/{attemptId}/homework   → { attemptId, homework: [ … ] }
+GET /local-blender/v1/homework/{homeworkId}           → 单条详情
+GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 homework_image_not_found
+```
+
+```json
+{
+  "homeworkId": "…",
+  "attemptId": "…",
+  "lessonId": "studio-01-walk-around",
+  "commandId": "…",
+  "score": 0.87,
+  "stars": 2,
+  "passed": true,
+  "savedAt": "2026-11-19T02:10:37.101Z",
+  "imageState": "ready",
+  "image": {
+    "url": "/local-blender/v1/homework/…/image.png",
+    "width": 1200,
+    "height": 680,
+    "bytes": 386920
+  }
+}
+```
+
+- 列表按 `savedAt` 倒序，只列本机还在记录里的作业。
+- `imageState`：`ready`／`missing`（建档时没图，或文件被手工清掉）。缺图时分数照留，详情与列表都显示状态。
+- 作业图独立留在 `dataDir/homework/<attemptId>/<homeworkId>.png`，**不参与检查图那 12 张的轮转**；学生重开练习或轮转后仍可打开。
+
+### 7.3 边界
+
+- 只在学生**主动**检查并拿到分数后归档；只读状态、翻历史、刷新页面都不触发。
+- 沿用本机访问边界：同源会话 + 白名单，图片不出本机。
+- 旧版 `POST /attempts/{id}/submissions`、`GET /submissions/{id}`、`GET /submissions/{id}/file` 原样保留，历史数据不动。
+- 待 Leader 定：旧提交是否并入作业列表；是否另存一份课程统计（P0-25）。
+
 ## 判定口径
 
 | 状态         | 条件                                 |
