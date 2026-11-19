@@ -521,12 +521,9 @@ export function LiveShadowLevel({
           stars: next.stars,
           passed: next.passed,
         });
-        setHomework((previous) => [
-          saved,
-          ...previous.filter((entry) => entry.homeworkId !== saved.homeworkId),
-        ]);
+        setHomework(await listHomework(attempt.attemptId));
         setHomeworkNote(
-          saved.imageState === "missing"
+          saved?.imageState === "missing"
             ? "本次成绩已存为作业；画面没取到，成绩仍然有效。"
             : "本次成绩已存为作业，可在下面「我的作业」查看。",
         );

@@ -101,7 +101,12 @@ export async function listHomework(attemptId: string): Promise<HomeworkEntry[]> 
     const body = await requestLocal<{ homework?: HomeworkEntry[] }>(
       `/attempts/${encodeURIComponent(attemptId)}/homework`,
     );
-    return Array.isArray(body?.homework) ? body.homework : [];
+    // 连接器或代理回的是未校验 JSON：只收带 homeworkId 的条目，坏数据不往列表里塞。
+    return Array.isArray(body?.homework)
+      ? body.homework.filter(
+          (entry): entry is HomeworkEntry => Boolean(entry) && typeof entry.homeworkId === "string",
+        )
+      : [];
   } catch {
     // 老连接器没有这个接口（404）：按「还没有作业」处理，不影响评分。
     return [];
