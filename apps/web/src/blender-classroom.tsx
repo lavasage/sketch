@@ -85,7 +85,10 @@ function ConnectionLine({
   status?: Connection | undefined;
   checking?: boolean;
 }) {
-  const connected = status?.extension.state === "online";
+  // §9：选定窗口在线才算连上；只有候选心跳不算。
+  const connected =
+    status?.extension.selection?.state === "selected_online" ||
+    (!status?.extension.selection && status?.extension.state === "online");
   const invalid =
     status?.blender.state === "incompatible" || status?.extension.state === "incompatible";
   const state = invalid ? "invalid" : connected ? "online" : checking ? "checking" : "offline";
@@ -114,6 +117,13 @@ function DiagnosisLine({
 }) {
   const diagnosis: Diagnosis | undefined = status ? diagnose(status) : undefined;
   if (!diagnosis || diagnosis.kind === "healthy") return null;
+  // 准备页的选定区块已经把「还没选窗口／选定窗口掉线」说清楚了，不再叠同义诊断卡。
+  if (
+    inline &&
+    status?.extension.selection &&
+    (diagnosis.kind === "unpaired" || diagnosis.kind === "target_offline")
+  )
+    return null;
   const actionText: Record<Diagnosis["action"], string> = {
     update_connector: "更新本机连接器",
     update_extension: "安装插件 0.2.4 后重新配对",
@@ -150,9 +160,18 @@ function PrepareTools({
   const [confirmRepair, setConfirmRepair] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const blenderReady = status?.blender.state === "ready" || status?.blender.state === "running";
-  const extensionReady = status?.extension.state === "online";
   const unpaired = status?.extension.state === "unpaired";
   const pairExpired = pair ? new Date(pair.expiresAt).getTime() <= now : false;
+  /** §9：有 selection 键就以选定窗口为准；老连接器没有这个键，走第 8 节旧路径。 */
+  const selection = status?.extension.selection;
+  const candidates = status?.extension.candidates ?? [];
+  const selectedShort = selection?.sessionId?.slice(0, 8);
+  const documentName = selection?.document?.name ?? "未命名";
+  const [attachGuide, setAttachGuide] = useState(false);
+  const selectionReady = selection?.state === "selected_online";
+  const extensionReady = selectionReady || status?.extension.state === "online";
+  /** 连接配对这一步按「选定了窗口」算完成，插件装好但还没选窗口不算。 */
+  const pairingDone = selection ? selectionReady : extensionReady;
 
   // 短码有效期按秒走；到期就把码收起，明确告诉学生要重新取，而不是留一个点不动的旧码。
   useEffect(() => {
@@ -177,11 +196,14 @@ function PrepareTools({
       pending = true;
       try {
         const data = await requestClassroom<Connection>("/status");
-        if (active && isConnection(data) && data.extension.state === "online") {
+        const selected =
+          data.extension.selection?.state === "selected_online" ||
+          (!data.extension.selection && data.extension.state === "online");
+        if (active && isConnection(data) && selected) {
           onStatus(data);
           setPair(undefined);
           setAutoPairUntil(0);
-          setNotice("Blender 已连接，可以回到课堂打开练习。");
+          setNotice("已选定这扇 Blender 窗口，可以回到课堂打开练习。");
         }
       } catch {
         // 保留仍有效的短码，学生可继续配对或主动检测。
@@ -219,8 +241,9 @@ function PrepareTools({
       const data = await localRequest("/status");
       if (!isConnection(data)) throw new Error("Invalid status");
       onStatus(data);
-      if (data.extension.state === "online") {
-        if (pair || autoPairUntil) setNotice("Blender 已连接，可以回到课堂打开练习。");
+      const selected = data.extension.selection?.state === "selected_online";
+      if (selected || data.extension.state === "online") {
+        if (pair || autoPairUntil) setNotice("已选定这扇 Blender 窗口，可以回到课堂打开练习。");
         setPair(undefined);
         setAutoPairUntil(0);
       }
@@ -266,8 +289,11 @@ function PrepareTools({
       const data = await requestClassroom<Connection>("/setup/blender-launch", {});
       if (!isConnection(data)) throw new Error("课堂没有收到 Blender 启动状态，请重新检测。");
       onStatus(data);
-      if (data.extension.state === "online") {
-        setNotice("Blender 已连接，可以回到课堂打开练习。");
+      const selected =
+        data.extension.selection?.state === "selected_online" ||
+        (!data.extension.selection && data.extension.state === "online");
+      if (selected) {
+        setNotice("已选定新启动的 Blender 窗口，可以回到课堂打开练习。");
       } else {
         setAutoPairUntil(Date.now() + 20_000);
         setNotice("课堂正在启动 Blender 并自动连接，请稍等。");
@@ -321,9 +347,9 @@ function PrepareTools({
               </a>
             )}
           </li>
-          <li data-complete={extensionReady}>
-            <h2>连接配对 {extensionReady && <span className="game-mark">✓ 好</span>}</h2>
-            <p>等网页显示已连接，即可开始练习。连接失败时可以手动获取配对码。</p>
+          <li data-complete={pairingDone}>
+            <h2>连接配对 {pairingDone && <span className="game-mark">✓ 好</span>}</h2>
+            <p>选好窗口就能开始练习；插件认不出本机课堂时，再用下面的手动配对码。</p>
           </li>
         </ol>
         <section className="game-preflight game-sheet" aria-labelledby="game-setup-title">
@@ -350,7 +376,7 @@ function PrepareTools({
                   : ""}
               </dd>
             </div>
-            {status?.extension && "target" in status.extension && (
+            {status?.extension && "target" in status.extension && !selection && (
               <div>
                 <dt>目标窗口</dt>
                 <dd>
@@ -368,6 +394,92 @@ function PrepareTools({
               </div>
             )}
           </dl>
+          {/* §9 选定窗口：谁在被使用只由学生的动作决定；网页不提供「换窗」按钮。 */}
+          {selection && (
+            <section className="game-selection" data-state={selection.state} aria-label="选定窗口">
+              {selection.state === "waiting" ? (
+                <>
+                  <h3>先选一扇 Blender 窗口</h3>
+                  <p>课堂只把指令送到你选定的那一扇；两扇同时开着也不会互相顶掉。</p>
+                </>
+              ) : (
+                <>
+                  <h3>
+                    {selection.state === "selected_online" ? "正在使用 " : "选定的窗口掉线了 "}
+                    <span className="game-window-id">{selectedShort ?? "未命名会话"}</span>
+                  </h3>
+                  <dl className="game-selection-facts">
+                    <div>
+                      <dt>当前文件</dt>
+                      <dd>{documentName}</dd>
+                    </div>
+                    <div>
+                      <dt>课堂练习</dt>
+                      <dd>
+                        {selection.document?.exerciseOpen ? "已打开本课练习" : "还没打开本课练习"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>插件</dt>
+                      <dd>{selection.addonVersion ? `v${selection.addonVersion}` : "版本未知"}</dd>
+                    </div>
+                    <div>
+                      <dt>拍摄</dt>
+                      <dd>
+                        {selection.state === "selected_offline"
+                          ? "掉线，暂不可拍"
+                          : selection.captureView
+                            ? "可拍摄"
+                            : "不可拍摄"}
+                      </dd>
+                    </div>
+                  </dl>
+                  {selection.state === "selected_offline" && (
+                    <p className="game-annotation">
+                      回到那扇窗口就能继续；那扇已经关了，就重新启动，或在另一扇窗口点「接入此窗口」换窗。
+                    </p>
+                  )}
+                  {candidates.length > 0 && (
+                    <p className="game-annotation">
+                      本机还连着 {candidates.length}{" "}
+                      扇其它窗口。要换窗，请在目标窗口的「课堂」面板确认。
+                    </p>
+                  )}
+                </>
+              )}
+              {!selectionReady && !autoPairUntil && (
+                <div className="game-selection-actions">
+                  <button
+                    type="button"
+                    className="game-primary"
+                    disabled={checking}
+                    onClick={() => void launchFromClassroom()}
+                  >
+                    {selection.state === "selected_offline"
+                      ? "重新启动 Blender"
+                      : "启动并连接 Blender"}
+                  </button>
+                  <button
+                    type="button"
+                    className="game-secondary"
+                    aria-expanded={attachGuide}
+                    onClick={() => setAttachGuide(!attachGuide)}
+                  >
+                    使用已打开的 Blender
+                  </button>
+                </div>
+              )}
+              {attachGuide && !selectionReady && (
+                <ol className="game-attach-guide">
+                  <li>切到桌面上那扇 Blender 窗口。</li>
+                  <li>
+                    在 3D 视图按 <span className="game-key">N</span> 打开侧栏，切到「课堂」页签。
+                  </li>
+                  <li>点「接入此窗口」；网页会自己认出它，不用输地址或配对码。</li>
+                </ol>
+              )}
+            </section>
+          )}
           <DiagnosisLine status={status} onRepair={scrollToPair} inline />
           {status?.blender.state === "incompatible" && (
             <p className="game-annotation game-error">
@@ -378,24 +490,31 @@ function PrepareTools({
             <p className="game-annotation game-error">请更新课程插件，然后重新配对。</p>
           )}
           <div className="game-actions">
-            {status?.blender.state === "ready" && !extensionReady && !autoPairUntil && (
-              <button
-                className="game-primary"
-                disabled={checking}
-                onClick={() => void launchFromClassroom()}
-              >
-                启动并连接 Blender
-              </button>
-            )}
-            {status?.blender.state === "running" && unpaired && !pair && !autoPairUntil && (
-              <button
-                className="game-primary"
-                disabled={checking}
-                onClick={() => void issuePairCode()}
-              >
-                手动获取配对码
-              </button>
-            )}
+            {!selection &&
+              status?.blender.state === "ready" &&
+              !extensionReady &&
+              !autoPairUntil && (
+                <button
+                  className="game-primary"
+                  disabled={checking}
+                  onClick={() => void launchFromClassroom()}
+                >
+                  启动并连接 Blender
+                </button>
+              )}
+            {!selection &&
+              status?.blender.state === "running" &&
+              unpaired &&
+              !pair &&
+              !autoPairUntil && (
+                <button
+                  className="game-primary"
+                  disabled={checking}
+                  onClick={() => void issuePairCode()}
+                >
+                  手动获取配对码
+                </button>
+              )}
             <button
               className={status ? "game-secondary" : "game-primary"}
               disabled={checking}
@@ -413,13 +532,14 @@ function PrepareTools({
               </button>
             )}
           </div>
-          {/* P0-38：在线也能重配。按钮常驻，点后先二次确认，再发新码。 */}
+          {/* 手动短码保留给旧路径；§9 的换窗在学生那扇 Blender 的「课堂」面板里确认。 */}
           {status && !unpaired && !autoPairUntil && (
             <div className="game-repair" id="game-pair-action">
-              <h3>重新配对</h3>
+              <h3>手动配对码</h3>
               <p>
-                想换一扇 Blender 窗口时使用。重配会当场作废旧窗口的配对和未完成的指令；
-                你自己打开的工程和未保存改动不受影响。
+                插件认不出本机课堂，或需要重新发一次短码时使用。换窗请在目标 Blender
+                的「课堂」面板点「接入此窗口」。
+                发新码会作废旧窗口的配对和未完成的指令；你自己打开的工程和未保存改动不受影响。
               </p>
               {!confirmRepair ? (
                 <button
@@ -428,7 +548,7 @@ function PrepareTools({
                   disabled={checking}
                   onClick={() => setConfirmRepair(true)}
                 >
-                  重新配对
+                  生成配对码
                 </button>
               ) : (
                 <div className="game-repair-confirm" role="group" aria-label="确认重新配对">

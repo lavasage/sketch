@@ -105,6 +105,78 @@ describe("P0-38 连接诊断", () => {
   });
 });
 
+describe("P0-40 选定窗口", () => {
+  function status9(
+    selection: ConnectionStatus["extension"]["selection"],
+    patch: Partial<ConnectionStatus["extension"]> = {},
+  ): ConnectionStatus {
+    return {
+      protocolVersion: "0.2",
+      commands: ["open_exercise", "select_key_light", "read_scene", "capture_view"],
+      blender: { state: "running", version: "4.5.16" },
+      extension: {
+        state: "online",
+        target: null,
+        legacy: false,
+        conflict: null,
+        selection: selection ?? null,
+        candidates: [],
+        ...patch,
+      },
+    };
+  }
+
+  const online = {
+    state: "selected_online" as const,
+    sessionId: "aaaaaaa1-0000-4000-8000-000000000001",
+    addonVersion: "0.2.6",
+    document: { name: "unit-studio.blend", exerciseOpen: true },
+    captureView: true,
+  };
+
+  it("待选窗口是正常起点", () => {
+    const s = status9({ state: "waiting" });
+    expect(diagnose(s).kind).toBe("unpaired");
+    expect(diagnose(s).action).toBe("connect");
+    expect(blockingDiagnosis(s, "capture_view")?.kind).toBe("unpaired");
+  });
+
+  it("选定在线即健康，候选不抢目标", () => {
+    const s = status9(online, {
+      candidates: [{ sessionId: "bbbbbbb2", addonVersion: "0.2.6", documentName: "未命名.blend" }],
+    });
+    expect(diagnose(s).kind).toBe("healthy");
+    expect(blockingDiagnosis(s, "capture_view")).toBeUndefined();
+  });
+
+  it("选定掉线不自动改派", () => {
+    const s = status9({ ...online, state: "selected_offline" });
+    expect(diagnose(s).kind).toBe("target_offline");
+    expect(blockingDiagnosis(s, "capture_view")?.kind).toBe("target_offline");
+    // P0-41：开练也只发选定在线窗口，掉线时不排队。
+    expect(blockingDiagnosis(s, "open_exercise")?.kind).toBe("target_offline");
+  });
+
+  it("选定窗口插件太旧只拦拍摄", () => {
+    const s = status9({ ...online, addonVersion: "0.2.1" });
+    expect(diagnose(s).kind).toBe("extension_outdated");
+    expect(blockingDiagnosis(s, "capture_view")?.kind).toBe("extension_outdated");
+    expect(blockingDiagnosis(s, "read_scene")).toBeUndefined();
+  });
+
+  it("selection 为 null 时按旧插件兼容，旧目标能拍就放行", () => {
+    const withTarget = status9(null, {
+      legacy: true,
+      target: { sessionId: "ccccccc3", addonVersion: "0.2.4", online: true, captureView: true },
+    });
+    expect(diagnose(withTarget).kind).toBe("healthy");
+    expect(blockingDiagnosis(withTarget, "capture_view")).toBeUndefined();
+
+    const bare = status9(null, { legacy: true, target: null });
+    expect(diagnose(bare).kind).toBe("extension_unknown");
+  });
+});
+
 describe("P0-38 发指令前拦截", () => {
   it("连接器不认识这条指令时先拦，报连接器而不是插件", () => {
     const s = status({ commands: ["open_exercise", "read_scene"] });

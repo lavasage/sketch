@@ -1,6 +1,6 @@
 /**
- * P0-38 连接诊断（协议 §8）：把 `/status` 的增量字段翻成学生能执行的下一步，
- * 并把四类原因分开——连接器不支持、插件太旧或无法确认、多窗口目标不明确、目标掉线。
+ * 连接诊断（协议 §8 会话与版本、§9 选定窗口）：把 `/status` 的增量字段翻成学生能执行的下一步。
+ * 四类原因分开——连接器不认识、插件太旧或无法确认、多窗口、目标掉线；§9 起以 `selection` 为准。
  * 只依赖普通对象，便于单测；旧连接器缺字段时一律降级为「诊断信息有限」，不误判成故障。
  */
 
@@ -14,6 +14,26 @@ export type ExtensionTarget = {
   captureView?: boolean;
 };
 
+/** §9 选定窗口：谁在被使用只由学生动作决定。 */
+export type SelectionState = "waiting" | "selected_online" | "selected_offline";
+
+export type ExtensionSelection = {
+  state: SelectionState;
+  sessionId?: string | null;
+  addonVersion?: string | null;
+  lastSeenAt?: string | null;
+  document?: { name?: string | null; exerciseOpen?: boolean } | null;
+  captureView?: boolean;
+};
+
+/** §9 候选窗口：只作诊断，不能替学生选窗口。 */
+export type SelectionCandidate = {
+  sessionId: string;
+  addonVersion?: string | null;
+  lastSeenAt?: string | null;
+  documentName?: string | null;
+};
+
 export type ConnectionStatus = {
   protocolVersion: string;
   commands?: string[];
@@ -25,6 +45,9 @@ export type ConnectionStatus = {
     target?: ExtensionTarget | null;
     legacy?: boolean;
     conflict?: { activeSessions: number; message?: string } | null;
+    /** §9 起出现；老连接器没有这个键，也无 `selection` 语义。 */
+    selection?: ExtensionSelection | null;
+    candidates?: SelectionCandidate[];
   };
   attempt?: AttemptView | null;
 };
@@ -112,9 +135,9 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
 };
 
 /**
- * 按 /status 给出主诊断（只取最该处理的一项）。判定顺序：
- * 多窗口 > 目标掉线 > 插件旧/无法确认 > 老连接器降级 > 正常。
- * commands 是否含某指令单独用 commandSupported 判断，不在此合并。
+ * 按 /status 给出主诊断（只取最该处理的一项）。
+ * §9 连接器以 `selection` 为准：等待选定 > 选定掉线 > 选定窗口插件旧 > 在线。
+ * 老连接器缺字段时降级「诊断信息有限」；§8 连接器沿用 target 判断。
  */
 export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
   const extension = status?.extension;
@@ -128,6 +151,29 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
     "legacy" in extension &&
     "conflict" in extension;
   if (!hasSessionFields) return templates.limited;
+
+  // §9：有 selection 键就以它为准，target 只作兼容。
+  if ("selection" in extension) {
+    const selection = extension.selection;
+    if (!selection) {
+      // 新连接器 + 老插件：选不了窗口，按旧单窗口流程走；旧目标能拍就照常用。
+      const legacyTarget = extension.target;
+      if (legacyTarget && legacyTarget.online !== false) {
+        if (
+          !versionAtLeast(legacyTarget.addonVersion, [0, 2, 2]) ||
+          legacyTarget.captureView === false
+        )
+          return templates.extension_outdated;
+        return { kind: "healthy", title: "老插件单窗口", detail: "", action: "none" };
+      }
+      return extension.state === "online" ? templates.extension_unknown : templates.limited;
+    }
+    if (selection.state === "waiting") return templates.unpaired;
+    if (selection.state === "selected_offline") return templates.target_offline;
+    if (!versionAtLeast(selection.addonVersion, [0, 2, 2]) || selection.captureView === false)
+      return templates.extension_outdated;
+    return { kind: "healthy", title: "已选定窗口在线", detail: "", action: "none" };
+  }
 
   const sessions = extension.conflict?.activeSessions ?? 0;
   if (sessions > 1) return templates.target_ambiguous;
@@ -189,6 +235,9 @@ export const errorRecovery: Record<string, string> = {
   unsaved_changes: "Blender 里有未保存的改动。请先处理，再打开课堂练习。",
   execution_unknown: "这次操作未获 Blender 确认。请看一眼目标窗口，再重试。",
   session_not_target: "这条回执来自另一扇 Blender 窗口。请回到已配对的那扇再试。",
+  selection_required:
+    "还没选定 Blender 窗口。到准备工具页「启动并连接 Blender」，或在已开的窗口里接入。",
+  selection_in_use: "另一扇窗口正在使用课堂。要换窗，请在那扇窗口的「课堂」面板确认。",
   target_offline: "已配对的窗口掉线了。回到那扇窗口，或到准备页重新配对。",
   target_ambiguous: "本机有多个窗口，暂时无法确定目标。请到准备页重新配对。",
   extension_outdated: "请升级课堂插件到 0.2.4 后重新配对：「拍一张」需要 ≥0.2.2 且报告版本。",

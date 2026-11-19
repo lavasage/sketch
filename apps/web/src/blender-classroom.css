@@ -887,3 +887,73 @@
 .game-repair-confirm button {
   margin-inline-end: 8px;
 }
+
+/* P0-40 选定窗口：待选／在线／掉线三档，都在这块里说清楚。 */
+.game-selection {
+  margin-top: 16px;
+  padding: 14px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+}
+.game-selection[data-state="selected_online"] {
+  border-inline-start: 3px solid var(--blue-pencil);
+}
+.game-selection[data-state="selected_offline"] {
+  border-inline-start: 3px solid var(--vermilion);
+}
+.game-selection h3 {
+  margin: 0 0 4px;
+  font: 700 17px / 26px var(--font-body);
+  color: var(--pencil-8b);
+}
+.game-selection > p {
+  margin: 0 0 10px;
+  color: var(--pencil-2b);
+  font: 400 14px / 22px var(--font-body);
+}
+.game-window-id {
+  font: 500 15px / 24px var(--font-note);
+  letter-spacing: 0.04em;
+  color: var(--vermilion);
+}
+.game-selection-facts {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  margin: 10px 0 0;
+}
+.game-selection-facts > div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.game-selection-facts dt {
+  color: var(--pencil-hb);
+  font: 400 13px / 20px var(--font-note);
+  white-space: nowrap;
+}
+.game-selection-facts dd {
+  margin: 0;
+  color: var(--pencil-4b);
+  font: 500 14px / 22px var(--font-body);
+  overflow-wrap: anywhere;
+}
+.game-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.game-attach-guide {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  color: var(--pencil-2b);
+  font: 400 14px / 24px var(--font-body);
+}
+.game-key {
+  padding: 0 5px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper-shade);
+  font: 600 13px / 20px var(--font-note);
+}
