@@ -78,6 +78,26 @@ function feedbackFor(level: LevelConfig, score: number): string {
   return tiers.find((tier) => score >= tier.minScore)?.text ?? tiers.at(-1)?.text ?? "";
 }
 
+/** 连接器回执里的错误码 → 学生下一步该做什么；没有对应项的才显示原始 message。 */
+const recovery: Record<string, string> = {
+  attempt_not_connected: "这份练习还没在 Blender 里连上。先点「打开练习」。",
+  different_project: "Blender 当前打开的是别的工程。请切回这份课堂练习。",
+  edit_in_progress: "请先在 Blender 里按 Enter 完成移动，或按 Esc 取消，再回来检查。",
+  unsupported_command: "当前课堂插件还不支持这一步。请等插件更新后再做。",
+  viewport_missing: "把 Blender 的 3D 视图切到前面，让视口可见，再拍一张。",
+  blender_unavailable: "没找到可用的 Blender。请到准备工具页检查安装路径。",
+  extension_unpaired: "课堂插件还没和网页配对。请到准备工具页生成配对码。",
+  object_missing: "练习里的参考形体不见了。请重新打开练习。",
+  duplicate_role: "练习里有重复的角色标记。请重新打开练习。",
+  unsaved_changes: "Blender 里有未保存的改动。请先处理，再打开课堂练习。",
+};
+
+function receiptError(error?: { code?: string; message?: string }) {
+  return new Error(
+    (error?.code && recovery[error.code]) || error?.message || "没有读到 Blender 的回执，请重试。",
+  );
+}
+
 type Receipt = {
   state: "queued" | "running" | "failed" | "succeeded";
   error?: { code: string; message: string };
@@ -183,8 +203,7 @@ export function StudioLevel({
         commandId,
       });
       const receipt = await waitForReceipt(created.attemptId, commandId);
-      if (receipt.state !== "succeeded")
-        throw new Error(receipt.error?.message ?? "Blender 没有确认打开这份练习。");
+      if (receipt.state !== "succeeded") throw receiptError(receipt.error);
       // 回执成功即这一关已连上；后续拍摄按它取视口与快照。
       setAttempts((previous) => ({
         ...previous,
@@ -219,7 +238,7 @@ export function StudioLevel({
         throw new Error(
           code === "unsupported_command"
             ? "当前课堂插件还不支持「拍一张」。请等插件更新后再拍，页面不会用样例顶替你的画面。"
-            : (receipt.error?.message ?? "没有读到视口状态。请确认 Blender 已打开练习。"),
+            : receiptError(receipt.error).message,
         );
       }
       const view = receipt.result?.view;
@@ -251,10 +270,7 @@ export function StudioLevel({
         commandId,
       });
       const receipt = await waitForReceipt(attempt.attemptId, commandId);
-      if (receipt.state !== "succeeded")
-        throw new Error(
-          receipt.error?.message ?? "没有读到当前取景。请确认 Blender 已打开这份练习。",
-        );
+      if (receipt.state !== "succeeded") throw receiptError(receipt.error);
       const snapshot = receipt.result?.snapshot;
       if (!snapshot) throw new Error("回执里没有相机快照。请更新课堂插件后再检查。");
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
