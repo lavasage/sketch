@@ -30,15 +30,19 @@ from bpy_extras.object_utils import world_to_camera_view
 # 纸色与铅笔色。纸偏暖、铅笔偏冷，两者一压才有"画在纸上"的意思。
 PAPER = np.array([0.955, 0.945, 0.915], dtype=np.float32)
 GRAPHITE = np.array([0.16, 0.16, 0.18], dtype=np.float32)
-CONSTRUCTION = np.array([0.52, 0.57, 0.63], dtype=np.float32)
+# 结构辅助线用蓝铅：比石墨线更醒目，学生一眼能分出「结构」这一步多出来的东西。
+CONSTRUCTION = np.array([0.30, 0.38, 0.52], dtype=np.float32)
 
 STAGES = [
-    # id, 中文名, 着色权重, 线稿深度, 纸纹强度, 空间虚实, 调子曲线
-    ("outline", "起稿", 0.22, 0.55, 0.35, 0.0, 1.0),
-    ("structure", "结构", 0.34, 0.50, 0.35, 0.0, 1.0),
-    ("value", "明暗", 1.00, 0.30, 0.30, 0.0, 1.55),
-    ("space", "空间", 0.92, 0.26, 0.30, 1.0, 1.45),
-    ("finish", "完成", 1.00, 0.34, 0.25, 0.35, 1.70),
+    # id, 中文名, 着色权重, 线稿深度, 纸纹强度, 空间虚实, 调子曲线, 量化级数, 结构线, 线型
+    # 每张只讲一件事，相邻两张要能一眼分开（P0-39）：
+    #   起稿＝只有轮廓线；结构＝轮廓＋辅助线；明暗＝三大面色块；
+    #   空间＝色块＋前后虚实；完成＝整幅素描（连续调子、细线、边缘过渡）。
+    ("outline", "起稿", 0.00, 1.00, 0.28, 0.0, 1.0, 0, 0.0, "contour"),
+    ("structure", "结构", 0.55, 0.92, 0.28, 0.0, 1.0, 0, 1.00, "all"),
+    ("value", "明暗", 1.00, 0.10, 0.26, 0.0, 1.85, 3, 0.0, "all"),
+    ("space", "空间", 0.95, 0.08, 0.24, 1.0, 1.75, 3, 0.0, "all"),
+    ("finish", "完成", 1.00, 0.30, 0.20, 0.30, 1.70, 0, 0.0, "all"),
 ]
 
 
@@ -98,11 +102,13 @@ def shading_pass(path, width, height):
     return read_png(path)
 
 
-def line_pass(path, width, height, thickness):
+def line_pass(path, width, height, thickness, contour_only=False):
     """线稿：同一场景再出一遍，只多开 Freestyle。
 
     不靠 alpha 取线——EEVEE 存出来的 RGBA 是整片不透明的（实测 alpha 恒为 1），
     所以改成把这一遍与纯着色那遍相减：被线压暗的像素就是线。
+
+    `contour_only` 只画外轮廓与边界，用于「起稿」那一张：那一步学生只该看到形。
     """
     # 采样数与着色那遍保持一致：两遍若差一个采样，阴影里的噪点会被当成线。
     scene = setup(width, height, samples=48)
@@ -117,7 +123,7 @@ def line_pass(path, width, height, thickness):
     if lineset.linestyle is None:
         lineset.linestyle = bpy.data.linestyles.new("SketchLine")
     for flag in ("select_silhouette", "select_border", "select_crease"):
-        setattr(lineset, flag, True)
+        setattr(lineset, flag, not contour_only or flag != "select_crease")
     lineset.select_edge_mark = False
     # 只认硬折边（立方体的棱）。衬布上的软褶约 170°，不该被画成线。
     settings.crease_angle = math.radians(135.0)
@@ -166,6 +172,19 @@ def box_blur(field, radius):
         + integral[0:height, 0:width]
     )
     return total / (size * size)
+
+
+def posterize(field, levels):
+    """把连续调子压成几块面：明暗与空间那两张只讲三大面，越干脆越像课堂示范。
+
+    最暗一块不压到黑（0.28），最亮一块不到纸白（0.97），留出铅笔能到的范围。
+    """
+    if levels <= 0:
+        return field
+    edges = np.linspace(0.0, 1.0, levels + 1)
+    values = np.linspace(0.28, 0.97, levels).astype(np.float32)
+    index = np.clip(np.digitize(field, edges[1:-1]), 0, levels - 1)
+    return box_blur(values[index].astype(np.float32), 1)
 
 
 def paper_grain(shape, strength, seed=20261118):
@@ -273,10 +292,13 @@ def compose(stage_id, shade, lines, construction, paper_strength, space_mix, gam
     value = 0.18 + value * 0.82
     if space_mix > 0.0:
         # 空间：越往上（越远）越糊越亮，前面的形体保持深、实。
+        # 系数比「明暗」那张明显更重，两张并排时一眼能看出虚实差。
         depth = np.linspace(1.0, 0.0, height, dtype=np.float32)[:, None]
-        far = box_blur(value, 6)
-        value = value * (1.0 - space_mix * depth * 0.55) + far * (space_mix * depth * 0.55)
-        value = value * (1.0 - space_mix * depth * 0.10) + (space_mix * depth * 0.10)
+        far = box_blur(value, 16)
+        # 远处：更糊更亮（空气透视）；近处：压深一档，前后才分得开。
+        value = value * (1.0 - space_mix * depth * 0.92) + far * (space_mix * depth * 0.92)
+        value = value * (1.0 - space_mix * depth * 0.55) + (space_mix * depth * 0.55)
+        value = value * (1.0 - (1.0 - depth) * space_mix * 0.22)
 
     base = PAPER[None, None, :] * value[:, :, None]
     stroke = lines[:, :, None] if lines.ndim == 2 else lines
@@ -284,7 +306,8 @@ def compose(stage_id, shade, lines, construction, paper_strength, space_mix, gam
 
     if construction is not None:
         overlay = construction[:, :, None]
-        image = image * (1.0 - overlay * 0.55) + CONSTRUCTION[None, None, :] * (overlay * 0.55)
+        # 结构线叠到 0.8：单独一步只多这一层，得让学生一眼看出来多的是什么。
+        image = image * (1.0 - overlay * 0.80) + CONSTRUCTION[None, None, :] * (overlay * 0.80)
 
     grain = paper_grain((height, width), paper_strength)
     image = image * grain[:, :, None]
@@ -330,32 +353,49 @@ def render_stages(out_dir, width=1200, height=900):
     record = []
     shading_path = os.path.join(out_dir, "_shading.png")
     lines_path = os.path.join(out_dir, "_lines.png")
+    contour_path = os.path.join(out_dir, "_contour.png")
 
     raw_shade = luma(shading_pass(shading_path, width, height))
-    raw_lines = line_pass(lines_path, width, height, thickness=1.8)
+    # 两套线：外轮廓（起稿那一步只该看到形）与含折边的完整线稿。
+    contour = line_weight(raw_shade, line_pass(contour_path, width, height, 2.0, contour_only=True))
+    lines = line_weight(raw_shade, line_pass(lines_path, width, height, 1.8))
     shade = normalize(raw_shade)
-    lines = line_weight(raw_shade, raw_lines)
     construction = construction_overlay(scene, width, height)
 
-    for index, (stage_id, title, shade_mix, line_depth, paper, space, gamma) in enumerate(STAGES):
-        # 起稿与结构这两张，形体只留很淡的着色，靠线立住形。
-        value = 1.0 - (1.0 - shade) * shade_mix
-        line_field = lines * line_depth
-        image = compose(
+    for index, stage in enumerate(STAGES):
+        (
             stage_id,
-            value,
-            line_field,
-            construction if stage_id == "structure" else None,
+            title,
+            shade_mix,
+            line_depth,
             paper,
             space,
             gamma,
-        )
+            bands,
+            structure,
+            line_mode,
+        ) = stage
+        # 起稿与结构这两张，形体只留很淡的着色，靠线立住形。
+        value = 1.0 - (1.0 - shade) * shade_mix
+        value = posterize(value, bands)
+        line_field = (contour if line_mode == "contour" else lines) * line_depth
+        overlay = construction * structure if structure > 0.0 else None
+        image = compose(stage_id, value, line_field, overlay, paper, space, gamma)
         image = np.clip(image, 0.0, 1.0)
         path = os.path.join(out_dir, "still-life-%s.jpg" % stage_id)
         write_jpg(path, image)
-        record.append({"stage": stage_id, "title": title, "file": os.path.basename(path), "order": index})
+        record.append(
+            {
+                "stage": stage_id,
+                "title": title,
+                "file": os.path.basename(path),
+                "order": index,
+                "bands": bands,
+                "lineMode": line_mode,
+            }
+        )
 
-    for temporary in (shading_path, lines_path):
+    for temporary in (shading_path, lines_path, contour_path):
         try:
             os.remove(temporary)
         except OSError:

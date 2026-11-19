@@ -151,11 +151,20 @@ BACKDROP_HEIGHT = 20.0
 # 看着像拼起来的纸板。布纹要多明显，得连褶子形状一起重做，等视觉口径定了再动。
 DRAPE = {"x": (-21.5, 21.5), "flat": (-6.0, 7.2), "radius": 0.0, "amp": 0.008}
 
-PAPER = (0.29, 0.285, 0.27, 1.0)
-PLASTER = (0.54, 0.53, 0.49, 1.0)
-FABRIC = (0.40, 0.385, 0.36, 1.0)
-WOOD = (0.20, 0.185, 0.17, 1.0)
-BACKDROP = (0.46, 0.45, 0.44, 1.0)
+# 浅灰纸色：P0-39 起示范与题图统一用纸色背景、柔和主光，禁用深色渐变底。
+# 背景纸要亮，石膏与台面要压得住：一整片近白会把三大面洗没，素描就没有明暗可讲。
+PAPER = (0.70, 0.67, 0.60, 1.0)
+PLASTER = (0.60, 0.58, 0.54, 1.0)
+FABRIC = (0.44, 0.41, 0.36, 1.0)
+WOOD = (0.50, 0.45, 0.38, 1.0)
+BACKDROP = (0.80, 0.78, 0.72, 1.0)
+
+# 静物与构图副本用柔光：灯更大、更近的面光源，投影边缘软，暗部不死。
+# 光影单元的课堂副本仍用 P0-28 固件（`assert_frozen` 与 `verify.mjs` 按那份对账）。
+SOFT_LIGHTS = {
+    "key-light": {"energy": 700.0, "size": 2.8},
+    "fill-light": {"energy": 170.0, "size": 7.0},
+}
 
 # 单元副本的边界规则，写进 .blend 的 `sketch_guard`，由扩展的 `ensure_level_guards` 执行。
 # 口径来自 P0-31 的课程清单与两份关卡配置：
@@ -258,8 +267,9 @@ def reset_scene():
     world = bpy.data.worlds.new("World")
     world.use_nodes = True
     background = world.node_tree.nodes["Background"]
-    background.inputs[0].default_value = (0.5, 0.5, 0.5, 1.0)
-    background.inputs[1].default_value = 0.15
+    # 环境光也按纸色走：深色渐变底会在成图里留下灰幕，P0-39 起统一取消。
+    background.inputs[0].default_value = (0.78, 0.76, 0.70, 1.0)
+    background.inputs[1].default_value = 0.22
     scene.world = world
     return scene
 
@@ -578,6 +588,7 @@ def build_light(scene):
 def build_composition(scene, camera_spec):
     """构图单元的六件套：与光影同一组静物，相机换成这一关的起始取景。"""
     build_six_piece(scene)
+    soften_lights(scene)
     add_camera(
         scene,
         "camera-main",
@@ -593,6 +604,16 @@ def build_composition(scene, camera_spec):
     return "composition"
 
 
+def soften_lights(scene):
+    """把静物／构图副本的灯换成柔光；光影单元的课堂副本不走这里。"""
+    for role, spec in SOFT_LIGHTS.items():
+        for obj in scene.objects:
+            if obj.get(ROLE_ATTR) != role or obj.type != "LIGHT":
+                continue
+            obj.data.energy = spec["energy"]
+            obj.data.size = spec["size"]
+
+
 def build_still_life(scene):
     """统一静物：六件套 + 圆柱、圆锥、衬布、台面、背景板。"""
     plaster = principled("Matte plaster", PLASTER, 0.68)
@@ -602,6 +623,7 @@ def build_still_life(scene):
     backdrop_material = principled("Backdrop paper", BACKDROP, 0.9, gradient=BACKDROP)
 
     build_core(scene, plaster, cube_material)
+    soften_lights(scene)
 
     # 台面顶面正好在 z = 0：静物按冻结姿态直接落在上面，不用重算高度。
     size = TABLE["size"]
