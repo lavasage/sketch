@@ -264,6 +264,12 @@
         },
         "nudged": {
           "$ref": "#/definitions/patch"
+        },
+        "setup": {
+          "$ref": "#/definitions/setup"
+        },
+        "adjust": {
+          "$ref": "#/definitions/adjust"
         }
       },
       "allOf": [
@@ -688,6 +694,37 @@
             },
             "hard": {
               "type": "boolean"
+            },
+            "advice": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["low", "high"],
+              "properties": {
+                "low": {
+                  "type": "string"
+                },
+                "high": {
+                  "type": "string"
+                }
+              }
+            },
+            "of": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/id"
+              }
+            },
+            "camera": {
+              "$ref": "#/definitions/id"
+            },
+            "axes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "enum": ["x", "y", "z"]
+              }
             }
           }
         },
@@ -719,7 +756,14 @@
                 "frame.marginMin",
                 "frame.bottomMinusTop",
                 "views.minSeparation",
-                "views.framed"
+                "views.framed",
+                "frame.overlap",
+                "depth.order",
+                "view.faceAngle",
+                "camera.pitch",
+                "pair.contact",
+                "pair.axisAligned",
+                "object.proportion"
               ]
             },
             "object": {
@@ -761,6 +805,34 @@
             },
             "hard": {
               "type": "boolean"
+            },
+            "advice": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["low", "high"],
+              "properties": {
+                "low": {
+                  "type": "string"
+                },
+                "high": {
+                  "type": "string"
+                }
+              }
+            },
+            "of": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/id"
+              }
+            },
+            "axes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "enum": ["x", "y", "z"]
+              }
             }
           }
         },
@@ -807,6 +879,37 @@
             },
             "hard": {
               "type": "boolean"
+            },
+            "advice": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["low", "high"],
+              "properties": {
+                "low": {
+                  "type": "string"
+                },
+                "high": {
+                  "type": "string"
+                }
+              }
+            },
+            "of": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/id"
+              }
+            },
+            "camera": {
+              "$ref": "#/definitions/id"
+            },
+            "axes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "enum": ["x", "y", "z"]
+              }
             }
           }
         },
@@ -831,7 +934,14 @@
                 "frame.marginMin",
                 "frame.bottomMinusTop",
                 "views.minSeparation",
-                "views.framed"
+                "views.framed",
+                "frame.overlap",
+                "depth.order",
+                "view.faceAngle",
+                "camera.pitch",
+                "pair.contact",
+                "pair.axisAligned",
+                "object.proportion"
               ]
             },
             "min": {
@@ -870,6 +980,37 @@
             },
             "camera": {
               "$ref": "#/definitions/id"
+            },
+            "advice": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["low", "high"],
+              "properties": {
+                "low": {
+                  "type": "string"
+                },
+                "high": {
+                  "type": "string"
+                }
+              }
+            },
+            "of": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/id"
+              }
+            },
+            "object": {
+              "$ref": "#/definitions/id"
+            },
+            "axes": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "enum": ["x", "y", "z"]
+              }
             }
           }
         }
@@ -954,6 +1095,179 @@
             },
             "text": {
               "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "setupObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "label", "primitive", "location", "dimensions"],
+      "properties": {
+        "role": {
+          "$ref": "#/definitions/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "primitive": {
+          "enum": ["cube", "uv_sphere", "cylinder", "cone"]
+        },
+        "location": {
+          "$ref": "#/definitions/vec3"
+        },
+        "dimensions": {
+          "$ref": "#/definitions/vec3"
+        },
+        "rotationDeg": {
+          "$ref": "#/definitions/vec3"
+        },
+        "tolerance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "location": {
+              "type": "number",
+              "minimum": 0
+            },
+            "dimensions": {
+              "type": "number",
+              "minimum": 0
+            },
+            "rotationDeg": {
+              "type": "number",
+              "minimum": 0
+            },
+            "lens": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "setup": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "按参数摆放：学生照这些数值添加并摆好物体，检查逐项比对容差。",
+      "properties": {
+        "objects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/setupObject"
+          }
+        },
+        "camera": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "lens": {
+              "type": "number"
+            },
+            "location": {
+              "$ref": "#/definitions/vec3"
+            },
+            "rotationDeg": {
+              "$ref": "#/definitions/vec3"
+            },
+            "tolerance": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "dimensions": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "rotationDeg": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "lens": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        },
+        "light": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "location": {
+              "$ref": "#/definitions/vec3"
+            },
+            "rotationDeg": {
+              "$ref": "#/definitions/vec3"
+            },
+            "tolerance": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "location": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "dimensions": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "rotationDeg": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "lens": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "adjust": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "微调：只允许动 operable 里的对象，且不超出 limits；越界的对应判分项记零分并给出原因。",
+      "properties": {
+        "operable": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/id"
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxOffset": {
+                "type": "number",
+                "minimum": 0
+              },
+              "rotateDeg": {
+                "type": "number",
+                "minimum": 0
+              },
+              "maxDimensionDelta": {
+                "type": "number",
+                "minimum": 0
+              },
+              "lens": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              }
             }
           }
         }
