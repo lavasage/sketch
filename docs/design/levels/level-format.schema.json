@@ -80,6 +80,9 @@
           "additionalProperties": {
             "$ref": "#/definitions/templateObject"
           }
+        },
+        "workVolume": {
+          "$ref": "#/definitions/workVolume"
         }
       }
     },
@@ -289,6 +292,9 @@
           "items": {
             "$ref": "#/definitions/step"
           }
+        },
+        "workVolume": {
+          "$ref": "#/definitions/workVolume"
         }
       },
       "allOf": [
@@ -1379,6 +1385,44 @@
           "items": {
             "enum": ["location", "dimensions", "rotationDeg", "primitive", "lens"]
           }
+        }
+      }
+    },
+    "workVolume": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "练习区域：静物台台面（四边内收 inset 米）往上 height 米。只读区域内的学生物体；区域外的物体不参与判分，检查时提示放回。相机与灯光不受限。min／max 由 Dev-Blender 按场景算出的世界坐标填写。",
+      "required": ["surface", "height"],
+      "properties": {
+        "surface": {
+          "enum": ["table-top"]
+        },
+        "inset": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "max": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number"
+          }
+        },
+        "showBounds": {
+          "type": "boolean"
         }
       }
     }
