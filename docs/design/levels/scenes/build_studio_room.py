@@ -118,7 +118,7 @@ def cloth_mesh():
     return mesh
 
 
-def build(out, unit, operable, preplaced, setup):
+def build(out, unit, operable, preplaced, setup, camera_pose=None):
     scene = reset_scene()
     scene.name = "Sketch · 画室"
     scene.render.resolution_x = 1200
@@ -167,10 +167,13 @@ def build(out, unit, operable, preplaced, setup):
             "energy": energy, "size": size,
         })
         light.data.color = color
-    location = STUDIO_CAMERA_LOCATION if unit == "studio" else CAMERA_LOCATION
-    target = STUDIO_CAMERA_TARGET if unit == "studio" else CAMERA_TARGET
+    default_pose = (
+        (STUDIO_CAMERA_LOCATION, STUDIO_CAMERA_TARGET, 41)
+        if unit == "studio" else (CAMERA_LOCATION, CAMERA_TARGET, 35)
+    )
+    location, target, lens = camera_pose or default_pose
     camera = add_camera(scene, "camera-main", "主相机",
-                        {"lens": 41 if unit == "studio" else 35, "sensor": 36},
+                        {"lens": lens, "sensor": 36},
                         location=location, target=target)
 
     if preplaced:
@@ -228,7 +231,16 @@ def build(out, unit, operable, preplaced, setup):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--composition-levels", type=Path)
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     options.out_dir.mkdir(parents=True, exist_ok=True)
     for name, variant in VARIANTS.items():
         build(options.out_dir.resolve() / name, *variant)
+    if options.composition_levels:
+        doc = json.loads(options.composition_levels.read_text(encoding="utf-8"))
+        level = next(level for level in doc["levels"] if level["id"] == "composition-00-place")
+        build(
+            options.out_dir.resolve() / "studio-room-composition.blend",
+            "composition", [{"role": "camera-main", "rotate": True}], False, level["setup"],
+            camera_pose=((0.03, -1.55, 0.51), (-0.035, 0, 0.11), 24),
+        )

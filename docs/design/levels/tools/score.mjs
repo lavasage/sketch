@@ -316,7 +316,7 @@ export function viewsFramed(views, centroid, maxOffAxis) {
 /** 取景类可判分量；`views.*` 由学生「拍一张」的观察算，`frame.*` 由相机投影算。 */
 export function frameQuantity(name, term, ctx) {
   const { snapshot, scene } = ctx;
-  const subjects = term.subjects ?? ["shape-cube", "shape-sphere"];
+  const subjects = term.subjects ?? ctx.subjects ?? ["shape-cube", "shape-sphere"];
   const camera = term.camera ?? "camera-main";
   if (name === "frame.overlap") {
     const [front, back] = term.of;
@@ -581,13 +581,15 @@ export function termDistance(term, ctx) {
       };
     }
     case "atLeast": {
-      // 至少 min 才满命中：低于 min 的缺口就是差距（取景类）。
+      // 意图可以只给一端，也可以同时限制两端。
       const v = quantity(term.quantity, term, ctx);
       if (!Number.isFinite(v)) return { d: Infinity, value: null };
+      const below = term.min === undefined ? 0 : Math.max(0, term.min - v);
+      const above = term.max === undefined ? 0 : Math.max(0, v - term.max);
       return {
-        d: Math.max(0, term.min - v),
+        d: Math.max(below, above),
         value: round(v),
-        direction: v < term.min ? "low" : undefined,
+        direction: below > 0 ? "low" : above > 0 ? "high" : undefined,
       };
     }
     case "tipDistance": {
@@ -607,7 +609,7 @@ export function termDistance(term, ctx) {
   }
 }
 
-function termRoles(term) {
+function termRoles(term, subjects) {
   const { quantity: name = "" } = term;
   const usesCamera = /^(frame\.|view\.|depth\.|camera\.|key\.(azimuth|elevation)$|sphereLit$)/.test(
     name,
@@ -622,19 +624,60 @@ function termRoles(term) {
     ...(usesCamera && !term.camera ? ["camera-main"] : []),
     ...(term.of ?? []),
     ...(term.subjects ??
-      (/^(views\.|frame\.)/.test(name) && !term.of ? ["shape-cube", "shape-sphere"] : [])),
+      (/^(views\.|frame\.)/.test(name) && !term.of
+        ? (subjects ?? ["shape-cube", "shape-sphere"])
+        : [])),
     ...(name === "keyFillRatio" ? [term.key ?? "key-light", term.fill ?? "fill-light"] : []),
   ];
 }
 
+function termsForIntent(level, intentId) {
+  if (intentId === undefined) return level.scoring.terms;
+  const groups = Array.isArray(level.intents) ? level.intents : [level.intents];
+  const selected = Array.isArray(intentId) ? intentId : [intentId];
+  if (selected.length !== groups.length) throw new Error("每组意图须选一项");
+  const overrides = new Map();
+  for (const [index, group] of groups.entries()) {
+    const option = group?.options.find((item) => item.id === selected[index]);
+    if (!option) throw new Error(`当前关卡没有意图 ${selected[index]}`);
+    for (const [id, patch] of Object.entries(option.overrides)) {
+      overrides.set(id, { ...overrides.get(id), ...patch });
+    }
+  }
+  return level.scoring.terms.map((term) => {
+    const patch = overrides.get(term.id);
+    if (!patch) return term;
+    if (term.kind === "atLeast" && (patch.min !== undefined || patch.max !== undefined)) {
+      return { ...term, min: undefined, max: undefined, ...patch };
+    }
+    return { ...term, ...patch };
+  });
+}
+
 /** 单关判分。 */
-export function scoreLevel(level, snapshot, { initialSnapshot } = {}) {
-  const ctx = { snapshot, scene: level.scene };
+export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) {
+  const subjects = level.setup?.objects?.map(({ role }) => role);
+  const ctx = { snapshot, scene: level.scene, subjects: subjects?.length ? subjects : undefined };
+  const scoringTerms = termsForIntent(level, intentId);
   const adjust = level.adjust ? checkAdjust(level, snapshot, initialSnapshot) : undefined;
-  const terms = level.scoring.terms.map((term) => {
+  if (!scoringTerms.length && level.setup) {
+    const setup = checkSetup(level.setup, snapshot);
+    const passed = setup.passed && (adjust?.passed ?? true);
+    return {
+      levelId: level.id,
+      score: Number(passed),
+      passed,
+      hardOk: passed,
+      stars: passed ? level.scoring.stars.length : 0,
+      terms: [],
+      setup,
+      ...(adjust ? { adjust } : {}),
+    };
+  }
+  const terms = scoringTerms.map((term) => {
     let reasons = [];
     if (adjust?.issues.length) {
-      const roles = termRoles(term);
+      const roles = termRoles(term, ctx.subjects);
       reasons = adjust.issues.filter((issue) => roles.includes(issue.role));
     }
     let metric = { d: Infinity, value: null };
@@ -681,6 +724,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot } = {}) {
     stars,
     terms,
     ...(adjust ? { adjust } : {}),
+    ...(intentId === undefined ? {} : { intentId }),
   };
 }
 

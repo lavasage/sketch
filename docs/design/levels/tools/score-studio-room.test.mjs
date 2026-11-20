@@ -176,3 +176,48 @@ test("检测相机焦距、姿态和物体尺寸越界，给出各自原因", ()
     ],
   );
 });
+
+test("摆放步骤只检查指定物体与字段", () => {
+  const current = snapshot();
+  current.added[0].dimensions = [1, 1, 1];
+  const setup = { objects };
+  assert.equal(checkSetup(setup, current, { roles: ["cube"], fields: ["location"] }).passed, true);
+  assert.equal(
+    checkSetup(setup, current, { roles: ["cube"], fields: ["dimensions"] }).passed,
+    false,
+  );
+});
+
+test("多组意图分别应用数值覆盖，上限替代原有下限", () => {
+  const current = snapshot();
+  const level = {
+    id: "intent-sample",
+    scene,
+    intents: [
+      { options: [{ id: "horizontal", overrides: { pitch: { max: 5 } } }] },
+      { options: [{ id: "thin", overrides: { ratio: { target: 2 } } }] },
+    ],
+    scoring: {
+      passScore: 1,
+      stars: [],
+      terms: [
+        { id: "pitch", kind: "atLeast", quantity: "camera.pitch", min: 15, zero: 15, weight: 1 },
+        {
+          id: "ratio",
+          kind: "band",
+          quantity: "object.proportion",
+          object: "cylinder",
+          target: 1,
+          zero: 1,
+          weight: 1,
+        },
+      ],
+    },
+  };
+  assert.equal(scoreLevel(level, current).passed, false);
+  const intentId = ["horizontal", "thin"];
+  const result = scoreLevel(level, current, { intentId });
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.intentId, intentId);
+  assert.throws(() => scoreLevel(level, current, { intentId: ["horizontal", "unknown"] }));
+});
