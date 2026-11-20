@@ -1373,6 +1373,12 @@
         },
         "done": {
           "type": "string"
+        },
+        "setupFields": {
+          "type": "array",
+          "items": {
+            "enum": ["location", "dimensions", "rotationDeg", "primitive", "lens"]
+          }
         }
       }
     }
