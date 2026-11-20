@@ -803,20 +803,24 @@ function selfTest() {
   }
 }
 
-const { fileURLToPath } = await import("node:url");
-const { resolve } = await import("node:path");
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-const args = isMain ? process.argv.slice(2) : [];
-if (args[0] === "--self-test") {
-  selfTest();
-} else if (args.length === 2) {
-  const { readFileSync } = await import("node:fs");
-  const levels = JSON.parse(readFileSync(args[0], "utf8"));
-  const snapshot = JSON.parse(readFileSync(args[1], "utf8"));
-  for (const level of levels.levels) {
-    const r = scoreLevel(level, snapshot);
-    console.log(`${level.id.padEnd(22)} score=${r.score} passed=${r.passed} stars=${r.stars}`);
-    for (const t of r.terms)
-      console.log(`   ${t.id.padEnd(14)} hit=${t.hit} value=${JSON.stringify(t.value)}`);
+// 浏览器包也会 import 这个模块。命令行入口不能在加载时碰 process 或 node: 内置模块。
+const runningInNode = typeof process !== "undefined" && Array.isArray(process.argv);
+if (runningInNode) {
+  const { fileURLToPath } = await import("node:url");
+  const { resolve } = await import("node:path");
+  const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  const args = isMain ? process.argv.slice(2) : [];
+  if (args[0] === "--self-test") {
+    selfTest();
+  } else if (args.length === 2) {
+    const { readFileSync } = await import("node:fs");
+    const levels = JSON.parse(readFileSync(args[0], "utf8"));
+    const snapshot = JSON.parse(readFileSync(args[1], "utf8"));
+    for (const level of levels.levels) {
+      const r = scoreLevel(level, snapshot);
+      console.log(`${level.id.padEnd(22)} score=${r.score} passed=${r.passed} stars=${r.stars}`);
+      for (const t of r.terms)
+        console.log(`   ${t.id.padEnd(14)} hit=${t.hit} value=${JSON.stringify(t.value)}`);
+    }
   }
 }
