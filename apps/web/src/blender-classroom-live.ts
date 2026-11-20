@@ -218,7 +218,8 @@ export async function runClassroomCommand(
   return { ...(receipt.result ?? {}), commandId };
 }
 
-function preservedTransform(before: WorldTransform, after: WorldTransform) {
+function preservedTransform(before: WorldTransform | undefined, after: WorldTransform | undefined) {
+  if (!before || !after) return false;
   const equal = (a: number[], b: number[]) =>
     a.every((value, index) => Math.abs(value - (b[index] ?? Infinity)) <= 0.0001);
   return (
