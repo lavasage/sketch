@@ -60,15 +60,26 @@
           },
           {
             "slide": 4,
-            "image": "image15.png",
+            "image": null,
             "title": "素描与速写",
-            "points": ["一般认为速写是素描的一种。"]
+            "points": ["一般认为，速写是素描的一种。"]
+          },
+          {
+            "slide": 5,
+            "image": "slide-05.png",
+            "title": "为什么学素描",
+            "points": ["提升对物体结构的认知，提高造型能力。", "通过作品赏析，提高审美能力。"]
           },
           {
             "slide": 5,
             "image": null,
-            "title": "为什么学素描",
-            "points": ["提升对物体结构的认知，提高造型能力。", "通过作品赏析，提高审美能力。"]
+            "reference": ["VIEW-01"],
+            "title": "在画室里找一个观察位置",
+            "points": [
+              "看看照片里学生坐在哪里。面对一组静物，先看它们摆成怎样的一组，再挑两个形体，看谁在前、谁在后。",
+              "如果一个形体的轮廓挡住了另一个形体的一段边线，这就是遮挡。跟着这段边线看，可以找到两个形体的前后关系。"
+            ],
+            "review": "课程补写，待授课教师确认。"
           }
         ],
         "look": {
@@ -77,14 +88,35 @@
           "prompt": "按画面中的题材来看，这张图属于哪一类素描？",
           "options": ["静物素描", "人物素描", "风景素描"],
           "answer": 0,
-          "explain": "画面描绘桌上摆放的水果和器皿，属于静物素描。接下来我们观察另一组静物：石膏几何体。"
+          "explain": "画面描绘桌上摆放的水果和器皿，属于静物素描。下一页换到画室的静物台，先猜一猜换个位置会看到什么。"
+        },
+        "predict": {
+          "image": "studio-view-front.jpg",
+          "title": "先猜球体会挡住多少",
+          "lead": "先看球体旁边的立方体。等会儿先从静物台正面拍一张，再朝球体这一侧绕过去拍第二张。",
+          "prompt": "与第一张相比，你猜第二张会看到怎样的变化？",
+          "options": [
+            "球体挡住立方体的部分变多",
+            "球体挡住立方体的部分变少",
+            "两者的遮挡没有明显变化"
+          ],
+          "graded": false,
+          "saved": "预测已记下。拍完三张，到「比」对照。",
+          "transition": "带着这个猜想去静物台，拍下三个位置看到的画面。",
+          "review": "课程补写，待授课教师确认。"
         },
         "do": [
           { "levels": "../levels/studio-frame.levels.json", "level": "studio-01-walk-around" }
         ],
         "compare": {
           "mine": "three-views",
-          "prompt": "把三张并排看：哪个位置的前后关系最清楚，哪个最有意思？选一张作为你的画位，下一单元从这里构图。",
+          "prompt": "把三张并排看：哪一张最能看清球体和立方体谁在前？",
+          "recall": "你当时猜：{prediction}。对照第 1、2 张，球体挡住立方体的部分怎样变了？",
+          "reflect": {
+            "prompt": "写一句话，指出哪一张里谁在前，并说出你在轮廓上看到的依据。",
+            "template": "第 ____ 张里，____ 在 ____ 前面，它挡住了 ____ 的 ____。",
+            "selfCheck": ["我写了是第几张", "我写了哪个形体在前", "我指出了被挡住的那段轮廓"]
+          },
           "references": [],
           "demonstrations": [
             { "image": "studio-view-front.jpg", "title": "正面" },
@@ -127,7 +159,7 @@
           "prompt": "同一组静物取了三次景。先凭感觉选：哪一张最舒服？",
           "options": ["主体很小", "主体约占一半", "主体顶到纸边"],
           "answer": 1,
-          "explain": "不空不满才有呼吸。下面两关，你在 Blender 里自己把它取出来。",
+          "explain": "不空不满才有呼吸。接下来看两幅名作怎样留白，再到 Blender 里自己取景。",
           "assets": "三张图由 P0-33 用统一静物渲染。"
         },
         "do": [
@@ -140,8 +172,8 @@
           "references": [{ "slide": 10, "image": "image24.webp" }]
         },
         "gain": {
-          "skills": ["camera.view", "camera.lens", "camera.align", "transform.rotate"],
-          "optionalSkills": ["select.object"]
+          "skills": ["camera.view", "camera.lens", "transform.rotate"],
+          "optionalSkills": []
         }
       }
     },
@@ -195,6 +227,18 @@
               "没有强烈的明暗对比，仍然是好作品。",
               "丢勒的重点在造型和结构，明暗为突出结构服务，而不是为了表现真实的光照。"
             ]
+          },
+          {
+            "slide": 11,
+            "image": null,
+            "reference": ["LGT-04", "LGT-03"],
+            "title": "三大面与投影",
+            "points": [
+              "光照到方体上，分出三个面：直接受光的亮面、侧着光的灰面、背着光的暗面。",
+              "球面朝向一点点转过去，明暗也一点点过渡，亮暗交界的那一圈叫明暗交界线。",
+              "物体挡住光，在台面上留下投影。投影总是伸向背离光源的一侧。"
+            ],
+            "review": "课程补写，待授课教师确认。"
           }
         ],
         "look": {
@@ -207,12 +251,20 @@
             "丢勒画的时候光线太暗"
           ],
           "answer": 1,
-          "explain": "课件第 11 页：丢勒把重点放在造型和结构上，明暗为结构服务。接下来你用一盏灯，亲手让明暗交代形体。"
+          "explain": "课件第 11 页：丢勒把重点放在造型和结构上，明暗为结构服务。下一页到 Blender 里，用一盏灯亲手让投影交代形体。"
         },
-        "do": [
-          { "levels": "../levels/light-unit.levels.json", "level": "light-01-shadow-tile" },
-          { "levels": "../levels/light-unit.levels.json", "level": "light-02-rembrandt-key" },
-          { "levels": "../levels/light-unit.levels.json", "level": "light-03-ask-the-agent" }
+        "do": [{ "levels": "../levels/light-unit.levels.json", "level": "light-01-shadow-tile" }],
+        "doLater": [
+          {
+            "levels": "../levels/light-unit.levels.json",
+            "level": "light-02-rembrandt-key",
+            "note": "本轮不开放，等独立入口与教学设计"
+          },
+          {
+            "levels": "../levels/light-unit.levels.json",
+            "level": "light-03-ask-the-agent",
+            "note": "依赖 P0-29，本轮不开放"
+          }
         ],
         "compare": {
           "mine": "camera-frame",
@@ -223,14 +275,8 @@
           ]
         },
         "gain": {
-          "skills": [
-            "select.light",
-            "transform.move",
-            "transform.move.axisY",
-            "light.energy",
-            "shading.material"
-          ],
-          "optionalSkills": ["light.size"]
+          "skills": ["select.light", "transform.move", "shading.material"],
+          "optionalSkills": []
         }
       }
     },

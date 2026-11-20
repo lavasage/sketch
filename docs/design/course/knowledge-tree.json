@@ -68,7 +68,9 @@
               "criteria": ["balance", "top-tight", "margin"]
             }
           ]
-        },
+        }
+      ],
+      "deferredPoints": [
         {
           "id": "sketch.composition.visual-hierarchy",
           "title": "主次与形体间距",
@@ -149,6 +151,20 @@
           ]
         },
         {
+          "id": "sketch.light.value-structure",
+          "title": "明暗如何交代结构",
+          "referenceSlides": [11],
+          "relatedSkillIds": ["shading.material"],
+          "evidenceSources": [
+            {
+              "kind": "observationQuestion",
+              "step": "look"
+            }
+          ]
+        }
+      ],
+      "deferredPoints": [
+        {
           "id": "sketch.light.light-direction",
           "title": "主光方向与明暗交界",
           "referenceSlides": [6, 11],
@@ -176,18 +192,6 @@
               "kind": "exerciseCriterion",
               "levelId": "light-03-ask-the-agent",
               "criteria": ["sphere-lit", "key-fill-ratio"]
-            }
-          ]
-        },
-        {
-          "id": "sketch.light.value-structure",
-          "title": "明暗如何交代结构",
-          "referenceSlides": [11],
-          "relatedSkillIds": ["shading.material"],
-          "evidenceSources": [
-            {
-              "kind": "observationQuestion",
-              "step": "look"
             }
           ]
         },
