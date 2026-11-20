@@ -24,6 +24,7 @@ import {
   type Diagnosis,
 } from "./connection-diagnosis";
 import { statusAfterLaunch, windowSelected } from "./prepare-launch";
+import { openLessonIds } from "./course/course-data";
 import { CourseTopbarUnit } from "./course/topbar";
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import "./sketch-paper.css";
@@ -768,37 +769,39 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
           <path d="M16 45C124 22 303 78 298 170S26 214 30 333 308 346 306 477 42 524 41 655 141 722 260 799" />
         </svg>
         <ol className="game-nodes">
-          {levels.map((level, index) => {
-            const stars = index === 0 ? savedStars : 0;
-            const state = stars > 0 ? "done" : current === index ? "current" : "locked";
-            return (
-              <li className="game-node" key={level.id} data-state={state}>
-                <div className="game-node-picture">
-                  <Thumbnail level={level} state={state} />
-                </div>
-                <div className="game-node-meta">
-                  <span className="game-index">{String(level.index).padStart(2, "0")}</span>
-                  <div>
-                    <h2>{level.title}</h2>
-                    <p>亲手操作</p>
+          {levels
+            .filter((level) => openLessonIds.includes(level.id))
+            .map((level, index) => {
+              const stars = index === 0 ? savedStars : 0;
+              const state = stars > 0 ? "done" : current === index ? "current" : "locked";
+              return (
+                <li className="game-node" key={level.id} data-state={state}>
+                  <div className="game-node-picture">
+                    <Thumbnail level={level} state={state} />
                   </div>
-                </div>
-                {state === "current" && <p className="game-annotation">从这里开始</p>}
-                {state === "current" && index === 0 && (
-                  <a className="game-primary" href="#level/1">
-                    进入实练
-                  </a>
-                )}
-                {state === "locked" && <p className="game-annotation game-locked">未开放</p>}
-                {state === "done" && (
-                  <div className="game-node-complete">
-                    <Stamp count={stars} />
-                    {index === 0 && <a href="#level/1">打开已保存练习</a>}
+                  <div className="game-node-meta">
+                    <span className="game-index">{String(level.index).padStart(2, "0")}</span>
+                    <div>
+                      <h2>{level.title}</h2>
+                      <p>亲手操作</p>
+                    </div>
                   </div>
-                )}
-              </li>
-            );
-          })}
+                  {state === "current" && <p className="game-annotation">从这里开始</p>}
+                  {state === "current" && index === 0 && (
+                    <a className="game-primary" href="#level/1">
+                      进入实练
+                    </a>
+                  )}
+                  {state === "locked" && <p className="game-annotation game-locked">未开放</p>}
+                  {state === "done" && (
+                    <div className="game-node-complete">
+                      <Stamp count={stars} />
+                      {index === 0 && <a href="#level/1">打开已保存练习</a>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
         </ol>
       </section>
     </>

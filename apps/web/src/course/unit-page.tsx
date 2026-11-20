@@ -20,6 +20,7 @@ import {
   type Unit,
 } from "./course-data";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
+import { readUnitIntent } from "./practice-score";
 import { loadProgress, skillStatus, type Progress } from "./progress";
 import { Observation } from "./observation";
 import {
@@ -530,6 +531,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           把画摆在一起
         </h1>
         <p className="slide-lead">
+          {readUnitIntent(unit.id) && <>你选的是：{readUnitIntent(unit.id)?.label}。 </>}
           {compare.prompt}
           {remembered && (
             <>

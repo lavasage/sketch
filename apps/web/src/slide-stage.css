@@ -573,6 +573,41 @@ body {
   overflow: hidden;
   box-shadow: var(--shadow-paper);
 }
+.slide-stage .practice-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.slide-stage .practice-guide h2,
+.slide-stage .practice-guide h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.slide-stage .practice-guide p,
+.slide-stage .practice-guide ul {
+  margin: 0;
+}
+.slide-stage .practice-gaps,
+.slide-stage .practice-advice,
+.slide-stage .practice-targets,
+.slide-stage .practice-limits,
+.slide-stage .practice-tools {
+  padding-left: 1.1em;
+}
+.slide-stage .practice-intents label,
+.slide-stage .practice-ghost {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.slide-stage .practice-step-nav {
+  display: flex;
+  gap: 12px;
+}
 .slide-stage .studio-workbench .studio-views {
   order: 1;
   margin: 0;

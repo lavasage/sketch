@@ -1,0 +1,35 @@
+export type SetupItem = {
+  role: string;
+  field: string;
+  axis?: string;
+  value: number | string | null;
+  target?: number | string;
+  delta?: number | null;
+  ok: boolean;
+};
+
+export type SetupReport = { passed: boolean; items: SetupItem[] };
+
+export type AdjustIssue = { role: string; code: string; field?: string };
+
+export type ScoredTerm = {
+  id: string;
+  hit: number;
+  advice?: string;
+  reasons?: AdjustIssue[];
+};
+
+export type ScoreReport = {
+  score: number;
+  passed: boolean;
+  stars: number;
+  terms: ScoredTerm[];
+  adjust?: { passed: boolean; issues: AdjustIssue[] };
+};
+
+export function checkSetup(setup: unknown, snapshot: unknown): SetupReport;
+export function scoreLevel(
+  level: unknown,
+  snapshot: unknown,
+  options?: { initialSnapshot?: unknown },
+): ScoreReport;

@@ -21,6 +21,8 @@ import {
   type FrameSnapshot,
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
+import { PracticeGuide } from "./practice-guide";
+import { type GuideLevel, type ScoreReport } from "./practice-score";
 import { recordScoreEvidence } from "./knowledge";
 import { ToolHintList } from "./tool-tray";
 
@@ -297,6 +299,60 @@ export function StudioLevel({
     }
   }
 
+  function guideLevel(current: LevelConfig): GuideLevel | undefined {
+    if (!current.setup && !current.adjust && !current.intents && !current.steps) return undefined;
+    return current as unknown as GuideLevel;
+  }
+
+  async function readScene(): Promise<{ snapshot: FrameSnapshot; commandId: string }> {
+    if (!level || !attempt) throw new Error("先打开练习。");
+    if (guard("read_scene")) throw new Error("先到准备页把 Blender 连上。");
+    setPending("capturing");
+    patch({ error: "", notice: "" });
+    try {
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
+        type: "read_scene",
+        commandId,
+      });
+      const receipt = await waitForReceipt(attempt.attemptId, commandId);
+      if (receipt.state !== "succeeded") throw receiptError(receipt.error);
+      const snapshot = receipt.result?.snapshot;
+      if (!snapshot) throw new Error("回执里没有场景快照。请更新课堂插件后再检查。");
+      patch({ snapshot });
+      return { snapshot, commandId };
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  function keepScore(result: ScoreReport, commandId: string) {
+    if (!level || !attempt) return;
+    const terms = result.terms.map((term) => ({ id: term.id, hit: term.hit }));
+    recordScoreEvidence({
+      lessonId: level.id,
+      attemptId: attempt.attemptId,
+      commandId,
+      passed: result.passed,
+      terms,
+    });
+    patch({
+      notice: result.passed
+        ? `过关：${feedbackFor(level, result.score)}`
+        : feedbackFor(level, result.score),
+    });
+    void saveCheckedHomework(attempt.attemptId, commandId, {
+      score: result.score,
+      stars: result.stars,
+      passed: result.passed,
+      terms,
+    });
+    void submitOutcome(attempt.attemptId, {
+      achieved: result.passed,
+      score: result.stars,
+    }).catch(() => undefined);
+  }
+
   async function checkComposition() {
     if (!level || !attempt) return;
     if (guard("read_scene")) return;
@@ -351,7 +407,12 @@ export function StudioLevel({
   async function saveCheckedHomework(
     attemptId: string,
     commandId: string,
-    result: ReturnType<typeof scoreFrameLevel>,
+    result: {
+      score: number;
+      stars: number;
+      passed: boolean;
+      terms: Array<{ id: string; hit: number }>;
+    },
   ) {
     if (!level) return;
     const lessonId = level.id;
@@ -448,6 +509,7 @@ export function StudioLevel({
 
   // 画室按三次「拍一张」判分；构图判这一眼的相机取景，不要求拍摄次数。
   const walkAround = level.courseUnit === "studio";
+  const guided = guideLevel(level);
   const hasToolSkill = (level.skills ?? []).some((id) => findSkill(id) !== undefined);
   // 进来就先报：这一关的主要动作现在能不能做，以及该去哪里修。
   const gate = blockingDiagnosis(connection, walkAround ? CAPTURE_VIEW_COMMAND : "read_scene");
@@ -601,7 +663,19 @@ export function StudioLevel({
           )}
         </div>
 
-        {state.grade && (
+        {guided && (
+          <PracticeGuide
+            unitId={unit.id}
+            level={guided}
+            busy={pending !== undefined}
+            ready={attemptReady && gate === undefined}
+            initialSnapshot={attempt?.initialSnapshot ?? undefined}
+            onRead={readScene}
+            onScored={keepScore}
+          />
+        )}
+
+        {state.grade && !guided && (
           <div className="studio-grade" role="status">
             <p className="studio-grade-score">命中度 {Math.round(state.grade.score * 100)}%</p>
             <p>{feedbackFor(level, state.grade.score)}</p>

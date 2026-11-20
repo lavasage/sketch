@@ -1,0 +1,268 @@
+/**
+ * 摆放、微调和分项建议都走 Dev-Blender 的参考实现，网页不再自己算一遍。
+ * 意图覆盖只改本次判分用的关卡副本；连接器还没有 intentId 字段，选择先记在本机。
+ */
+
+import { checkSetup, scoreLevel } from "./score-reference.js";
+
+export type SetupItem = {
+  role: string;
+  field: string;
+  axis?: string;
+  value: number | string | null;
+  target?: number | string;
+  delta?: number | null;
+  ok: boolean;
+};
+
+export type SetupReport = { passed: boolean; items: SetupItem[] };
+
+export type AdjustIssue = {
+  role: string;
+  code: string;
+  field?: string;
+};
+
+export type ScoredTerm = {
+  id: string;
+  hit: number;
+  advice?: string;
+  label?: string;
+  reasons?: AdjustIssue[];
+};
+
+export type ScoreReport = {
+  score: number;
+  passed: boolean;
+  stars: number;
+  terms: ScoredTerm[];
+  adjust?: { passed: boolean; issues: AdjustIssue[] };
+};
+
+export type IntentOption = {
+  id: string;
+  label: string;
+  description?: string;
+  overrides?: Record<string, Record<string, unknown>>;
+};
+
+export type IntentSpec =
+  | { prompt?: string; options: IntentOption[]; groups?: undefined }
+  | { groups: Array<{ prompt?: string; options: IntentOption[] }>; options?: undefined };
+
+export type SetupObject = {
+  role: string;
+  label?: string;
+  primitive?: string;
+  location?: number[];
+  dimensions?: number[];
+  rotationDeg?: number[];
+  lens?: number;
+};
+
+export type GuideLevel = {
+  id: string;
+  title?: string;
+  goal?: string;
+  setup?: { objects?: SetupObject[]; camera?: SetupObject; light?: SetupObject };
+  adjust?: {
+    operable?: string[];
+    limits?: Record<
+      string,
+      { maxOffset?: number; rotateDeg?: number; lens?: number[]; maxDimensionDelta?: number }
+    >;
+  };
+  intents?: IntentSpec;
+  steps?: Array<{
+    id: string;
+    title: string;
+    goal?: string;
+    skills?: string[];
+    setupRoles?: string[];
+    ghost?: boolean;
+    hint?: string;
+    done?: string;
+  }>;
+  scoring?: {
+    terms?: Array<{ id: string; label?: string; advice?: { low?: string; high?: string } }>;
+  };
+};
+
+const FIELD_NAME: Record<string, string> = {
+  location: "位置",
+  dimensions: "尺寸",
+  rotationDeg: "旋转",
+  lens: "焦距",
+  primitive: "类型",
+};
+
+export function roleLabel(level: GuideLevel, role: string): string {
+  const objects = [
+    ...(level.setup?.objects ?? []),
+    ...(level.setup?.camera
+      ? [{ ...level.setup.camera, role: "camera-main", label: level.setup.camera.label ?? "相机" }]
+      : []),
+    ...(level.setup?.light
+      ? [{ ...level.setup.light, role: "key-light", label: level.setup.light.label ?? "主光" }]
+      : []),
+  ];
+  return objects.find((item) => item.role === role)?.label ?? role;
+}
+
+export function intentOptions(
+  spec: IntentSpec | undefined,
+): Array<{ prompt: string; options: IntentOption[] }> {
+  if (!spec) return [];
+  if (spec.groups) {
+    return spec.groups.map((group) => ({
+      prompt: group.prompt ?? "选一个做法",
+      options: group.options,
+    }));
+  }
+  return [{ prompt: spec.prompt ?? "选一个做法", options: spec.options }];
+}
+
+export function findIntent(
+  spec: IntentSpec | undefined,
+  id: string | undefined,
+): IntentOption | undefined {
+  if (!id) return undefined;
+  return intentOptions(spec)
+    .flatMap((group) => group.options)
+    .find((option) => option.id === id);
+}
+
+/** 把所选意图的 overrides 盖到判分项上，再交给 scoreLevel。 */
+export function applyIntent<
+  T extends { scoring?: { terms?: Array<{ id: string }> }; intents?: IntentSpec },
+>(level: T, intentId: string | undefined): T {
+  const option = findIntent(level.intents, intentId);
+  if (!option?.overrides || !level.scoring?.terms) return level;
+  return {
+    ...level,
+    scoring: {
+      ...level.scoring,
+      terms: level.scoring.terms.map((term) => {
+        const over = option.overrides?.[term.id];
+        return over ? { ...term, ...over } : term;
+      }),
+    },
+  };
+}
+
+export function inspectSetup(setup: GuideLevel["setup"], snapshot: unknown): SetupReport {
+  return checkSetup(setup ?? {}, snapshot) as SetupReport;
+}
+
+export function scorePractice(
+  level: GuideLevel,
+  snapshot: unknown,
+  initialSnapshot: unknown,
+  intentId: string | undefined,
+): ScoreReport {
+  return scoreLevel(applyIntent(level, intentId), snapshot, { initialSnapshot }) as ScoreReport;
+}
+
+/** 没到位的一项，说成「球体的 X 位置差了 0.4」。到位的不单列。 */
+export function setupGap(item: SetupItem, label: string): string | undefined {
+  if (item.ok) return undefined;
+  const name = label || item.role;
+  if (item.field === "primitive") {
+    return item.value == null ? `还没有${name}` : `${name}的类型不对`;
+  }
+  const field = FIELD_NAME[item.field] ?? item.field;
+  const axis = item.axis ? `${item.axis.toUpperCase()} ` : "";
+  if (item.value == null) return `还没有读到${name}的${axis}${field}`;
+  const amount =
+    typeof item.delta === "number" ? String(Math.round(Math.abs(item.delta) * 1000) / 1000) : "";
+  return `${name}的 ${axis}${field}差了 ${amount}`.replaceAll("  ", " ");
+}
+
+export function rangeWarning(issue: AdjustIssue, label: string): string {
+  if (issue.code === "object_missing") return `还没有${label}`;
+  if (issue.code === "not_operable") return `${label}不该在这一步被改动`;
+  return `${label}移得太远了，超出了这一步允许的范围`;
+}
+
+export function limitSentence(
+  label: string,
+  limit: { maxOffset?: number; rotateDeg?: number; lens?: number[]; maxDimensionDelta?: number },
+): string {
+  const parts: string[] = [];
+  if (limit.maxOffset !== undefined) parts.push(`离摆放位置不超过 ${limit.maxOffset} 米`);
+  if (limit.rotateDeg !== undefined) parts.push(`转动不超过 ${limit.rotateDeg}°`);
+  if (limit.lens) parts.push(`焦距在 ${limit.lens[0]} 到 ${limit.lens[1]} 毫米`);
+  if (limit.maxDimensionDelta !== undefined)
+    parts.push(`尺寸变化不超过 ${limit.maxDimensionDelta}`);
+  return parts.length ? `${label}：${parts.join("，")}` : label;
+}
+
+const intentLevelKey = (levelId: string) => `sketch.intent.${levelId}`;
+const intentUnitKey = (unitId: string) => `sketch.intent.unit.${unitId}`;
+
+export type SavedIntent = { id: string; label: string; levelId: string; at: string };
+
+function storage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+function readSaved(key: string): SavedIntent | undefined {
+  try {
+    const raw = storage()?.getItem(key);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as Partial<SavedIntent>;
+    if (typeof parsed.id !== "string" || typeof parsed.label !== "string") return undefined;
+    return {
+      id: parsed.id,
+      label: parsed.label,
+      levelId: typeof parsed.levelId === "string" ? parsed.levelId : "",
+      at: typeof parsed.at === "string" ? parsed.at : "",
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function readLevelIntent(levelId: string): SavedIntent | undefined {
+  return readSaved(intentLevelKey(levelId));
+}
+
+export function readUnitIntent(unitId: string): SavedIntent | undefined {
+  return readSaved(intentUnitKey(unitId));
+}
+
+export function writeIntent(unitId: string, levelId: string, option: IntentOption): SavedIntent {
+  const saved: SavedIntent = {
+    id: option.id,
+    label: option.label,
+    levelId,
+    at: new Date().toISOString(),
+  };
+  try {
+    storage()?.setItem(intentLevelKey(levelId), JSON.stringify(saved));
+    storage()?.setItem(intentUnitKey(unitId), JSON.stringify(saved));
+  } catch {
+    // 写不进也不打断选择。
+  }
+  return saved;
+}
+
+export function ghostKey(levelId: string) {
+  return `sketch.ghost.${levelId}`;
+}
+
+export function readGhost(levelId: string): boolean {
+  return storage()?.getItem(ghostKey(levelId)) !== "off";
+}
+
+export function writeGhost(levelId: string, on: boolean) {
+  try {
+    storage()?.setItem(ghostKey(levelId), on ? "on" : "off");
+  } catch {
+    // 同上。
+  }
+}
