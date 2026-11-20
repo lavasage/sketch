@@ -206,12 +206,13 @@ function LookStep({ unit }: { unit: Unit }) {
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
   const frames = progress.frames;
-  const anchor = getCheckAnchor();
+  const lastCheck = getCheckAnchor();
+  const anchor = lastCheck?.attemptId === progress.attemptId ? lastCheck : undefined;
   // 有本次检查锚点时，默认定位到 commandId 匹配的画面，而不是列表首张。
   const anchorIndex = anchor
     ? frames.findIndex((frame) => frame.commandId === anchor.commandId)
     : -1;
-  const [active, setActive] = useState(anchorIndex >= 0 ? anchorIndex : 0);
+  const [active, setActive] = useState<number>();
   const [zoomed, setZoomed] = useState(false);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const anchoredOnce = useRef(false);
@@ -249,7 +250,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
       : threeViews
         ? "在真实 Blender 中绕静物拍下三个观察位置后，画面会回传到这里。"
         : "在真实 Blender 中完成一次「检查」后，画面会回传到这里。";
-  const currentIndex = frames.length ? Math.min(active, frames.length - 1) : 0;
+  const currentIndex = frames.length ? Math.min(active ?? frames.length - 1, frames.length - 1) : 0;
   const current = frames[currentIndex];
   const isThisCheck = (commandId: string) => Boolean(anchor && commandId === anchor.commandId);
   // 锚点存在但列表里没有那张图（已被轮转掉）：明确报状态，不拿别的图冒充本次。
