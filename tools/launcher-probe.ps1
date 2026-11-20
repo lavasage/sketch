@@ -1,11 +1,11 @@
 param(
-  [int]$Port = 47821
+  [int]$Port = 47821,
+  [Parameter(Mandatory = $true)][ValidatePattern('^[a-f0-9]{64}$')][string]$PackageBuild
 )
 
 # Identity check before reusing a running classroom (P0-26).
 # "Port is listening" alone is not enough: if another program owns 47821, the launcher
-# would send the teacher to a stranger's page. We ask the classroom itself: can it open
-# a browser session, can it read /status, and does it know capture_view?
+# would send the teacher to the wrong page. The browser session carries the package build ID.
 # Output is exactly one of: free / classroom-ok / old-classroom / other-service.
 #
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less scripts as ANSI,
@@ -60,30 +60,8 @@ try {
 }
 if ($null -eq $hello.protocolVersion) { Finish "other-service" }
 
-# 3. Is it this build? Read /status once and look for capture_view.
-$statusParams = @{
-  UseBasicParsing = $true
-  TimeoutSec      = 4
-  Uri             = "$base/local-blender/v1/status"
-  Headers         = @{ Origin = $base }
-  WebSession      = $web
-}
-$status = $null
-try {
-  $status = Invoke-WebRequest @statusParams
-} catch {
-  Finish "old-classroom"
-}
-
-$body = $null
-try {
-  $body = $status.Content | ConvertFrom-Json
-} catch {
-  Finish "old-classroom"
-}
-
-# capture_view exists on every current build; older builds would stall the lesson.
-if ($hello.protocolVersion -eq "0.2") {
-  if ($body.commands -contains "capture_view") { Finish "classroom-ok" }
+# 3. Compare the packaged build, including the web, connector, templates, and extension.
+if ($hello.protocolVersion -eq "0.2" -and $session.Headers["X-Sketch-Package-Build"] -ceq $PackageBuild) {
+  Finish "classroom-ok"
 }
 Finish "old-classroom"

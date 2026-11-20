@@ -25,6 +25,7 @@ interface LaunchOptions {
   profile: string;
   registryDir: string;
   updatesDir: string | null;
+  packageBuild: string | null;
 }
 
 function argument(name: string): string | null {
@@ -61,6 +62,10 @@ function readOptions(): LaunchOptions {
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(profile)) {
     throw new Error(`profile 只能用小写字母、数字与连字符：${profile}`);
   }
+  const packageBuild = argument("package-build");
+  if (packageBuild !== null && !/^[a-f0-9]{64}$/.test(packageBuild)) {
+    throw new Error("离线课堂包构建标识无效。");
+  }
   return {
     port,
     dataDir: argument("data-dir") ?? process.env["SKETCH_LOCAL_DATA_DIR"] ?? defaultDataDir(),
@@ -74,6 +79,7 @@ function readOptions(): LaunchOptions {
     profile,
     registryDir: argument("registry") ?? process.env["SKETCH_REGISTRY_DIR"] ?? defaultRegistryDir(),
     updatesDir: argument("updates") ?? process.env["SKETCH_UPDATES_DIR"] ?? null,
+    packageBuild,
   };
 }
 
@@ -87,6 +93,7 @@ async function main(): Promise<void> {
     profile: options.profile,
     registryDir: options.registryDir,
     ...(options.updatesDir === null ? {} : { updatesDir: options.updatesDir }),
+    ...(options.packageBuild === null ? {} : { packageBuild: options.packageBuild }),
   });
   try {
     await connector.listen(options.port);

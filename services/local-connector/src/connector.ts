@@ -173,6 +173,8 @@ export interface ConnectorOptions {
   registryDir?: string;
   /** 随包更新目录（第 10 节）；缺省时按 webRoot/downloads 找。 */
   updatesDir?: string;
+  /** 同包复用检查使用的离线包内容标识。 */
+  packageBuild?: string;
   hooks?: Partial<ConnectorHooks>;
 }
 
@@ -596,6 +598,9 @@ export class Connector {
           SESSION_TTL_MS / 1000,
         )}`,
       );
+      if (this.options.packageBuild) {
+        response.setHeader("X-Sketch-Package-Build", this.options.packageBuild);
+      }
       this.sendJson(response, 200, { protocolVersion: PROTOCOL_VERSION, expiresAt });
       return;
     }
@@ -1322,9 +1327,10 @@ export class Connector {
     if (this.blender.state === "starting") {
       fail(409, "extension_busy", "Blender 正在启动，请等窗口出来。");
     }
-    const issued = await this.issueLaunchCode();
     this.blender.state = "starting";
+    let issued: Awaited<ReturnType<Connector["issueLaunchCode"]>> | undefined;
     try {
+      issued = await this.issueLaunchCode();
       const launched = await this.hooks.launchBlender(executable, undefined, {
         connectorUrl: this.address,
         pairingCode: issued.code,
@@ -1333,11 +1339,11 @@ export class Connector {
       });
       this.trackLaunchedProcess(launched);
     } catch {
-      this.blender.state = "ready";
-      await this.dropLaunchCode(issued.code);
+      this.blender.state = this.blender.process ? "running" : "ready";
+      if (issued) await this.dropLaunchCode(issued.code);
       fail(503, "blender_unavailable", "Blender 没能启动，请检查安装路径或重新选择。");
     }
-    await this.dropSelection();
+    await this.dropSelectionForPendingLaunch(issued.code);
     return {
       blender: {
         state: this.blenderState(),
@@ -1395,8 +1401,10 @@ export class Connector {
    * 只对「有会话」的配对动：老插件单窗口没有选定这个概念，清 `targetSession`
    * 反而会让它多走一次判定。凭据不撤——旧窗口照常轮询，只是不再是选定窗口。
    */
-  private async dropSelection(): Promise<void> {
+  private async dropSelectionForPendingLaunch(code: string): Promise<void> {
     await this.store.mutate((next) => {
+      // 先兑换或先手动接入都会消耗待启动授权，保留已经选定的会话。
+      if (next.pendingLaunch?.code !== code) return;
       if (!next.pairing || next.pairing.selectionMode !== "session") return;
       next.pairing.targetSession = null;
       next.pairing.addonVersion = null;

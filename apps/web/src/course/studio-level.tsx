@@ -193,6 +193,14 @@ export function StudioLevel({
     setPending("opening");
     patch({ error: "", notice: "" });
     try {
+      const status = await requestLocal<ConnectionStatus>(
+        `/status?lessonId=${encodeURIComponent(level.id)}`,
+      );
+      setConnection(status);
+      const issue = blockingDiagnosis(status, "open_exercise");
+      setBlock(issue);
+      if (issue) return;
+
       const created = await requestLocal<LessonAttempt>("/attempts", {
         requestId: crypto.randomUUID(),
         templateId: "light",
@@ -493,7 +501,7 @@ export function StudioLevel({
             <button
               type="button"
               className="course-primary"
-              disabled={pending !== undefined || openGate !== undefined}
+              disabled={pending !== undefined}
               title={openGate?.title}
               onClick={() => void openExercise()}
             >

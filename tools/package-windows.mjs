@@ -133,9 +133,13 @@ function launchScript() {
     "}",
     "$root = Split-Path -Parent $PSScriptRoot",
     '$url = "http://127.0.0.1:$Port/blender"',
+    '$manifestPath = Join-Path $root "产物清单.json"',
+    'if (-not (Test-Path -LiteralPath $manifestPath)) { throw "课堂包缺少产物清单，请重新解压完整的课堂包。" }',
+    "$packageBuild = (Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).packageBuild",
+    'if ($packageBuild -cnotmatch "^[a-f0-9]{64}$") { throw "课堂包构建标识无效，请重新解压。" }',
     "",
     "# 端口上已经有人：先问它是不是本课堂、是不是这一版，再决定开浏览器还是停下。",
-    '$probe = & (Join-Path $PSScriptRoot "probe-classroom.ps1") -Port $Port',
+    '$probe = & (Join-Path $PSScriptRoot "probe-classroom.ps1") -Port $Port -PackageBuild $packageBuild',
     "",
     'if ($probe -eq "classroom-ok") {',
     "  Start-Process $url",
@@ -143,7 +147,7 @@ function launchScript() {
     "  exit 0",
     "}",
     'if ($probe -eq "old-classroom") {',
-    '  Write-Host "端口 $Port 上是一个旧版课堂（缺「拍一张」，也不是本包的构建）。"',
+    '  Write-Host "端口 $Port 上运行的是另一份课堂构建。"',
     '  Write-Host "请关掉那个课堂的服务窗口，再双击本启动器；本程序不会覆盖正在运行的服务。"',
     "  Read-Host 按回车关闭",
     "  exit 2",
@@ -167,7 +171,8 @@ function launchScript() {
     '  "--web", (Join-Path $root "app\\web"),',
     '  "--templates", (Join-Path $root "app\\templates"),',
     '  "--updates", (Join-Path $root "app\\web\\downloads"),',
-    '  "--profile", "student"',
+    '  "--profile", "student",',
+    '  "--package-build", $packageBuild',
     ")",
     "",
     "# 构建机上检测到过 Blender 就带上；换机器时删掉 blender-path.txt，改在网页里选。",
@@ -348,15 +353,20 @@ async function main() {
     downloads,
     files: [],
   };
+  const packageHash = createHash("sha256");
+  packageHash.update(JSON.stringify({ version }));
   for (const file of files.sort()) {
     const absolute = join(packageDir, file);
     const info = await stat(absolute);
+    const sha256 = await digest(absolute);
+    packageHash.update(JSON.stringify([file, sha256]));
     manifest.files.push({
       file,
       bytes: info.size,
-      sha256: (await digest(absolute)).slice(0, 16),
+      sha256: sha256.slice(0, 16),
     });
   }
+  manifest.packageBuild = packageHash.digest("hex");
   await writeFile(
     join(packageDir, "产物清单.json"),
     `${JSON.stringify(manifest, null, 1)}\n`,

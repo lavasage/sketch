@@ -140,6 +140,8 @@ async function harness(options?: {
   /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
   profile?: string;
   withUpdates?: boolean;
+  beforeLaunchReturns?: (startup: ClassroomStartup | undefined) => Promise<void>;
+  packageBuild?: string;
 }): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), "sketch-connector-"));
   const dataDir = join(root, "data");
@@ -173,6 +175,7 @@ async function harness(options?: {
     templatesDir,
     ...(options?.withBlender === false ? {} : { blenderPath }),
     ...(options?.withUpdates === true ? { updatesDir } : {}),
+    ...(options?.packageBuild === undefined ? {} : { packageBuild: options.packageBuild }),
     ...(options?.profile === undefined ? {} : { profile: options.profile, registryDir }),
     hooks: {
       now: clock.now,
@@ -185,6 +188,7 @@ async function harness(options?: {
       ) => {
         if (launchMode === "fail") throw new Error("启动失败");
         if (launchMode === "pending") await gate.promise;
+        await options?.beforeLaunchReturns?.(startup);
         launches.push({
           ...(exercisePath ? { exercisePath } : {}),
           ...(startup ? { startup } : {}),
@@ -2548,6 +2552,46 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     );
     expect(capture.status).toBe(409);
     expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
+  });
+
+  it("新窗口在启动请求完成之前兑换，启动收尾仍保留该窗口", async () => {
+    let redeem: (startup: ClassroomStartup | undefined) => Promise<void> = async () => {};
+    const test = await harness({ beforeLaunchReturns: (startup) => redeem(startup) });
+    const { exercisePath } = await openConnectedExercise(test);
+    const nextWindow = windowClient(test, QA);
+    redeem = async (startup) => {
+      const paired = await nextWindow.call("POST", "/local-blender/v1/extension/pair", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        code: startup?.pairingCode,
+        blenderVersion: "4.5.16",
+      });
+      expect(paired.status).toBe(200);
+      nextWindow.bearer = String(paired.body["accessToken"]);
+      const heartbeat = await nextWindow.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        document: exerciseDocument(exercisePath),
+      });
+      expect(heartbeat.status).toBe(200);
+    };
+    expect(
+      (await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {})).status,
+    ).toBe(200);
+    const { body } = await test.browser.call("GET", "/local-blender/v1/status");
+    expect(body["extension"]).toMatchObject({
+      selection: { state: "selected_online", sessionId: QA },
+    });
+  });
+
+  it("离线课堂包在浏览器会话响应中提供精确的包标识", async () => {
+    const packageBuild = "ab".repeat(32);
+    const packaged = await harness({ packageBuild });
+    const ordinary = await harness();
+    expect((await packaged.browser.bootstrap()).headers.get("x-sketch-package-build")).toBe(
+      packageBuild,
+    );
+    expect((await ordinary.browser.bootstrap()).headers.has("x-sketch-package-build")).toBe(false);
   });
 
   it("显式启动把地址、一次性码、更新目录交给子进程，兑换即接管", async () => {

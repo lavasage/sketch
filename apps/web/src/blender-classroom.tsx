@@ -15,7 +15,12 @@ import {
   type ShadowGrade,
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
-import { diagnose, type ConnectionStatus, type Diagnosis } from "./connection-diagnosis";
+import {
+  blockingDiagnosis,
+  diagnose,
+  type ConnectionStatus,
+  type Diagnosis,
+} from "./connection-diagnosis";
 import { CourseTopbarUnit } from "./course/topbar";
 import catalog from "./light-unit.levels.json";
 import "./sketch-paper.css";
@@ -169,9 +174,9 @@ function PrepareTools({
   const documentName = selection?.document?.name ?? "未命名";
   const [attachGuide, setAttachGuide] = useState(false);
   const selectionReady = selection?.state === "selected_online";
-  const extensionReady = selectionReady || status?.extension.state === "online";
+  const extensionReady = selection ? selectionReady : status?.extension.state === "online";
   /** 连接配对这一步按「选定了窗口」算完成，插件装好但还没选窗口不算。 */
-  const pairingDone = selection ? selectionReady : extensionReady;
+  const pairingDone = extensionReady;
 
   // 短码有效期按秒走；到期就把码收起，明确告诉学生要重新取，而不是留一个点不动的旧码。
   useEffect(() => {
@@ -241,8 +246,12 @@ function PrepareTools({
       const data = await localRequest("/status");
       if (!isConnection(data)) throw new Error("Invalid status");
       onStatus(data);
-      const selected = data.extension.selection?.state === "selected_online";
-      if (selected || data.extension.state === "online") {
+      const currentSelection = data.extension.selection;
+      if (
+        currentSelection
+          ? currentSelection.state === "selected_online"
+          : data.extension.state === "online"
+      ) {
         if (pair || autoPairUntil) setNotice("已选定这扇 Blender 窗口，可以回到课堂打开练习。");
         setPair(undefined);
         setAutoPairUntil(0);
@@ -799,6 +808,11 @@ export function LiveShadowLevel({
   async function open(restart = false) {
     await work(async () => {
       const state = await classroomStatus();
+      const savedSubmission = !restart && state.attempt?.submissionId;
+      if (!savedSubmission) {
+        const issue = blockingDiagnosis(state, "open_exercise");
+        if (issue) throw new Error(issue.detail || issue.title);
+      }
       const current =
         restart && attempt
           ? await createShadowAttempt(attempt.attemptId)
@@ -818,7 +832,11 @@ export function LiveShadowLevel({
         setExplanation("");
         setPrediction(undefined);
       }
-      if (current.state === "connected") {
+      const selection = state.extension.selection;
+      if (
+        current.state === "connected" &&
+        (!selection || selection.document?.exerciseOpen === true)
+      ) {
         setNotice("已恢复个人练习。切到 Blender 后继续操作。");
         return;
       }
