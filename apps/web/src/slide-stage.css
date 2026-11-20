@@ -275,6 +275,52 @@ body {
   color: var(--pencil-4b);
   font: 400 22px / 1.8 var(--font-note);
 }
+.slide-kicker {
+  margin: 0 0 8px;
+  color: var(--blue-pencil);
+  font: 500 16px / 24px var(--font-body);
+}
+.slide-stage .slide-compare-recall {
+  grid-template-rows: minmax(0, 1fr) 268px;
+}
+.slide-stage .slide-recall {
+  font-size: 18px;
+  line-height: 1.55;
+}
+.slide-reflect {
+  justify-content: center;
+  gap: 18px;
+}
+.slide-stage .slide-reflect .slide-title {
+  margin-bottom: 0;
+  font-size: 36px;
+}
+.slide-template {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 18px / 1.6 var(--font-note);
+}
+.slide-reflect-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--pencil-8b);
+  font: 500 16px / 24px var(--font-body);
+}
+.slide-reflect textarea {
+  box-sizing: border-box;
+  width: 100%;
+  height: 120px;
+  padding: 12px 14px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 400 18px / 1.6 var(--font-note);
+  resize: none;
+}
+.slide-reflect-checks {
+  margin: 0;
+}
 .slide-points {
   margin: 0;
   padding: 0;
@@ -682,7 +728,22 @@ body {
   line-height: 1.6;
 }
 .slide-stage .game-hints:not([data-open]) {
-  visibility: hidden;
+  display: none;
+}
+/* 提示展开时收起同栏的操作卡，三条关卡提示才放得进固定画布。 */
+.slide-stage .slide-shadow-instructions:has(.game-hints[data-open]) .game-support {
+  display: none;
+}
+.slide-stage .game-hints[data-open] {
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.slide-stage .game-hints[data-open] p {
+  margin: 0;
+}
+.slide-stage .game-hints[data-open] p + p {
+  margin-top: 6px;
 }
 .slide-stage .game-tracker {
   box-sizing: border-box;

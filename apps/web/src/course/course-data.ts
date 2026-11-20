@@ -20,24 +20,19 @@ export const skillRules = skillsFile.rules;
 export const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "");
 export const librarySlides = manifest.library.slides;
 
-/**
- * 当前已开放练习的关卡（开放名单只在这里定义）。
- * 单元完成、「得」页证据与目录计数都只按这份名单算；未开放的关卡不计入完成条件。
- * 后续 Leader 把开放状态收进课程清单后，改这里即可。
- */
-export const openLessonIds: readonly string[] = [
-  "studio-01-walk-around",
-  "composition-01-how-big",
-  "composition-02-where",
-  "light-01-shadow-tile",
-];
-
-/** 单元在当前开放名单下的 do 关卡（只含已开放的）。 */
-export function openDoLevels(unit: Unit): string[] {
-  return (unit.steps?.do ?? [])
-    .map((entry) => entry.level)
-    .filter((level) => openLessonIds.includes(level));
+function unitSteps(unit: Unit) {
+  return "steps" in unit ? unit.steps : undefined;
 }
+
+/**
+ * 已开放的关卡：课程清单 `steps.do` 里的就是开放的。
+ * `steps.doLater` 不在这里，单元完成和「得」页都不算它们。
+ */
+export function openDoLevels(unit: Unit): string[] {
+  return (unitSteps(unit)?.do ?? []).map((entry) => entry.level);
+}
+
+export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLevels(unit));
 
 const unitIndex = new Map(units.map((unit) => [unit.id, unit]));
 const skillIndex = new Map(skills.map((skill) => [skill.id, skill]));

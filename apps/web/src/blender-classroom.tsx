@@ -16,6 +16,7 @@ import {
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
 import { attachHomeworkToEvidence, recordScoreEvidence } from "./course/knowledge";
+import { LocalImage } from "./course/local-image";
 import {
   blockingDiagnosis,
   diagnose,
@@ -23,7 +24,7 @@ import {
   type Diagnosis,
 } from "./connection-diagnosis";
 import { CourseTopbarUnit } from "./course/topbar";
-import catalog from "./light-unit.levels.json";
+import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import "./sketch-paper.css";
 import "./course/course-page.css";
 import "./blender-classroom.css";
@@ -49,6 +50,12 @@ function readView(): View {
 
 function imageFor(level: Level, state: "start" | "solved") {
   return `${assets}/levels/${level.id}-${state}.jpg`;
+}
+
+/** 关卡 feedback 按分数从高到低取第一条够到的。文案来自关卡配置。 */
+function feedbackFor(level: Level, score: number): string {
+  const tiers = [...level.feedback].sort((left, right) => right.minScore - left.minScore);
+  return tiers.find((tier) => score >= tier.minScore)?.text ?? "";
 }
 
 async function localRequest(path: string, method: "GET" | "POST" = "GET"): Promise<unknown> {
@@ -223,6 +230,49 @@ function PrepareTools({
     };
   }, [autoPairUntil, onStatus, pair, pairExpired]);
 
+  /**
+   * 启动后追连接：点「启动并连接」时连接器可能还没把窗口选定，
+   * 之前只在有短码或自动配对窗口时轮询，页面就停在「未连接」，要手动检测一次。
+   * 这里只要「Blender 在启动中、窗口还没选定」就持续轮询，选定后自动停下。
+   */
+  const blenderStarting = status?.blender.state === "ready" || status?.blender.state === "running";
+  const waitingForWindow = Boolean(blenderStarting && status && !extensionReady);
+  useEffect(() => {
+    if (!waitingForWindow) return;
+    let active = true;
+    let pending = false;
+    let rounds = 0;
+    const timer = window.setInterval(async () => {
+      if (pending) return;
+      rounds += 1;
+      pending = true;
+      try {
+        const data = await requestClassroom<Connection>("/status");
+        if (!active || !isConnection(data)) return;
+        const selected =
+          data.extension.selection?.state === "selected_online" ||
+          (!data.extension.selection && data.extension.state === "online");
+        // 每次拿到新状态都推给页面，哪怕还没选定：Blender 就绪与否要跟着变。
+        onStatus(data);
+        if (selected) {
+          setPair(undefined);
+          setAutoPairUntil(0);
+          setNotice("已选定这扇 Blender 窗口，可以回到课堂打开练习。");
+        }
+      } catch {
+        // 连接器暂时读不到：下一轮继续。
+      } finally {
+        pending = false;
+        // 追 60 秒还没选定就停，交给学生点「检测连接」。
+        if (rounds >= 30 && active) window.clearInterval(timer);
+      }
+    }, 2_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [waitingForWindow, onStatus]);
+
   const [extensionDownload, setExtensionDownload] = useState(false);
   useEffect(() => {
     const request = new AbortController();
@@ -306,7 +356,7 @@ function PrepareTools({
         setNotice("已选定新启动的 Blender 窗口，可以回到课堂打开练习。");
       } else {
         setAutoPairUntil(Date.now() + 20_000);
-        setNotice("课堂正在启动 Blender 并自动连接，请稍等。");
+        setNotice("课堂正在启动 Blender 并自动连接，连上后这里会自动更新，不用再点检测。");
       }
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : "Blender 启动失败，请重新检测。");
@@ -949,7 +999,7 @@ export function LiveShadowLevel({
         <article className="game-task game-sheet">
           <header>
             <h1>{level.title}</h1>
-            <p>移动主光，用立方体的影子盖住红格。影尖越过黄线会扣星。</p>
+            <p>{level.goal}</p>
           </header>
           <figure className="game-task-figure">
             <div className="game-task-image">
@@ -984,6 +1034,11 @@ export function LiveShadowLevel({
               <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
               <li>确认移动后，回此页检查影子落点。</li>
             </ol>
+            <p className="game-live-note">
+              这一关要动的动作：
+              <strong>G</strong> 移动 → <strong>Y</strong> 限定在前后方向 → <strong>Enter</strong>{" "}
+              确认；改错了按 <strong>Esc</strong> 取消，或用 <strong>Ctrl + Z</strong> 撤销。
+            </p>{" "}
             <div className="game-support tool-hint">
               <p className="tool-hint-title">怎么操作：沿 Y 轴移动主光</p>
               <div className="tool-hint-body">
@@ -991,6 +1046,16 @@ export function LiveShadowLevel({
                   左侧工具栏选「移动（Move）」，拖动绿色箭头。看不到箭头时按 N 打开侧栏，改「项目 →
                   变换 → 位置 Y」。熟悉后可按 G、Y，再按 Enter 确认。
                 </p>
+                <dl>
+                  <div>
+                    <dt>快捷键</dt>
+                    <dd>G → Y → Enter（Esc 取消）</dd>
+                  </div>
+                  <div>
+                    <dt>菜单路径</dt>
+                    <dd>物体 → 变换 → 移动</dd>
+                  </div>
+                </dl>
               </div>
             </div>
             <div className="game-actions">
@@ -1049,10 +1114,9 @@ export function LiveShadowLevel({
               aria-hidden={!hint}
               data-open={hint || undefined}
             >
-              {level.hints.slice(0, 2).map(({ text }) => (
+              {level.hints.map(({ text }) => (
                 <p key={text}>{text}</p>
               ))}
-              <p>先让立方体的投影盖住红格，再试着把影尖收回黄线内。</p>
             </aside>
           </div>
         </article>
@@ -1092,7 +1156,7 @@ export function LiveShadowLevel({
               </div>
             </dl>
           )}
-          {grade && !grade.passed && <p>再试一次。观察主光在哪一侧，影子朝哪边伸。</p>}
+          {grade && <p>{feedbackFor(level, grade.score)}</p>}
           {grade?.passed && (
             <section className="game-reward game-sheet" aria-labelledby="game-reward-title">
               <h3 id="game-reward-title">过关</h3>
@@ -1153,7 +1217,7 @@ export function LiveShadowLevel({
                         rel="noopener"
                         aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
                       >
-                        <img
+                        <LocalImage
                           src={entry.image.url}
                           alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
                         />

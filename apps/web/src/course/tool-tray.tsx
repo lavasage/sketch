@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { skills, type Skill } from "./course-data";
+import { skills, findSkill, type Skill } from "./course-data";
 import { skillStatus, type LedgerEntry } from "./progress";
 
 /** 工具卡：第一次需要某项能力时弹出，快捷键、菜单路径与 3 秒笔迹动画都来自 skills.json。 */ export function ToolCard({
@@ -86,8 +86,9 @@ import { skillStatus, type LedgerEntry } from "./progress";
 }
 
 /**
- * 「怎么操作」小卡：贴在需要它的那条指令旁边，常驻显示。
- * 课件画布尺寸固定，不做展开收起。
+ * 「怎么操作」小卡：贴在任务卡下面，常驻显示。
+ * 一关常常要连用几个动作（构图的「放在哪里」要先转相机再对齐视图），
+ * 所以按 skills 顺序把本关要用的动作全部列出，不只显示第一个。
  */
 export function ToolHint({ skill }: { skill: Skill }) {
   return (
@@ -106,6 +107,22 @@ export function ToolHint({ skill }: { skill: Skill }) {
           </div>
         </dl>
       </div>
+    </div>
+  );
+}
+
+/** 一关的全部操作动作，按 skills 顺序；找不到的技能跳过。 */
+export function ToolHintList({ skills: list }: { skills: readonly string[] }) {
+  const items = list.flatMap((id) => {
+    const skill = findSkill(id);
+    return skill ? [skill] : [];
+  });
+  if (items.length === 0) return null;
+  return (
+    <div className="tool-hint-list">
+      {items.map((skill) => (
+        <ToolHint key={skill.id} skill={skill} />
+      ))}
     </div>
   );
 }

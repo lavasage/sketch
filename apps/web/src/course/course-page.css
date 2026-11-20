@@ -922,16 +922,36 @@ body:has(.course-home) {
   color: var(--pencil-2b);
   font-size: 14px;
 }
-.studio-skill-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 16px 0 0;
-  padding: 14px 0 0;
-  border-top: var(--line) solid var(--pencil-2h);
+.studio-hint-list {
+  flex-basis: 100%;
+  margin: 10px 0 0;
+  padding: 12px 0 0;
+  border-top: var(--line) dashed var(--pencil-hb);
   list-style: none;
-  color: var(--pencil-2b);
-  font-size: 14px;
+  counter-reset: none;
+  color: var(--pencil-4b);
+  font: 400 15px / 26px var(--font-note);
+}
+.studio-hint-list li + li {
+  margin-top: 8px;
+}
+.studio-hint-step {
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--vermilion);
+  font: 500 13px / 20px var(--font-note);
+}
+.tool-hint-list {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 14px;
+}
+.tool-hint-list .tool-hint {
+  margin: 0;
+}
+.tool-hint-list .tool-hint + .tool-hint {
+  border-top: var(--line) dashed var(--pencil-hb);
+  padding-top: 10px;
 }
 .studio-actions {
   display: flex;

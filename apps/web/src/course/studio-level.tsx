@@ -12,7 +12,7 @@ import {
   type ConnectionStatus,
   type Diagnosis,
 } from "../connection-diagnosis";
-import doc from "../studio-frame.levels.json";
+import doc from "../../../../docs/design/levels/studio-frame.levels.json";
 import {
   applyFramePatch,
   resolveFrameLevel,
@@ -22,7 +22,7 @@ import {
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
 import { recordScoreEvidence } from "./knowledge";
-import { ToolHint } from "./tool-tray";
+import { ToolHintList } from "./tool-tray";
 
 /**
  * 「走进画室」「构图」单元的实练框架。
@@ -448,7 +448,7 @@ export function StudioLevel({
 
   // 画室按三次「拍一张」判分；构图判这一眼的相机取景，不要求拍摄次数。
   const walkAround = level.courseUnit === "studio";
-  const toolSkill = findSkill(level.skills[0] ?? "");
+  const hasToolSkill = (level.skills ?? []).some((id) => findSkill(id) !== undefined);
   // 进来就先报：这一关的主要动作现在能不能做，以及该去哪里修。
   const gate = blockingDiagnosis(connection, walkAround ? CAPTURE_VIEW_COMMAND : "read_scene");
   /** §9 起开练也要求先选定窗口；掉线时不排队、不拉新进程。 */
@@ -485,34 +485,30 @@ export function StudioLevel({
             alt={walkAround ? "从斜侧面观察静物台" : "Blender 静物取景示范"}
           />
         </figure>
-        {toolSkill && <ToolHint skill={toolSkill} />}
-        <p className="studio-limit">
-          约 {Math.floor(level.durationSec / 60)} 分钟 · 只动允许的视角或相机
-        </p>
-        <ol className="studio-skill-list">
-          {level.skills.flatMap((id) => {
-            const skill = findSkill(id);
-            return skill ? (
-              <li key={id}>
-                {skill.name}（{skill.keys}）
-              </li>
-            ) : (
-              []
-            );
-          })}
-        </ol>
+        {hasToolSkill && <ToolHintList skills={level.skills ?? []} />}
+        <p className="studio-limit">只动允许的视角或相机</p>
       </article>
 
       <aside className="studio-workbench game-sheet" aria-label="练习操作">
         <div className="studio-actions">
           <button
             type="button"
+            aria-expanded={hintIndex > 0}
             className="course-secondary"
-            onClick={() => setHintIndex((i) => Math.min(i + 1, level.hints.length - 1))}
+            onClick={() => setHintIndex((i) => (i > 0 ? 0 : 1))}
           >
-            翻看提示
+            {hintIndex > 0 ? "收起提示" : "翻看提示"}
           </button>
-          {level.hints[hintIndex] && <p className="course-note">{level.hints[hintIndex].text}</p>}
+          {hintIndex > 0 && (
+            <ol className="studio-hint-list">
+              {level.hints.map((hint, index) => (
+                <li key={hint.text}>
+                  <span className="studio-hint-step">第 {index + 1} 步</span>
+                  {hint.text}
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
 
         <div className="studio-views">

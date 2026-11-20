@@ -4,14 +4,35 @@ import type {
   Snapshot,
   WorldTransform,
 } from "../../../services/local-connector/src/protocol";
-import catalog from "./light-unit.levels.json";
+import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 
 const api = "/local-blender/v1";
 const level = resolveLevel(catalog, catalog.levels[0]!);
 
-export async function requestLocal<T>(path: string, body?: Record<string, unknown>): Promise<T> {
+/**
+ * 建立本机会话（写 cookie）。刷新页面、重开浏览器后 cookie 可能已失效，
+ * 请求前先建一次，失败不抛：后续请求按错误码再处理。
+ */
+export async function ensureSession(): Promise<boolean> {
+  try {
+    const response = await fetch(`${api}/browser/session`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(6000),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+type LocalError = { code?: string; message?: string };
+type LocalResult<T> = { data: T; error?: LocalError | undefined };
+
+async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promise<LocalResult<T>> {
   const response = await fetch(api + path, {
     ...(body === undefined
       ? {}
@@ -25,10 +46,36 @@ export async function requestLocal<T>(path: string, body?: Record<string, unknow
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("请先启动本机课堂连接器。");
   }
-  const data = await response.json();
-  // 错误码统一走 connection-diagnosis 的一张表：新增的四码也在这里落到学生能执行的下一步。
-  if (!response.ok) throw receiptError(data?.error, "课堂连接未就绪，请重新检测。");
-  return data as T;
+  const data = (await response.json()) as T;
+  if (!response.ok) {
+    const error = (data as { error?: LocalError }).error;
+    return error === undefined ? { data } : { data, error };
+  }
+  return { data };
+}
+
+/**
+ * 调用本机接口。会话失效（刷新后常见）时自动重建一次并重试，
+ * 学生不该看到「本机会话已失效」这类报错。
+ */
+export async function requestLocal<T>(path: string, body?: Record<string, unknown>): Promise<T> {
+  const first = await sendLocal<T>(path, body);
+  if (!first) throw new Error("请先启动本机课堂连接器。");
+  if (first.error?.code === "session_required") {
+    await ensureSession();
+    const retry = await sendLocal<T>(path, body);
+    if (!retry) throw new Error("请先启动本机课堂连接器。");
+    if (!retry.error) return retry.data;
+    if (retry.error.code === "session_required") {
+      throw new Error("本机会话没有建立起来，请刷新页面后再试。");
+    }
+    // 错误码统一走 connection-diagnosis 的一张表：新增的四码也在这里落到学生能执行的下一步。
+    throw receiptError(retry.error, "课堂连接未就绪，请重新检测。");
+  }
+  if (first.error) {
+    throw receiptError(first.error, "课堂连接未就绪，请重新检测。");
+  }
+  return first.data;
 }
 
 /**

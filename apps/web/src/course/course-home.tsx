@@ -69,10 +69,8 @@ export function CourseHome() {
                   <span className="course-unit-title">{unit.title}</span>
                   <span className="course-unit-question">{unit.question}</span>
                   <span className="course-unit-details">
-                    {status} ·{" "}
-                    {passedCount
-                      ? `练习 ${passedCount}/${doLevels.length}`
-                      : `约 ${unit.minutes} 分钟`}
+                    {status}
+                    {doLevels.length > 0 ? ` · 练习 ${passedCount}/${doLevels.length}` : ""}
                   </span>
                 </>
               );

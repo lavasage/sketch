@@ -50,6 +50,14 @@
 .knowledge-summary li[data-state="attempted"] .knowledge-state {
   color: var(--vermilion);
 }
+/* 知识树里还没有取证来源的知识点：淡显示，不承诺「做完就会出现」。 */
+.knowledge-summary li[data-state="unsourced"] {
+  border-inline-start-style: dotted;
+  opacity: 0.72;
+}
+.knowledge-summary li[data-state="unsourced"] .knowledge-state {
+  color: var(--pencil-hb);
+}
 .knowledge-summary small {
   grid-column: 1 / -1;
   color: var(--pencil-2b);
@@ -57,4 +65,13 @@
 }
 .knowledge-terms {
   color: var(--pencil-hb);
+}
+
+/* 本机图取回前的占位（刷新后会话重建期间） */
+.local-image-pending {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  background: var(--paper-2, #f1efe9);
 }

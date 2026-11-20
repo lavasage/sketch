@@ -1,5 +1,6 @@
-import catalog from "../light-unit.levels.json";
-import frameDoc from "../studio-frame.levels.json";
+import { requestLocal } from "../blender-classroom-live";
+import catalog from "../../../../docs/design/levels/light-unit.levels.json";
+import frameDoc from "../../../../docs/design/levels/studio-frame.levels.json";
 import { criteriaPointsForLesson, observationPointsForUnit } from "./knowledge-tree";
 
 /**
@@ -224,13 +225,83 @@ export function attachHomeworkToEvidence(attemptId: string, commandId: string, h
   if (changed) write(evidence);
 }
 
-/** 「看」的作答取证：题目 ID 固定为「单元:look」，同一题重答只更新那一条。 */
-export function recordAnswerEvidence(input: {
+/** 连接器里的一条作答记录（P0-25 接口，137b242 起）。 */
+export type AnswerRecord = {
+  questionId: string;
+  unitId: string;
+  choice: number;
+  answer: number;
+  passed: boolean;
+  answeredAt: string;
+};
+
+/** 「看」的题目 ID 规则：`单元:look`。 */
+export function lookQuestionId(unitId: string) {
+  return `${unitId}:look`;
+}
+
+/**
+ * 把连接器里的作答记录摊成知识证据（不做知识点映射，映射仍由知识树决定）。
+ * 首答锁定在网页侧：连接器那边重答会更新同一条，所以网页揭晓后不再发。
+ */
+export function evidenceFromAnswers(
+  unitId: string,
+  records: ReadonlyArray<AnswerRecord>,
+): KnowledgeEvidence[] {
+  const questionId = lookQuestionId(unitId);
+  const record = records.find((item) => item.questionId === questionId);
+  if (!record) return [];
+  return observationPointsForUnit(unitId).map((point) => ({
+    pointId: point.id,
+    kind: "answer" as const,
+    questionId,
+    choice: record.choice,
+    answer: record.answer,
+    passed: record.passed,
+    at: record.answeredAt,
+  }));
+}
+
+/**
+ * 「看」的作答取证：先写连接器（正式来源），本地只留缓存。
+ * 题目 ID 固定为「单元:look」；连接器不可用时保留本地记录，页面按「待同步」提示。
+ */
+export async function recordAnswerEvidence(input: {
   unitId: string;
   choice: number;
   answer: number;
   at?: string;
 }) {
+  // 本地缓存先写：页面当场就能显示，也保证只记首答的判断不被网络时序打乱。
+  writeAnswerCache(input);
+  const questionId = lookQuestionId(input.unitId);
+  try {
+    await requestLocal<AnswerRecord>("/answers", {
+      questionId,
+      unitId: input.unitId,
+      choice: input.choice,
+      answer: input.answer,
+    });
+  } catch {
+    // 连接器不可用：本地缓存已留下，「得」页会提示尚未同步到连接器。
+  }
+}
+
+/**
+ * 读连接器里的作答；连接器不可用时返回 undefined，调用方退回本地缓存。
+ */
+export async function listAnswers(unitId: string): Promise<AnswerRecord[] | undefined> {
+  try {
+    const body = await requestLocal<{ unitId?: string; answers?: AnswerRecord[] }>(
+      `/answers?unitId=${encodeURIComponent(unitId)}`,
+    );
+    return Array.isArray(body?.answers) ? body.answers : [];
+  } catch {
+    return undefined;
+  }
+}
+
+function writeAnswerCache(input: { unitId: string; choice: number; answer: number; at?: string }) {
   const questionId = `${input.unitId}:look`;
   const at = input.at ?? new Date().toISOString();
   const stored = read();
