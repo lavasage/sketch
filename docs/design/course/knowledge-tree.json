@@ -133,7 +133,7 @@
     },
     {
       "unitId": "light",
-      "title": "明暗",
+      "title": "光影",
       "phase": "A",
       "referenceSlides": [6, 11],
       "points": [
@@ -200,6 +200,56 @@
           "title": "三大面与五大调子",
           "referenceSlides": [6, 11],
           "relatedSkillIds": [],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.light.light-types",
+          "title": "光的种类与投影的软硬、形状",
+          "referenceSlides": [11],
+          "relatedSkillIds": ["light.type"],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.light.energy-color",
+          "title": "光的强度、色温与明暗关系",
+          "referenceSlides": [11],
+          "relatedSkillIds": ["light.energy", "light.color"],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.light.real-sources",
+          "title": "模拟真实光源：窗光、台灯、烛光、阳光",
+          "referenceSlides": [11],
+          "relatedSkillIds": ["light.type", "light.size"],
+          "evidenceSources": []
+        }
+      ]
+    },
+    {
+      "unitId": "material",
+      "title": "材质",
+      "phase": "B",
+      "referenceSlides": [14],
+      "points": [
+        {
+          "id": "sketch.material.value",
+          "title": "固有色深浅与明暗层次",
+          "referenceSlides": [14],
+          "relatedSkillIds": ["material.value"],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.material.roughness",
+          "title": "粗糙度与高光的大小、软硬",
+          "referenceSlides": [14],
+          "relatedSkillIds": ["material.roughness"],
+          "evidenceSources": []
+        },
+        {
+          "id": "sketch.material.metal-glass",
+          "title": "金属反射与透明物体的轮廓",
+          "referenceSlides": [14],
+          "relatedSkillIds": ["material.metallic"],
           "evidenceSources": []
         }
       ]

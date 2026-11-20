@@ -253,11 +253,11 @@
     {
       "id": "light",
       "index": 4,
-      "title": "明暗",
+      "title": "光影",
       "phase": "A",
       "slides": [11],
       "minutes": 25,
-      "question": "光从哪里来？三大面与投影怎样交代形体？",
+      "question": "光从哪里来、是什么样的光？三大面与投影怎样交代形体？",
       "advancesTo": "value",
       "steps": {
         "read": [
@@ -340,11 +340,42 @@
           "skills": ["select.light", "transform.move", "shading.material"],
           "optionalSkills": []
         }
-      }
+      },
+      "plannedSkills": ["light.add", "light.type", "light.energy", "light.color", "light.size"],
+      "plannedTopics": [
+        "光的方向与高度：已开放的影子进格",
+        "光的种类：点光、日光、聚光、面光，投影的软硬和形状各不相同",
+        "强度与色温：同一个场景只改强度或冷暖，明暗关系怎样变",
+        "模拟真实光源：窗光、阴天天光、台灯、烛光、正午阳光、黄昏阳光、舞台聚光"
+      ]
+    },
+    {
+      "id": "material",
+      "index": 5,
+      "title": "材质",
+      "phase": "B",
+      "slides": [14],
+      "minutes": 25,
+      "question": "同一束光下，石膏、陶瓷、金属、玻璃、布为什么看起来不一样？",
+      "advancesTo": null,
+      "plannedSkills": [
+        "shading.material",
+        "material.assign",
+        "material.roughness",
+        "material.metallic",
+        "material.value"
+      ],
+      "plannedTopics": [
+        "固有色的深浅：同样的光，深色物体整体更暗，明暗层次被压缩",
+        "粗糙与光滑：高光的大小和边缘软硬（沿用维梅尔耳环与衣料的观察）",
+        "金属与非金属：金属反射环境，暗部里也会出现亮的倒影",
+        "透明与半透明：玻璃、水的轮廓和透出的背景",
+        "在素描里怎样用明暗区分质感，Blender 里怎样只改一个材质参数做对照"
+      ]
     },
     {
       "id": "space",
-      "index": 5,
+      "index": 6,
       "title": "空间",
       "phase": "C",
       "slides": [6, 7],
@@ -355,7 +386,7 @@
     },
     {
       "id": "creation",
-      "index": 6,
+      "index": 7,
       "title": "赏析与创作",
       "phase": "C",
       "slides": [13, 14, 15, 16, 17, 18],

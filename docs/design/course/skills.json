@@ -213,6 +213,69 @@
       "keys": "Ctrl + S",
       "menu": "文件 → 保存",
       "card": "保存你摆好的静物，下次还能接着画。"
+    },
+    {
+      "id": "light.add",
+      "name": "添加灯光",
+      "unit": "light",
+      "phase": "B",
+      "keys": "Shift A → 灯光",
+      "menu": "添加 → 灯光",
+      "card": "往场景里加一盏灯，再决定它是哪一种。"
+    },
+    {
+      "id": "light.type",
+      "name": "切换灯光种类",
+      "unit": "light",
+      "phase": "B",
+      "keys": "属性面板 → 灯光 → 类型",
+      "menu": "属性 → 物体数据（灯光）→ 点光／日光／聚光／面光",
+      "card": "点光像灯泡，日光像太阳，聚光像舞台追光，面光像窗户。"
+    },
+    {
+      "id": "light.color",
+      "name": "灯光颜色与色温",
+      "unit": "light",
+      "phase": "B",
+      "keys": "属性面板 → 灯光 → 颜色",
+      "menu": "属性 → 物体数据（灯光）→ 颜色",
+      "card": "暖光偏黄，冷光偏蓝。素描里看的是它带来的明暗变化。"
+    },
+    {
+      "id": "material.assign",
+      "name": "新建并指定材质",
+      "unit": "material",
+      "phase": "B",
+      "keys": "属性面板 → 材质 → 新建",
+      "menu": "属性 → 材质 → 新建",
+      "card": "选中物体，给它一块自己的材质。"
+    },
+    {
+      "id": "material.roughness",
+      "name": "调粗糙度",
+      "unit": "material",
+      "phase": "B",
+      "keys": "材质 → 原理化 BSDF → 糙度",
+      "menu": "属性 → 材质 → 表面 → 糙度",
+      "card": "越粗糙，高光越大越软；越光滑，高光越小越锐。"
+    },
+    {
+      "id": "material.metallic",
+      "name": "调金属度",
+      "unit": "material",
+      "phase": "B",
+      "keys": "材质 → 原理化 BSDF → 金属度",
+      "menu": "属性 → 材质 → 表面 → 金属度",
+      "card": "金属会把周围的环境映进来。"
+    },
+    {
+      "id": "material.value",
+      "name": "调固有色深浅",
+      "unit": "material",
+      "phase": "B",
+      "keys": "材质 → 原理化 BSDF → 基础色",
+      "menu": "属性 → 材质 → 表面 → 基础色",
+      "card": "只调明度，看同一束光下深色和浅色物体的差别。"
     }
   ]
 }
