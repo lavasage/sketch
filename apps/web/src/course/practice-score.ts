@@ -3,6 +3,8 @@
  * 意图覆盖只改本次判分用的关卡副本；连接器还没有 intentId 字段，选择先记在本机。
  */
 
+import frameLevels from "../../../../docs/design/levels/studio-frame.levels.json";
+import placeLevels from "../../../../docs/design/levels/modeling.levels.json";
 import { checkSetup, resolveLevel, scoreLevel } from "./score-reference.js";
 
 export type SetupItem = {
@@ -166,7 +168,11 @@ export function scorePractice(
   const prepared = catalog
     ? resolveLevel(catalog, applyIntent(level, intentIds))
     : applyIntent(level, intentIds);
-  return scoreLevel(prepared, snapshot, { initialSnapshot }) as ScoreReport;
+  const intentId = intentIds.length > 1 ? [...intentIds] : intentIds[0];
+  return scoreLevel(prepared, snapshot, {
+    initialSnapshot,
+    ...(intentId ? { intentId } : {}),
+  }) as ScoreReport;
 }
 
 /** 步骤卡可以只查某几个字段；基本体类型始终保留。 */
@@ -287,6 +293,20 @@ export function ghostKey(levelId: string) {
 
 export function readGhost(levelId: string): boolean {
   return storage()?.getItem(ghostKey(levelId)) !== "off";
+}
+
+/** 作业带回的 intentId 换成清单上的说法。一组或多组都拼成「偏左、上松下紧」。 */
+export function labelForIntent(intentId: string | string[] | undefined): string | undefined {
+  if (intentId === undefined) return undefined;
+  const ids = Array.isArray(intentId) ? intentId : [intentId];
+  const catalogs = [frameLevels, placeLevels] as Array<{ levels?: GuideLevel[] }>;
+  const options = catalogs.flatMap((catalog) =>
+    (catalog.levels ?? []).flatMap((level) =>
+      intentOptions(level.intents).flatMap((group) => group.options),
+    ),
+  );
+  const labels = ids.map((id) => options.find((option) => option.id === id)?.label ?? id);
+  return labels.length ? labels.join("、") : undefined;
 }
 
 export function writeGhost(levelId: string, on: boolean) {

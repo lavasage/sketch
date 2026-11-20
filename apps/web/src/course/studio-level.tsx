@@ -98,6 +98,11 @@ const studioDoc = doc as unknown as {
   levels: LevelConfig[];
 };
 const placeDoc = modelingDoc as unknown as { levels: LevelConfig[] };
+const compositionLessons = new Set([
+  "composition-00-place",
+  "composition-01-how-big",
+  "composition-02-where",
+]);
 const lessonOrder = [
   "composition-00-place",
   "composition-01-how-big",
@@ -202,8 +207,14 @@ export function StudioLevel({
         const found = status.attempt;
         if (!found) return;
         // 老连接器忽略 lessonId 会回默认槽；不把别的单元当成这一关。
-        if (found.lessonId && found.lessonId !== level.id) return;
+        if (found.lessonId && found.lessonId !== level.id && !compositionLessons.has(level.id)) {
+          return;
+        }
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
+        // 构图三关共用一份副本。进另一关时也要再开一次，插件才换这一关的镜头。
+        if (compositionLessons.has(level.id) && found.attemptId) {
+          void bindLesson(found.attemptId, level.id);
+        }
         // 连接器留了 views：刷新或重进后直接恢复「已拍 n/3」，不用重拍。
         const restored = savedCaptures(found.views);
         patch({
@@ -218,6 +229,33 @@ export function StudioLevel({
       active = false;
     };
   }, [level?.id]);
+
+  async function bindLesson(attemptId: string, lessonId: string) {
+    setPending("opening");
+    try {
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(attemptId)}/commands`, {
+        type: "open_exercise",
+        commandId,
+        lessonId,
+      });
+      const receipt = await waitForReceipt(attemptId, commandId);
+      if (receipt.state !== "succeeded") throw receiptError(receipt.error);
+      setAttempts((previous) => ({
+        ...previous,
+        [lessonId]: {
+          ...(previous[lessonId] ?? { attemptId, state: "connected" }),
+          attemptId,
+          state: "connected",
+          lessonId,
+        },
+      }));
+    } catch (cause) {
+      patch({ error: cause instanceof Error ? cause.message : "这一关的镜头没有换过来。" });
+    } finally {
+      setPending(undefined);
+    }
+  }
 
   async function openExercise(restart = false) {
     if (!level) return;
@@ -243,6 +281,7 @@ export function StudioLevel({
       await requestLocal(`/attempts/${encodeURIComponent(created.attemptId)}/commands`, {
         type: "open_exercise",
         commandId,
+        lessonId: level.id,
       });
       const receipt = await waitForReceipt(created.attemptId, commandId);
       if (receipt.state !== "succeeded") throw receiptError(receipt.error);
