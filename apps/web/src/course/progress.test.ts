@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadProgress } from "./progress";
+import { completedUnitIds, loadProgress } from "./progress";
 import { submitOutcome } from "../blender-classroom-live";
 
 type Route = (url: string, init?: RequestInit) => unknown;
@@ -24,6 +24,34 @@ function statusResponse(attemptId: string | null) {
   return { attempt: attemptId ? { attemptId } : null };
 }
 
+function lessonOf(url: string) {
+  return new URL(url, "http://local").searchParams.get("lessonId");
+}
+
+/** 连接器模拟：只有给出的关卡有一份 passed 的作业，或明暗第一关有过关提交。 */
+function connectorWith(passedLessons: string[]): Route {
+  return (url) => {
+    if (url.endsWith("/status")) return statusResponse("att-1");
+    if (url.includes("/frames")) return { frames: [] };
+    if (url.endsWith("/capabilities")) return { capabilities: [] };
+    if (url.includes("/homework?lessonId=")) {
+      const lesson = lessonOf(url);
+      const passed = lesson !== null && passedLessons.includes(lesson);
+      return {
+        lessonId: lesson,
+        homework: passed
+          ? [{ homeworkId: `h-${lesson}`, lessonId: lesson, score: 1, passed: true }]
+          : [],
+      };
+    }
+    if (url.includes("/submissions")) {
+      const lesson = lessonOf(url);
+      return { submissions: lesson && passedLessons.includes(lesson) ? [{}] : [] };
+    }
+    return {};
+  };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -39,9 +67,28 @@ describe("submitOutcome · 评分回填", () => {
   });
 });
 
-describe("loadProgress · 关卡过关与单元完成分开", () => {
-  const attempts = { attemptId: "att-1" };
+describe("completedUnitIds · 单元完成只看已开放的关卡", () => {
+  it("没有任何过关时不算完成", () => {
+    expect(completedUnitIds(new Set())).toEqual([]);
+  });
 
+  it("走进画室：第一关过关即完成", () => {
+    expect(completedUnitIds(new Set(["studio-01-walk-around"]))).toContain("studio");
+  });
+
+  it("构图：只过一关不算完成，两关都过才完成", () => {
+    expect(completedUnitIds(new Set(["composition-01-how-big"]))).not.toContain("composition");
+    expect(completedUnitIds(new Set(["composition-01-how-big", "composition-02-where"]))).toContain(
+      "composition",
+    );
+  });
+
+  it("明暗：未开放的第二、三关不计入，只过第一关即完成", () => {
+    expect(completedUnitIds(new Set(["light-01-shadow-tile"]))).toContain("light");
+  });
+});
+
+describe("loadProgress · 关卡过关与单元完成（开放名单口径）", () => {
   it("连接器离线时全部为空、不误判完成", async () => {
     mockFetch((url) => {
       if (url.endsWith("/status")) return statusResponse(null);
@@ -53,34 +100,37 @@ describe("loadProgress · 关卡过关与单元完成分开", () => {
     expect(result.stageIndex).toBe(-1);
   });
 
-  it("只过第一关：关卡记为过关，但明暗单元不算完成、画纸不推进", async () => {
-    mockFetch((url) => {
-      if (url.endsWith("/status")) return statusResponse(attempts.attemptId);
-      if (url.includes("/frames")) return { frames: [] };
-      if (url.endsWith("/capabilities")) return { capabilities: [] };
-      if (url.includes("/submissions")) {
-        const lesson = new URL(url, "http://local").searchParams.get("lessonId");
-        return { submissions: lesson === "light-01-shadow-tile" ? [{}] : [] };
-      }
-      return {};
-    });
+  it("走进画室的作业过关 → 单元完成", async () => {
+    mockFetch(connectorWith(["studio-01-walk-around"]));
     const result = await loadProgress();
-    expect(result.passedLessons).toEqual(["light-01-shadow-tile"]);
-    expect(result.completedUnits).toEqual([]);
-    expect(result.stageIndex).toBe(-1);
+    expect(result.passedLessons).toEqual(["studio-01-walk-around"]);
+    expect(result.completedUnits).toContain("studio");
   });
 
-  it("明暗单元有三关清单，但仅第一关接入：过了第一关也不算单元完成", async () => {
-    mockFetch((url) => {
-      if (url.endsWith("/status")) return statusResponse(attempts.attemptId);
-      if (url.includes("/frames")) return { frames: [] };
-      if (url.endsWith("/capabilities")) return { capabilities: [] };
-      if (url.includes("/submissions")) return { submissions: [{}] };
-      return {};
-    });
+  it("构图只过第一关：关卡记为过关，但单元未完成", async () => {
+    mockFetch(connectorWith(["composition-01-how-big"]));
+    const result = await loadProgress();
+    expect(result.passedLessons).toEqual(["composition-01-how-big"]);
+    expect(result.completedUnits).not.toContain("composition");
+  });
+
+  it("构图两关都过 → 单元完成", async () => {
+    mockFetch(connectorWith(["composition-01-how-big", "composition-02-where"]));
+    const result = await loadProgress();
+    expect(result.completedUnits).toContain("composition");
+  });
+
+  it("明暗只过开放的第一关即完成，未开放的第二关不影响", async () => {
+    mockFetch(connectorWith(["light-01-shadow-tile"]));
     const result = await loadProgress();
     expect(result.passedLessons).toEqual(["light-01-shadow-tile"]);
+    expect(result.completedUnits).toContain("light");
+  });
+
+  it("未开放的关卡即使有 passed 作业也不计入过关", async () => {
+    mockFetch(connectorWith(["light-02-rembrandt-key"]));
+    const result = await loadProgress();
+    expect(result.passedLessons).toEqual([]);
     expect(result.completedUnits).not.toContain("light");
-    expect(result.stageIndex).toBe(-1);
   });
 });

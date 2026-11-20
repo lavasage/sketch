@@ -155,14 +155,24 @@ describe("知识证据 · 判分项取证", () => {
 });
 
 describe("知识证据 · 「看」作答取证", () => {
-  it("答错记为做过未过关，同一题重答只更新那一条", () => {
+  it("答错记为做过未过关；揭晓后的改选不覆盖首答，改对也不变已取证", () => {
     recordAnswerEvidence({ unitId: "light", choice: 0, answer: 2 });
     expect(knowledgeState("sketch.light.value-structure")).toBe("attempted");
 
     recordAnswerEvidence({ unitId: "light", choice: 2, answer: 2 });
     const answers = listEvidence().filter((e) => e.pointId === "sketch.light.value-structure");
     expect(answers).toHaveLength(1);
+    expect(answers[0]?.choice).toBe(0);
+    expect(knowledgeState("sketch.light.value-structure")).toBe("attempted");
+  });
+
+  it("首答答对则记为已取证，之后的重答不改变证据", () => {
+    recordAnswerEvidence({ unitId: "light", choice: 2, answer: 2 });
+    recordAnswerEvidence({ unitId: "light", choice: 0, answer: 2 });
     expect(knowledgeState("sketch.light.value-structure")).toBe("evidenced");
+    expect(listEvidence().filter((e) => e.pointId === "sketch.light.value-structure")).toHaveLength(
+      1,
+    );
   });
 
   it("未作答的知识点保持待补，不伪造证据", () => {
