@@ -7,7 +7,9 @@ import {
   lessonTitle,
   listAnswers,
   listEvidence,
+  lookQuestionId,
   newestEvidence,
+  recordAnswerEvidence,
   type KnowledgeEvidence,
 } from "./knowledge";
 import { lessonIdsForUnit, pointsForUnit } from "./knowledge-tree";
@@ -43,11 +45,33 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
       )
       .then(([lists, answers]) => {
         if (!active) return;
-        const evidence = [
-          ...evidenceFromHomework(lists.flat()),
-          ...(answers ? evidenceFromAnswers(unitId, answers) : []),
-        ];
-        setSource({ status: "ready", evidence });
+        // 连接器里没有、本机有的首答：补发一次，让它在下次读回时成为正式记录。
+        // 只补发本机已有的那条（首答），不会把后来的改选带上，也不会重复作答。
+        const cached = listEvidence().find(
+          (entry) => entry.kind === "answer" && entry.questionId === lookQuestionId(unitId),
+        );
+        const resend =
+          answers !== undefined &&
+          answers.length === 0 &&
+          typeof cached?.choice === "number" &&
+          typeof cached?.answer === "number"
+            ? recordAnswerEvidence({
+                unitId,
+                choice: cached.choice,
+                answer: cached.answer,
+                at: cached.at,
+              })
+            : Promise.resolve();
+        return resend.then(() =>
+          listAnswers(unitId).then((fresh) => {
+            if (!active) return;
+            const evidence = [
+              ...evidenceFromHomework(lists.flat()),
+              ...evidenceFromAnswers(unitId, fresh ?? answers ?? []),
+            ];
+            setSource({ status: "ready", evidence });
+          }),
+        );
       })
       .catch(() => {
         if (active) setSource({ status: "unavailable" });
@@ -63,10 +87,13 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
   const draft = listEvidence();
   const rows = points.map((point) => {
     const evidence = newestEvidence(point.id, formal);
-    const pendingSync = !evidence && newestEvidence(point.id, draft) !== undefined;
-    return { point, evidence, state: evidenceState(evidence), pendingSync };
+    // 知识树里没有任何取证来源的点：这关还拿不到证据，如实说，不让学生白等。
+    const sourced = point.evidenceSources.length > 0;
+    const pendingSync = sourced && !evidence && newestEvidence(point.id, draft) !== undefined;
+    return { point, evidence, sourced, state: evidenceState(evidence), pendingSync };
   });
   const evidenced = rows.filter((row) => row.state === "evidenced").length;
+  const sourcedCount = rows.filter((row) => row.sourced).length;
 
   return (
     <section className="knowledge-summary" aria-labelledby={`knowledge-title-${unitId}`}>
@@ -77,23 +104,34 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
           {source.status === "unavailable" &&
             "暂时读不到本机连接器的记录，证据数量先不计。请确认连接器在运行，再刷新本页。"}
           {source.status === "ready" &&
-            `已取证 ${evidenced}/${points.length}。只认连接器里带来源的记录：练习看判分项，「看」看作答。`}
+            (sourcedCount === 0
+              ? "这一单元还没有接入取证：知识点先列在这里，等课程补上取证来源后才会计数。"
+              : sourcedCount === points.length
+                ? `已取证 ${evidenced}/${points.length}。只认连接器里带来源的记录：练习看判分项，「看」看作答。`
+                : `已取证 ${evidenced}/${sourcedCount}（本单元共 ${points.length} 个知识点，其中 ${points.length - sourcedCount} 个还没有接入取证来源）。`)}
         </p>
       </header>
       <ul>
-        {rows.map(({ point, evidence, state, pendingSync }) => (
-          <li key={point.id} data-state={source.status === "ready" ? state : "pending"}>
+        {rows.map(({ point, evidence, sourced, state, pendingSync }) => (
+          <li
+            key={point.id}
+            data-state={source.status === "ready" ? (sourced ? state : "unsourced") : "pending"}
+          >
             <strong>{point.title}</strong>
             <span className="knowledge-state">
               {source.status !== "ready"
                 ? "待读回"
-                : state === "evidenced"
-                  ? "已取证"
-                  : state === "attempted"
-                    ? "做过，还没过关"
-                    : "还没有证据"}
+                : !sourced
+                  ? "还没接入取证"
+                  : state === "evidenced"
+                    ? "已取证"
+                    : state === "attempted"
+                      ? "做过，还没过关"
+                      : "还没有证据"}
             </span>
-            <small>{describe(evidence)}</small>
+            <small>
+              {sourced ? describe(evidence) : "这个知识点还没有取证来源，等课程补上后自动记录。"}
+            </small>
             {evidence?.kind === "score" && evidence.terms && evidence.terms.length > 0 && (
               <small className="knowledge-terms">
                 判分项：

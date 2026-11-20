@@ -668,6 +668,20 @@
   padding-inline-start: 1.5rem;
 }
 
+/* 关卡要按的那几个键，先说清楚再让学生动手。 */
+.game-live-note {
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.85rem;
+  border-inline-start: 3px solid var(--blue-pencil, #2f5d8c);
+  background: var(--paper-shade, #efece3);
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+
+.game-live-note strong {
+  font-weight: 600;
+}
+
 .game-live-steps li + li {
   margin-block-start: 0.35rem;
 }

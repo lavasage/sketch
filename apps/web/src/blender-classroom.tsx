@@ -1028,6 +1028,11 @@ export function LiveShadowLevel({
               <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
               <li>确认移动后，回此页检查影子落点。</li>
             </ol>
+            <p className="game-live-note">
+              这一关要动的动作：
+              <strong>G</strong> 移动 → <strong>Y</strong> 限定在前后方向 → <strong>Enter</strong>{" "}
+              确认；改错了按 <strong>Esc</strong> 取消，或用 <strong>Ctrl + Z</strong> 撤销。
+            </p>{" "}
             <div className="game-support tool-hint">
               <p className="tool-hint-title">怎么操作：沿 Y 轴移动主光</p>
               <div className="tool-hint-body">
@@ -1035,6 +1040,16 @@ export function LiveShadowLevel({
                   左侧工具栏选「移动（Move）」，拖动绿色箭头。看不到箭头时按 N 打开侧栏，改「项目 →
                   变换 → 位置 Y」。熟悉后可按 G、Y，再按 Enter 确认。
                 </p>
+                <dl>
+                  <div>
+                    <dt>快捷键</dt>
+                    <dd>G → Y → Enter（Esc 取消）</dd>
+                  </div>
+                  <div>
+                    <dt>菜单路径</dt>
+                    <dd>物体 → 变换 → 移动</dd>
+                  </div>
+                </dl>
               </div>
             </div>
             <div className="game-actions">

@@ -204,7 +204,10 @@
         {
           "text": "画面太空，主体像漂在纸上；太满，形体顶到纸边就没有呼吸。焦距越长，静物显得越大。"
         },
-        { "text": "选中相机，在属性面板的相机页修改焦距，每次改 5 毫米左右再看画面。" }
+        { "text": "选中相机，在属性面板的相机页修改焦距，每次改 5 毫米左右再看画面。" },
+        {
+          "text": "焦距数字要更精确时，双击焦距输入框直接改数字；用鼠标滚轮缩放视图只是看近看远，不会改变画面里主体的大小。"
+        }
       ],
       "feedback": [
         { "minScore": 0, "text": "静物在画纸上太小，四周空得发虚。把它拉近一些。" },
@@ -237,7 +240,7 @@
       "goal": "调整相机朝向，让静物组左右均衡、上紧下松，四边不顶，主体约占画框一半。",
       "mode": "hands-on",
       "durationSec": 180,
-      "skills": ["camera.view", "camera.align", "transform.rotate", "camera.lens"],
+      "skills": ["camera.view", "transform.rotate", "camera.align", "camera.lens"],
       "interaction": {
         "operable": ["camera-main"],
         "locked": ["shape-cube", "shape-sphere", "key-light", "fill-light", "ground"],
@@ -302,7 +305,12 @@
       "hints": [
         { "text": "画面重心偏到一边，整张画就像要倒。先让静物组回到左右居中附近。" },
         { "text": "上紧下松：主体上方的空白略少于下方，物体才像稳稳放在台面上。" },
-        { "text": "在视口里绕到满意的角度，按 Ctrl + Alt + 小键盘 0，让相机对齐到你现在的视角。" }
+        {
+          "text": "选中相机，按 R 再按 X／Y／Z 只绕一根轴转：R 加 X 是上下俯仰（决定上紧下松），R 加 Z 是左右转头（决定左右均衡）。每转一次就按小键盘 0 回相机视图看一眼，不合适按 Ctrl + Z 撤回。"
+        },
+        {
+          "text": "转到大致满意的角度后，按 Ctrl + Alt + 小键盘 0，让相机一次对齐到你现在的视角，比用 R 一点点凑快得多。"
+        }
       ],
       "feedback": [
         { "minScore": 0, "text": "主体挤到了画纸一侧，有一部分已经出了画。先把它请回画面中间。" },
