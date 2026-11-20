@@ -1,8 +1,7 @@
 /**
  * 协议一致性校验：把真实连接器的每一份响应回喂机读定义。
  *
- * v0.1 是冻结件（`schema-v0.1.json`），v0.2 是独立的一份（`schema-v0.2.json`），
- * 两份样例各按自己那一版验：旧样例对新定义、新样例对新定义，谁也不许被"顺带放宽"。
+ * 各版样例按自己的机读定义校验。v0.3 增量复用 v0.2 的通用定义。
  *
  * 用法：node src/validate-protocol.ts
  * 兼容 Node 24 的类型剥离，不需要构建，也不引入新依赖（JSON Schema 校验用联调树里
@@ -17,11 +16,10 @@ import { Connector } from "./connector.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..", "..");
 const docsDir = join(repoRoot, "docs", "local-blender");
-// v0.2 只加不改，样例单独一份；样例按文件名里的版本各自对表。
-const examplesFiles = ["examples-v0.1.json", "examples-v0.2.json"];
 const schemaFiles = {
   "0.1": join(docsDir, "schema-v0.1.json"),
   "0.2": join(docsDir, "schema-v0.2.json"),
+  "0.3": join(docsDir, "schema-v0.3.json"),
 } as const;
 type ProtocolDoc = keyof typeof schemaFiles;
 
@@ -75,6 +73,7 @@ async function main(): Promise<void> {
       definitions: Record<string, object>;
     };
     const ajv = new Ajv({ allErrors: true, schemaId: "auto" });
+    if (version === "0.3") ajv.addSchema(schemas["0.2"]);
     ajv.addSchema(schema as unknown as object);
     schemas[version] = schema;
     ajvs[version] = ajv;
@@ -117,22 +116,28 @@ async function main(): Promise<void> {
   }
 
   // 先确认文档里的样例本身是自洽的（条数随 examples 增长，不写死）。
-  for (const file of examplesFiles) {
-    const version: ProtocolDoc = file.includes("0.1") ? "0.1" : "0.2";
+  for (const version of Object.keys(schemaFiles) as ProtocolDoc[]) {
+    const file = `examples-v${version}.json`;
     const examples = JSON.parse(await readFile(join(docsDir, file), "utf8")) as {
-      cases: { name: string; response: { status: number; definition?: string; body?: unknown } }[];
+      cases: {
+        name: string;
+        request?: { definition?: string; body?: unknown };
+        response: { status: number; definition?: string; body?: unknown };
+      }[];
     };
     for (const item of examples.cases) {
-      const definition = item.response.definition;
-      // 取图返回二进制 PNG，样例里没有 JSON 体，只核状态与响应头。
-      if (!definition) continue;
-      const validate = validator(version, definition);
-      if (!validate(item.response.body ?? {})) {
-        failures.push(
-          `样例 ${file} / ${item.name} 的 ${definition} 不符合 ${version} schema：${JSON.stringify(validate.errors)}`,
-        );
+      for (const payload of [item.request, item.response]) {
+        const definition = payload?.definition;
+        // 取图返回二进制 PNG，样例里没有 JSON 体。
+        if (!definition) continue;
+        const validate = validator(version, definition);
+        if (!validate(payload.body ?? {})) {
+          failures.push(
+            `样例 ${file} / ${item.name} 的 ${definition} 不符合 ${version} schema：${JSON.stringify(validate.errors)}`,
+          );
+        }
+        checked += 1;
       }
-      checked += 1;
     }
   }
 
