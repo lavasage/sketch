@@ -15,18 +15,40 @@ const level = resolveLevel(catalog, catalog.levels[0]!);
  * 建立本机会话（写 cookie）。刷新页面、重开浏览器后 cookie 可能已失效，
  * 请求前先建一次，失败不抛：后续请求按错误码再处理。
  */
-export async function ensureSession(): Promise<boolean> {
-  try {
-    const response = await fetch(`${api}/browser/session`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-      signal: AbortSignal.timeout(6000),
-    });
-    return response.ok;
-  } catch {
-    return false;
+let sessionInflight: Promise<boolean> | undefined;
+
+export function ensureSession(): Promise<boolean> {
+  if (sessionInflight) return sessionInflight;
+  sessionInflight = (async () => {
+    try {
+      const response = await fetch(`${api}/browser/session`, {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(6000),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      sessionInflight = undefined;
+    }
+  })();
+  return sessionInflight;
+}
+
+/** 作业图、检查图。不用 <img src> 直连：刷新后那条请求不带新会话，会把 401 记成「画面缺失」。 */
+export async function fetchLocalBlob(url: string): Promise<Blob> {
+  const once = () => fetch(url, { credentials: "same-origin", cache: "no-store" });
+  let response = await once();
+  if (response.status === 401) {
+    const renewed = await ensureSession();
+    if (renewed) response = await once();
   }
+  if (!response.ok) throw new Error("画面没有取到。");
+  return response.blob();
 }
 
 type LocalError = { code?: string; message?: string };
@@ -34,6 +56,8 @@ type LocalResult<T> = { data: T; error?: LocalError | undefined };
 
 async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promise<LocalResult<T>> {
   const response = await fetch(api + path, {
+    cache: "no-store",
+    credentials: "same-origin",
     ...(body === undefined
       ? {}
       : {
