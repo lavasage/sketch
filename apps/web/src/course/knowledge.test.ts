@@ -231,6 +231,19 @@ describe("知识证据 · 连接器作业推证据（P0-25 接口变更）", () 
     expect(evidenceState(castShadow)).toBe("attempted");
   });
 
+  it("评分项缺项时即使只回一项且满分，也只记为做过未过关", () => {
+    const [castShadow] = evidenceFromHomework([
+      {
+        ...base,
+        homeworkId: "hw-partial",
+        passed: true,
+        terms: [{ id: "cover", hit: 1 }],
+      },
+    ]).filter((e) => e.pointId === "sketch.light.cast-shadow");
+    expect(castShadow?.terms?.map((term) => term.id)).toEqual(["cover"]);
+    expect(evidenceState(castShadow)).toBe("attempted");
+  });
+
   it("作业所属关卡之外的知识点不计证据", () => {
     const evidence = evidenceFromHomework([
       {

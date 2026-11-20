@@ -130,6 +130,8 @@ export function scoreEvidenceEntries(input: {
         : [];
     });
     if (relevant.length === 0) continue;
+    // 知识点要求的评分项必须全部出现且命中，缺项的作业只记为「做过未过关」。
+    const complete = criteria.every((id) => relevant.some((term) => term.id === id));
     const allHit = relevant.every((term) => term.hit >= 1);
     entries.push({
       pointId: point.id,
@@ -139,7 +141,7 @@ export function scoreEvidenceEntries(input: {
       commandId: input.commandId,
       ...(input.homeworkId === undefined ? {} : { homeworkId: input.homeworkId }),
       terms: relevant,
-      passed: input.passed && allHit,
+      passed: input.passed && complete && allHit,
       at: input.at,
     });
   }
