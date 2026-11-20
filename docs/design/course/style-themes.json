@@ -1,0 +1,516 @@
+{
+  "version": 1,
+  "status": "draft",
+  "note": "风格选题模板：把主题词（形容词、动词、心情、时间、星座）翻译成可测的视觉旋钮。每个主题只锁 2～4 个旋钮，其余放开。数值是设计惯例的起点，不是审美标准；待 Sage 审定。",
+  "knobs": [
+    {
+      "id": "size",
+      "label": "主体大小",
+      "quantity": "frame.fill",
+      "support": "ready",
+      "principle": "主体小、留白多，显得孤立、空旷；主体大、占满画面，显得饱满、有压迫感。",
+      "levels": {
+        "small": { "label": "渺小", "range": [0.03, 0.15] },
+        "medium": { "label": "适中", "range": [0.3, 0.45] },
+        "large": { "label": "饱满", "range": [0.55, 0.85] }
+      }
+    },
+    {
+      "id": "hpos",
+      "label": "左右位置",
+      "quantity": "frame.balanceX",
+      "support": "ready",
+      "principle": "居中显得正式、稳定；偏向一侧会留出空间，引出方向感和叙事感。",
+      "levels": {
+        "left": { "label": "偏左", "range": [-0.3, -0.1] },
+        "center": { "label": "居中", "range": [-0.04, 0.04] },
+        "right": { "label": "偏右", "range": [0.1, 0.3] }
+      }
+    },
+    {
+      "id": "vspace",
+      "label": "上下留白",
+      "quantity": "frame.bottomMinusTop",
+      "support": "ready",
+      "principle": "下方留白多（上紧下松），物体像稳稳放着；上方留白多，物体显得下沉、被压住。",
+      "levels": {
+        "topTight": { "label": "上紧下松", "range": [0.02, 0.25] },
+        "even": { "label": "上下均匀", "range": [-0.03, 0.03] },
+        "topLoose": { "label": "上松下紧", "range": [-0.35, -0.05] }
+      }
+    },
+    {
+      "id": "edge",
+      "label": "贴边",
+      "quantity": "frame.marginMin",
+      "support": "ready",
+      "principle": "四边留余地，画面完整、安定；主体顶到或冲出纸边，画面紧迫、有张力。",
+      "levels": {
+        "margin": { "label": "四边留余地", "range": [0.06, 1] },
+        "touch": { "label": "顶边或出框", "range": [-1, 0.01] }
+      }
+    },
+    {
+      "id": "pitch",
+      "label": "机位俯仰",
+      "quantity": "camera.pitch",
+      "support": "framework",
+      "principle": "仰视让物体显得高大、有压迫感；俯视让物体显得渺小、像在旁观全局；平视最客观。",
+      "levels": {
+        "down": { "label": "俯视", "range": [-90, -30] },
+        "level": { "label": "平视", "range": [-8, 8] },
+        "up": { "label": "仰视", "range": [12, 60] }
+      }
+    },
+    {
+      "id": "lens",
+      "label": "焦距",
+      "quantity": "camera.lens",
+      "support": "new",
+      "principle": "广角拉开近大远小，空间纵深夸张、有冲击力；长焦压缩前后距离，画面平静、扁平。",
+      "levels": {
+        "wide": { "label": "广角", "range": [14, 24] },
+        "normal": { "label": "标准", "range": [35, 55] },
+        "tele": { "label": "长焦", "range": [85, 200] }
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "画幅",
+      "quantity": "camera.aspect",
+      "support": "new",
+      "principle": "横幅（16:9）适合展开、并列和水平延伸；竖幅（9:16）适合高耸、上升和下坠。",
+      "levels": {
+        "landscape": { "label": "横幅 16:9", "range": [1.7, 1.8] },
+        "portrait": { "label": "竖幅 9:16", "range": [0.55, 0.58] }
+      }
+    },
+    {
+      "id": "lightHeight",
+      "label": "主光高度",
+      "quantity": "key.elevation",
+      "support": "ready",
+      "principle": "光源低，投影拉得很长，像清晨、黄昏；光源高，投影短而集中，像正午。",
+      "levels": {
+        "low": { "label": "低光", "range": [5, 25] },
+        "mid": { "label": "中光", "range": [30, 50] },
+        "high": { "label": "顶光", "range": [65, 90] }
+      }
+    },
+    {
+      "id": "lightSide",
+      "label": "主光方向",
+      "quantity": "key.azimuth",
+      "abs": true,
+      "support": "ready",
+      "principle": "顺光（光从观者这边来）明暗平、形体扁；侧光明暗交界最清楚，体积感最强；逆光让物体变成剪影，轮廓发亮。",
+      "levels": {
+        "front": { "label": "顺光", "range": [0, 30] },
+        "side": { "label": "侧光", "range": [60, 120] },
+        "back": { "label": "逆光", "range": [150, 180] }
+      }
+    },
+    {
+      "id": "contrast",
+      "label": "明暗对比",
+      "quantity": "keyFillRatio",
+      "support": "ready",
+      "principle": "主辅光差得小，暗部也亮，画面柔和；差得大，暗部沉下去，画面强烈、戏剧化。",
+      "levels": {
+        "soft": { "label": "柔和", "range": [1, 2.5] },
+        "medium": { "label": "中等", "range": [3, 6] },
+        "strong": { "label": "强烈", "range": [10, 100] }
+      }
+    },
+    {
+      "id": "overlap",
+      "label": "形体关系",
+      "quantity": "frame.overlap",
+      "support": "framework",
+      "principle": "形体分开显得各自独立、疏远；相互遮挡把它们连成一组，显得亲密或拥挤。",
+      "levels": {
+        "apart": { "label": "分离", "range": [0, 0] },
+        "touch": { "label": "相切或略叠", "range": [0.02, 0.15] },
+        "overlap": { "label": "重叠", "range": [0.3, 1] }
+      }
+    },
+    {
+      "id": "axis",
+      "label": "排布方向",
+      "quantity": "frame.axisAngle",
+      "support": "new",
+      "principle": "形体沿水平线排开显得安静；沿竖直线排列显得上升、庄重；沿对角线排列最有动势。",
+      "levels": {
+        "horizontal": { "label": "水平", "range": [0, 10] },
+        "diagonal": { "label": "对角", "range": [30, 60] },
+        "vertical": { "label": "竖直", "range": [75, 90] }
+      }
+    },
+    {
+      "id": "tilt",
+      "label": "倾斜",
+      "quantity": "objects.maxTilt",
+      "support": "new",
+      "principle": "端正的形体显得稳定；倾斜的形体像正在倒下或冲出去，带来不安和动势。",
+      "levels": {
+        "upright": { "label": "端正", "range": [0, 3] },
+        "tilted": { "label": "倾斜", "range": [15, 60] }
+      }
+    },
+    {
+      "id": "lift",
+      "label": "悬浮",
+      "quantity": "objects.maxLift",
+      "support": "new",
+      "principle": "落在台面上显得有重量；离开台面悬在空中，显得轻盈、失重、超现实（可以不遵守重力）。",
+      "levels": {
+        "grounded": { "label": "落地", "range": [0, 0.02] },
+        "floating": { "label": "悬浮", "range": [0.3, 5] }
+      }
+    },
+    {
+      "id": "scale",
+      "label": "尺度对比",
+      "quantity": "objects.sizeRatio",
+      "support": "new",
+      "principle": "形体大小相近显得平等、均衡；大小悬殊会形成主次，小的显得弱、大的显得强。",
+      "levels": {
+        "even": { "label": "大小相近", "range": [1, 1.3] },
+        "contrast": { "label": "大小悬殊", "range": [2.5, 20] }
+      }
+    },
+    {
+      "id": "spacing",
+      "label": "疏密",
+      "quantity": "objects.spacing",
+      "support": "new",
+      "principle": "形体挤在一起显得紧密、拥挤或亲近；彼此拉开距离显得疏离、空旷。数值是形体之间的间隙除以形体平均尺寸。",
+      "levels": {
+        "tight": { "label": "聚拢", "range": [0, 0.3] },
+        "loose": { "label": "疏离", "range": [1.5, 20] }
+      }
+    }
+  ],
+  "themes": [
+    {
+      "id": "adj-stable",
+      "category": "形容词",
+      "name": "稳定",
+      "feeling": "安稳、不会倒",
+      "knobs": { "vspace": "topTight", "axis": "horizontal", "tilt": "upright" },
+      "hint": "大的形体放在下面，重心压低。"
+    },
+    {
+      "id": "adj-uneasy",
+      "category": "形容词",
+      "name": "不安",
+      "feeling": "好像随时会倒",
+      "knobs": { "tilt": "tilted", "hpos": "left", "axis": "diagonal" },
+      "hint": "试着让最高的形体斜着，靠近画面一侧。"
+    },
+    {
+      "id": "adj-grand",
+      "category": "形容词",
+      "name": "宏大",
+      "feeling": "高大、让人仰望",
+      "knobs": { "pitch": "up", "size": "large", "lens": "wide" },
+      "hint": "相机放低往上看。"
+    },
+    {
+      "id": "adj-light",
+      "category": "形容词",
+      "name": "轻盈",
+      "feeling": "没有重量",
+      "knobs": { "lift": "floating", "contrast": "soft", "size": "small" },
+      "hint": "把一个形体抬离台面，光放柔。"
+    },
+    {
+      "id": "adj-heavy",
+      "category": "形容词",
+      "name": "沉重",
+      "feeling": "压在地上抬不起来",
+      "knobs": { "vspace": "topLoose", "contrast": "strong", "scale": "contrast" },
+      "hint": "大形体放低，上方留出空间压下来。"
+    },
+    {
+      "id": "adj-tense",
+      "category": "形容词",
+      "name": "紧张",
+      "feeling": "挤得透不过气",
+      "knobs": { "edge": "touch", "spacing": "tight", "contrast": "strong" },
+      "hint": "取景收紧，让形体顶到纸边。"
+    },
+    {
+      "id": "adj-mysterious",
+      "category": "形容词",
+      "name": "神秘",
+      "feeling": "看不清全貌",
+      "knobs": { "lightSide": "back", "contrast": "strong", "overlap": "overlap" },
+      "hint": "逆光让形体变成剪影，互相遮住一部分。"
+    },
+    {
+      "id": "adj-solemn",
+      "category": "形容词",
+      "name": "庄严",
+      "feeling": "端正、肃穆",
+      "knobs": { "hpos": "center", "axis": "vertical", "pitch": "up" },
+      "hint": "居中、对称、往上看。"
+    },
+
+    {
+      "id": "verb-fall",
+      "category": "动词",
+      "name": "坠落",
+      "feeling": "正在往下掉",
+      "knobs": { "aspect": "portrait", "tilt": "tilted", "lift": "floating" },
+      "hint": "竖幅，把一个形体悬在半空并倾斜，下方留空。"
+    },
+    {
+      "id": "verb-rise",
+      "category": "动词",
+      "name": "上升",
+      "feeling": "往上走",
+      "knobs": { "aspect": "portrait", "axis": "vertical", "vspace": "topLoose" },
+      "hint": "形体竖着叠起来，上方留出它要去的空间。"
+    },
+    {
+      "id": "verb-float",
+      "category": "动词",
+      "name": "漂浮",
+      "feeling": "悬在空中、慢慢飘",
+      "knobs": { "lift": "floating", "spacing": "loose", "contrast": "soft" },
+      "hint": "几个形体离开台面，彼此拉开。"
+    },
+    {
+      "id": "verb-push",
+      "category": "动词",
+      "name": "推挤",
+      "feeling": "互相挤压",
+      "knobs": { "overlap": "overlap", "spacing": "tight", "edge": "touch" },
+      "hint": "形体互相遮挡，挤满画面。"
+    },
+    {
+      "id": "verb-confront",
+      "category": "动词",
+      "name": "对峙",
+      "feeling": "两方面对面",
+      "knobs": { "aspect": "landscape", "scale": "even", "overlap": "apart" },
+      "hint": "两个大小相近的形体分在左右两边，中间留空。"
+    },
+    {
+      "id": "verb-embrace",
+      "category": "动词",
+      "name": "环抱",
+      "feeling": "一个护着另一个",
+      "knobs": { "scale": "contrast", "overlap": "touch", "spacing": "tight" },
+      "hint": "大的形体靠着小的，略微遮住它。"
+    },
+    {
+      "id": "verb-escape",
+      "category": "动词",
+      "name": "逃离",
+      "feeling": "正在离开",
+      "knobs": { "hpos": "right", "axis": "diagonal", "edge": "touch" },
+      "hint": "形体朝画面一边冲出去，另一边留空。"
+    },
+
+    {
+      "id": "mood-calm",
+      "category": "心情",
+      "name": "平静",
+      "feeling": "安静、放松",
+      "knobs": { "axis": "horizontal", "contrast": "soft", "lens": "tele" },
+      "hint": "水平排开，柔光，长焦。"
+    },
+    {
+      "id": "mood-joy",
+      "category": "心情",
+      "name": "喜悦",
+      "feeling": "轻快、明亮",
+      "knobs": { "contrast": "soft", "lift": "floating", "vspace": "topTight" },
+      "hint": "光亮一些，让形体轻轻离开台面。"
+    },
+    {
+      "id": "mood-lonely",
+      "category": "心情",
+      "name": "孤独",
+      "feeling": "一个人、被留下",
+      "knobs": { "size": "small", "hpos": "left", "spacing": "loose" },
+      "hint": "主体很小，放在一侧，四周大片留白。"
+    },
+    {
+      "id": "mood-anxious",
+      "category": "心情",
+      "name": "焦虑",
+      "feeling": "心里不踏实",
+      "knobs": { "tilt": "tilted", "edge": "touch", "lens": "wide" },
+      "hint": "广角、倾斜、贴边。"
+    },
+    {
+      "id": "mood-oppressed",
+      "category": "心情",
+      "name": "压抑",
+      "feeling": "被压着透不过气",
+      "knobs": { "vspace": "topLoose", "pitch": "down", "contrast": "strong" },
+      "hint": "俯视，暗部沉，上方压下来。"
+    },
+    {
+      "id": "mood-free",
+      "category": "心情",
+      "name": "自由",
+      "feeling": "开阔、没有束缚",
+      "knobs": { "size": "small", "lift": "floating", "aspect": "landscape" },
+      "hint": "横幅大片空白，形体飘在其中。"
+    },
+
+    {
+      "id": "time-dawn",
+      "category": "时间",
+      "name": "清晨",
+      "feeling": "安静地醒来",
+      "knobs": { "lightHeight": "low", "lightSide": "side", "contrast": "soft" },
+      "hint": "低角度侧光，投影长而淡。"
+    },
+    {
+      "id": "time-noon",
+      "category": "时间",
+      "name": "正午",
+      "feeling": "直白、明亮",
+      "knobs": { "lightHeight": "high", "contrast": "medium" },
+      "hint": "顶光，投影缩在脚下。"
+    },
+    {
+      "id": "time-dusk",
+      "category": "时间",
+      "name": "黄昏",
+      "feeling": "一天要结束了",
+      "knobs": { "lightHeight": "low", "lightSide": "back", "contrast": "strong" },
+      "hint": "低角度逆光，投影朝观者拉长。"
+    },
+    {
+      "id": "time-night",
+      "category": "时间",
+      "name": "深夜",
+      "feeling": "只有一点光",
+      "knobs": { "contrast": "strong", "size": "small", "lightHeight": "mid" },
+      "hint": "辅光压到最暗，只照亮一小块。"
+    },
+    {
+      "id": "time-frozen",
+      "category": "时间",
+      "name": "凝固的瞬间",
+      "feeling": "动作停在半空",
+      "knobs": { "lift": "floating", "tilt": "tilted", "contrast": "strong" },
+      "hint": "形体停在掉落或弹起的半路。"
+    },
+    {
+      "id": "time-long",
+      "category": "时间",
+      "name": "漫长",
+      "feeling": "时间慢慢流过",
+      "knobs": { "aspect": "landscape", "axis": "horizontal", "spacing": "loose" },
+      "hint": "形体沿水平线一个个排开。"
+    },
+
+    {
+      "id": "star-aries",
+      "category": "星座",
+      "name": "白羊座",
+      "trait": "冲劲",
+      "knobs": { "axis": "diagonal", "tilt": "tilted", "lens": "wide" },
+      "hint": "像往前冲的一撞。"
+    },
+    {
+      "id": "star-taurus",
+      "category": "星座",
+      "name": "金牛座",
+      "trait": "稳重",
+      "knobs": { "vspace": "topTight", "size": "large", "tilt": "upright" },
+      "hint": "厚实、落地、不动。"
+    },
+    {
+      "id": "star-gemini",
+      "category": "星座",
+      "name": "双子座",
+      "trait": "两面",
+      "knobs": { "scale": "even", "overlap": "touch", "hpos": "center" },
+      "hint": "两个相近的形体并肩。"
+    },
+    {
+      "id": "star-cancer",
+      "category": "星座",
+      "name": "巨蟹座",
+      "trait": "庇护",
+      "knobs": { "scale": "contrast", "overlap": "touch", "contrast": "soft" },
+      "hint": "大的护住小的。"
+    },
+    {
+      "id": "star-leo",
+      "category": "星座",
+      "name": "狮子座",
+      "trait": "张扬",
+      "knobs": { "hpos": "center", "size": "large", "pitch": "up" },
+      "hint": "居中、放大、往上看。"
+    },
+    {
+      "id": "star-virgo",
+      "category": "星座",
+      "name": "处女座",
+      "trait": "秩序",
+      "knobs": { "axis": "horizontal", "scale": "even", "tilt": "upright" },
+      "hint": "整齐排开，大小一致。"
+    },
+    {
+      "id": "star-libra",
+      "category": "星座",
+      "name": "天秤座",
+      "trait": "平衡",
+      "knobs": { "hpos": "center", "scale": "even", "vspace": "even" },
+      "hint": "左右对称地摆。"
+    },
+    {
+      "id": "star-scorpio",
+      "category": "星座",
+      "name": "天蝎座",
+      "trait": "神秘",
+      "knobs": { "lightSide": "back", "contrast": "strong", "edge": "touch" },
+      "hint": "剪影，藏一半在画外。"
+    },
+    {
+      "id": "star-sagittarius",
+      "category": "星座",
+      "name": "射手座",
+      "trait": "远方",
+      "knobs": { "axis": "diagonal", "lens": "wide", "size": "small" },
+      "hint": "沿对角线指向远处。"
+    },
+    {
+      "id": "star-capricorn",
+      "category": "星座",
+      "name": "摩羯座",
+      "trait": "攀登",
+      "knobs": { "aspect": "portrait", "axis": "vertical", "pitch": "up" },
+      "hint": "竖着叠高，往上看。"
+    },
+    {
+      "id": "star-aquarius",
+      "category": "星座",
+      "name": "水瓶座",
+      "trait": "不羁",
+      "knobs": { "lift": "floating", "tilt": "tilted", "spacing": "loose" },
+      "hint": "不守规矩地飘散。"
+    },
+    {
+      "id": "star-pisces",
+      "category": "星座",
+      "name": "双鱼座",
+      "trait": "梦幻",
+      "knobs": { "lift": "floating", "contrast": "soft", "overlap": "touch" },
+      "hint": "柔光里两个形体轻轻相依。"
+    }
+  ],
+  "custom": {
+    "name": "自定义",
+    "rule": "学生写下自己的主题词，从旋钮表里自选 2～4 个旋钮和档位，并写一句「我为什么这样选」。判分只看选定的旋钮有没有做到。"
+  }
+}
