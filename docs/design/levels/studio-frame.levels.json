@@ -329,6 +329,47 @@
             "aspect": 1.3333333333
           }
         }
+      },
+      "intents": {
+        "prompt": "你想让画面给人什么感觉？选一种，再只改焦距去做到它。",
+        "options": [
+          {
+            "id": "open",
+            "label": "空旷",
+            "description": "主体小，四周大片留白",
+            "overrides": {
+              "fill": {
+                "target": 0.12,
+                "tol": 0.04
+              }
+            }
+          },
+          {
+            "id": "balanced",
+            "label": "适中",
+            "description": "主体约占四成，四边都有余地",
+            "overrides": {
+              "fill": {
+                "target": 0.4,
+                "tol": 0.06
+              }
+            }
+          },
+          {
+            "id": "full",
+            "label": "饱满",
+            "description": "主体占满大半个画面，贴近纸边",
+            "overrides": {
+              "fill": {
+                "target": 0.62,
+                "tol": 0.06
+              },
+              "margin": {
+                "min": 0.01
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -483,7 +524,85 @@
             "aspect": 1.3333333333
           }
         }
-      }
+      },
+      "intents": [
+        {
+          "group": "左右",
+          "prompt": "主体放在左右哪里？",
+          "options": [
+            {
+              "id": "center",
+              "label": "居中",
+              "description": "主体在画面中间，显得正式、稳定",
+              "overrides": {
+                "balance": {
+                  "target": 0,
+                  "tol": 0.05
+                }
+              }
+            },
+            {
+              "id": "left",
+              "label": "偏左",
+              "description": "主体靠左，右边留出空间",
+              "overrides": {
+                "balance": {
+                  "target": -0.18,
+                  "tol": 0.06
+                }
+              }
+            },
+            {
+              "id": "right",
+              "label": "偏右",
+              "description": "主体靠右，左边留出空间",
+              "overrides": {
+                "balance": {
+                  "target": 0.18,
+                  "tol": 0.06
+                }
+              }
+            }
+          ]
+        },
+        {
+          "group": "上下",
+          "prompt": "上下的空白怎么分？",
+          "options": [
+            {
+              "id": "top-tight",
+              "label": "上紧下松",
+              "description": "上方空白略少，物体像稳稳放着",
+              "overrides": {
+                "top-tight": {
+                  "min": 0.02
+                }
+              }
+            },
+            {
+              "id": "even",
+              "label": "上下均匀",
+              "description": "上下空白差不多",
+              "overrides": {
+                "top-tight": {
+                  "min": -0.03,
+                  "max": 0.03
+                }
+              }
+            },
+            {
+              "id": "top-loose",
+              "label": "上松下紧",
+              "description": "上方空白多，物体显得下沉",
+              "overrides": {
+                "top-tight": {
+                  "max": -0.05
+                }
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

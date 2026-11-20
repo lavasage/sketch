@@ -270,6 +270,25 @@
         },
         "adjust": {
           "$ref": "#/definitions/adjust"
+        },
+        "intents": {
+          "oneOf": [
+            {
+              "$ref": "#/definitions/intents"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/intents"
+              }
+            }
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/step"
+          }
         }
       },
       "allOf": [
@@ -1270,6 +1289,90 @@
               }
             }
           }
+        }
+      }
+    },
+    "intents": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "学生自己选的意图：判分按所选项的 overrides 覆盖判分项参数；意图本身不评对错。",
+      "required": ["prompt", "options"],
+      "properties": {
+        "group": {
+          "type": "string"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "description", "overrides"],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/id"
+              },
+              "label": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "overrides": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "建模步骤卡：每步只教一个操作，做完检查，通过后解锁下一步。",
+      "required": ["id", "title", "goal"],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "goal": {
+          "type": "string"
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "setupRoles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/id"
+          }
+        },
+        "terms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/id"
+          }
+        },
+        "ghost": {
+          "type": "boolean"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "done": {
+          "type": "string"
         }
       }
     }
