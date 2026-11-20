@@ -64,6 +64,12 @@ type LessonAttempt = {
 
 type Capture = { commandId: string; view: View };
 
+function savedCaptures(views: readonly View[] = []): Capture[] {
+  return views
+    .flatMap((view) => (view.commandId ? [{ commandId: view.commandId, view }] : []))
+    .slice(-MAX_CAPTURES);
+}
+
 type LevelState = {
   captures: Capture[];
   snapshot?: FrameSnapshot | undefined;
@@ -172,11 +178,9 @@ export function StudioLevel({
         if (found.lessonId && found.lessonId !== level.id) return;
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
         // 连接器留了 views：刷新或重进后直接恢复「已拍 n/3」，不用重拍。
-        const restored = (found.views ?? []).flatMap((view) =>
-          view.commandId ? [{ commandId: view.commandId, view }] : [],
-        );
+        const restored = savedCaptures(found.views);
         patch({
-          ...(restored.length ? { captures: restored.slice(-MAX_CAPTURES) } : {}),
+          ...(restored.length ? { captures: restored } : {}),
           ...(found.initialSnapshot ? { snapshot: found.initialSnapshot } : {}),
         });
       } catch {
@@ -215,6 +219,7 @@ export function StudioLevel({
       });
       const receipt = await waitForReceipt(created.attemptId, commandId);
       if (receipt.state !== "succeeded") throw receiptError(receipt.error);
+      const initialSnapshot = created.initialSnapshot ?? receipt.result?.snapshot ?? null;
       setBlock(undefined);
       // 打开后连接器可能刚拉起目标窗口，重读一次连接状态，别拿旧目标拦下一次拍摄。
       try {
@@ -228,12 +233,12 @@ export function StudioLevel({
       // 回执成功即这一关已连上；后续拍摄按它取视口与快照。
       setAttempts((previous) => ({
         ...previous,
-        [level.id]: { ...created, state: "connected" },
+        [level.id]: { ...created, state: "connected", initialSnapshot },
       }));
       patch({
-        captures: [],
+        captures: savedCaptures(created.views),
         grade: undefined,
-        snapshot: undefined,
+        snapshot: initialSnapshot ?? undefined,
         notice: "练习已打开。在 Blender 里绕静物走动，找到三个不同的观察位置。",
       });
     } catch (cause) {

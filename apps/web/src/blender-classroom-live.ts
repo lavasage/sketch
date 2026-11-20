@@ -124,7 +124,7 @@ export async function runClassroomCommand(
   const save = typeof input !== "string";
   const body = typeof input === "string" ? { type: input, commandId } : { ...input, commandId };
   let receipt = await requestLocal<Receipt>(`${root}/${save ? "submissions" : "commands"}`, body);
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + (input === "read_scene" ? 60_000 : 45_000);
   while (receipt.state === "queued" || receipt.state === "running") {
     if (Date.now() >= deadline)
       throw new Error("仍在等待 Blender。请查看 Blender 窗口后重新检测。");

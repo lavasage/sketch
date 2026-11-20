@@ -1413,6 +1413,27 @@ function grayPng(width: number, height: number): Buffer {
 }
 
 describe("检查画面回传 v0.2", () => {
+  it("给使用新版插件的明暗检查保留 50 秒出图租约", async () => {
+    const test = await harness();
+    test.extension.identity!.addonVersion = "0.2.7";
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    expect(Date.parse(String(command["leaseExpiresAt"])) - test.clock.current.getTime()).toBe(
+      50_000,
+    );
+  });
+
   it("检查指令带上落盘路径，回执的图能被网页取回", async () => {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
