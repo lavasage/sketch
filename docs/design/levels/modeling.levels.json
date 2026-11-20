@@ -18,6 +18,12 @@
           "kind": "camera"
         }
       }
+    },
+    "workVolume": {
+      "surface": "table-top",
+      "inset": 0.02,
+      "height": 0.8,
+      "showBounds": true
     }
   },
   "levels": [

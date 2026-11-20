@@ -165,7 +165,7 @@
       "principle": "落在台面上显得有重量；离开台面悬在空中，显得轻盈、失重、超现实（可以不遵守重力）。",
       "levels": {
         "grounded": { "label": "落地", "range": [0, 0.02] },
-        "floating": { "label": "悬浮", "range": [0.3, 5] }
+        "floating": { "label": "悬浮", "range": [0.3, 0.7] }
       }
     },
     {
