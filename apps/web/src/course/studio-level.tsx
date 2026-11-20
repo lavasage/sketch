@@ -12,7 +12,7 @@ import {
   type ConnectionStatus,
   type Diagnosis,
 } from "../connection-diagnosis";
-import doc from "../studio-frame.levels.json";
+import doc from "../../../../docs/design/levels/studio-frame.levels.json";
 import {
   applyFramePatch,
   resolveFrameLevel,
@@ -486,9 +486,7 @@ export function StudioLevel({
           />
         </figure>
         {hasToolSkill && <ToolHintList skills={level.skills ?? []} />}
-        <p className="studio-limit">
-          约 {Math.floor(level.durationSec / 60)} 分钟 · 只动允许的视角或相机
-        </p>
+        <p className="studio-limit">只动允许的视角或相机</p>
       </article>
 
       <aside className="studio-workbench game-sheet" aria-label="练习操作">

@@ -5,7 +5,7 @@ import { recordAnswerEvidence } from "./knowledge";
 import { KnowledgeSummary } from "./knowledge-summary";
 import { pointsForUnit } from "./knowledge-tree";
 import {
-  classroomReferenceGroups,
+  isReferenceId,
   referenceCaption,
   referenceImage,
   type ReferenceGroup,
@@ -19,8 +19,18 @@ import {
   units,
   type Unit,
 } from "./course-data";
+import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
 import { loadProgress, skillStatus, type Progress } from "./progress";
 import { Observation } from "./observation";
+import {
+  lookPages,
+  predictOf,
+  readPages,
+  recallOf,
+  reflectOf,
+  stepPages,
+  type StepId,
+} from "./unit-sequence";
 import { StudioLevel } from "./studio-level";
 import { LocalImage } from "./local-image";
 import { StillLife } from "./still-life";
@@ -35,22 +45,6 @@ const steps = [
   { id: "gain", label: "得", name: "这一课的收获" },
 ] as const;
 
-type StepId = (typeof steps)[number]["id"];
-
-/**
- * 观察模块的归属：体积进画室，透视进透视，材质作明暗的拓展。
- * 光影模块不再挂在明暗「看」：它的伦勃朗图与主观察题重复，又带一套并列小题，拼在一起像两节课。
- */
-const observationMap: Partial<Record<string, Array<{ id: LessonId; expandable?: boolean }>>> = {
-  studio: [{ id: "volume" }],
-  perspective: [{ id: "perspective" }],
-  light: [{ id: "material", expandable: true }],
-};
-
-function observationsForUnit(unitId: string) {
-  return observationMap[unitId] ?? [];
-}
-
 /**
  * 课件版式只有两种：单图「对开」（左图版、右文页）与多图「横卷」（上图版、下文条）。
  * 图版与文页尺寸由舞台固定，内容换页不换框。
@@ -59,10 +53,13 @@ function Slide({
   images,
   children,
   label,
+  layout,
 }: {
   images: ReadonlyArray<{ src: string; alt: string; caption?: string | undefined }>;
   children: ReactNode;
   label: string;
+  /** 读页即使有多张参考图，也走对开：左图版、右文页。多图横卷只给「看」的画例。 */
+  layout?: "spread" | "band";
 }) {
   if (images.length === 0)
     return (
@@ -70,8 +67,9 @@ function Slide({
         {children}
       </section>
     );
+  const band = (layout ?? (images.length > 1 ? "band" : "spread")) === "band";
   return (
-    <section className={images.length > 1 ? "slide-band" : "slide-spread"} aria-label={label}>
+    <section className={band ? "slide-band" : "slide-spread"} aria-label={label}>
       <div className="slide-plate">
         <div className="slide-well" data-count={images.length}>
           {images.map((image) => (
@@ -104,19 +102,31 @@ function ReferenceSlide({ group }: { group: ReferenceGroup }) {
 }
 
 function ReadStep({ unit, page }: { unit: Unit; page: number }) {
-  const references = classroomReferenceGroups(unit.id, "read");
-  const reference = references[page];
-  const item = (unit.steps?.read ?? [])[page - references.length];
-  if (reference) return <ReferenceSlide group={reference} />;
-  if (!item)
+  const item = unit.steps?.read?.[page];
+  if (!item || readPages(unit).length === 0)
     return (
       <Slide label="课件阅读" images={[]}>
         <p className="slide-lead">这一单元的课件页尚未接入。</p>
       </Slide>
     );
-  const pageImage = imageForSlide(item.image);
+  const references = (readPages(unit)[page]?.references ?? []).flatMap((id) => {
+    if (!isReferenceId(id)) return [];
+    return [
+      {
+        src: referenceImage(id),
+        alt: item.title,
+        caption: referenceCaption(id),
+      },
+    ];
+  });
+  const pageImage = references.length === 0 ? imageForSlide(item.image) : undefined;
+  const images = references.length
+    ? references
+    : pageImage
+      ? [{ src: pageImage, alt: item.title }]
+      : [];
   return (
-    <Slide label="课件阅读" images={pageImage ? [{ src: pageImage, alt: item.title }] : []}>
+    <Slide label="课件阅读" layout="spread" images={images}>
       <h1 className="slide-title">{item.title}</h1>
       <ul className="slide-points">
         {item.points.map((point) => (
@@ -149,11 +159,55 @@ function writeLookAnswer(unitId: string, answer: LookAnswer) {
   }
 }
 
+function PredictStep({ unit }: { unit: Unit }) {
+  const predict = predictOf(unit);
+  const [saved, setSaved] = useState(() => readPredict(unit.id));
+  if (!predict)
+    return (
+      <Slide label="预测" images={[]}>
+        <p className="slide-lead">这一单元还没有预测。</p>
+      </Slide>
+    );
+  const src = imageForCourseImage(predict.image);
+  return (
+    <Slide
+      label={predict.title || "预测"}
+      layout="spread"
+      images={src ? [{ src, alt: predict.title }] : []}
+    >
+      {predict.title && <p className="slide-kicker">{predict.title}</p>}
+      <h1 className="slide-title slide-question-title">{predict.prompt}</h1>
+      {predict.lead && <p className="slide-lead">{predict.lead}</p>}
+      <fieldset className="unit-choices">
+        <legend>你的猜测</legend>
+        {predict.options.map((option, index) => (
+          <label key={option} data-selected={saved?.choice === index || undefined}>
+            <input
+              type="radio"
+              name={`predict-${unit.id}`}
+              checked={saved?.choice === index}
+              disabled={saved !== undefined}
+              onChange={() => {
+                if (saved) return;
+                setSaved(savePredictFirst(unit.id, index, option));
+              }}
+            />
+            {option}
+          </label>
+        ))}
+      </fieldset>
+      <div className="slide-answer">
+        <p className="unit-feedback" role="status" data-empty={!saved || undefined}>
+          {saved ? `${predict.saved}${predict.transition ? ` ${predict.transition}` : ""}` : ""}
+        </p>
+      </div>
+    </Slide>
+  );
+}
+
 function LookStep({ unit, page }: { unit: Unit; page: number }) {
+  const current = lookPages(unit)[page];
   const look = unit.steps?.look;
-  const references = classroomReferenceGroups(unit.id, "look");
-  // 原资料库的观察模块按裁决并入课堂：体积→画室，透视→透视，光影与材质→明暗。
-  const observations = observationsForUnit(unit.id);
   const [saved, setSaved] = useState<LookAnswer | undefined>(() => readLookAnswer(unit.id));
   const choice = saved?.choice;
   const checked = saved?.checked ?? false;
@@ -161,82 +215,75 @@ function LookStep({ unit, page }: { unit: Unit; page: number }) {
     setSaved(answer);
     writeLookAnswer(unit.id, answer);
   };
-  const referenceIndex = page - Number(Boolean(look));
-  const reference = references[referenceIndex];
-  const observation = observations[referenceIndex - references.length];
-  if (!look && observations.length === 0 && references.length === 0)
+  if (!current || (current.kind === "question" && !look))
     return (
       <Slide label="观察与预测" images={[]}>
         <p className="slide-lead">这一单元的观察问题尚未接入。</p>
       </Slide>
     );
-
-  const images = look
-    ? "images" in look
-      ? (look.images ?? [])
-      : look.image
-        ? [look.image]
-        : []
-    : [];
-  if (look && page === 0)
-    return (
-      <Slide
-        label="观察与预测"
-        images={images.flatMap((image) => {
-          const src = imageForCourseImage(image);
-          return src ? [{ src, alt: `观察用图 · ${image}` }] : [];
-        })}
-      >
-        <h1 className="slide-title slide-question-title">{look.prompt}</h1>
-        <fieldset className="unit-choices">
-          <legend>你的判断</legend>
-          {look.options.map((option, index) => (
-            <label
-              key={option}
-              data-selected={choice === index || undefined}
-              data-answer={checked && index === look.answer ? true : undefined}
-            >
-              <input
-                type="radio"
-                name={`look-${unit.id}`}
-                checked={choice === index}
-                disabled={checked}
-                onChange={() => {
-                  // 揭晓后锁定选项：刷新后仍锁定，证据只记首答。
-                  if (!checked) update({ choice: index, checked: false });
-                }}
-              />
-              {option}
-            </label>
-          ))}
-        </fieldset>
-        <div className="slide-answer">
-          <button
-            type="button"
-            className="course-primary"
-            disabled={choice === undefined || checked}
-            onClick={() => {
-              if (choice === undefined || checked) return;
-              update({ choice, checked: true });
-              // 作答即取证：先写连接器（正式来源），本地只做缓存；揭晓后不再重答。
-              void recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
-            }}
+  if (current.kind === "reference") {
+    const group: ReferenceGroup = { title: current.title, ids: current.ids.filter(isReferenceId) };
+    return <ReferenceSlide group={group} />;
+  }
+  if (current.kind === "observation") return <Observation lessonId={current.id as LessonId} />;
+  if (current.kind === "predict") return <PredictStep unit={unit} />;
+  if (!look) return null;
+  const images = "images" in look ? (look.images ?? []) : look.image ? [look.image] : [];
+  return (
+    <Slide
+      label="观察与预测"
+      images={images.flatMap((image) => {
+        const src = imageForCourseImage(image);
+        return src ? [{ src, alt: `观察用图 · ${image}` }] : [];
+      })}
+    >
+      <h1 className="slide-title slide-question-title">{look.prompt}</h1>
+      <fieldset className="unit-choices">
+        <legend>你的判断</legend>
+        {look.options.map((option, index) => (
+          <label
+            key={option}
+            data-selected={choice === index || undefined}
+            data-answer={checked && index === look.answer ? true : undefined}
           >
-            {choice === undefined ? "先选一个答案" : checked ? "已揭晓" : "看解释"}
-          </button>
-          <p
-            className={`unit-feedback${checked && choice === look.answer ? " is-right" : ""}`}
-            role="status"
-            data-empty={!checked || undefined}
-          >
-            {checked ? `${choice === look.answer ? "看对了。" : "再看一眼："}${look.explain}` : ""}
-          </p>
-        </div>
-      </Slide>
-    );
-  if (reference) return <ReferenceSlide group={reference} />;
-  if (observation) return <Observation key={observation.id} lessonId={observation.id} />;
-  return null;
+            <input
+              type="radio"
+              name={`look-${unit.id}`}
+              checked={choice === index}
+              disabled={checked}
+              onChange={() => {
+                // 揭晓后锁定选项：刷新后仍锁定，证据只记首答。
+                if (!checked) update({ choice: index, checked: false });
+              }}
+            />
+            {option}
+          </label>
+        ))}
+      </fieldset>
+      <div className="slide-answer">
+        <button
+          type="button"
+          className="course-primary"
+          disabled={choice === undefined || checked}
+          onClick={() => {
+            if (choice === undefined || checked) return;
+            update({ choice, checked: true });
+            // 作答即取证：先写连接器（正式来源），本地只做缓存；揭晓后不再重答。
+            void recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
+          }}
+        >
+          {choice === undefined ? "先选一个答案" : checked ? "已揭晓" : "看解释"}
+        </button>
+        <p
+          className={`unit-feedback${checked && choice === look.answer ? " is-right" : ""}`}
+          role="status"
+          data-empty={!checked || undefined}
+        >
+          {checked ? `${choice === look.answer ? "看对了。" : "再看一眼："}${look.explain}` : ""}
+        </p>
+      </div>
+    </Slide>
+  );
 }
 
 const comparisonTitles: Record<string, string> = {
@@ -312,8 +359,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
     index: frames.length - threeViewFrames.length + position,
   }));
 
+  const remembered = recallLine(recallOf(unit), readPredict(unit.id));
   return (
-    <section className="slide-band slide-compare" aria-labelledby="unit-compare-title">
+    <section
+      className={`slide-band slide-compare${remembered ? " slide-compare-recall" : ""}`}
+      aria-labelledby="unit-compare-title"
+    >
       <div className="slide-plate">
         {threeViews ? (
           <div className="unit-six-grid">
@@ -478,7 +529,15 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         <h1 id="unit-compare-title" className="slide-title">
           把画摆在一起
         </h1>
-        <p className="slide-lead">{compare.prompt}</p>
+        <p className="slide-lead">
+          {compare.prompt}
+          {remembered && (
+            <>
+              <br />
+              <span className="slide-recall">{remembered}</span>
+            </>
+          )}
+        </p>
         {anchoredMissing && (
           <p className="unit-feedback" role="status">
             这次检查的画面已不在本机（只保留最近 12 张）。分数仍然有效，上面显示的是其它检查的画面。
@@ -529,6 +588,57 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             )}
           </div>
         </div>
+      )}
+    </section>
+  );
+}
+
+function ReflectStep({ unit }: { unit: Unit }) {
+  const reflect = reflectOf(unit);
+  const [draft, setDraft] = useState(() => readReflect(unit.id));
+  if (!reflect)
+    return (
+      <Slide label="一句话" images={[]}>
+        <p className="slide-lead">这一单元还没有要写的一句话。</p>
+      </Slide>
+    );
+  const text = draft?.text ?? "";
+  const checked = new Set(draft?.selfCheck ?? []);
+  function commit(next: { text: string; selfCheck: number[] }) {
+    setDraft(writeReflect(unit.id, next));
+  }
+  return (
+    <section className="slide-solo slide-sheet slide-reflect" aria-label="写一句话">
+      <h1 className="slide-title">{reflect.prompt}</h1>
+      {reflect.template && <p className="slide-template">句式：{reflect.template}</p>}
+      <label className="slide-reflect-field">
+        你的一句话
+        <textarea
+          maxLength={200}
+          value={text}
+          placeholder={reflect.template || "用一句话写下你看到的前后关系"}
+          onChange={(event) => commit({ text: event.currentTarget.value, selfCheck: [...checked] })}
+        />
+      </label>
+      {reflect.selfCheck.length > 0 && (
+        <fieldset className="unit-choices slide-reflect-checks">
+          <legend>写完后勾一勾</legend>
+          {reflect.selfCheck.map((item, index) => (
+            <label key={item} data-selected={checked.has(index) || undefined}>
+              <input
+                type="checkbox"
+                checked={checked.has(index)}
+                onChange={() => {
+                  const selfCheck = checked.has(index)
+                    ? [...checked].filter((value) => value !== index)
+                    : [...checked, index];
+                  commit({ text, selfCheck });
+                }}
+              />
+              {item}
+            </label>
+          ))}
+        </fieldset>
       )}
     </section>
   );
@@ -658,22 +768,9 @@ export function UnitPage({
     );
   }
 
-  const pageCount = (section: StepId) => {
-    if (section === "read")
-      return Math.max(
-        1,
-        classroomReferenceGroups(unit.id, "read").length + (unit.steps?.read?.length ?? 0),
-      );
-    if (section === "look")
-      return Math.max(
-        1,
-        Number(Boolean(unit.steps?.look)) +
-          classroomReferenceGroups(unit.id, "look").length +
-          observationsForUnit(unit.id).length,
-      );
-    if (section === "gain") return gainPageCount(unit.id);
-    return 1;
-  };
+  const pageCount = (section: StepId) => Math.max(1, stepPages(unit, section).length);
+  const comparePage = stepPages(unit, "compare")[page];
+  const compareKind = comparePage?.step === "compare" ? comparePage.kind : "images";
   const stepIndex = steps.findIndex(({ id }) => id === step);
   const count = pageCount(step);
   const slideNumber =
@@ -719,11 +816,7 @@ export function UnitPage({
         </ol>
       </nav>
 
-      <div
-        className="unit-body"
-        key={step === "read" || step === "look" || step === "gain" ? `${step}-${page}` : step}
-        data-slide-step={step}
-      >
+      <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
         <p className="slide-eyebrow">
           <span>{unit.title}</span>
           <span>
@@ -750,21 +843,24 @@ export function UnitPage({
               )}
             </section>
           )}
-          {step === "compare" && (
-            <CompareStep
-              unit={unit}
-              progress={
-                progress ?? {
-                  completedUnits: [],
-                  ledger: [],
-                  stageIndex: -1,
-                  stageId: null,
-                  frames: [],
-                  passedLessons: [],
+          {step === "compare" &&
+            (compareKind === "reflect" ? (
+              <ReflectStep unit={unit} />
+            ) : (
+              <CompareStep
+                unit={unit}
+                progress={
+                  progress ?? {
+                    completedUnits: [],
+                    ledger: [],
+                    stageIndex: -1,
+                    stageId: null,
+                    frames: [],
+                    passedLessons: [],
+                  }
                 }
-              }
-            />
-          )}
+              />
+            ))}
           {step === "gain" && (
             <GainStep
               unit={unit}

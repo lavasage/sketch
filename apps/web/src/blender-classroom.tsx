@@ -24,7 +24,7 @@ import {
   type Diagnosis,
 } from "./connection-diagnosis";
 import { CourseTopbarUnit } from "./course/topbar";
-import catalog from "./light-unit.levels.json";
+import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import "./sketch-paper.css";
 import "./course/course-page.css";
 import "./blender-classroom.css";
@@ -50,6 +50,12 @@ function readView(): View {
 
 function imageFor(level: Level, state: "start" | "solved") {
   return `${assets}/levels/${level.id}-${state}.jpg`;
+}
+
+/** 关卡 feedback 按分数从高到低取第一条够到的。文案来自关卡配置。 */
+function feedbackFor(level: Level, score: number): string {
+  const tiers = [...level.feedback].sort((left, right) => right.minScore - left.minScore);
+  return tiers.find((tier) => score >= tier.minScore)?.text ?? "";
 }
 
 async function localRequest(path: string, method: "GET" | "POST" = "GET"): Promise<unknown> {
@@ -993,7 +999,7 @@ export function LiveShadowLevel({
         <article className="game-task game-sheet">
           <header>
             <h1>{level.title}</h1>
-            <p>移动主光，用立方体的影子盖住红格。影尖越过黄线会扣星。</p>
+            <p>{level.goal}</p>
           </header>
           <figure className="game-task-figure">
             <div className="game-task-image">
@@ -1108,10 +1114,9 @@ export function LiveShadowLevel({
               aria-hidden={!hint}
               data-open={hint || undefined}
             >
-              {level.hints.slice(0, 2).map(({ text }) => (
+              {level.hints.map(({ text }) => (
                 <p key={text}>{text}</p>
               ))}
-              <p>先让立方体的投影盖住红格，再试着把影尖收回黄线内。</p>
             </aside>
           </div>
         </article>
@@ -1151,7 +1156,7 @@ export function LiveShadowLevel({
               </div>
             </dl>
           )}
-          {grade && !grade.passed && <p>再试一次。观察主光在哪一侧，影子朝哪边伸。</p>}
+          {grade && <p>{feedbackFor(level, grade.score)}</p>}
           {grade?.passed && (
             <section className="game-reward game-sheet" aria-labelledby="game-reward-title">
               <h3 id="game-reward-title">过关</h3>

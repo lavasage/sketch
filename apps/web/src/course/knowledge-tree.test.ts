@@ -2,15 +2,16 @@ import { describe, expect, it } from "vitest";
 import { pointsForUnit } from "./knowledge-tree";
 
 /**
- * 「得」页按知识树显示知识点。没有取证来源的点不能承诺「做完就会出现」，
- * 页面要如实标成「还没接入取证」，并且计数只按有来源的点算。
+ * 「得」页只列知识树 points 里的点。没有取证来源、本轮不练的点在 deferredPoints，不出现在这里。
  */
 describe("知识点取证来源", () => {
-  it("构图有一个知识点还没有取证来源（第三点「主次与形体间距」）", () => {
+  it("构图只列两个有来源的点，主次与形体间距不在本页", () => {
     const points = pointsForUnit("composition");
-    const unsourced = points.filter((point) => point.evidenceSources.length === 0);
-    expect(points).toHaveLength(3);
-    expect(unsourced.map((point) => point.id)).toEqual(["sketch.composition.visual-hierarchy"]);
+    expect(points.map((point) => point.id)).toEqual([
+      "sketch.composition.subject-scale",
+      "sketch.composition.balance",
+    ]);
+    expect(points.every((point) => point.evidenceSources.length > 0)).toBe(true);
   });
 
   it("走进画室的两个知识点都有来源", () => {
@@ -18,11 +19,13 @@ describe("知识点取证来源", () => {
     expect(points.every((point) => point.evidenceSources.length > 0)).toBe(true);
   });
 
-  it("明暗五个知识点里有四个有来源", () => {
+  it("明暗只列本轮练到的两个知识点，都有来源", () => {
     const points = pointsForUnit("light");
-    const sourced = points.filter((point) => point.evidenceSources.length > 0);
-    expect(points).toHaveLength(5);
-    expect(sourced).toHaveLength(4);
+    expect(points.map((point) => point.id)).toEqual([
+      "sketch.light.cast-shadow",
+      "sketch.light.value-structure",
+    ]);
+    expect(points.every((point) => point.evidenceSources.length > 0)).toBe(true);
   });
 
   it("未开放单元（透视、结构等）目前都是无来源，页面不应计入取证", () => {

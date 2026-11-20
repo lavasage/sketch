@@ -1,6 +1,6 @@
 import { requestLocal } from "../blender-classroom-live";
-import catalog from "../light-unit.levels.json";
-import frameDoc from "../studio-frame.levels.json";
+import catalog from "../../../../docs/design/levels/light-unit.levels.json";
+import frameDoc from "../../../../docs/design/levels/studio-frame.levels.json";
 import { criteriaPointsForLesson, observationPointsForUnit } from "./knowledge-tree";
 
 /**

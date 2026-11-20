@@ -4,7 +4,7 @@ import type {
   Snapshot,
   WorldTransform,
 } from "../../../services/local-connector/src/protocol";
-import catalog from "./light-unit.levels.json";
+import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 

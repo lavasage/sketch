@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import studioDoc from "./studio-frame.levels.json";
+import studioDoc from "../../../docs/design/levels/studio-frame.levels.json";
 import baseFixture from "../../../docs/design/levels/tools/fixtures/light-template.json";
 import {
   applyFramePatch,
