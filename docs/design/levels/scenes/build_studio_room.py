@@ -171,10 +171,18 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         (STUDIO_CAMERA_LOCATION, STUDIO_CAMERA_TARGET, 41)
         if unit == "studio" else (CAMERA_LOCATION, CAMERA_TARGET, 35)
     )
-    location, target, lens = camera_pose or default_pose
-    camera = add_camera(scene, "camera-main", "主相机",
-                        {"lens": lens, "sensor": 36},
-                        location=location, target=target)
+    location, target, lens = default_pose
+    if camera_pose is None:
+        camera = add_camera(scene, "camera-main", "主相机", {"lens": lens, "sensor": 36},
+                            location=location, target=target)
+    else:
+        location = camera_pose["location"]
+        target = (-0.035, 0, 0.11)
+        camera = add_camera(
+            scene, "camera-main", "主相机", {"lens": camera_pose["lens"], "sensor": 36},
+            location=location, quaternion=camera_pose["rotation"],
+        )
+        scene["sketch_composition_camera"] = camera_pose
 
     if preplaced:
         plaster = principled("石膏", neutral(PLASTER), 0.68)
@@ -239,8 +247,19 @@ if __name__ == "__main__":
     if options.composition_levels:
         doc = json.loads(options.composition_levels.read_text(encoding="utf-8"))
         level = next(level for level in doc["levels"] if level["id"] == "composition-00-place")
+        frame_path = options.composition_levels.with_name("studio-frame.levels.json")
+        frame = json.loads(frame_path.read_text(encoding="utf-8"))
+        shots = {item["id"]: item.get("start") for item in frame["levels"]}
+        size = shots["composition-01-how-big"]
+        position = shots["composition-02-where"]
         build(
             options.out_dir.resolve() / "studio-room-composition.blend",
-            "composition", [{"role": "camera-main", "rotate": True}], False, level["setup"],
-            camera_pose=((0.03, -1.55, 0.51), (-0.035, 0, 0.11), 24),
+            "composition", [{"role": "camera-main"}], False, level["setup"],
+            camera_pose={
+                "location": size["camera-main"]["location"],
+                "rotation": size["camera-main"]["rotationQuaternion"],
+                "lens": size["cameras"]["camera-main"]["lens"],
+                "positionRotation": position["camera-main"]["rotationQuaternion"],
+                "positionLens": position["cameras"]["camera-main"]["lens"],
+            },
         )

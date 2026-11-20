@@ -1,0 +1,113 @@
+"""画室摆放的半透明目标轮廓。只画视口辅助线，不向场景添加物体。"""
+
+import json
+import math
+
+import bpy
+import gpu
+from gpu_extras.batch import batch_for_shader
+from mathutils import Euler, Vector
+
+from .student_objects import SETUP_ATTR
+
+_handler = None
+_scene = None
+_roles = ()
+_guides = ()
+
+
+def segments(primitive):
+    if primitive == "cube":
+        corners = [(x, y, z) for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (-0.5, 0.5)]
+        for index, corner in enumerate(corners):
+            for other in corners[index + 1:]:
+                if sum(a != b for a, b in zip(corner, other)) == 1:
+                    yield corner, other
+    elif primitive == "uv_sphere":
+        for axis in range(3):
+            ring = []
+            for index in range(32):
+                angle = math.tau * index / 32
+                point = [0, 0, 0]
+                point[(axis + 1) % 3] = 0.5 * math.cos(angle)
+                point[(axis + 2) % 3] = 0.5 * math.sin(angle)
+                ring.append(tuple(point))
+            yield from zip(ring, ring[1:] + ring[:1])
+
+
+def draw():
+    scene = bpy.context.scene
+    if scene is None or scene.as_pointer() != _scene or not _guides:
+        return
+    gpu.state.blend_set("ALPHA")
+    gpu.state.depth_test_set("LESS_EQUAL")
+    gpu.state.line_width_set(2.0)
+    try:
+        shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+        shader.bind()
+        for coords, matched in _guides:
+            shader.uniform_float("color", (0.30, 0.86, 0.42, 0.72) if matched else (0.22, 0.60, 1.0, 0.64))
+            batch_for_shader(shader, "LINES", {"pos": coords}).draw(shader)
+    finally:
+        gpu.state.line_width_set(1.0)
+        gpu.state.depth_test_set("NONE")
+        gpu.state.blend_set("NONE")
+
+
+def redraw():
+    if bpy.context.window_manager is None:
+        return
+    for window in bpy.context.window_manager.windows:
+        if window.screen is not None:
+            for area in window.screen.areas:
+                if area.type == "VIEW_3D":
+                    area.tag_redraw()
+
+
+def clear():
+    global _handler, _scene, _roles, _guides
+    if _handler is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_handler, "WINDOW")
+    _handler, _scene, _roles, _guides = None, None, (), ()
+    redraw()
+
+
+def refresh(scene, snapshot, request=None):
+    global _handler, _scene, _roles, _guides
+    if bpy.app.background:
+        return
+    if request is not None:
+        clear()
+        _roles = tuple(request["roles"])
+        _scene = scene.as_pointer()
+    if _scene != scene.as_pointer() or not _roles:
+        return
+    targets = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
+    actual = {item["role"]: item for item in snapshot.get("added", [])}
+    guides = []
+    for target in targets:
+        role = target["role"]
+        if role not in _roles:
+            continue
+        location = Vector(target["location"])
+        dimensions = target["dimensions"]
+        rotation = Euler([math.radians(angle) for angle in target.get("rotationDeg", [0, 0, 0])])
+        matrix = rotation.to_matrix()
+        coords = [
+            location + matrix @ Vector([value * size for value, size in zip(point, dimensions)])
+            for edge in segments(target["primitive"])
+            for point in edge
+        ]
+        if not coords:
+            continue
+        item = actual.get(role)
+        matched = item is not None and item["primitive"] == target["primitive"] and all(
+            all(abs(a - b) <= target.get("tolerance", {}).get(field, 0.05)
+                for a, b in zip(item[field], target[field]))
+            for field in ("location", "dimensions")
+        )
+        guides.append((coords, matched))
+    _guides = tuple(guides)
+    if _guides and _handler is None:
+        _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_VIEW")
+    redraw()

@@ -707,7 +707,8 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
       distance: Number.isFinite(d) ? round(d) : null,
       hit: round(hit, 4),
       ...(reasons.length ? { reasons } : {}),
-      ...(term.advice && direction ? { direction, advice: term.advice[direction] } : {}),
+      ...(direction && (term.advice || intentId !== undefined) ? { direction } : {}),
+      ...(term.advice && direction ? { advice: term.advice[direction] } : {}),
     };
   });
   const wsum = terms.reduce((s, t) => s + t.weight, 0);
