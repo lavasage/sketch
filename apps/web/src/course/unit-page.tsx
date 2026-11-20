@@ -3,6 +3,7 @@ import { LiveShadowLevel } from "../blender-classroom";
 import { getCheckAnchor } from "./check-anchor";
 import { recordAnswerEvidence } from "./knowledge";
 import { KnowledgeSummary } from "./knowledge-summary";
+import { pointsForUnit } from "./knowledge-tree";
 import {
   classroomReferenceGroups,
   referenceCaption,
@@ -528,7 +529,38 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   );
 }
 
-function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
+/** 「得」有知识点时分两页：先工具，再知识点与证据；进下一单元的按钮放在最后一页。 */
+function gainPageCount(unitId: string) {
+  return pointsForUnit(unitId).length > 0 ? 2 : 1;
+}
+
+function GainNext({ unit }: { unit: Unit }) {
+  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
+  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
+  return (
+    <div className="unit-gain-next slide-sheet-foot">
+      {following ? (
+        <a className="course-primary" href={`#/unit/${following.id}`}>
+          进入下一单元
+          <span className="course-primary-name">{following.title}</span>
+        </a>
+      ) : (
+        <a className="course-primary" href="#/">
+          回到画纸
+        </a>
+      )}
+    </div>
+  );
+}
+
+function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; page: number }) {
+  if (page > 0)
+    return (
+      <section className="slide-solo slide-sheet slide-knowledge" aria-label="知识点与证据">
+        <KnowledgeSummary unitId={unit.id} />
+        <GainNext unit={unit} />
+      </section>
+    );
   const gain = unit.steps?.gain;
   const ids = [...(gain?.skills ?? []), ...(gain?.optionalSkills ?? [])];
   const learned = ids.flatMap((id) => {
@@ -537,8 +569,6 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   });
   const stage = unit.advancesTo;
   const stageIndex = stageOrder(stage);
-  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
-  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
   return (
     <section className="slide-spread slide-gain" aria-labelledby="unit-gain-title">
       <div className="slide-plate">
@@ -574,19 +604,7 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           })}
         </ul>
         {learned.length === 0 && <p className="course-note">本单元的 Blender 能力尚未接入。</p>}
-        <KnowledgeSummary unitId={unit.id} />
-        <div className="unit-gain-next slide-sheet-foot">
-          {following ? (
-            <a className="course-primary" href={`#/unit/${following.id}`}>
-              进入下一单元
-              <span className="course-primary-name">{following.title}</span>
-            </a>
-          ) : (
-            <a className="course-primary" href="#/">
-              回到画纸
-            </a>
-          )}
-        </div>
+        {gainPageCount(unit.id) === 1 && <GainNext unit={unit} />}
       </div>
     </section>
   );
@@ -648,6 +666,7 @@ export function UnitPage({
           classroomReferenceGroups(unit.id, "look").length +
           observationsForUnit(unit.id).length,
       );
+    if (section === "gain") return gainPageCount(unit.id);
     return 1;
   };
   const stepIndex = steps.findIndex(({ id }) => id === step);
@@ -697,7 +716,7 @@ export function UnitPage({
 
       <div
         className="unit-body"
-        key={step === "read" || step === "look" ? `${step}-${page}` : step}
+        key={step === "read" || step === "look" || step === "gain" ? `${step}-${page}` : step}
         data-slide-step={step}
       >
         <p className="slide-eyebrow">
@@ -744,6 +763,7 @@ export function UnitPage({
           {step === "gain" && (
             <GainStep
               unit={unit}
+              page={page}
               progress={
                 progress ?? {
                   completedUnits: [],

@@ -1089,3 +1089,33 @@ body {
   color: var(--pencil-2b);
   font-size: 15px;
 }
+
+/* 得 · 知识点与证据：整页文页，知识点两列排，五条以内不出框。 */
+.slide-knowledge {
+  width: 1400px;
+  padding: 64px 96px 56px;
+  justify-content: flex-start;
+}
+.slide-stage .slide-knowledge .knowledge-summary {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.slide-stage .slide-knowledge .knowledge-summary h3 {
+  margin: 0 0 8px;
+  font: 700 44px / 1.2 var(--font-display);
+}
+.slide-stage .slide-knowledge .knowledge-summary > header p {
+  margin: 0 0 28px;
+  font-size: 17px;
+  line-height: 28px;
+}
+.slide-stage .slide-knowledge .knowledge-summary ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+.slide-stage .slide-knowledge .knowledge-summary li {
+  align-content: start;
+  min-height: 112px;
+  padding: 14px 18px;
+}
