@@ -76,11 +76,15 @@ describe("completedUnitIds · 单元完成只看已开放的关卡", () => {
     expect(completedUnitIds(new Set(["studio-01-walk-around"]))).toContain("studio");
   });
 
-  it("构图：只过一关不算完成，两关都过才完成", () => {
-    expect(completedUnitIds(new Set(["composition-01-how-big"]))).not.toContain("composition");
-    expect(completedUnitIds(new Set(["composition-01-how-big", "composition-02-where"]))).toContain(
-      "composition",
-    );
+  it("构图：三关都过才完成，摆静物也算", () => {
+    expect(
+      completedUnitIds(new Set(["composition-01-how-big", "composition-02-where"])),
+    ).not.toContain("composition");
+    expect(
+      completedUnitIds(
+        new Set(["composition-00-place", "composition-01-how-big", "composition-02-where"]),
+      ),
+    ).toContain("composition");
   });
 
   it("明暗：未开放的第二、三关不计入，只过第一关即完成", () => {
@@ -114,8 +118,10 @@ describe("loadProgress · 关卡过关与单元完成（开放名单口径）", 
     expect(result.completedUnits).not.toContain("composition");
   });
 
-  it("构图两关都过 → 单元完成", async () => {
-    mockFetch(connectorWith(["composition-01-how-big", "composition-02-where"]));
+  it("构图三关都过 → 单元完成", async () => {
+    mockFetch(
+      connectorWith(["composition-00-place", "composition-01-how-big", "composition-02-where"]),
+    );
     const result = await loadProgress();
     expect(result.completedUnits).toContain("composition");
   });
