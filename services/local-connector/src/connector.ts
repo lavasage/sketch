@@ -49,6 +49,7 @@ import {
   PROTOCOL_VERSION,
   isAcceptedProtocolVersion,
   parseAttachRequest,
+  parseAnswerBody,
   parseCapabilityEvents,
   parseExtensionIdentity,
   parseFrameReport,
@@ -71,6 +72,7 @@ import { serveStatic } from "./static.ts";
 import { removeOwnRegistry, writeRegistry } from "./registry.ts";
 import {
   StateStore,
+  type AnswerRecord,
   type AttemptRecord,
   type CommandRecord,
   type FrameRecord,
@@ -823,7 +825,65 @@ export class Connector {
       }
     }
 
+    if (segments[0] === "answers" && segments.length <= 2) {
+      // 「看」的作答（P0-25）：只有一条写入口和一条读出口，题目 ID 就是去重键。
+      if (method === "POST" && segments.length === 1) {
+        const answer = parseAnswerBody(await this.readBody(request));
+        const unitId = answer.unitId ?? answer.questionId.split(":")[0] ?? "";
+        const record: AnswerRecord = {
+          questionId: answer.questionId,
+          unitId,
+          choice: answer.choice,
+          answer: answer.answer,
+          passed: answer.choice === answer.answer,
+          answeredAt: iso(this.hooks.now()),
+        };
+        await this.store.mutate((next) => {
+          if (!next.answers) next.answers = {};
+          next.answers[record.questionId] = record;
+        });
+        this.sendJson(response, 200, this.answerView(record));
+        await this.touchSession(sessionId);
+        return;
+      }
+
+      if (method === "GET") {
+        const answers = Object.values(this.store.read().answers ?? {});
+        if (segments.length === 2) {
+          const questionId = decodeURIComponent(segments[1] ?? "");
+          const found = answers.find((item) => item.questionId === questionId);
+          if (!found) fail(404, "answer_not_found", "这道题还没有作答记录。");
+          this.sendJson(response, 200, this.answerView(found));
+          await this.touchSession(sessionId);
+          return;
+        }
+        const unitId = url.searchParams.get("unitId");
+        const filtered =
+          unitId === null ? answers : answers.filter((item) => item.unitId === unitId);
+        this.sendJson(response, 200, {
+          ...(unitId === null ? {} : { unitId }),
+          answers: filtered
+            .sort((left, right) => right.answeredAt.localeCompare(left.answeredAt))
+            .map((item) => this.answerView(item)),
+        });
+        await this.touchSession(sessionId);
+        return;
+      }
+    }
+
     fail(404, "invalid_request", "没有这个接口。");
+  }
+
+  /** 一条作答记录的对外视图：字段与落库一致，`passed` 由连接器算好。 */
+  private answerView(record: AnswerRecord): Record<string, unknown> {
+    return {
+      questionId: record.questionId,
+      unitId: record.unitId,
+      choice: record.choice,
+      answer: record.answer,
+      passed: record.passed,
+      answeredAt: record.answeredAt,
+    };
   }
 
   private async handleExtension(

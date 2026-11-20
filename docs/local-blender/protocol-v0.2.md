@@ -452,6 +452,34 @@ GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 
 - 旧版 `POST /attempts/{id}/submissions`、`GET /submissions/{id}`、`GET /submissions/{id}/file` 原样保留，历史数据不动，也不出现在作业列表里。
 - 归档不写课程统计；`outcome`（第 2 节）与能力账本继续各自的用处。
 
+### 7.4 「看」的作答（P0-25 观察题持久化）
+
+作业记的是「某次检查的画面与分数」；观察题的作答是另一条线：学生看课件后选了哪一项。此前只存在网页本机存储，清缓存就丢；这一节把它落到连接器，刷新、换浏览器都能读回。
+
+```
+POST /local-blender/v1/answers
+{ "questionId": "light:look", "choice": 2, "answer": 2 }
+→ 200 { questionId, unitId, choice, answer, passed, answeredAt }
+
+GET /local-blender/v1/answers[?unitId=light]     → { unitId?, answers: [ … ] }（按作答时间倒序）
+GET /local-blender/v1/answers/{questionId}       → 单条；没有记录回 404 answer_not_found
+```
+
+| 字段         | 必填 | 口径                                                                   |
+| ------------ | ---- | ---------------------------------------------------------------------- |
+| `questionId` | 是   | 形如 `单元:题目`（`light:look`）。**同一题重答只更新那一条**，不堆历史 |
+| `choice`     | 是   | 学生选的那一项，0–63 的整数                                            |
+| `answer`     | 是   | 正确项，0–63 的整数；由课程包给出，连接器不猜                          |
+| `unitId`     | 否   | 省略时取 `questionId` 冒号前那一段                                     |
+
+口径：
+
+- **不做知识点映射**。哪道题对应哪个知识点由网页按知识树决定，连接器只存与读。
+- **`passed` 由连接器按 `choice === answer` 算**，不采信网页报来的对错，避免两边口径不一致。
+- 读路径与作业一致：同源会话即可，不需要 Blender 在跑；图片与作答都不出本机。
+- 题目 ID 形状不对、选项越界、缺 `answer` 都回 `400 invalid_request`，且不留残档。
+- 未作答过的题目回 `404 answer_not_found`；网页据此显示「还没作答」，**不伪造证据**。
+
 ## 8. 会话归属与重配（P0-38）
 
 第 7 节之前，连接器只有**一块全局心跳**：任何一扇 Blender 窗口轮询都会把「在线」点亮，`open_exercise` 又是无条件派发，于是指令归了先举手的那扇窗口。两扇窗口共用偏好设置里的 `instanceId` 与配对凭据，光看 bearer 分不出是谁——现场就是这样：11:57 拉起的旧窗口（内存里是 0.2.1）先拿到开练，随后 `capture_view` 全派给它，`unsupported_command`，而网页只能把错归到「插件不支持」。

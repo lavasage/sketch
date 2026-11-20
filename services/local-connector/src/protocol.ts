@@ -53,6 +53,7 @@ export type ErrorCode =
   | "execution_unknown"
   | "save_failed"
   | "viewport_missing"
+  | "answer_not_found"
   | "startup_timeout";
 
 export type BrowserCommandType =
@@ -693,6 +694,54 @@ export interface HomeworkTerm {
 
 /** 判分项 ID 与关卡配置同一个口径：小写字母开头，可带数字与连字符。 */
 const homeworkTermIdPattern = /^[a-z][a-z0-9-]{0,31}$/;
+
+/**
+ * 「看」的作答（P0-25 观察题持久化）。
+ *
+ * 网页把「哪道题、选了什么、正确答案是什么」报上来，连接器原样落库。**不做知识点映射**，
+ * 也不判对错——正确答案由课程包决定，连接器只存网页报来的两个数，供刷新、换浏览器后读回。
+ * `passed` 由连接器按 `choice === answer` 自己算一次，避免网页与记录口径不一致。
+ */
+export interface AnswerBody {
+  /** 题目稳定 ID，例如 `light:look`。同一题重答只更新那一条。 */
+  questionId: string;
+  /** 学生选的那一项。 */
+  choice: number;
+  /** 正确项；由课程包给出，连接器不猜。 */
+  answer: number;
+  /** 属于哪个单元；省略时按 questionId 前缀推断。 */
+  unitId?: string;
+}
+
+const questionIdPattern = /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,31}$/;
+
+/** 作答校验：题目 ID 形如 `单元:题目`，选项是非负整数，不给正确答案就拒收。 */
+export function parseAnswerBody(value: unknown): AnswerBody {
+  const body = asBody(value);
+  const questionId = body["questionId"];
+  if (typeof questionId !== "string" || !questionIdPattern.test(questionId)) {
+    fail(400, "invalid_request", "字段 questionId 必须形如「单元:题目」。");
+  }
+  const option = (field: string): number => {
+    const raw = body[field];
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 63) {
+      fail(400, "invalid_request", `字段 ${field} 必须是 0–63 的整数。`);
+    }
+    return raw;
+  };
+  const choice = option("choice");
+  const answer = option("answer");
+  const unitId = body["unitId"];
+  if (unitId !== undefined && (typeof unitId !== "string" || unitId === "")) {
+    fail(400, "invalid_request", "字段 unitId 必须是非空字符串。");
+  }
+  return {
+    questionId,
+    choice,
+    answer,
+    ...(unitId === undefined ? {} : { unitId }),
+  };
+}
 
 /**
  * 校验归档请求体。分数用 0–1 的比例（进度条与星级同源），星数是可选的 0–5 整数。

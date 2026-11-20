@@ -1783,6 +1783,122 @@
           }
         }
       }
+    },
+    {
+      "name": "record-answer",
+      "actor": "browser",
+      "note": "「看」的作答（P0-25）：只报题目 ID、学生选项与正确项，对错由连接器算；不做知识点映射。同一题重答只更新那一条。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "body": {
+          "questionId": "light:look",
+          "choice": 2,
+          "answer": 2
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "light:look",
+          "unitId": "light",
+          "choice": 2,
+          "answer": 2,
+          "passed": true,
+          "answeredAt": "2026-11-19T08:10:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "list-answers-by-unit",
+      "actor": "browser",
+      "note": "刷新或换浏览器后从连接器读回作答证据；带 unitId 只看那个单元，按作答时间倒序。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/answers?unitId=light"
+      },
+      "response": {
+        "status": 200,
+        "definition": "answerList",
+        "body": {
+          "unitId": "light",
+          "answers": [
+            {
+              "questionId": "light:look",
+              "unitId": "light",
+              "choice": 2,
+              "answer": 2,
+              "passed": true,
+              "answeredAt": "2026-11-19T08:10:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "get-answer-by-question",
+      "actor": "browser",
+      "note": "按题目稳定 ID 读回一条作答；题目 ID 里的冒号要百分号编码。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/answers/light%3Alook"
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "light:look",
+          "unitId": "light",
+          "choice": 2,
+          "answer": 2,
+          "passed": true,
+          "answeredAt": "2026-11-19T08:10:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "get-answer-missing",
+      "actor": "browser",
+      "note": "这道题还没作答时读回 404，网页据此显示「还没作答」，不伪造证据。",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/answers/studio%3Alook"
+      },
+      "response": {
+        "status": 404,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "answer_not_found",
+            "message": "这道题还没有作答记录。"
+          }
+        }
+      }
+    },
+    {
+      "name": "record-answer-rejects-bad-question-id",
+      "actor": "browser",
+      "note": "题目 ID 必须形如「单元:题目」；形状不对直接拒收，避免证据挂到不存在的题上。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "body": {
+          "questionId": "light",
+          "choice": 0,
+          "answer": 0
+        }
+      },
+      "response": {
+        "status": 400,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "字段 questionId 必须形如「单元:题目」。"
+          }
+        }
+      }
     }
   ]
 }

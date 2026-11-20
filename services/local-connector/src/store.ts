@@ -117,6 +117,23 @@ export interface HomeworkRecord {
   imageBytes: number | null;
 }
 
+/**
+ * 一条「看」的作答记录（P0-25 观察题持久化）。
+ *
+ * 与作业是两条线：作业记「某次检查的画面与分数」，作答记「某道观察题选了什么」。
+ * 同一道题重答只更新这一条（键是 `questionId`），所以刷新、换浏览器都读回最近一次，
+ * 不会因为重答就把历史堆成多条。
+ */
+export interface AnswerRecord {
+  questionId: string;
+  unitId: string;
+  choice: number;
+  answer: number;
+  /** 连接器按 `choice === answer` 算，避免网页与记录口径不一致。 */
+  passed: boolean;
+  answeredAt: string;
+}
+
 export interface CommandRecord {
   commandId: string;
   attemptId: string;
@@ -228,6 +245,8 @@ export interface ConnectorState {
   submissions: Record<string, SubmissionRecord>;
   /** 归档作业，键是网页生成的 `homeworkId`；旧提交不并入这里。v0.2 第 7 节起写入。 */
   homework: Record<string, HomeworkRecord>;
+  /** 「看」的作答，键是 `questionId`；同一题重答覆盖，不堆历史。P0-25 起写入。 */
+  answers: Record<string, AnswerRecord>;
   /** 记录了指令但制品未确认的提交，重启后不得作为已提交列出。 */
   quarantined: { commandId: string; artifactPath: string | null; notedAt: string }[];
   /** requestId 去重：同 ID 同参数复用，同 ID 不同参数报 409。 */
@@ -257,6 +276,7 @@ export function emptyState(): ConnectorState {
     commands: {},
     submissions: {},
     homework: {},
+    answers: {},
     quarantined: [],
     requestIds: {},
   };
@@ -305,6 +325,7 @@ export function normalizeState(state: ConnectorState): ConnectorState {
   if (!state.attemptBySlot) state.attemptBySlot = legacy.attemptByTemplate ?? {};
   delete legacy.attemptByTemplate;
   if (!state.homework) state.homework = {};
+  if (!state.answers) state.answers = {};
   if (state.pendingLaunch === undefined) state.pendingLaunch = null;
   // 第 8 节之前写下的配对没有目标会话与插件版本：按老插件处理，单窗口照常上课。
   if (state.pairing) {

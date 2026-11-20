@@ -102,6 +102,7 @@
             "frame_not_found",
             "homework_not_found",
             "homework_image_not_found",
+            "answer_not_found",
             "request_conflict",
             "extension_busy",
             "attempt_not_connected",
@@ -2041,6 +2042,84 @@
         "weight": {
           "type": "number",
           "minimum": 0
+        }
+      }
+    },
+    "answerRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "choice", "answer"],
+      "properties": {
+        "questionId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,31}$"
+        },
+        "choice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "answer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["questionId", "unitId", "choice", "answer", "passed", "answeredAt"],
+      "properties": {
+        "questionId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,31}$"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "choice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "answer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "answeredAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "answerList": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answers"],
+      "properties": {
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "answers": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/definitions/answer"
+          }
         }
       }
     },

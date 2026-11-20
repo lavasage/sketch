@@ -616,6 +616,125 @@ describe("断网可开课", () => {
   });
 });
 
+describe("观察题作答 v0.2（P0-25）", () => {
+  it("作答落库后可按题目与单元读回，同题重答只更新一条", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+
+    const first = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "light:look",
+      choice: 1,
+      answer: 2,
+    });
+    expect(first.status).toBe(200);
+    expect(first.body["questionId"]).toBe("light:look");
+    expect(first.body["unitId"]).toBe("light");
+    expect(first.body["choice"]).toBe(1);
+    expect(first.body["answer"]).toBe(2);
+    // 对错由连接器按 choice === answer 算，不收网页报的 passed。
+    expect(first.body["passed"]).toBe(false);
+
+    // 同一题再答一次：只更新那一条，不堆历史。
+    test.clock.advance(1_000);
+    const second = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "light:look",
+      choice: 2,
+      answer: 2,
+    });
+    expect(second.status).toBe(200);
+    expect(second.body["passed"]).toBe(true);
+
+    const list = await test.browser.call("GET", "/local-blender/v1/answers");
+    expect(list.status).toBe(200);
+    const items = list.body["answers"] as Record<string, unknown>[];
+    expect(items).toHaveLength(1);
+    expect(items[0]?.["choice"]).toBe(2);
+    expect(items[0]?.["passed"]).toBe(true);
+
+    // 按题目 ID 读回：换浏览器（清缓存）后仍能从那一条恢复。
+    await test.browser.bootstrap();
+    const single = await test.browser.call("GET", "/local-blender/v1/answers/light%3Alook");
+    expect(single.status).toBe(200);
+    expect(single.body["choice"]).toBe(2);
+    expect(single.body["passed"]).toBe(true);
+
+    // 换个单元再答一题，按 unitId 过滤只回那一个单元。
+    const other = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "studio:look",
+      choice: 0,
+      answer: 0,
+    });
+    expect(other.status).toBe(200);
+    expect(other.body["unitId"]).toBe("studio");
+
+    const lightOnly = await test.browser.call("GET", "/local-blender/v1/answers?unitId=light");
+    expect((lightOnly.body["answers"] as unknown[]).length).toBe(1);
+    const studioOnly = await test.browser.call("GET", "/local-blender/v1/answers?unitId=studio");
+    expect((studioOnly.body["answers"] as unknown[]).length).toBe(1);
+  });
+
+  it("作答不合法就拒收：题目 ID 形状、选项越界、缺正确答案", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+
+    const badId = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "light",
+      choice: 0,
+      answer: 0,
+    });
+    expect(badId.status).toBe(400);
+
+    const outOfRange = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "light:look",
+      choice: 99,
+      answer: 0,
+    });
+    expect(outOfRange.status).toBe(400);
+
+    const missingAnswer = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "light:look",
+      choice: 0,
+    });
+    expect(missingAnswer.status).toBe(400);
+
+    // 被拒的请求不留残档。
+    const list = await test.browser.call("GET", "/local-blender/v1/answers");
+    expect((list.body["answers"] as unknown[]).length).toBe(0);
+  });
+
+  it("没有作答记录的题目回 404，老状态文件升级后仍有 answers 表", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const missing = await test.browser.call("GET", "/local-blender/v1/answers/light%3Alook");
+    expect(missing.status).toBe(404);
+    expect((missing.body["error"] as Record<string, unknown>)["code"]).toBe("answer_not_found");
+
+    // 状态文件里没有 answers 字段（升级前写入的）也要能读能写。
+    await test.connector.close();
+    const statePath = join(test.dataDir, "state.json");
+    const raw = JSON.parse(await readFile(statePath, "utf8")) as Record<string, unknown>;
+    delete raw["answers"];
+    await writeFile(statePath, JSON.stringify(raw), "utf8");
+    const reopened = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: join(test.dataDir, "..", "web"),
+      templatesDir: join(test.dataDir, "..", "templates"),
+    });
+    const port = await reopened.listen(0);
+    const base = `http://127.0.0.1:${port}`;
+    const browser = new HttpClient(base);
+    await browser.bootstrap();
+    const posted = await browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "composition:look",
+      choice: 1,
+      answer: 1,
+    });
+    expect(posted.status).toBe(200);
+    expect(posted.body["passed"]).toBe(true);
+    await reopened.close();
+  });
+});
+
 describe("请求来源校验", () => {
   it("跨站请求被拒，且不留下会话与练习", async () => {
     const test = await harness();
