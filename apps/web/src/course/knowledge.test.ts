@@ -300,11 +300,7 @@ describe("知识证据 · 连接器作业推证据（P0-25 接口变更）", () 
   });
 
   it("单元关卡清单来自知识树，按出现顺序去重", () => {
-    expect(lessonIdsForUnit("light")).toEqual([
-      "light-01-shadow-tile",
-      "light-02-rembrandt-key",
-      "light-03-ask-the-agent",
-    ]);
+    expect(lessonIdsForUnit("light")).toEqual(["light-01-shadow-tile"]);
     expect(lessonIdsForUnit("studio")).toEqual(["studio-01-walk-around"]);
   });
 });

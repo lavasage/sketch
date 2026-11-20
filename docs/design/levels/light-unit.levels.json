@@ -76,7 +76,7 @@
       "id": "light-01-shadow-tile",
       "index": 1,
       "title": "影子进格",
-      "goal": "把主光挪到物体的另一侧，让立方体的影子整个盖住地上的红格，且影尖不越过黄线。",
+      "goal": "把主光移到立方体的另一侧，让投影伸过去盖住红格，影尖停在黄线前。光从哪边来，投影就伸向哪一边的反方向。",
       "mode": "hands-on",
       "durationSec": 120,
       "scene": {
@@ -211,7 +211,7 @@
         },
         {
           "minScore": 0,
-          "text": "影子还没进来。看主光在哪一侧，投影就往反方向跑。"
+          "text": "投影还没伸到红格。看主光在立方体的哪一侧：投影总是伸向背离光源的那一边。"
         }
       ],
       "reset": {
@@ -227,9 +227,10 @@
         "work": "伦勃朗《戴软帽的自画像》（蚀刻版画）",
         "slide": "第 11 页",
         "image": "ppt/image27.webp",
-        "caption": "光从画面一侧来，亮面和投影互为反证：受光的那半边脸清晰，帽子在另一侧压出暗。"
+        "caption": "伦勃朗的画里，光也是从一侧来，暗部和投影都落在背光的一侧。你刚才在立方体上看到的，正是同一个道理。"
       },
-      "promptCard": null
+      "promptCard": null,
+      "skills": ["select.light", "transform.move", "shading.material"]
     },
     {
       "id": "light-02-rembrandt-key",
