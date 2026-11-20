@@ -332,7 +332,7 @@ export function StudioLevel({
           : feedbackFor(level, result.score),
       });
       // 构图的同次成绩即作业：归档后按关卡读回「我的作业」（P0-25）。
-      await saveComposition(attempt.attemptId, commandId, result);
+      await saveCheckedHomework(attempt.attemptId, commandId, result);
       void submitOutcome(attempt.attemptId, {
         achieved: result.passed,
         score: result.stars,
@@ -345,20 +345,21 @@ export function StudioLevel({
   }
 
   /**
-   * 构图同次检查存为作业：homeworkId 每次检查新建，连接器按 commandId 只归档一次。
+   * 一次检查对应一份作业；重复存档时沿用检查回执 ID，刷新后也可重试。
    * 归档失败只说明状态，不抹掉分数；作业列表按关卡从连接器重读。
    */
-  async function saveComposition(
+  async function saveCheckedHomework(
     attemptId: string,
     commandId: string,
     result: ReturnType<typeof scoreFrameLevel>,
   ) {
     if (!level) return;
     const lessonId = level.id;
-    let homeworkNote: string;
+    const failure = "分数已算出，这次作业未存下。请确认连接器在运行后再检查一次。";
+    let saved: HomeworkEntry | undefined;
     try {
-      const saved = await archiveHomework(attemptId, {
-        homeworkId: crypto.randomUUID(),
+      saved = await archiveHomework(attemptId, {
+        homeworkId: commandId,
         commandId,
         lessonId,
         score: result.score,
@@ -366,14 +367,18 @@ export function StudioLevel({
         passed: result.passed,
         terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
       });
-      homeworkNote =
-        saved.imageState === "missing"
-          ? "本次取景已存为作业；画面没取到，成绩仍然有效。"
-          : "本次取景已存为作业，下方「我的作业」可查看。";
     } catch {
-      homeworkNote = "分数已算出，这次作业未存下。请确认连接器在运行后再检查一次。";
+      // 老候选可能已经用随机 ID 归档过同一次检查。读取历史确认它仍可查看。
     }
     const homework = await listHomework(lessonId).catch(() => []);
+    saved ??= homework.find(
+      (entry) => entry.commandId === commandId && entry.attemptId === attemptId,
+    );
+    const homeworkNote = !saved
+      ? failure
+      : saved.imageState === "missing"
+        ? "本次评分已存为作业。画面没取到，成绩仍然有效。"
+        : "本次评分已存为作业，下方「我的作业」可查看。";
     patch({ homeworkNote, homework });
   }
 
@@ -396,7 +401,8 @@ export function StudioLevel({
       await checkComposition();
       return;
     }
-    if (state.captures.length === 0) {
+    const lastCapture = state.captures.at(-1);
+    if (!lastCapture) {
       patch({ error: "还没有拍下观察位置。请先「拍一张」，并确认插件已更新。" });
       return;
     }
@@ -406,26 +412,13 @@ export function StudioLevel({
       patch({ error: "没有读到这次练习的起始快照，无法按参考规则判分。请重新打开练习。" });
       return;
     }
+    setPending("capturing");
     try {
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
       const patched = applyFramePatch(base, {
         views: state.captures.map((item) => item.view),
       });
       const result = scoreFrameLevel(configured, patched);
-      // 画室按这一组观察位置判分：证据挂在本次采用的三张回执上。
-      const captureKey = state.captures
-        .map((item) => item.commandId)
-        .sort()
-        .join("+");
-      if (captureKey && attempt) {
-        recordScoreEvidence({
-          lessonId: level.id,
-          attemptId: attempt.attemptId,
-          commandId: captureKey,
-          passed: result.passed,
-          terms: result.terms,
-        });
-      }
       patch({
         grade: result,
         error: "",
@@ -434,6 +427,8 @@ export function StudioLevel({
           : feedbackFor(level, result.score),
       });
       if (attempt) {
+        // 判分用同一练习里当前整组三拍。最后一次拍摄是这组的稳定回执和封面。
+        await saveCheckedHomework(attempt.attemptId, lastCapture.commandId, result);
         // 评分即回填本次尝试的过关结果；回填失败只提示，不抹掉分数。
         void submitOutcome(attempt.attemptId, {
           achieved: result.passed,
@@ -442,6 +437,8 @@ export function StudioLevel({
       }
     } catch (cause) {
       patch({ error: cause instanceof Error ? cause.message : "判分失败，请重新检查。" });
+    } finally {
+      setPending(undefined);
     }
   }
 
@@ -617,7 +614,7 @@ export function StudioLevel({
         <div className="studio-homework">
           <h4>我的作业（本关）</h4>
           <ul>
-            {state.homework.slice(0, 5).map((item) => (
+            {state.homework.map((item) => (
               <li key={item.homeworkId}>
                 命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
                 {new Date(item.savedAt).toLocaleString("zh-CN", {
@@ -625,7 +622,15 @@ export function StudioLevel({
                   day: "numeric",
                   hour: "2-digit",
                   minute: "2-digit",
-                })}
+                })}{" "}
+                ·{" "}
+                {item.imageState === "ready" && item.image ? (
+                  <a href={item.image.url} target="_blank" rel="noopener">
+                    查看作业图
+                  </a>
+                ) : (
+                  "画面缺失"
+                )}
               </li>
             ))}
           </ul>
