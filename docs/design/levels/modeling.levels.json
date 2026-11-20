@@ -76,7 +76,8 @@
           "setupFields": ["location"],
           "ghost": true,
           "hint": "鼠标放在视口里，按 Shift + A → 网格 → 立方体。再按 N 打开侧栏，在「项目」页填位置的 X、Y、Z。",
-          "done": "立方体放好了。半透明的轮廓变色，说明位置对上了。"
+          "done": "立方体放好了。半透明的轮廓变色，说明位置对上了。",
+          "setupFields": ["location"]
         },
         {
           "id": "size-cube",
@@ -87,7 +88,8 @@
           "setupFields": ["dimensions"],
           "ghost": true,
           "hint": "在 N 侧栏的「尺寸」里直接填 X、Y、Z；也可以按 S 拖动缩放，再看数值。",
-          "done": "立方体的大小对了。"
+          "done": "立方体的大小对了。",
+          "setupFields": ["dimensions"]
         },
         {
           "id": "add-sphere",
@@ -98,7 +100,8 @@
           "setupFields": ["location", "dimensions"],
           "ghost": true,
           "hint": "Shift + A → 网格 → UV 球。位置和尺寸都在 N 侧栏里填。",
-          "done": "两件静物都摆好了，下一关去给它们取景。"
+          "done": "两件静物都摆好了，下一关去给它们取景。",
+          "setupFields": ["location", "dimensions"]
         }
       ],
       "scoring": {

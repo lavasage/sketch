@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom"))
 
 from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
-from build_studio import add_camera, add_light, link, mesh_box, principled, reset_scene, stamp
+from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp
 from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
 TABLE_WIDTH = 1.65
@@ -183,6 +183,12 @@ def build(out, unit, operable, preplaced, setup):
         sphere.data.materials.append(plaster)
         for face in sphere.data.polygons:
             face.use_smooth = True
+        cylinder = link(scene, mesh_cylinder("圆柱", 0.115, 0.29),
+                        "圆柱", "shape-cylinder", plaster, smooth=True)
+        cylinder.location = (0.52, 0.19, 0.145)
+        cone = link(scene, mesh_cone("圆锥", 0.13, 0.31),
+                    "圆锥", "shape-cone", plaster, smooth=True)
+        cone.location = (-0.55, 0.16, 0.155)
 
     stamp(scene, "light")
     scene["sketch_unit"] = unit

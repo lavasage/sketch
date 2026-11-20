@@ -93,7 +93,7 @@
             "label": "每次都对准静物",
             "quantity": "views.framed",
             "minViews": 3,
-            "maxOffAxis": 20,
+            "maxOffAxis": 16,
             "min": 1,
             "full": 0,
             "zero": 0.67,
@@ -157,45 +157,63 @@
       },
       "promptCard": null,
       "start": {
-        "views": []
+        "views": [],
+        "shape-cube": {
+          "location": [-0.22, 0.13, 0.2]
+        },
+        "shape-sphere": {
+          "location": [0.2, -0.13, 0.16]
+        }
       },
       "solution": {
         "views": [
           {
-            "viewRotation": [0.80229, 0.59693, 0, 0],
-            "viewLocation": [-0.725, 0.425, 0.9],
-            "viewDistance": 7.3082
+            "viewRotation": [0.62065636, 0.46769811, -0.37873447, -0.50259761],
+            "viewLocation": [-0.01, 0, 0.18],
+            "viewDistance": 2.25
           },
           {
-            "viewRotation": [0.56731, 0.42209, 0.42209, 0.56731],
-            "viewLocation": [-0.725, 0.425, 0.9],
-            "viewDistance": 7.3082
+            "viewRotation": [0.79863551, 0.60181502, 0, 0],
+            "viewLocation": [-0.01, 0, 0.18],
+            "viewDistance": 2.25
           },
           {
-            "viewRotation": [-0.20765, -0.1545, 0.57659, 0.77496],
-            "viewLocation": [-0.725, 0.425, 0.9],
-            "viewDistance": 7.3082
+            "viewRotation": [0.62065636, 0.46769811, 0.37873447, 0.50259761],
+            "viewLocation": [-0.01, 0, 0.18],
+            "viewDistance": 2.25
           }
-        ]
+        ],
+        "shape-cube": {
+          "location": [-0.22, 0.13, 0.2]
+        },
+        "shape-sphere": {
+          "location": [0.2, -0.13, 0.16]
+        }
       },
       "nudged": {
         "views": [
           {
-            "viewRotation": [0.80229, 0.59693, 0, 0],
-            "viewLocation": [-0.725, 0.425, 0.9],
-            "viewDistance": 7.3082
+            "viewRotation": [0.76167222, 0.57396119, -0.18096927, -0.24015433],
+            "viewLocation": [-0.01, 0, 0.18],
+            "viewDistance": 2.25
           },
           {
-            "viewRotation": [0.69481, 0.51696, 0.29847, 0.40115],
-            "viewLocation": [-0.725, 0.425, 0.9],
-            "viewDistance": 7.3082
+            "viewRotation": [0.79863551, 0.60181502, 0, 0],
+            "viewLocation": [-0.01, 0, 0.18],
+            "viewDistance": 2.25
           },
           {
-            "viewRotation": [0.56731, 0.42209, 0.42209, 0.56731],
-            "viewLocation": [-0.725, 0.425, 0.9],
-            "viewDistance": 7.3082
+            "viewRotation": [0.76167222, 0.57396119, 0.18096927, 0.24015433],
+            "viewLocation": [-0.01, 0, 0.18],
+            "viewDistance": 2.25
           }
-        ]
+        ],
+        "shape-cube": {
+          "location": [-0.22, 0.13, 0.2]
+        },
+        "shape-sphere": {
+          "location": [0.2, -0.13, 0.16]
+        }
       }
     },
     {

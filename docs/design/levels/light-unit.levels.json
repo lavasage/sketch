@@ -80,21 +80,49 @@
       "mode": "hands-on",
       "durationSec": 120,
       "scene": {
-        "overrides": {},
+        "overrides": {
+          "key-light": {
+            "location": [-0.45, -0.48, 0.735],
+            "rotationQuaternion": [1, 0, 0, 0],
+            "light": {
+              "energy": 46,
+              "size": 0.075
+            }
+          },
+          "fill-light": {
+            "location": [0.78, -0.12, 0.78],
+            "light": {
+              "energy": 6,
+              "size": 0.76
+            }
+          },
+          "shape-cube": {
+            "location": [-0.3, 0.105, 0.12],
+            "scale": [0.12, 0.12, 0.12]
+          },
+          "shape-sphere": {
+            "location": [0.0825, 0.0225, 0.15],
+            "scale": [0.15, 0.15, 0.15]
+          },
+          "camera-main": {
+            "location": [0.18, -1.86, 0.88],
+            "rotationQuaternion": [0.83504293, 0.54550482, 0.03916342, 0.05995023]
+          }
+        },
         "overlays": [
           {
             "kind": "rect",
             "id": "target-tile",
-            "center": [-1.7, -0.85],
-            "size": [0.9, 0.9],
+            "center": [-0.255, -0.1275],
+            "size": [0.135, 0.135],
             "color": "#d92b1f",
             "label": "红格"
           },
           {
             "kind": "line",
             "id": "limit-line",
-            "from": [-4.6, -2.05],
-            "to": [2.2, -2.05],
+            "from": [-0.69, -0.3075],
+            "to": [0.33, -0.3075],
             "color": "#e0a800",
             "style": "dashed",
             "label": "黄线"
@@ -106,8 +134,8 @@
         "locked": ["shape-cube", "shape-sphere", "camera-main", "ground", "fill-light"],
         "translate": {
           "key-light": {
-            "min": [-9, -4, 2],
-            "max": [6, 9, 8],
+            "min": [-1.35, -0.6, 0.3],
+            "max": [0.9, 1.35, 1.2],
             "axes": ["x", "y", "z"]
           }
         },
@@ -145,8 +173,8 @@
             "object": "shape-cube",
             "light": "key-light",
             "rect": {
-              "center": [-1.7, -0.85],
-              "size": [0.9, 0.9]
+              "center": [-0.255, -0.1275],
+              "size": [0.135, 0.135]
             },
             "weight": 0.6,
             "full": 0.02,
@@ -160,9 +188,9 @@
             "quantity": "shadowTip.y",
             "object": "shape-cube",
             "light": "key-light",
-            "target": -1.7,
-            "tol": 0.35,
-            "zero": 1.1,
+            "target": -0.255,
+            "tol": 0.0525,
+            "zero": 0.165,
             "weight": 0.4
           }
         ],
@@ -220,7 +248,7 @@
       },
       "solution": {
         "key-light": {
-          "location": [-3, 3.3, 4.9]
+          "location": [-0.45, 0.495, 0.735]
         }
       },
       "reveal": {

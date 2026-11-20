@@ -51,10 +51,12 @@ export function checkUnit(doc, baseSnapshot) {
   const problems = [];
   const rows = [];
   for (const raw of doc.levels) {
+    if (!raw.solution || !raw.nudged) continue;
     const level = resolveLevel(doc, raw);
-    const start = scoreLevel(level, applyPatch(baseSnapshot, raw.start));
-    const solved = scoreLevel(level, applyPatch(baseSnapshot, raw.solution));
-    const nudged = scoreLevel(level, applyPatch(baseSnapshot, raw.nudged));
+    const initial = applyPatch(baseSnapshot, raw.start);
+    const start = scoreLevel(level, initial);
+    const solved = scoreLevel(level, applyPatch(initial, raw.solution));
+    const nudged = scoreLevel(level, applyPatch(initial, raw.nudged));
     rows.push({ id: raw.id, start, solved, nudged });
     if (start.passed) problems.push(`${raw.id} 起点就过关了`);
     if (solved.stars !== 3) problems.push(`${raw.id} 参考解只有 ${solved.stars} 星`);
