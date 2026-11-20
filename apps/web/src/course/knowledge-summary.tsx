@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { listHomework, requestLocal } from "../blender-classroom-live";
 import {
+  evidenceFromAnswers,
   evidenceFromHomework,
   evidenceState,
   lessonTitle,
+  listAnswers,
   listEvidence,
   newestEvidence,
   type KnowledgeEvidence,
@@ -18,9 +20,9 @@ type Source =
 
 /**
  * 「得」步里的知识点与证据。
- * 正式计数只认本机连接器里的作业记录（带判分项明细，由 `GET /homework?lessonId=` 读出），
- * 与浏览器里的记录无关：清缓存或换浏览器读到的结果一致。
- * 浏览器里有、连接器还没读回的记录只作为「待同步」提示，不计入正式结果。
+ * 正式计数只认本机连接器里的记录：练习来自作业（`GET /homework?lessonId=` 带判分项明细），
+ * 「看」来自作答（`GET /answers?unitId=`）。
+ * 与浏览器缓存无关：清缓存或换浏览器读到的结果一致；本机有、连接器没有的只作「待同步」提示。
  */
 export function KnowledgeSummary({ unitId }: { unitId: string }) {
   const points = pointsForUnit(unitId);
@@ -32,9 +34,20 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
     const lessons = lessonIdsForUnit(unitId);
     // On a direct link in a fresh browser, the progress request may not have set its cookie yet.
     void requestLocal("/browser/session", {})
-      .then(() => Promise.all(lessons.map((lessonId) => listHomework(lessonId, { strict: true }))))
-      .then((lists) => {
-        if (active) setSource({ status: "ready", evidence: evidenceFromHomework(lists.flat()) });
+      .then(() =>
+        Promise.all([
+          Promise.all(lessons.map((lessonId) => listHomework(lessonId, { strict: true }))),
+          // 「看」的作答也是正式来源：连接器里有记录就按它算，不受本机缓存影响。
+          listAnswers(unitId),
+        ]),
+      )
+      .then(([lists, answers]) => {
+        if (!active) return;
+        const evidence = [
+          ...evidenceFromHomework(lists.flat()),
+          ...(answers ? evidenceFromAnswers(unitId, answers) : []),
+        ];
+        setSource({ status: "ready", evidence });
       })
       .catch(() => {
         if (active) setSource({ status: "unavailable" });

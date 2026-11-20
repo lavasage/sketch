@@ -22,6 +22,7 @@ import {
 import { loadProgress, skillStatus, type Progress } from "./progress";
 import { Observation } from "./observation";
 import { StudioLevel } from "./studio-level";
+import { LocalImage } from "./local-image";
 import { StillLife } from "./still-life";
 import { CourseTopbarUnit } from "./topbar";
 import type { LessonId } from "../i18n/blender-zh-CN";
@@ -217,8 +218,8 @@ function LookStep({ unit, page }: { unit: Unit; page: number }) {
             onClick={() => {
               if (choice === undefined || checked) return;
               update({ choice, checked: true });
-              // 作答即取证：题目 ID 固定为「单元:look」，只记首答。
-              recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
+              // 作答即取证：先写连接器（正式来源），本地只做缓存；揭晓后不再重答。
+              void recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
             }}
           >
             {choice === undefined ? "先选一个答案" : checked ? "已揭晓" : "看解释"}
@@ -342,10 +343,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                           }}
                           aria-label={`放大第 ${position + 1} 个观察位置`}
                         >
-                          <img
+                          <LocalImage
                             src={frame.url}
                             alt={`第 ${position + 1} 个观察位置`}
-                            onError={() =>
+                            onFailed={() =>
                               setBroken((previous) => ({ ...previous, [frame.url]: true }))
                             }
                           />
@@ -401,10 +402,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                       onClick={() => setZoomed(true)}
                       aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
                     >
-                      <img
+                      <LocalImage
                         src={current.url}
                         alt={mineLabel}
-                        onError={() =>
+                        onFailed={() =>
                           setBroken((previous) => ({ ...previous, [current.url]: true }))
                         }
                       />
@@ -431,10 +432,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                               ×
                             </span>
                           ) : (
-                            <img
+                            <LocalImage
                               src={frame.url}
                               alt=""
-                              onError={() =>
+                              onFailed={() =>
                                 setBroken((previous) => ({ ...previous, [frame.url]: true }))
                               }
                             />
@@ -505,7 +506,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                 收起
               </button>
             </header>
-            <img src={current.url} alt={`放大的${mineLabel}`} />
+            <LocalImage src={current.url} alt={`放大的${mineLabel}`} />
             {frames.length > 1 && (
               <div className="frame-lightbox-nav" role="group" aria-label="前后画面切换">
                 <button

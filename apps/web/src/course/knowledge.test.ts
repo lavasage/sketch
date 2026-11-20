@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   attachHomeworkToEvidence,
+  evidenceFromAnswers,
   evidenceFromHomework,
   evidenceState,
   knowledgeState,
+  lookQuestionId,
   latestEvidence,
   listEvidence,
   newestEvidence,
@@ -179,6 +181,37 @@ describe("知识证据 · 「看」作答取证", () => {
     recordAnswerEvidence({ unitId: "light", choice: 1, answer: 1 });
     expect(knowledgeState("sketch.light.contrast")).toBe("pending");
     expect(latestEvidence("sketch.light.contrast")).toBeUndefined();
+  });
+});
+
+describe("知识证据 · 连接器作答推证据（P0-46 第二批 E2）", () => {
+  const record = (overrides: Record<string, unknown> = {}) => ({
+    questionId: "light:look",
+    unitId: "light",
+    choice: 2,
+    answer: 2,
+    passed: true,
+    answeredAt: "2026-11-20T05:00:00.000Z",
+    ...overrides,
+  });
+
+  it("连接器的作答记录映射到本单元观察知识点，passed 用连接器的口径", () => {
+    const evidence = evidenceFromAnswers("light", [record()]);
+    expect(evidence.length).toBeGreaterThan(0);
+    expect(evidence.every((entry) => entry.kind === "answer")).toBe(true);
+    expect(evidence.every((entry) => entry.passed)).toBe(true);
+    expect(lookQuestionId("light")).toBe("light:look");
+  });
+
+  it("答错时记为做过未过关", () => {
+    const [entry] = evidenceFromAnswers("light", [record({ choice: 0, passed: false })]);
+    expect(entry && evidenceState(entry)).toBe("attempted");
+  });
+
+  it("找不到本单元的作答时不伪造证据", () => {
+    expect(
+      evidenceFromAnswers("light", [record({ questionId: "studio:look", unitId: "studio" })]),
+    ).toEqual([]);
   });
 });
 

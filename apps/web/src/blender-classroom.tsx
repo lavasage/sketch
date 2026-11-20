@@ -16,6 +16,7 @@ import {
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
 import { attachHomeworkToEvidence, recordScoreEvidence } from "./course/knowledge";
+import { LocalImage } from "./course/local-image";
 import {
   blockingDiagnosis,
   diagnose,
@@ -223,6 +224,49 @@ function PrepareTools({
     };
   }, [autoPairUntil, onStatus, pair, pairExpired]);
 
+  /**
+   * 启动后追连接：点「启动并连接」时连接器可能还没把窗口选定，
+   * 之前只在有短码或自动配对窗口时轮询，页面就停在「未连接」，要手动检测一次。
+   * 这里只要「Blender 在启动中、窗口还没选定」就持续轮询，选定后自动停下。
+   */
+  const blenderStarting = status?.blender.state === "ready" || status?.blender.state === "running";
+  const waitingForWindow = Boolean(blenderStarting && status && !extensionReady);
+  useEffect(() => {
+    if (!waitingForWindow) return;
+    let active = true;
+    let pending = false;
+    let rounds = 0;
+    const timer = window.setInterval(async () => {
+      if (pending) return;
+      rounds += 1;
+      pending = true;
+      try {
+        const data = await requestClassroom<Connection>("/status");
+        if (!active || !isConnection(data)) return;
+        const selected =
+          data.extension.selection?.state === "selected_online" ||
+          (!data.extension.selection && data.extension.state === "online");
+        // 每次拿到新状态都推给页面，哪怕还没选定：Blender 就绪与否要跟着变。
+        onStatus(data);
+        if (selected) {
+          setPair(undefined);
+          setAutoPairUntil(0);
+          setNotice("已选定这扇 Blender 窗口，可以回到课堂打开练习。");
+        }
+      } catch {
+        // 连接器暂时读不到：下一轮继续。
+      } finally {
+        pending = false;
+        // 追 60 秒还没选定就停，交给学生点「检测连接」。
+        if (rounds >= 30 && active) window.clearInterval(timer);
+      }
+    }, 2_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [waitingForWindow, onStatus]);
+
   const [extensionDownload, setExtensionDownload] = useState(false);
   useEffect(() => {
     const request = new AbortController();
@@ -306,7 +350,7 @@ function PrepareTools({
         setNotice("已选定新启动的 Blender 窗口，可以回到课堂打开练习。");
       } else {
         setAutoPairUntil(Date.now() + 20_000);
-        setNotice("课堂正在启动 Blender 并自动连接，请稍等。");
+        setNotice("课堂正在启动 Blender 并自动连接，连上后这里会自动更新，不用再点检测。");
       }
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : "Blender 启动失败，请重新检测。");
@@ -1153,7 +1197,7 @@ export function LiveShadowLevel({
                         rel="noopener"
                         aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
                       >
-                        <img
+                        <LocalImage
                           src={entry.image.url}
                           alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
                         />
