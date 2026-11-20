@@ -1,0 +1,1091 @@
+/*
+ * 课件舞台：1920 × 1080 固定画布，所有尺寸只用画布像素。
+ * 骨架：顶栏 72 · 内容区 · 底栏 80；左右页边 160，内容宽 1600。
+ * 内容区一律「路标一行 + 版面」：对开（左图版 1.55 : 右文页 1）或横卷（上图版、下文条 220）。
+ * 页内不滚动、不展开；需要切换的内容只在预留的框里换字。
+ */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #e2dbcd;
+}
+
+.slide-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #e2dbcd;
+}
+
+.slide-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
+  box-shadow: 0 0 0 1px #cfc8bb;
+}
+
+.slide-stage > :is(.blender-course, .blender-game) {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 72px minmax(0, 1fr);
+  width: 1920px;
+  height: 1080px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 18px;
+}
+
+/* ---------- 顶栏 ---------- */
+
+.slide-stage .course-header {
+  grid-row: 1;
+  grid-column: 1;
+  box-sizing: border-box;
+  height: 72px;
+  min-height: 0;
+  padding: 0 160px;
+}
+.slide-stage .course-header-links {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.slide-stage .unit-directory-tabs {
+  grid-row: 1;
+  grid-column: 1;
+  z-index: 1;
+  justify-self: center;
+  align-self: stretch;
+  width: 840px;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.slide-stage .unit-directory-tabs ol {
+  height: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.slide-stage .unit-directory-tabs li {
+  box-sizing: border-box;
+  align-items: center;
+  height: 100%;
+  padding: 0 14px;
+  border-bottom-width: 2px;
+}
+.slide-stage .unit-tab-name {
+  font-size: 17px;
+}
+
+/* ---------- 单元页骨架 ---------- */
+
+.slide-stage > .unit-page {
+  grid-template-rows: 72px minmax(0, 1fr) 80px;
+}
+
+.slide-stage .unit-body {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 28px minmax(0, 1fr);
+  gap: 16px;
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  margin: 0;
+  padding: 28px 160px 32px;
+  overflow: hidden;
+}
+
+.slide-eyebrow {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  color: var(--blue-pencil);
+  font: 500 16px / 28px var(--font-body);
+}
+.slide-eyebrow span + span::before {
+  content: "—";
+  margin-right: 12px;
+  color: var(--pencil-2h);
+}
+
+.slide-content {
+  display: grid;
+  min-height: 0;
+}
+.slide-content > *,
+.slide-do > * {
+  min-height: 0;
+  height: 100%;
+}
+.slide-do {
+  display: grid;
+  min-height: 0;
+}
+
+/* ---------- 两种版面 ---------- */
+
+.slide-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 32px;
+  height: 100%;
+  min-height: 0;
+}
+.slide-band {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 220px;
+  gap: 24px;
+  height: 100%;
+  min-height: 0;
+}
+.slide-solo {
+  box-sizing: border-box;
+  justify-self: center;
+  width: 1100px;
+  height: 100%;
+  padding: 80px 112px;
+  justify-content: center;
+}
+
+.slide-plate,
+.slide-sheet {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+}
+.slide-plate {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 24px;
+}
+.slide-sheet {
+  display: flex;
+  flex-direction: column;
+  padding: 48px 48px 40px;
+}
+.slide-spread > .slide-sheet {
+  justify-content: center;
+}
+.slide-spread > .slide-sheet:has(.slide-answer, .slide-sheet-foot) {
+  justify-content: flex-start;
+}
+
+.slide-well {
+  box-sizing: border-box;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 20px;
+  height: 100%;
+  min-height: 0;
+  padding: 24px;
+  background: var(--paper-shade);
+}
+.slide-well > figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+.slide-well > figure > img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  border: 0;
+}
+.slide-well > figure > figcaption {
+  margin-top: 10px;
+  color: var(--pencil-2b);
+  font-size: 15px;
+}
+
+/* 横卷的文条：标题一栏，正文与作答各一栏。 */
+.slide-band > .slide-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: center;
+  column-gap: 48px;
+  padding: 28px 48px;
+}
+.slide-band > .slide-sheet > .slide-title {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  margin: 0;
+  font-size: 34px;
+}
+.slide-band > .slide-sheet > :is(.slide-lead, .unit-feedback) {
+  grid-column: 2 / -1;
+  margin: 0;
+}
+.slide-band > .slide-sheet > .unit-choices {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  margin: 0;
+}
+.slide-band > .slide-sheet > .slide-answer {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  margin: 0;
+}
+.slide-band:has(.unit-choices) {
+  grid-template-rows: minmax(0, 1fr) 320px;
+}
+.slide-band .unit-choices label {
+  padding: 8px 14px;
+  margin-bottom: 8px;
+  font-size: 17px;
+}
+.slide-band .slide-answer .unit-feedback {
+  min-height: 0;
+}
+
+/* ---------- 文字 ---------- */
+
+.slide-stage .slide-title {
+  margin: 0 0 24px;
+  color: var(--pencil-8b);
+  font: 700 48px / 1.3 var(--font-display);
+  text-wrap: balance;
+}
+.slide-stage .slide-question-title {
+  font-size: 34px;
+  line-height: 1.45;
+}
+.slide-lead {
+  margin: 0;
+  color: var(--pencil-4b);
+  font: 400 22px / 1.8 var(--font-note);
+}
+.slide-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slide-points li {
+  position: relative;
+  padding-left: 26px;
+  color: var(--pencil-4b);
+  font: 400 21px / 1.8 var(--font-body);
+}
+.slide-points li + li {
+  margin-top: 14px;
+}
+.slide-points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.78em;
+  width: 9px;
+  height: 9px;
+  border: var(--line) solid var(--pencil-hb);
+  border-radius: var(--radius-dot);
+}
+
+/* ---------- 作答：大号选项卡 + 预留反馈位 ---------- */
+
+.slide-stage .unit-choices {
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+.slide-stage .unit-choices legend {
+  margin-bottom: 10px;
+  color: var(--pencil-2b);
+  font-size: 15px;
+}
+.slide-stage .unit-choices label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 12px 18px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 500 19px / 1.5 var(--font-body);
+  cursor: pointer;
+}
+.slide-stage .unit-choices label:hover,
+.slide-stage .unit-choices label[data-selected] {
+  border-color: var(--blue-pencil);
+  background: var(--paper-shade);
+}
+.slide-stage .unit-choices label[data-answer]::after {
+  content: "✓";
+  margin-left: auto;
+  color: var(--vermilion);
+  font: 700 22px / 1 var(--font-display);
+}
+.slide-stage .unit-choices input {
+  accent-color: var(--blue-pencil);
+}
+
+.slide-answer,
+.slide-sheet-foot {
+  margin-top: auto;
+}
+.slide-stage .slide-answer .unit-feedback {
+  box-sizing: border-box;
+  min-height: 150px;
+  margin: 18px 0 0;
+}
+.slide-stage .unit-feedback[data-empty] {
+  border-left-color: transparent;
+}
+.slide-stage .course-primary:disabled {
+  border-color: var(--pencil-2h);
+  background: var(--paper-shade);
+  color: var(--pencil-2b);
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* ---------- 看：画例观察（《公牛图》页的原型） ---------- */
+
+.slide-stage .observation {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.slide-stage .observation-kicker {
+  display: none;
+}
+.slide-stage .lecture-grid {
+  height: 100%;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 32px;
+}
+.slide-stage .lecture-observe {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.slide-stage .lecture-card-heading {
+  padding: 32px 32px 0;
+}
+.slide-stage .lecture-card-heading h2 {
+  margin: 0 0 8px;
+  font-size: 40px;
+  line-height: 1.3;
+}
+.slide-stage .lecture-card-heading p {
+  font-size: 19px;
+}
+.slide-stage .lecture-toggles {
+  margin: 16px 0;
+  padding-inline: 32px;
+}
+.slide-stage .lecture-observe figure {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.slide-stage .lecture-canvas {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.slide-stage .lecture-art img {
+  max-height: 470px;
+}
+.slide-stage .lecture-observe figcaption {
+  margin: 10px 32px 0;
+  font-size: 15px;
+}
+.slide-stage .lecture-cue {
+  margin: 4px 32px 24px;
+  font-size: 19px;
+}
+.slide-stage .lecture-quiz {
+  box-sizing: border-box;
+  min-height: 0;
+  overflow: hidden;
+  padding: 48px 48px 40px;
+}
+.slide-stage .lecture-quiz h2 {
+  margin: 0 0 24px;
+  font-size: 34px;
+  line-height: 1.45;
+}
+.slide-stage .lecture-quiz fieldset {
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.slide-stage .lecture-choice {
+  align-items: center;
+  padding: 12px 18px;
+  color: var(--pencil-8b);
+  font: 500 19px / 1.5 var(--font-body);
+}
+.slide-stage .lecture-choice[data-selected="true"] {
+  background: var(--paper-shade);
+}
+.slide-stage .lecture-quiz form button {
+  min-height: 48px;
+  padding-inline: 24px;
+}
+.slide-stage .lecture-feedback {
+  box-sizing: border-box;
+  min-height: 150px;
+  margin-top: 18px;
+}
+.slide-stage .lecture-feedback[data-empty] {
+  border-left-color: transparent;
+}
+
+/* ---------- 做：任务图版 + 操作文页 ---------- */
+
+.slide-stage .studio-level {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px 32px;
+  height: 100%;
+}
+.slide-stage .studio-level-levels {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.slide-stage .studio-level-levels button {
+  min-height: 40px;
+}
+.slide-stage .studio-task {
+  grid-row: 2;
+  grid-column: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  min-height: 0;
+  padding: 28px 32px;
+  overflow: hidden;
+  box-shadow: var(--shadow-paper);
+}
+.slide-stage .studio-task h1 {
+  margin: 0;
+  font-size: 40px;
+  line-height: 1.3;
+}
+.slide-stage .studio-goal {
+  margin: 8px 0 16px;
+  font-size: 20px;
+  line-height: 1.7;
+}
+.slide-stage .studio-task-example {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 0 16px;
+}
+.slide-stage .studio-task-example img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.slide-stage .studio-limit {
+  margin: 12px 0 0;
+}
+.slide-stage .studio-skill-list {
+  margin-top: 10px;
+  padding-top: 10px;
+}
+
+.slide-stage .studio-workbench {
+  grid-row: 2;
+  grid-column: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: none;
+  min-height: 0;
+  padding: 40px;
+  overflow: hidden;
+  box-shadow: var(--shadow-paper);
+}
+.slide-stage .studio-workbench .studio-views {
+  order: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.slide-stage .studio-workbench .studio-grade {
+  order: 2;
+  margin: 0;
+}
+.slide-stage .studio-workbench > .course-note,
+.slide-stage .studio-workbench > .unit-feedback {
+  order: 3;
+  margin: 0;
+}
+.slide-stage .studio-workbench .studio-actions {
+  order: 9;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: var(--line) solid var(--pencil-2h);
+}
+.slide-stage .studio-workbench .studio-actions .course-note {
+  min-height: 78px;
+  margin: 0;
+}
+.slide-stage .studio-views > p {
+  flex-basis: 100%;
+  font-size: 18px;
+}
+.slide-stage .studio-views .course-primary {
+  min-height: 52px;
+  padding-inline: 28px;
+  font-size: 18px;
+}
+
+/* 「怎么操作」常驻条 */
+.slide-stage .tool-hint {
+  margin: 0;
+  padding: 14px 18px;
+  border-inline-start: 2px solid var(--blue-pencil);
+  background: var(--paper-shade);
+}
+.slide-stage .tool-hint-title {
+  margin: 0 0 4px;
+  color: var(--pencil-8b);
+  font: 700 16px / 26px var(--font-body);
+}
+.slide-stage .tool-hint-body {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.slide-stage .tool-hint-body p {
+  margin: 0 0 6px;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+/* 明暗实练：任务图版内分左图、右步骤；右侧为检查结果文页。 */
+.slide-stage .game-breadcrumb {
+  display: none;
+}
+.slide-stage .game-level-grid {
+  height: 100%;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 32px;
+}
+.slide-stage .game-task {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px 28px;
+  min-height: 0;
+  padding: 28px 32px;
+  overflow: hidden;
+}
+.slide-stage .game-task header {
+  grid-column: 1 / -1;
+}
+.slide-stage .game-task h1 {
+  margin: 0 0 4px;
+  font-size: 40px;
+  line-height: 1.3;
+}
+.slide-stage .game-task header p {
+  margin: 0;
+  font-size: 19px;
+}
+.slide-stage .game-task-figure {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.slide-stage .game-task-image {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background: var(--paper-shade);
+}
+.slide-stage .game-task-figure img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border: 0;
+}
+.slide-shadow-instructions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  font-size: 16px;
+}
+.slide-stage .game-live-prediction {
+  margin: 0;
+  padding: 10px 14px;
+  border-color: var(--pencil-2h);
+}
+.slide-stage .game-live-prediction legend {
+  padding: 0 4px;
+  font-size: 15px;
+}
+.slide-stage .game-live-steps {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+.slide-stage .game-support {
+  margin: 0;
+}
+.slide-stage .game-actions {
+  gap: 10px;
+}
+.slide-stage .game-actions :is(button, a) {
+  min-height: 40px;
+}
+.slide-stage .slide-shadow-instructions > .game-annotation,
+.slide-stage .slide-shadow-instructions > .game-error {
+  margin: 0;
+  font-size: 16px;
+}
+.slide-stage .game-hints {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.slide-stage .game-hints:not([data-open]) {
+  visibility: hidden;
+}
+.slide-stage .game-tracker {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 36px 40px;
+  overflow: hidden;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+}
+.slide-stage .game-score strong {
+  font-size: 56px;
+}
+.slide-stage .game-run-stats {
+  margin: 16px 0 8px;
+}
+.slide-stage .game-run-stats dd {
+  font-size: 30px;
+}
+.slide-stage .game-reward {
+  margin-top: 12px;
+}
+.slide-stage .game-reward img {
+  max-height: 110px;
+}
+.slide-stage .game-homework {
+  margin-top: auto;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: var(--line) solid var(--pencil-2h);
+  background: none;
+  box-shadow: none;
+}
+.slide-stage .game-homework ol {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.slide-stage .game-homework li,
+.slide-stage .game-homework li:first-child {
+  padding: 0;
+  border: 0;
+}
+.slide-stage .game-homework li:nth-child(n + 4) {
+  display: none;
+}
+.slide-stage .game-homework img {
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.slide-stage .game-homework p {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* ---------- 比：图版两排三列同框 ---------- */
+
+.slide-compare > .slide-plate {
+  padding: 20px 24px;
+}
+.slide-stage .unit-six-grid {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  height: 100%;
+  margin: 0;
+}
+.slide-stage .unit-six-row {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.slide-stage .unit-six-row-label {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.slide-stage .unit-six-cells,
+.slide-stage .unit-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 20px;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+}
+.slide-stage .unit-frame {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 10px;
+}
+.slide-stage .unit-compare-grid .unit-frame {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+.slide-stage .unit-frame :is(.unit-frame-window, .unit-frame-image, .unit-frame-empty) {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  overflow: hidden;
+  background: var(--paper-shade);
+}
+.slide-stage .unit-frame-window {
+  border: var(--line) solid var(--pencil-2h);
+}
+.slide-stage .unit-frame img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  aspect-ratio: auto;
+  object-fit: contain;
+  border: 0;
+}
+.slide-stage .unit-frame figcaption {
+  padding-top: 8px;
+  font-size: 15px;
+}
+.slide-stage .unit-frame-strip {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+/* ---------- 得 ---------- */
+
+.slide-gain .slide-well {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.slide-stage .slide-well .still-life {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.slide-stage .slide-well .still-life :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  border: 0;
+}
+.slide-stage .unit-gain-skills li {
+  padding: 14px 0;
+}
+.slide-stage .unit-gain-skills strong {
+  color: var(--pencil-8b);
+  font-size: 20px;
+}
+.slide-stage .unit-gain-skills span {
+  font-size: 15px;
+}
+.slide-stage .unit-gain-next {
+  padding-top: 28px;
+}
+
+/* ---------- 底栏：翻页 + 页码刻度 ---------- */
+
+.slide-stage .unit-slide-footer {
+  grid-row: 3;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  width: auto;
+  max-width: none;
+  height: 80px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 160px;
+  border-top: var(--line) solid var(--pencil-2h);
+}
+.slide-stage .unit-slide-footer > :first-child {
+  justify-self: start;
+}
+.slide-stage .unit-slide-footer > :last-child {
+  justify-self: end;
+}
+.slide-stage .unit-slide-footer button {
+  min-width: 112px;
+  min-height: 46px;
+  justify-content: center;
+  align-items: center;
+  padding-inline: 22px;
+}
+.slide-stage .unit-slide-footer button.course-primary:hover {
+  background: var(--pencil-4b);
+  color: var(--paper);
+}
+.slide-stage .unit-slide-footer button:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 4px;
+}
+.slide-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.slide-ticks {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.slide-tick-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.slide-tick-group::before {
+  content: attr(data-step);
+  margin-right: 4px;
+  color: var(--pencil-hb);
+  font: 500 13px / 1 var(--font-body);
+}
+.slide-tick-group i {
+  display: block;
+  width: 16px;
+  height: 3px;
+  background: var(--pencil-2h);
+}
+.slide-tick-group i[data-state="done"] {
+  background: var(--pencil-hb);
+}
+.slide-tick-group i[data-state="current"] {
+  width: 28px;
+  background: var(--pencil-8b);
+}
+.slide-count {
+  color: var(--pencil-2b);
+  font: 500 15px / 1 var(--font-body);
+}
+
+/* ---------- 首页：画为主，目录为辅 ---------- */
+
+.slide-stage .course-spread {
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 32px;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 40px 160px 48px;
+}
+.slide-stage .course-drawing {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.slide-stage .course-drawing h1 {
+  margin: 0 0 20px;
+  font-size: 52px;
+  line-height: 1.2;
+}
+.slide-stage .course-drawing .still-life {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 24px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper-shade);
+  box-shadow: var(--shadow-paper);
+}
+.slide-stage .course-drawing .still-life :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  border: 0;
+}
+.slide-stage .course-actions {
+  margin-top: 28px;
+}
+.slide-stage .course-actions .course-primary {
+  min-height: 52px;
+  padding-inline: 28px;
+  font-size: 18px;
+}
+.slide-stage .course-directory {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 82px 0 80px;
+  padding: 32px 44px;
+  overflow: hidden;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+}
+.slide-stage .course-directory h2 {
+  margin: 0 0 20px;
+  font-size: 30px;
+}
+.slide-stage .course-unit-list {
+  display: grid;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  flex: 1;
+  min-height: 0;
+}
+.slide-stage .course-unit-entry {
+  box-sizing: border-box;
+  height: 100%;
+  align-content: center;
+  padding: 0 10px;
+}
+.slide-stage .course-unit-title {
+  font-size: 22px;
+  line-height: 32px;
+}
+.slide-stage .course-unit-question {
+  font-size: 16px;
+}
+.slide-stage .course-unit-list li[data-state="locked"] .course-unit-question {
+  color: var(--pencil-hb);
+}
+
+/* ---------- 准备工具页 ---------- */
+
+.slide-stage .game-wrap.game-main {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 24px;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 36px 160px 36px;
+  overflow: hidden;
+}
+.slide-stage .game-main > .game-annotation:first-child {
+  position: absolute;
+  top: 44px;
+  right: 160px;
+  margin: 0;
+}
+.slide-stage .game-page-heading {
+  margin: 0;
+}
+.slide-stage .game-page-heading h1 {
+  margin: 0 0 4px;
+  font-size: 48px;
+  line-height: 1.25;
+}
+.slide-stage .game-page-heading p {
+  font-size: 19px;
+}
+.slide-stage .game-prepare {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 32px;
+  min-height: 0;
+}
+.slide-stage .game-install {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  min-height: 0;
+  padding: 24px 48px 24px 96px;
+}
+.slide-stage .game-install li {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.slide-stage .game-install h2 {
+  font-size: 30px;
+  line-height: 1.4;
+}
+.slide-stage .game-install li::marker {
+  font-size: 30px;
+}
+.slide-stage .game-install p {
+  margin: 6px 0 10px;
+  font-size: 18px;
+}
+.slide-stage .game-preflight {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 36px 40px;
+  overflow: hidden;
+}
+.slide-stage .game-main > .game-support {
+  margin: 0;
+  color: var(--pencil-2b);
+  font-size: 15px;
+}

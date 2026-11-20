@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BlenderClassroom } from "./blender-classroom";
 import { CourseHome } from "./course/course-home";
 import { UnitPage } from "./course/unit-page";
+import "./slide-stage.css";
 
 /**
  * 课程网页入口。网页工作室与浏览器模拟关卡已按 P0-32 删除；
@@ -68,6 +69,30 @@ function readRoute(): Route {
   return { kind: "home" };
 }
 
+const STAGE_WIDTH = 1920;
+const STAGE_HEIGHT = 1080;
+
+/**
+ * 课件舞台：所有页面都排在一张 1920 × 1080 的固定画布上，按窗口等比缩放、四周留边。
+ * 页内不滚动、不展开，排版只认画布像素，不认窗口尺寸。
+ */
+function SlideStage({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    const fit = () => {
+      const scale = Math.min(window.innerWidth / STAGE_WIDTH, window.innerHeight / STAGE_HEIGHT);
+      document.documentElement.style.setProperty("--stage-scale", String(scale));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  return (
+    <div className="slide-viewport">
+      <div className="slide-stage">{children}</div>
+    </div>
+  );
+}
+
 function App() {
   const [route, setRoute] = useState<Route>(readRoute);
 
@@ -100,4 +125,9 @@ function App() {
 
 document.title = "素描场景";
 const root = document.getElementById("root");
-if (root) createRoot(root).render(<App />);
+if (root)
+  createRoot(root).render(
+    <SlideStage>
+      <App />
+    </SlideStage>,
+  );

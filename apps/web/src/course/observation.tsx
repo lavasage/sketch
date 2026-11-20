@@ -136,15 +136,19 @@ export function Observation({
               查看结果
             </button>
           </form>
-          {answer?.checked && (
-            <div className="lecture-feedback" data-correct={correct} role="status">
-              <strong>{correct ? "判断正确" : "再想一想"}</strong>
-              <p>{lecture.explanation}</p>
-            </div>
-          )}
-          <p className="observation-note">
-            网页观察用于预测与理解原理；正式实练与评分仍在真实 Blender 中完成。
-          </p>
+          <div
+            className="lecture-feedback"
+            data-correct={correct}
+            data-empty={!answer?.checked || undefined}
+            role="status"
+          >
+            {answer?.checked && (
+              <>
+                <strong>{correct ? "判断正确" : "再想一想"}</strong>
+                <p>{lecture.explanation}</p>
+              </>
+            )}
+          </div>
         </article>
       </div>
     </div>

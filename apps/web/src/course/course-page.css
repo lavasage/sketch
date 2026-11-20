@@ -1,8 +1,22 @@
 /* 课程主页与单元页：纸、铅笔、红笔。令牌沿用 sketch-paper.css。 */
 
-.blender-course.course-home,
 .blender-course.unit-page {
   padding-bottom: 80px;
+}
+
+.blender-course.course-home {
+  min-height: 1080px;
+  padding-bottom: 36px;
+  box-sizing: border-box;
+}
+
+body:has(.course-home) {
+  margin: 0;
+}
+
+.course-home .course-header {
+  min-height: 60px;
+  padding-inline: max(48px, calc((100% - 1472px) / 2));
 }
 
 .course-header {
@@ -11,7 +25,7 @@
   justify-content: space-between;
   gap: 24px;
   min-height: 76px;
-  padding: 0 max(48px, calc((100vw - 1200px) / 2));
+  padding: 0 max(48px, calc((1920px - 1200px) / 2));
   border-bottom: var(--line) solid var(--pencil-2h);
 }
 .course-brand {
@@ -96,43 +110,38 @@
   opacity: 1;
 }
 
-.course-spread {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
-  gap: 64px;
-  max-width: 1200px;
-  margin: 56px auto 0;
-  padding: 0 48px;
-}
 .course-sheet {
   border: var(--line) solid var(--pencil-2h);
   box-shadow: var(--shadow-paper);
   background: var(--paper);
 }
-.course-drawing {
-  padding: 32px 36px 36px;
-}
-.course-stage-line {
-  margin: 0 0 14px;
-  color: var(--pencil-2b);
-  font-size: 14px;
-}
-.course-stage-line strong {
-  color: var(--vermilion);
-  font-family: var(--font-note);
-  font-size: 18px;
-  font-weight: 400;
+.course-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
+  gap: 64px;
+  max-width: 1472px;
+  margin: 46px auto 0;
+  padding: 0 48px;
 }
 .course-drawing h1 {
-  margin: 0 0 12px;
-  font-size: 44px;
-  line-height: 56px;
+  margin: 0;
+  font-size: 54px;
+  line-height: 1.15;
+}
+.course-drawing .still-life :is(img, svg) {
+  max-height: 616px;
+  object-fit: contain;
+  border: 0;
 }
 .course-actions {
   display: flex;
   align-items: center;
   gap: 28px;
   margin-top: 24px;
+}
+.course-actions a {
+  box-sizing: border-box;
+  align-items: center;
 }
 .course-primary,
 .course-secondary {
@@ -212,11 +221,7 @@
 }
 
 .course-directory h2 {
-  margin: 0;
-}
-.course-directory-lead {
-  margin: 6px 0 28px;
-  color: var(--pencil-2b);
+  margin: 0 0 16px;
 }
 .course-unit-list {
   margin: 0;
@@ -225,60 +230,50 @@
   border-top: var(--line) solid var(--pencil-2h);
 }
 .course-unit-list li {
-  display: grid;
-  grid-template-columns: 42px 1fr auto;
-  gap: 16px;
-  align-items: start;
-  padding: 18px 0;
+  min-width: 0;
+}
+.course-unit-list li {
   border-bottom: var(--line) solid var(--pencil-2h);
 }
+.course-unit-entry {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 3px 10px;
+  padding: 12px 0;
+}
+.course-unit-list a.course-unit-entry {
+  color: inherit;
+  text-decoration: none;
+}
+.course-unit-list a.course-unit-entry:hover {
+  background: var(--paper-shade);
+}
 .course-unit-index {
-  color: var(--pencil-hb);
-  font: 700 22px / 30px var(--font-display);
+  color: var(--pencil-2b);
+  font: 600 15px / 24px var(--font-display);
 }
-.course-unit-body h3 {
-  margin: 0 0 4px;
-  font-size: 22px;
-  line-height: 32px;
+.course-unit-title {
+  font: 700 21px / 26px var(--font-display);
 }
-.course-unit-body p {
-  margin: 0 0 6px;
+.course-unit-details {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 13px;
+  color: var(--pencil-4b);
+}
+.course-unit-question {
+  grid-column: 2 / -1;
   color: var(--pencil-2b);
   font-size: 15px;
-  line-height: 24px;
 }
-.course-unit-body small {
-  color: var(--pencil-hb);
-  font-size: 14px;
-}
-.course-unit-body small.course-unit-levels {
-  display: block;
-  margin-top: 2px;
-  color: var(--pencil-2b);
-  font-variant-numeric: tabular-nums;
-}
-.course-unit-list li > a,
-.course-unit-done,
-.course-unit-locked {
-  align-self: center;
-  white-space: nowrap;
-  font-size: 14px;
-}
-.course-unit-list li > a {
-  color: var(--pencil-8b);
-  text-underline-offset: 0.23em;
-}
-.course-unit-done {
-  color: var(--vermilion);
-  font-family: var(--font-note);
-}
-.course-unit-locked {
-  color: var(--pencil-hb);
+.course-unit-list li[data-state="current"] {
+  border-bottom-color: var(--blue-pencil);
 }
 .course-unit-list li[data-state="current"] .course-unit-index {
   color: var(--blue-pencil);
 }
-.course-unit-list li[data-state="done"] .course-unit-body h3 {
+.course-unit-list li[data-state="locked"] .course-unit-title {
   color: var(--pencil-4b);
 }
 
@@ -396,8 +391,8 @@
   position: fixed;
   inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
-  width: min(560px, calc(100vw - 40px));
-  max-height: 90vh;
+  width: min(560px, calc(1920px - 40px));
+  max-height: 972px;
   margin: 0;
   padding: 0;
   border: var(--line) solid var(--pencil-8b);
@@ -831,7 +826,7 @@
 }
 .frame-lightbox-paper {
   width: min(1200px, 100%);
-  max-height: 92vh;
+  max-height: 994px;
   overflow: auto;
   padding: 20px 24px 24px;
   background: var(--paper);
@@ -853,7 +848,7 @@
 .frame-lightbox-paper > img {
   display: block;
   max-width: 100%;
-  max-height: 70vh;
+  max-height: 756px;
   margin: 0 auto;
   border: var(--line) solid var(--pencil-2h);
 }
@@ -1041,73 +1036,6 @@
   font: 400 18px / 30px var(--font-note);
 }
 
-@media (max-width: 900px) {
-  .course-spread,
-  .unit-gain-grid {
-    grid-template-columns: 1fr;
-  }
-  .course-spread {
-    gap: 40px;
-  }
-  .unit-reading {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 600px) {
-  .course-header,
-  .course-spread,
-  .tool-tray,
-  .unit-directory-tabs,
-  .unit-steps,
-  .unit-body {
-    padding-left: 20px;
-    padding-right: 20px;
-  }
-  /* 五步在 390 宽必须五个都在：按钮等分，别让「得」掉出屏幕。 */
-  .unit-steps button {
-    flex: 1;
-    min-width: 0;
-    padding: 8px 0 12px;
-  }
-  .course-drawing {
-    padding: 22px 20px 26px;
-  }
-  .course-drawing h1 {
-    font-size: 32px;
-    line-height: 42px;
-  }
-  .course-unit-list li {
-    grid-template-columns: 32px 1fr;
-  }
-  .course-unit-list li > a,
-  .course-unit-done,
-  .course-unit-locked {
-    grid-column: 2;
-  }
-  .tool-tray > header {
-    display: block;
-  }
-  .unit-frame,
-  .unit-look-images img,
-  .unit-frame img {
-    max-width: 100%;
-    width: 100%;
-  }
-  .unit-six-cells {
-    grid-template-columns: 1fr;
-  }
-  .unit-directory-tabs ol {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .unit-tab-name {
-    font-size: 13px;
-  }
-  .unit-tab-status {
-    display: none;
-  }
-}
-
 /* P0-38 连接诊断：四类原因分开写，就地给出下一步，不弹层。 */
 .course-diagnosis {
   margin: 0 0 16px;
@@ -1137,15 +1065,5 @@
   .tool-card-demo-draw {
     animation: none;
     stroke-dashoffset: 0;
-  }
-}
-
-@media (min-width: 1600px) {
-  .course-drawing h1 {
-    font-size: 52px;
-    line-height: 64px;
-  }
-  .unit-body-head h1 {
-    font-size: 52px;
   }
 }

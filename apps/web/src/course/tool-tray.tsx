@@ -85,54 +85,27 @@ import { skillStatus, type LedgerEntry } from "./progress";
   );
 }
 
-const hintKey = (skillId: string) => `sketch.toolhint.${skillId}`;
-
-function readHintOpen(skillId: string) {
-  try {
-    return window.localStorage.getItem(hintKey(skillId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
 /**
- * 「怎么操作」小卡：贴在需要它的那条指令旁边，展开后才有内容，状态记在本机。
- * 取代原先一进「做」就自动弹、还会跨步骤悬浮的工具卡。
+ * 「怎么操作」小卡：贴在需要它的那条指令旁边，常驻显示。
+ * 课件画布尺寸固定，不做展开收起。
  */
 export function ToolHint({ skill }: { skill: Skill }) {
-  const [open, setOpen] = useState(() => readHintOpen(skill.id));
-
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    try {
-      window.localStorage.setItem(hintKey(skill.id), next ? "1" : "0");
-    } catch {
-      // 存不了就只在本次展开，不影响操作。
-    }
-  }
-
   return (
-    <div className="tool-hint" data-open={open}>
-      <button type="button" className="tool-hint-toggle" aria-expanded={open} onClick={toggle}>
-        怎么操作：{skill.name}
-        <span aria-hidden="true">{open ? "收起" : "展开"}</span>
-      </button>
-      {open && (
-        <div className="tool-hint-body">
-          <p>{skill.card}</p>
-          <dl>
-            <div>
-              <dt>快捷键</dt>
-              <dd>{skill.keys}</dd>
-            </div>
-            <div>
-              <dt>菜单路径</dt>
-              <dd>{skill.menu}</dd>
-            </div>
-          </dl>
-        </div>
-      )}
+    <div className="tool-hint">
+      <p className="tool-hint-title">怎么操作：{skill.name}</p>
+      <div className="tool-hint-body">
+        <p>{skill.card}</p>
+        <dl>
+          <div>
+            <dt>快捷键</dt>
+            <dd>{skill.keys}</dd>
+          </div>
+          <div>
+            <dt>菜单路径</dt>
+            <dd>{skill.menu}</dd>
+          </div>
+        </dl>
+      </div>
     </div>
   );
 }

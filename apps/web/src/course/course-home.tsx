@@ -5,17 +5,6 @@ import { StillLife } from "./still-life";
 import { CourseTopbarHome } from "./topbar";
 import "./course-page.css";
 
-function pagesLabel(slides: readonly number[]) {
-  return slides.length > 1
-    ? `第 ${slides[0]}–${slides[slides.length - 1]} 页`
-    : `第 ${slides[0]} 页`;
-}
-
-/**
- * 首页：一张画纸 + 课程目录同屏（Sage 2026-11-19 桌面验收修订）。
- * 画纸是主视觉，阶段名只在画纸图注里出现一次；目录按作画顺序标真实状态。
- * 开课主操作仍是首访「走进画室」、回访「继续上次」，不在目录里重复。
- */
 export function CourseHome() {
   const [progress, setProgress] = useState<Progress | undefined>();
 
@@ -44,7 +33,7 @@ export function CourseHome() {
       <CourseTopbarHome />
 
       <div className="course-spread">
-        <section className="course-drawing course-sheet" aria-labelledby="course-title">
+        <section className="course-drawing" aria-labelledby="course-title">
           <h1 id="course-title">学素描，顺手学会 Blender</h1>
           <StillLife stageIndex={stageIndex} />
           <div className="course-actions">
@@ -60,12 +49,9 @@ export function CourseHome() {
               检查连接
             </a>
           </div>
-          <p className="course-note">全课用同一组静物。你学到哪一步，这张画就画到哪一步。</p>
         </section>
-
-        <section className="course-directory" aria-labelledby="course-directory-title">
+        <nav className="course-directory" aria-labelledby="course-directory-title">
           <h2 id="course-directory-title">课程目录</h2>
-          <p className="course-directory-lead">按作画顺序走；每个单元 15–25 分钟。</p>
           <ol className="course-unit-list">
             {units.map((unit) => {
               const done = completed.includes(unit.id);
@@ -75,38 +61,39 @@ export function CourseHome() {
               const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
               const state = done ? "done" : current ? "current" : open ? "open" : "locked";
               const status = done ? "已学" : current ? "正在学" : open ? "未学" : "未开放";
-              return (
-                <li key={unit.id} data-state={state}>
+              const entry = (
+                <>
                   <span className="course-unit-index">
                     {String(unit.index + 1).padStart(2, "0")}
                   </span>
-                  <div className="course-unit-body">
-                    <h3>{unit.title}</h3>
-                    <p>{unit.question}</p>
-                    <small>
-                      {pagesLabel(unit.slides)} · 约 {unit.minutes} 分钟
-                    </small>
-                    {doLevels.length > 0 && (
-                      <small className="course-unit-levels">
-                        练习 {passedCount}/{doLevels.length} 过关
-                        {!done && passedCount > 0 && "（单元尚未全部完成）"}
-                      </small>
-                    )}
-                  </div>
+                  <span className="course-unit-title">{unit.title}</span>
+                  <span className="course-unit-question">{unit.question}</span>
+                  <span className="course-unit-details">
+                    {status} ·{" "}
+                    {passedCount
+                      ? `练习 ${passedCount}/${doLevels.length}`
+                      : `约 ${unit.minutes} 分钟`}
+                  </span>
+                </>
+              );
+              return (
+                <li key={unit.id} data-state={state}>
                   {open ? (
-                    <a href={`#/unit/${unit.id}`} aria-label={`进入${unit.title}`}>
-                      {status}
+                    <a
+                      className="course-unit-entry"
+                      href={`#/unit/${unit.id}`}
+                      aria-current={current ? "step" : undefined}
+                    >
+                      {entry}
                     </a>
                   ) : (
-                    <span className={done ? "course-unit-done" : "course-unit-locked"}>
-                      {status}
-                    </span>
+                    <div className="course-unit-entry">{entry}</div>
                   )}
                 </li>
               );
             })}
           </ol>
-        </section>
+        </nav>
       </div>
     </main>
   );

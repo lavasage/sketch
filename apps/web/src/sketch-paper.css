@@ -24,7 +24,7 @@
   --hatch: url("/blender-lessons/levels/pencil-hatch.svg");
   position: relative;
   isolation: isolate;
-  min-height: 100vh;
+  min-height: 1080px;
   color-scheme: light;
   color: var(--pencil-4b);
   background: var(--paper);
@@ -93,15 +93,4 @@
 :is(.blender-game, .blender-course) :is(button.accent, .game-primary):active:not(:disabled) {
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--paper-shade);
-}
-
-@media (max-width: 600px) {
-  :is(.blender-game, .blender-course) h1 {
-    font-size: 38px;
-    line-height: 1.25;
-  }
-  :is(.blender-game, .blender-course) h2 {
-    font-size: 25px;
-    line-height: 1.4;
-  }
 }
