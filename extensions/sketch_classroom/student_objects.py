@@ -29,6 +29,11 @@ def template_objects(scene):
 def primitive_type(obj):
     if obj.mode == "EDIT":
         obj.update_from_editmode()
+    from .still_life import ASSETS, ASSET_ATTR
+
+    asset_id = obj.get(ASSET_ATTR)
+    if isinstance(asset_id, str) and asset_id in ASSETS:
+        return asset_id
     mesh = obj.data
     signature = PRIMITIVE_TOPOLOGY.get(len(mesh.vertices))
     if signature is not None:
@@ -48,6 +53,8 @@ def object_dimensions(obj, scale):
 
 
 def added_objects(scene, members):
+    from .mesh_analysis import mesh_readback
+
     candidates = {
         obj: primitive_type(obj)
         for obj in sorted(scene.objects, key=lambda item: item.name)
@@ -63,10 +70,9 @@ def added_objects(scene, members):
         if role in RESERVED_ROLES or role in by_role or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", role):
             continue
         by_role[role] = requirement
-    for role, requirement in by_role.items():
+    for role in by_role:
         bound = bindings.get(role)
-        if (bound in remaining and candidates[bound] == requirement["primitive"]
-                and candidates[bound] != "unknown" and bound.get(ROLE_ATTR) == role):
+        if bound in remaining and bound.get(ROLE_ATTR) == role:
             assigned[bound] = role
             remaining.remove(bound)
     reserved = set(assigned.values())
@@ -107,5 +113,6 @@ def added_objects(scene, members):
             "location": [round(float(value), 9) for value in location],
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
+            "mesh": mesh_readback(obj, scale),
         })
     return result

@@ -40,6 +40,27 @@ NAMES = {
     "light.size": "灯光大小",
     "shading.mode": "视图着色模式",
     "shading.material": "材质预览",
+    "object.add": "添加网格",
+    "object.duplicate": "复制网格",
+    "mesh.editMode": "进入编辑模式",
+    "mesh.extrude": "挤出",
+    "mesh.loopCut": "环切",
+    "mesh.bevel": "倒角",
+    "mesh.inset": "内插",
+    "mesh.merge": "合并",
+    "mesh.edit": "网格拓扑变化",
+}
+
+EDIT_OPERATORS = {
+    "MESH_OT_extrude_region_move": "mesh.extrude",
+    "MESH_OT_extrude_faces_move": "mesh.extrude",
+    "MESH_OT_extrude_edges_move": "mesh.extrude",
+    "VIEW3D_OT_edit_mesh_extrude_move_normal": "mesh.extrude",
+    "MESH_OT_loopcut_slide": "mesh.loopCut",
+    "MESH_OT_bevel": "mesh.bevel",
+    "MESH_OT_inset": "mesh.inset",
+    "MESH_OT_merge": "mesh.merge",
+    "MESH_OT_remove_doubles": "mesh.merge",
 }
 
 _AXIS_VECTORS = {
@@ -117,6 +138,7 @@ def _ratio(old, new):
 def capture(context):
     """把当前状态压成纯数据，交给 Controller。只在 Blender 里调用。"""
     import bpy  # 延迟导入：回放与单测不进 Blender
+    import bmesh
 
     view = None
     shading = None
@@ -144,7 +166,14 @@ def capture(context):
             "quat": [round(float(v), 6) for v in obj.matrix_world.to_quaternion()],
             "scale": [round(float(v), 5) for v in obj.matrix_world.to_scale()],
             "kind": obj.type,
+            "id": obj.as_pointer(),
         }
+        if obj.type == "MESH":
+            if obj.mode == "EDIT":
+                source = bmesh.from_edit_mesh(obj.data)
+                entry["topology"] = [len(source.verts), len(source.edges), len(source.faces)]
+            else:
+                entry["topology"] = [len(obj.data.vertices), len(obj.data.edges), len(obj.data.polygons)]
         if obj.type == "LIGHT" and obj.data is not None:
             entry["light"] = {
                 "energy": round(float(getattr(obj.data, "energy", 0.0)), 3),
@@ -160,6 +189,8 @@ def capture(context):
         "shading": shading,
         "selected": sorted(o.name for o in context.selected_objects),
         "objects": objects,
+        "mode": context.mode,
+        "operator": getattr(getattr(context, "active_operator", None), "bl_idname", None),
     }
 
 
@@ -185,6 +216,10 @@ def _transform_changed(before, after, name):
 def diff_capabilities(before, after):
     """返回 [(capabilityId, detail), ...]，同一帧可同时命中多项。"""
     found = []
+    operator = after.get("operator")
+    editing = after.get("mode") == "EDIT_MESH"
+    if editing and before.get("mode") != "EDIT_MESH":
+        found.append(("mesh.editMode", {}))
 
     view_before = before.get("view")
     view_after = after.get("view")
@@ -229,8 +264,18 @@ def diff_capabilities(before, after):
         else:
             found.append(("select.object", {"objects": added}))
 
+    previous_objects = before.get("objects") or {}
+    previous_by_id = {entry["id"]: entry for entry in previous_objects.values() if "id" in entry}
     for name, entry in (after.get("objects") or {}).items():
-        old = (before.get("objects") or {}).get(name)
+        old = previous_by_id.get(entry["id"]) if "id" in entry else previous_objects.get(name)
+        if entry.get("kind") == "MESH":
+            if old is None:
+                capability = "object.duplicate" if operator in ("OBJECT_OT_duplicate_move", "OBJECT_OT_duplicate") else "object.add"
+                found.append((capability, {"object": name}))
+            elif editing and before.get("mode") == "EDIT_MESH" and old.get("topology") != entry.get("topology"):
+                # 操作名以 Blender 当时仍可见的原生操作为证据。只读到网格变化时保留通用证据。
+                capability = EDIT_OPERATORS.get(operator, "mesh.edit")
+                found.append((capability, {"object": name}))
         if old is None or entry.get("kind") == "CAMERA" and camera_moved and view_after \
                 and view_after["perspective"] == "CAMERA" and not view_before["perspective"] == "CAMERA":
             # 相机对齐视图会把相机本体挪走，那是「对齐」的副作用，不算学生移动物体。
@@ -272,7 +317,10 @@ def diff_capabilities(before, after):
 
 # 离散操作：切换一次就是一步（顶视图→侧视图是两次操作，不该被合并窗口吃掉）。
 # 连续操作（拖动、缩放、改数值）签名固定，只按时间窗口合并。
-_DISCRETE = {"view.axis", "camera.view", "camera.align", "shading.mode", "shading.material"}
+_DISCRETE = {
+    "view.axis", "camera.view", "camera.align", "shading.mode", "shading.material",
+    "object.add", "object.duplicate", "mesh.editMode", *EDIT_OPERATORS.values(),
+}
 
 # 限定词：同样是「用过」，但它是另一项操作的修饰，不该单独计一步。
 # 「移动 + Y 轴约束」是一次操作；「切到材质预览」是着色模式的一种，不是两次。

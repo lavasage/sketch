@@ -43,6 +43,7 @@ VARIANTS = {
         "composition", [{"role": "camera-main", "rotate": True}], False, SETUP,
     ),
     "studio-room-light.blend": ("light", [{"role": "key-light", "translate": True}], False, {}),
+    "studio-room-structure.blend": ("structure", [], False, {}),
 }
 
 
@@ -203,6 +204,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
 
     stamp(scene, "light")
     scene["sketch_unit"] = unit
+    if unit in ("structure", "material", "space"):
+        scene["sketch_asset_library"] = True
     scene["sketch_guard"] = json.dumps({"unit": unit, "operable": operable})
     scene[SETUP_ATTR] = json.dumps(setup)
     scene[ROOM_OBJECTS_ATTR] = {obj[ROLE_ATTR]: obj for obj in scene.objects}

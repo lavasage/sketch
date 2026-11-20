@@ -115,13 +115,20 @@ export interface Snapshot {
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
+type AddedPrimitive = (typeof primitives)[number] | `asset-${string}`;
 export interface AddedObject {
   name: string;
-  primitive: (typeof primitives)[number];
+  primitive: AddedPrimitive;
   role: string | null;
   location: Vec3;
   rotationDeg: Vec3;
   dimensions: Vec3;
+  mesh?: {
+    vertexCount: number;
+    faceCount: number;
+    profile: number[];
+    bevelled: boolean;
+  };
 }
 
 export interface AttemptView {
@@ -605,11 +612,12 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
   const assigned = new Set<string>();
   return value.map((item) => {
     if (!isPlainObject(item)) fail(400, "invalid_request", "added 项必须是网格对象。");
-    const { name, primitive, role, location, rotationDeg, dimensions } = item;
+    const { name, primitive, role, location, rotationDeg, dimensions, mesh } = item;
     if (
       typeof name !== "string" ||
       !name ||
-      !primitives.includes(primitive as AddedObject["primitive"]) ||
+      (!primitives.includes(primitive as (typeof primitives)[number]) &&
+        (typeof primitive !== "string" || !/^asset-[a-z][a-z0-9-]{0,56}$/.test(primitive))) ||
       (role !== null &&
         (typeof role !== "string" ||
           !/^[a-z][a-z0-9-]{0,63}$/.test(role) ||
@@ -623,6 +631,7 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       fail(400, "invalid_request", "added 项的类型、角色或变换无效。");
     }
     if (role !== null) assigned.add(role);
+    const readback = parseMeshReadback(mesh);
     return {
       name,
       primitive: primitive as AddedObject["primitive"],
@@ -630,8 +639,32 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       location,
       rotationDeg,
       dimensions,
+      ...(readback === undefined ? {} : { mesh: readback }),
     };
   });
+}
+
+function parseMeshReadback(value: unknown): AddedObject["mesh"] {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value)) fail(400, "invalid_request", "网格读数必须是对象。");
+  const { vertexCount, faceCount, profile, bevelled } = value;
+  if (
+    typeof vertexCount !== "number" ||
+    !Number.isSafeInteger(vertexCount) ||
+    vertexCount < 0 ||
+    typeof faceCount !== "number" ||
+    !Number.isSafeInteger(faceCount) ||
+    faceCount < 0 ||
+    !Array.isArray(profile) ||
+    profile.length !== 17 ||
+    profile.some(
+      (radius) => typeof radius !== "number" || !Number.isFinite(radius) || radius < 0,
+    ) ||
+    typeof bevelled !== "boolean"
+  ) {
+    fail(400, "invalid_request", "网格读数缺少有效的计数、17 个半径或倒角状态。");
+  }
+  return { vertexCount, faceCount, profile, bevelled };
 }
 
 /** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */

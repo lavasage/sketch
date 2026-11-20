@@ -35,6 +35,31 @@ def segments(primitive):
             yield from zip(ring, ring[1:] + ring[:1])
 
 
+def outline(target):
+    profile = target.get("profile")
+    if not profile:
+        dimensions = target["dimensions"]
+        for segment in segments(target["primitive"]):
+            yield [Vector([value * size for value, size in zip(point, dimensions)])
+                   for point in segment]
+        return
+    height = target["dimensions"][2]
+    rings = []
+    for index, radius in enumerate(profile):
+        z = (index / (len(profile) - 1) - 0.5) * height
+        rings.append([
+            Vector((radius * math.cos(i * math.tau / 32),
+                    radius * math.sin(i * math.tau / 32), z))
+            for i in range(32)
+        ])
+    for index in (0, len(rings) // 2, len(rings) - 1):
+        ring = rings[index]
+        yield from zip(ring, ring[1:] + ring[:1])
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(0, 32, 4):
+            yield lower[index], upper[index]
+
+
 def draw():
     scene = bpy.context.scene
     if scene is None or scene.as_pointer() != _scene or not _guides:
@@ -90,12 +115,11 @@ def refresh(scene, snapshot, request=None):
         if role not in _roles:
             continue
         location = Vector(target["location"])
-        dimensions = target["dimensions"]
         rotation = Euler([math.radians(angle) for angle in target.get("rotationDeg", [0, 0, 0])])
         matrix = rotation.to_matrix()
         coords = [
-            location + matrix @ Vector([value * size for value, size in zip(point, dimensions)])
-            for edge in segments(target["primitive"])
+            location + matrix @ point
+            for edge in outline(target)
             for point in edge
         ]
         if not coords:

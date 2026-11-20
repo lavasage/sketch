@@ -221,3 +221,42 @@ test("多组意图分别应用数值覆盖，上限替代原有下限", () => {
   assert.deepEqual(result.intentId, intentId);
   assert.throws(() => scoreLevel(level, current, { intentId: ["horizontal", "unknown"] }));
 });
+
+test("网格判分保留陶罐差异位置，尺寸、顶点数和倒角各自计量", () => {
+  const current = snapshot();
+  const mesh = current.added[2];
+  mesh.mesh = { vertexCount: 96, faceCount: 66, bevelled: true, profile: Array(17).fill(0.1) };
+  mesh.mesh.profile[8] = 0.13;
+  const profile = Array(17).fill(0.1);
+  near(read("mesh.profile", { object: "cylinder", profile }, current), 0.03);
+  assert.equal(read("mesh.vertexCount", { object: "cylinder" }, current), 96);
+  assert.equal(read("mesh.dimensions", { object: "cylinder", axis: "z" }, current), 2);
+  near(read("mesh.dimensions", { object: "cylinder", dimensions: [1, 0.95, 2] }, current), 0.05);
+  assert.equal(read("mesh.bevelled", { object: "cylinder" }, current), 1);
+  const level = {
+    id: "pot",
+    scene,
+    scoring: {
+      passScore: 1,
+      stars: [],
+      terms: [
+        {
+          id: "silhouette",
+          kind: "band",
+          quantity: "mesh.profile",
+          object: "cylinder",
+          profile,
+          target: 0,
+          tol: 0.01,
+          zero: 0.04,
+          weight: 1,
+        },
+      ],
+    },
+  };
+  const evidence = scoreLevel(level, current);
+  const worst = evidence.terms[0].profile;
+  assert.equal(worst.heightFraction, 0.5);
+  near(worst.delta, 0.03);
+  assert.equal(evidence.passed, false);
+});
