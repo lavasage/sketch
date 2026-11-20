@@ -108,6 +108,8 @@ const LEGACY_SESSION_KEY = "legacy";
 /** 课程页当前用到的四份练习；v1 协议只对光影课开口。 */
 const knownLessons = new Set(["volume", "perspective", "light", "material"]);
 const shadowTileTemplate = "light-01-shadow-tile";
+const roomShadowTileTemplate = "studio-room-shadow-tile";
+const roomWalkTemplate = "studio-room-walk-around";
 const studioRoomSample = "p048-composition-sample";
 
 type UnitName = "light" | "studio" | "composition";
@@ -254,6 +256,7 @@ export class Connector {
   private readonly blender: BlenderRuntime;
   private readonly exerciseTemplateKey: string;
   private readonly courseTemplateDigest: string | null;
+  private readonly roomTemplates: ReadonlySet<string>;
   private registryWritten = false;
   private port = 0;
   private sweepTimer: NodeJS.Timeout | null = null;
@@ -263,11 +266,17 @@ export class Connector {
     options: ConnectorOptions,
     store: StateStore,
     courseTemplateDigest: string | null,
+    roomTemplates: ReadonlySet<string>,
   ) {
     this.options = options;
     this.store = store;
     this.courseTemplateDigest = courseTemplateDigest;
-    this.exerciseTemplateKey = courseTemplateDigest === null ? TEMPLATE_ID : shadowTileTemplate;
+    this.roomTemplates = roomTemplates;
+    this.exerciseTemplateKey = roomTemplates.has(roomShadowTileTemplate)
+      ? roomShadowTileTemplate
+      : courseTemplateDigest === null
+        ? TEMPLATE_ID
+        : shadowTileTemplate;
     this.hooks = {
       now: options.hooks?.now ?? (() => new Date()),
       newId: options.hooks?.newId ?? (() => randomUUID()),
@@ -289,18 +298,26 @@ export class Connector {
   }
 
   static async open(options: ConnectorOptions): Promise<Connector> {
-    const coursePath = join(options.templatesDir, `${shadowTileTemplate}.blend`);
-    const courseAsset = await stat(coursePath).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") throw error;
-      return null;
-    });
-    const courseTemplateDigest = courseAsset?.isFile()
+    const templatePath = (key: string) => join(options.templatesDir, `${key}.blend`);
+    const hasTemplate = async (key: string) =>
+      (
+        await stat(templatePath(key)).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return null;
+        })
+      )?.isFile() === true;
+    const roomTemplates = new Set<string>();
+    for (const key of [roomShadowTileTemplate, roomWalkTemplate]) {
+      if (await hasTemplate(key)) roomTemplates.add(key);
+    }
+    const coursePath = templatePath(shadowTileTemplate);
+    const courseTemplateDigest = (await hasTemplate(shadowTileTemplate))
       ? createHash("sha256")
           .update(await readFile(coursePath))
           .digest("hex")
       : null;
     const store = await StateStore.open(options.dataDir);
-    const connector = new Connector(options, store, courseTemplateDigest);
+    const connector = new Connector(options, store, courseTemplateDigest, roomTemplates);
     if (options.blenderPath && options.blenderPath !== store.read().blenderPath) {
       await connector.configureBlender(options.blenderPath, { silent: true });
     }
@@ -1796,7 +1813,7 @@ export class Connector {
       templateId: TEMPLATE_ID,
       templateVersion: TEMPLATE_VERSION,
       ...(lesson.lessonId === null
-        ? lesson.templateKey === shadowTileTemplate
+        ? lesson.templateKey === shadowTileTemplate || lesson.templateKey === roomShadowTileTemplate
           ? { lessonId: shadowTileTemplate }
           : {}
         : { lessonId: lesson.lessonId }),
@@ -1851,6 +1868,15 @@ export class Connector {
     if (typeof raw !== "string") fail(400, "invalid_request", "字段 lessonId 必须是字符串。");
     const entry = lessonTemplates[raw];
     if (entry === undefined) fail(404, "template_not_found", "没有这个关卡对应的练习副本。");
+    const roomTemplate =
+      raw === "studio-01-walk-around"
+        ? roomWalkTemplate
+        : raw === shadowTileTemplate
+          ? roomShadowTileTemplate
+          : null;
+    if (roomTemplate && this.roomTemplates.has(roomTemplate)) {
+      return { templateKey: roomTemplate, slot: roomTemplate, lessonId: raw };
+    }
     return { templateKey: entry.template, slot: entry.slot, lessonId: raw };
   }
 

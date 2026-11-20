@@ -429,6 +429,62 @@ describe("断网可开课", () => {
     ).toEqual(templateBytes);
   });
 
+  it("发布画室版本后两关创建新的正式副本，旧练习可按 ID 读回", async () => {
+    const test = await harness();
+    const studio = "studio-01-walk-around";
+    const shadow = "light-01-shadow-tile";
+    const work = [
+      { lessonId: studio, legacy: "unit-studio", room: "studio-room-walk-around" },
+      { lessonId: shadow, legacy: shadow, room: "studio-room-shadow-tile" },
+    ];
+    await test.browser.bootstrap();
+    const oldIds = new Map<string, string>();
+    for (const { lessonId, legacy } of work) {
+      await writeFile(join(test.templatesDir, `${legacy}.blend`), legacy);
+      const response = await test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(),
+        templateId: "light",
+        lessonId,
+      });
+      expect(response.status).toBe(200);
+      oldIds.set(lessonId, response.body["attemptId"] as string);
+    }
+    await test.connector.close();
+    for (const { room } of work) await writeFile(join(test.templatesDir, `${room}.blend`), room);
+    const updated = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: test.webRoot,
+      templatesDir: test.templatesDir,
+      hooks: { now: test.clock.now, newId: nextId },
+    });
+    cleanups.push(() => updated.close());
+    const port = await updated.listen(verificationPort);
+    const client = new HttpClient(`http://127.0.0.1:${port}`);
+    await client.bootstrap();
+    for (const { lessonId, room } of work) {
+      const response = await client.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(),
+        templateId: "light",
+        lessonId,
+      });
+      expect(response.status).toBe(200);
+      const newId = response.body["attemptId"] as string;
+      const oldId = oldIds.get(lessonId);
+      expect(newId).not.toBe(oldId);
+      expect(await readFile(join(test.dataDir, "attempts", newId, "exercise.blend"), "utf8")).toBe(
+        room,
+      );
+      expect((await client.call("GET", `/local-blender/v1/attempts/${oldId}`)).status).toBe(200);
+      if (lessonId === shadow) {
+        const legacyEntry = await client.call("POST", "/local-blender/v1/attempts", {
+          requestId: nextId(),
+          templateId: "light",
+        });
+        expect(legacyEntry.body["attemptId"]).toBe(newId);
+      }
+    }
+  });
+
   it("两个窗口只有一个能重开当前练习，重试原请求不会创建第三份", async () => {
     const test = await harness();
     await test.browser.bootstrap();

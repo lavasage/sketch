@@ -13,13 +13,13 @@ import sys
 import bpy
 
 
-def marker_quads(item):
+def marker_quads(item, scale=1.0):
     if item["kind"] == "rect":
         cx, cy = item["center"]
         width, height = item["size"]
         left, right = cx - width / 2, cx + width / 2
         bottom, top = cy - height / 2, cy + height / 2
-        thickness = 0.035
+        thickness = 0.035 * scale
         yield left, bottom, right, bottom + thickness
         yield left, top - thickness, right, top
         yield left, bottom + thickness, left + thickness, top - thickness
@@ -32,18 +32,18 @@ def marker_quads(item):
         if abs(y - end_y) < 1e-9:
             x, right = sorted((start, end))
             while x < right:
-                yield x, y - 0.02, min(x + 0.22 * 0.6, right), y + 0.02
-                x += 0.22
+                yield x, y - 0.02 * scale, min(x + 0.132 * scale, right), y + 0.02 * scale
+                x += 0.22 * scale
             return
 
     raise ValueError(f"Unsupported Level 1 ground marker: {item}")
 
 
-def add_marker(collection, item, ground_z):
+def add_marker(collection, item, ground_z, scale=1.0):
     name = f'Level 1 · {item["label"]} ({item["id"]})'
     vertices, faces = [], []
-    z = ground_z + 0.012
-    for left, bottom, right, top in marker_quads(item):
+    z = ground_z + 0.012 * scale
+    for left, bottom, right, top in marker_quads(item, scale):
         first = len(vertices)
         vertices.extend([(left, bottom, z), (right, bottom, z), (right, top, z), (left, top, z)])
         faces.append(tuple(range(first, first + 4)))
