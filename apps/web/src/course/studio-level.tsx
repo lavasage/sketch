@@ -614,31 +614,13 @@ export function StudioLevel({
           <ul>
             {state.homework.slice(0, 5).map((item) => (
               <li key={item.homeworkId}>
-                {item.imageState === "ready" && item.image ? (
-                  <a
-                    href={item.image.url}
-                    target="_blank"
-                    rel="noopener"
-                    aria-label={`打开 ${new Date(item.savedAt).toLocaleString("zh-CN")} 的作业大图`}
-                  >
-                    <img
-                      src={item.image.url}
-                      alt={`作业画面 · 命中度 ${Math.round(item.score * 100)}%`}
-                      width={160}
-                    />
-                  </a>
-                ) : (
-                  <span>画面缺失，成绩仍然有效。</span>
-                )}
-                <div>
-                  命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
-                  {new Date(item.savedAt).toLocaleString("zh-CN", {
-                    month: "numeric",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </div>
+                命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
+                {new Date(item.savedAt).toLocaleString("zh-CN", {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
               </li>
             ))}
           </ul>
