@@ -58,6 +58,19 @@ export function criteriaPointsForLesson(lessonId: string) {
   return result;
 }
 
+/** 某单元声明了判分项的全部关卡 ID（去重，按知识树顺序）。证据区块据此拉取各关的作业。 */
+export function lessonIdsForUnit(unitId: string): string[] {
+  const ids: string[] = [];
+  for (const point of pointsForUnit(unitId)) {
+    for (const source of point.evidenceSources) {
+      if (source.kind === "exerciseCriterion" && source.levelId && !ids.includes(source.levelId)) {
+        ids.push(source.levelId);
+      }
+    }
+  }
+  return ids;
+}
+
 /** 单元「看」的观察题对应的知识点（目前一题对应本单元声明了 observationQuestion 的点）。 */
 export function observationPointsForUnit(unitId: string): KnowledgePoint[] {
   return pointsForUnit(unitId).filter((point) =>

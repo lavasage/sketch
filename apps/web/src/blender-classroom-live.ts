@@ -72,7 +72,12 @@ export type HomeworkEntry = {
   savedAt: string;
   imageState: "ready" | "missing";
   image: { url: string; width: number; height: number; bytes: number } | null;
+  /** 判分项明细（P0-25 接口变更）；旧作业没有，为 null 或省略。 */
+  terms?: HomeworkTerm[] | null;
 };
+
+/** 一次检查的判分项命中度，id 与关卡判分项同名。 */
+export type HomeworkTerm = { id: string; hit: number; weight?: number };
 
 export function archiveHomework(
   attemptId: string,
@@ -83,6 +88,7 @@ export function archiveHomework(
     score: number;
     stars: number;
     passed: boolean;
+    terms?: HomeworkTerm[];
   },
 ) {
   return requestLocal<HomeworkEntry>(`/attempts/${encodeURIComponent(attemptId)}/homework`, entry);

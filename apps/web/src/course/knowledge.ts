@@ -106,15 +106,22 @@ export function lessonTitle(lessonId: string) {
  * 一次检查的判分项 → 知识证据。criteria 由知识树声明，不在页面里写死映射。
  * 每个知识点采纳的项全部命中、且整体过关，才记为「已取证」。
  */
-export function recordScoreEvidence(input: {
+export type EvidenceTerm = { id: string; hit: number; weight?: number };
+
+/**
+ * 纯函数：一次检查的判分项 → 各知识点的评分证据（不写存储）。
+ * 本地检查与连接器作业共用这一套口径，保证两边推出的证据一致。
+ */
+export function scoreEvidenceEntries(input: {
   lessonId: string;
   attemptId: string;
   commandId: string;
   passed: boolean;
-  terms: ReadonlyArray<{ id: string; hit: number; weight?: number }>;
-  at?: string;
-}) {
-  const at = input.at ?? new Date().toISOString();
+  terms: ReadonlyArray<EvidenceTerm>;
+  at: string;
+  homeworkId?: string;
+}): KnowledgeEvidence[] {
+  const entries: KnowledgeEvidence[] = [];
   for (const { point, criteria } of criteriaPointsForLesson(input.lessonId)) {
     const relevant = criteria.flatMap((id) => {
       const term = input.terms.find((entry) => entry.id === id);
@@ -124,17 +131,82 @@ export function recordScoreEvidence(input: {
     });
     if (relevant.length === 0) continue;
     const allHit = relevant.every((term) => term.hit >= 1);
-    upsert({
+    entries.push({
       pointId: point.id,
       kind: "score",
       lessonId: input.lessonId,
       attemptId: input.attemptId,
       commandId: input.commandId,
+      ...(input.homeworkId === undefined ? {} : { homeworkId: input.homeworkId }),
       terms: relevant,
       passed: input.passed && allHit,
-      at,
+      at: input.at,
     });
   }
+  return entries;
+}
+
+/** 本机缓存：一次检查的判分项写入本机记录（同一次重复保存只更新同一条）。 */
+export function recordScoreEvidence(input: {
+  lessonId: string;
+  attemptId: string;
+  commandId: string;
+  passed: boolean;
+  terms: ReadonlyArray<EvidenceTerm>;
+  at?: string;
+}) {
+  const at = input.at ?? new Date().toISOString();
+  for (const entry of scoreEvidenceEntries({ ...input, at })) upsert(entry);
+}
+
+/** 连接器作业记录（P0-25 接口变更）→ 知识证据。没有判分项明细的旧作业不计证据。 */
+export type HomeworkEvidenceSource = {
+  homeworkId: string;
+  attemptId: string;
+  lessonId: string;
+  commandId: string;
+  passed: boolean;
+  savedAt: string;
+  terms?: ReadonlyArray<EvidenceTerm> | null;
+};
+
+export function evidenceFromHomework(records: ReadonlyArray<HomeworkEvidenceSource>) {
+  const evidence: KnowledgeEvidence[] = [];
+  for (const record of records) {
+    if (!Array.isArray(record.terms) || record.terms.length === 0) continue;
+    evidence.push(
+      ...scoreEvidenceEntries({
+        lessonId: record.lessonId,
+        attemptId: record.attemptId,
+        commandId: record.commandId,
+        passed: record.passed,
+        terms: record.terms,
+        at: record.savedAt,
+        homeworkId: record.homeworkId,
+      }),
+    );
+  }
+  return evidence;
+}
+
+/** 同一知识点取最近一条证据；两个来源（连接器、本机）合并时用它。 */
+export function newestEvidence(
+  pointId: string,
+  evidence: ReadonlyArray<KnowledgeEvidence>,
+): KnowledgeEvidence | undefined {
+  let best: KnowledgeEvidence | undefined;
+  for (const entry of evidence) {
+    if (entry.pointId !== pointId) continue;
+    if (!best || Date.parse(entry.at) > Date.parse(best.at)) best = entry;
+  }
+  return best;
+}
+
+export function evidenceState(
+  evidence: KnowledgeEvidence | undefined,
+): "evidenced" | "attempted" | "pending" {
+  if (!evidence) return "pending";
+  return evidence.passed ? "evidenced" : "attempted";
 }
 
 /** 归档成功后把作业 ID 补进同一条证据，便于从知识点回溯到那一份作业。 */

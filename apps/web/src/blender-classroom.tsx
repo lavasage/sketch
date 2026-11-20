@@ -889,6 +889,8 @@ export function LiveShadowLevel({
           score: next.score,
           stars: next.stars,
           passed: next.passed,
+          // 判分项明细随作业存到连接器，知识证据由它推出（P0-25）。
+          terms: next.terms.map((term) => ({ id: term.id, hit: term.hit })),
         });
         attachHomeworkToEvidence(attempt.attemptId, result.commandId, homeworkId);
         setHomework(await listHomework(shadowLessonId));

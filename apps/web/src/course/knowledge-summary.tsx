@@ -1,20 +1,44 @@
-import { knowledgeState, latestEvidence, lessonTitle, type KnowledgeEvidence } from "./knowledge";
-import { pointsForUnit } from "./knowledge-tree";
+import { useEffect, useState } from "react";
+import { listHomework } from "../blender-classroom-live";
+import {
+  evidenceFromHomework,
+  evidenceState,
+  lessonTitle,
+  listEvidence,
+  newestEvidence,
+  type KnowledgeEvidence,
+} from "./knowledge";
+import { lessonIdsForUnit, pointsForUnit } from "./knowledge-tree";
 import "./knowledge.css";
 
 /**
- * 「得」步里的知识点与证据：只列课程包声明的知识点，
+ * 「得」步里的知识点与证据。
+ * 正式来源是本机连接器的作业记录（带判分项明细，由 `GET /homework?lessonId=` 读出）；
+ * 本机记录只作缓存与「看」作答的草稿，同一知识点取最近一条。
  * 状态只分三档——已取证／做过还没过关／还没有证据；来源写清是哪次检查或哪道题。
  */
 export function KnowledgeSummary({ unitId }: { unitId: string }) {
   const points = pointsForUnit(unitId);
+  const [remote, setRemote] = useState<KnowledgeEvidence[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const lessons = lessonIdsForUnit(unitId);
+    void Promise.all(lessons.map((lessonId) => listHomework(lessonId))).then((lists) => {
+      if (active) setRemote(evidenceFromHomework(lists.flat()));
+    });
+    return () => {
+      active = false;
+    };
+  }, [unitId]);
+
   if (points.length === 0) return null;
 
-  const rows = points.map((point) => ({
-    point,
-    evidence: latestEvidence(point.id),
-    state: knowledgeState(point.id),
-  }));
+  const all = [...remote, ...listEvidence()];
+  const rows = points.map((point) => {
+    const evidence = newestEvidence(point.id, all);
+    return { point, evidence, state: evidenceState(evidence) };
+  });
   const evidenced = rows.filter((row) => row.state === "evidenced").length;
 
   return (
