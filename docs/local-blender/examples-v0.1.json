@@ -1,0 +1,1279 @@
+{
+  "protocolVersion": "0.1",
+  "notes": [
+    "Mock payloads and synthetic credentials. Omitted Cookie, Set-Cookie, Authorization and Origin headers are still required as specified.",
+    "Examples illustrate alternative outcomes. Some examples with the same command ID intentionally show a separate error response."
+  ],
+  "cases": [
+    {
+      "name": "browser-bootstrap",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/browser/session",
+        "definition": "empty",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "definition": "browserSession",
+        "body": {
+          "protocolVersion": "0.1",
+          "expiresAt": "2026-11-17T09:02:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "blender-not-configured",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.1",
+          "blender": {
+            "state": "unconfigured",
+            "version": null,
+            "problem": null
+          },
+          "extension": {
+            "state": "unpaired",
+            "lastSeenAt": null,
+            "problem": null
+          },
+          "attempt": null
+        }
+      }
+    },
+    {
+      "name": "show-blender-picker",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/setup/blender-picker",
+        "definition": "empty",
+        "body": {}
+      },
+      "response": {
+        "status": 202,
+        "definition": "accepted",
+        "body": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "blender-configured-awaits-pairing",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.1",
+          "blender": {
+            "state": "ready",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "unpaired",
+            "lastSeenAt": null,
+            "problem": null
+          },
+          "attempt": null
+        }
+      }
+    },
+    {
+      "name": "show-pairing-code",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/pairing-codes",
+        "definition": "empty",
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "definition": "pairingCode",
+        "body": {
+          "code": "314159",
+          "expiresAt": "2026-11-17T09:02:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "pair-extension",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/pair",
+        "definition": "extensionPairRequest",
+        "body": {
+          "protocolVersion": "0.1",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "code": "314159",
+          "blenderVersion": "4.5.16"
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "extensionPairResponse",
+        "body": {
+          "protocolVersion": "0.1",
+          "accessToken": "synthetic_example_token_do_not_use_0123456789"
+        }
+      }
+    },
+    {
+      "name": "create-or-reuse-practice",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts",
+        "definition": "createAttempt",
+        "body": {
+          "requestId": "44ca3000-0700-4000-8000-000000000009",
+          "templateId": "light"
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "attempt",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "state": "created",
+          "initialSnapshot": null,
+          "submissionId": null,
+          "problem": null
+        }
+      }
+    },
+    {
+      "name": "queue-open-exercise",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands",
+        "definition": "enqueueCommand",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000004",
+          "type": "open_exercise"
+        }
+      },
+      "response": {
+        "status": 202,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000004",
+          "type": "open_exercise",
+          "state": "queued"
+        }
+      }
+    },
+    {
+      "name": "process-starting-no-scene-confirmation",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.1",
+          "blender": {
+            "state": "starting",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "offline",
+            "lastSeenAt": null,
+            "problem": null
+          },
+          "attempt": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "state": "opening",
+            "initialSnapshot": null,
+            "submissionId": null,
+            "problem": null
+          }
+        }
+      }
+    },
+    {
+      "name": "poll-open-command",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/poll",
+        "definition": "extensionPollRequest",
+        "body": {
+          "protocolVersion": "0.1",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "document": {
+            "path": null,
+            "template": null
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "extensionPollResponse",
+        "body": {
+          "protocolVersion": "0.1",
+          "command": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "commandId": "44ca3000-0700-4000-8000-000000000004",
+            "type": "open_exercise",
+            "leaseId": "44ca3000-0700-4000-8000-000000000010",
+            "leaseExpiresAt": "2026-11-17T09:02:00.000Z",
+            "exercisePath": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend"
+          }
+        }
+      }
+    },
+    {
+      "name": "receipt-open-with-first-scene-snapshot",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/receipts",
+        "definition": "extensionReceipt",
+        "body": {
+          "protocolVersion": "0.1",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000004",
+          "type": "open_exercise",
+          "leaseId": "44ca3000-0700-4000-8000-000000000010",
+          "document": {
+            "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "template": {
+              "templateId": "light",
+              "templateVersion": 1
+            }
+          },
+          "outcome": "succeeded",
+          "result": {
+            "snapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:00.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [-3, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "accepted",
+        "body": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "original-scene-connected",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.1",
+          "blender": {
+            "state": "running",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "online",
+            "lastSeenAt": "2026-11-17T09:00:12.000Z",
+            "problem": null
+          },
+          "attempt": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "state": "connected",
+            "initialSnapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:00.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [-3, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            },
+            "submissionId": null,
+            "problem": null
+          }
+        }
+      }
+    },
+    {
+      "name": "queue-select-key-light",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands",
+        "definition": "enqueueCommand",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000005",
+          "type": "select_key_light"
+        }
+      },
+      "response": {
+        "status": 202,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000005",
+          "type": "select_key_light",
+          "state": "queued"
+        }
+      }
+    },
+    {
+      "name": "selected-key-stable-role",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands/44ca3000-0700-4000-8000-000000000005"
+      },
+      "response": {
+        "status": 200,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000005",
+          "type": "select_key_light",
+          "state": "succeeded",
+          "result": {
+            "selectedRole": "key-light"
+          }
+        }
+      }
+    },
+    {
+      "name": "queue-read-scene",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands",
+        "definition": "enqueueCommand",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000006",
+          "type": "read_scene"
+        }
+      },
+      "response": {
+        "status": 202,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000006",
+          "type": "read_scene",
+          "state": "queued"
+        }
+      }
+    },
+    {
+      "name": "read-after-moving-only-key-light",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands/44ca3000-0700-4000-8000-000000000006"
+      },
+      "response": {
+        "status": 200,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000006",
+          "type": "read_scene",
+          "state": "succeeded",
+          "result": {
+            "snapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:12.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [2, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "different-project-detected",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.1",
+          "blender": {
+            "state": "running",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "online",
+            "lastSeenAt": "2026-11-17T09:00:12.000Z",
+            "problem": null
+          },
+          "attempt": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "state": "different_project",
+            "initialSnapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:00.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [-3, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            },
+            "submissionId": null,
+            "problem": {
+              "code": "different_project",
+              "message": "请切回当前光影练习。"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "extension-offline-after-closing-blender",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/status"
+      },
+      "response": {
+        "status": 200,
+        "definition": "status",
+        "body": {
+          "protocolVersion": "0.1",
+          "blender": {
+            "state": "ready",
+            "version": "4.5.16",
+            "problem": null
+          },
+          "extension": {
+            "state": "offline",
+            "lastSeenAt": null,
+            "problem": null
+          },
+          "attempt": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "state": "disconnected",
+            "initialSnapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:00.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [-3, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            },
+            "submissionId": null,
+            "problem": null
+          }
+        }
+      }
+    },
+    {
+      "name": "read-blocked-while-not-connected",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands",
+        "definition": "enqueueCommand",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000011",
+          "type": "read_scene"
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "attempt_not_connected",
+            "message": "请先重新打开光影练习。"
+          }
+        }
+      }
+    },
+    {
+      "name": "read-failed-while-modal-edit-unfinished",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands/44ca3000-0700-4000-8000-000000000006"
+      },
+      "response": {
+        "status": 200,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000006",
+          "type": "read_scene",
+          "state": "failed",
+          "error": {
+            "code": "edit_in_progress",
+            "message": "请先确认位置调整或按 Esc 退出当前工具。"
+          }
+        }
+      }
+    },
+    {
+      "name": "queue-save-submission",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/submissions",
+        "definition": "createSubmission",
+        "body": {
+          "commandId": "44ca3000-0700-4000-8000-000000000007",
+          "explanation": "主光移到右侧，投影向左侧延伸。"
+        }
+      },
+      "response": {
+        "status": 202,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000007",
+          "type": "save_submission",
+          "state": "queued"
+        }
+      }
+    },
+    {
+      "name": "poll-save-command",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/poll",
+        "definition": "extensionPollRequest",
+        "body": {
+          "protocolVersion": "0.1",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "document": {
+            "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "template": {
+              "templateId": "light",
+              "templateVersion": 1
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "extensionPollResponse",
+        "body": {
+          "protocolVersion": "0.1",
+          "command": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "commandId": "44ca3000-0700-4000-8000-000000000007",
+            "type": "save_submission",
+            "leaseId": "44ca3000-0700-4000-8000-000000000012",
+            "leaseExpiresAt": "2026-11-17T09:02:00.000Z",
+            "exercisePath": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "artifactPath": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\submitted.blend"
+          }
+        }
+      }
+    },
+    {
+      "name": "receipt-save-final-snapshot",
+      "actor": "extension",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/extension/receipts",
+        "definition": "extensionReceipt",
+        "body": {
+          "protocolVersion": "0.1",
+          "instanceId": "44ca3000-0700-4000-8000-000000000001",
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000007",
+          "type": "save_submission",
+          "leaseId": "44ca3000-0700-4000-8000-000000000012",
+          "document": {
+            "path": "C:\\Users\\Student\\AppData\\Local\\Sketch\\BlenderClassroom\\attempts\\44ca3000-0700-4000-8000-000000000003\\exercise.blend",
+            "template": {
+              "templateId": "light",
+              "templateVersion": 1
+            }
+          },
+          "outcome": "succeeded",
+          "result": {
+            "snapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:12.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [2, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "accepted",
+        "body": {
+          "accepted": true
+        }
+      }
+    },
+    {
+      "name": "save-durable-submission-id",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands/44ca3000-0700-4000-8000-000000000007"
+      },
+      "response": {
+        "status": 200,
+        "definition": "command",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "commandId": "44ca3000-0700-4000-8000-000000000007",
+          "type": "save_submission",
+          "state": "succeeded",
+          "result": {
+            "submissionId": "44ca3000-0700-4000-8000-000000000008",
+            "snapshot": {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "capturedAt": "2026-11-17T09:00:12.000Z",
+              "objects": {
+                "key-light": {
+                  "location": [2, -3.2, 4.9],
+                  "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "camera-main": {
+                  "location": [1.3, -9.4, 4.3],
+                  "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                  "scale": [1, 1, 1]
+                },
+                "shape-cube": {
+                  "location": [-2, 0.7, 0.8],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [0.8, 0.8, 0.8]
+                },
+                "shape-sphere": {
+                  "location": [0.55, 0.15, 1],
+                  "rotationQuaternion": [1, 0, 0, 0],
+                  "scale": [1, 1, 1]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "submitted-attempt",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003"
+      },
+      "response": {
+        "status": 200,
+        "definition": "attempt",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "state": "submitted",
+          "initialSnapshot": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "capturedAt": "2026-11-17T09:00:00.000Z",
+            "objects": {
+              "key-light": {
+                "location": [-3, -3.2, 4.9],
+                "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              "camera-main": {
+                "location": [1.3, -9.4, 4.3],
+                "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              "shape-cube": {
+                "location": [-2, 0.7, 0.8],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [0.8, 0.8, 0.8]
+              },
+              "shape-sphere": {
+                "location": [0.55, 0.15, 1],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [1, 1, 1]
+              }
+            }
+          },
+          "submissionId": "44ca3000-0700-4000-8000-000000000008",
+          "problem": null
+        }
+      }
+    },
+    {
+      "name": "restore-submission-after-restart",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/submissions/44ca3000-0700-4000-8000-000000000008"
+      },
+      "response": {
+        "status": 200,
+        "definition": "submission",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000003",
+          "templateId": "light",
+          "templateVersion": 1,
+          "submissionId": "44ca3000-0700-4000-8000-000000000008",
+          "savedAt": "2026-11-17T09:00:12.000Z",
+          "explanation": "主光移到右侧，投影向左侧延伸。",
+          "initialSnapshot": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "capturedAt": "2026-11-17T09:00:00.000Z",
+            "objects": {
+              "key-light": {
+                "location": [-3, -3.2, 4.9],
+                "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              "camera-main": {
+                "location": [1.3, -9.4, 4.3],
+                "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              "shape-cube": {
+                "location": [-2, 0.7, 0.8],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [0.8, 0.8, 0.8]
+              },
+              "shape-sphere": {
+                "location": [0.55, 0.15, 1],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [1, 1, 1]
+              }
+            }
+          },
+          "finalSnapshot": {
+            "sessionId": "44ca3000-0700-4000-8000-000000000002",
+            "attemptId": "44ca3000-0700-4000-8000-000000000003",
+            "templateId": "light",
+            "templateVersion": 1,
+            "capturedAt": "2026-11-17T09:00:12.000Z",
+            "objects": {
+              "key-light": {
+                "location": [2, -3.2, 4.9],
+                "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              "camera-main": {
+                "location": [1.3, -9.4, 4.3],
+                "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                "scale": [1, 1, 1]
+              },
+              "shape-cube": {
+                "location": [-2, 0.7, 0.8],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [0.8, 0.8, 0.8]
+              },
+              "shape-sphere": {
+                "location": [0.55, 0.15, 1],
+                "rotationQuaternion": [1, 0, 0, 0],
+                "scale": [1, 1, 1]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "local-teacher-list",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/submissions"
+      },
+      "response": {
+        "status": 200,
+        "definition": "submissionList",
+        "body": {
+          "submissions": [
+            {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "submissionId": "44ca3000-0700-4000-8000-000000000008",
+              "savedAt": "2026-11-17T09:00:12.000Z",
+              "explanation": "主光移到右侧，投影向左侧延伸。",
+              "initialSnapshot": {
+                "sessionId": "44ca3000-0700-4000-8000-000000000002",
+                "attemptId": "44ca3000-0700-4000-8000-000000000003",
+                "templateId": "light",
+                "templateVersion": 1,
+                "capturedAt": "2026-11-17T09:00:00.000Z",
+                "objects": {
+                  "key-light": {
+                    "location": [-3, -3.2, 4.9],
+                    "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "camera-main": {
+                    "location": [1.3, -9.4, 4.3],
+                    "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "shape-cube": {
+                    "location": [-2, 0.7, 0.8],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [0.8, 0.8, 0.8]
+                  },
+                  "shape-sphere": {
+                    "location": [0.55, 0.15, 1],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [1, 1, 1]
+                  }
+                }
+              },
+              "finalSnapshot": {
+                "sessionId": "44ca3000-0700-4000-8000-000000000002",
+                "attemptId": "44ca3000-0700-4000-8000-000000000003",
+                "templateId": "light",
+                "templateVersion": 1,
+                "capturedAt": "2026-11-17T09:00:12.000Z",
+                "objects": {
+                  "key-light": {
+                    "location": [2, -3.2, 4.9],
+                    "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "camera-main": {
+                    "location": [1.3, -9.4, 4.3],
+                    "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "shape-cube": {
+                    "location": [-2, 0.7, 0.8],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [0.8, 0.8, 0.8]
+                  },
+                  "shape-sphere": {
+                    "location": [0.55, 0.15, 1],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [1, 1, 1]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reject-unknown-command",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands"
+      },
+      "response": {
+        "status": 400,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "unsupported_command",
+            "message": "该指令不在本地课堂白名单。"
+          }
+        }
+      }
+    },
+    {
+      "name": "reject-cross-origin",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000003/commands"
+      },
+      "response": {
+        "status": 403,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "origin_forbidden",
+            "message": "请从本机课程页面操作。"
+          }
+        }
+      }
+    },
+    {
+      "name": "restart-practice",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts",
+        "definition": "createAttempt",
+        "body": {
+          "requestId": "44ca3000-0700-4000-8000-000000000010",
+          "templateId": "light",
+          "restartFromAttemptId": "44ca3000-0700-4000-8000-000000000003"
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "attempt",
+        "body": {
+          "sessionId": "44ca3000-0700-4000-8000-000000000002",
+          "attemptId": "44ca3000-0700-4000-8000-000000000011",
+          "templateId": "light",
+          "templateVersion": 1,
+          "state": "created",
+          "initialSnapshot": null,
+          "submissionId": null,
+          "problem": null
+        }
+      }
+    },
+    {
+      "name": "reject-restart-after-switch",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts",
+        "definition": "createAttempt",
+        "body": {
+          "requestId": "44ca3000-0700-4000-8000-000000000012",
+          "templateId": "light",
+          "restartFromAttemptId": "44ca3000-0700-4000-8000-000000000003"
+        }
+      },
+      "response": {
+        "status": 409,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "request_conflict",
+            "message": "当前练习已切换，请刷新后重新确认。"
+          }
+        }
+      }
+    },
+    {
+      "name": "list-submissions-by-lesson",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/submissions?lessonId=light-01-shadow-tile"
+      },
+      "response": {
+        "status": 200,
+        "definition": "submissionList",
+        "body": {
+          "submissions": [
+            {
+              "sessionId": "44ca3000-0700-4000-8000-000000000002",
+              "attemptId": "44ca3000-0700-4000-8000-000000000003",
+              "templateId": "light",
+              "templateVersion": 1,
+              "submissionId": "44ca3000-0700-4000-8000-000000000008",
+              "savedAt": "2026-11-17T09:00:12.000Z",
+              "explanation": "主光移到右侧，投影向左侧延伸。",
+              "initialSnapshot": {
+                "sessionId": "44ca3000-0700-4000-8000-000000000002",
+                "attemptId": "44ca3000-0700-4000-8000-000000000003",
+                "templateId": "light",
+                "templateVersion": 1,
+                "capturedAt": "2026-11-17T09:00:00.000Z",
+                "objects": {
+                  "key-light": {
+                    "location": [-3, -3.2, 4.9],
+                    "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "camera-main": {
+                    "location": [1.3, -9.4, 4.3],
+                    "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "shape-cube": {
+                    "location": [-2, 0.7, 0.8],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [0.8, 0.8, 0.8]
+                  },
+                  "shape-sphere": {
+                    "location": [0.55, 0.15, 1],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [1, 1, 1]
+                  }
+                }
+              },
+              "finalSnapshot": {
+                "sessionId": "44ca3000-0700-4000-8000-000000000002",
+                "attemptId": "44ca3000-0700-4000-8000-000000000003",
+                "templateId": "light",
+                "templateVersion": 1,
+                "capturedAt": "2026-11-17T09:00:12.000Z",
+                "objects": {
+                  "key-light": {
+                    "location": [2, -3.2, 4.9],
+                    "rotationQuaternion": [0.92387953, 0.38268343, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "camera-main": {
+                    "location": [1.3, -9.4, 4.3],
+                    "rotationQuaternion": [0.8660254, 0.5, 0, 0],
+                    "scale": [1, 1, 1]
+                  },
+                  "shape-cube": {
+                    "location": [-2, 0.7, 0.8],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [0.8, 0.8, 0.8]
+                  },
+                  "shape-sphere": {
+                    "location": [0.55, 0.15, 1],
+                    "rotationQuaternion": [1, 0, 0, 0],
+                    "scale": [1, 1, 1]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reject-unknown-lesson",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/submissions?lessonId=volume"
+      },
+      "response": {
+        "status": 400,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "没有这门课的提交列表。"
+          }
+        }
+      }
+    }
+  ]
+}

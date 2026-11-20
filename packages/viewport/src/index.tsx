@@ -1,7 +1,14 @@
-import { OrbitControls, PerspectiveCamera } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import type { Light, Material, PrimitiveType, Scene, SceneObject } from "@sketch/scene-schema";
-import { useMemo } from "react";
+import { OrbitControls, PerspectiveCamera, TransformControls } from "@react-three/drei";
+import { Canvas, useThree } from "@react-three/fiber";
+import type {
+  Light,
+  Material,
+  PrimitiveType,
+  Scene,
+  SceneObject,
+  Transform,
+} from "@sketch/scene-schema";
+import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import {
   BufferAttribute,
   BufferGeometry,
@@ -9,6 +16,8 @@ import {
   CapsuleGeometry,
   ConeGeometry,
   CylinderGeometry,
+  Group,
+  type PerspectiveCamera as ThreePerspectiveCamera,
   PlaneGeometry,
   SphereGeometry,
   TorusGeometry,
@@ -18,24 +27,56 @@ export interface SceneViewportProps {
   scene: Scene;
   selectedId?: string | undefined;
   onSelect?: (id: string | undefined) => void;
+  interactiveCamera?: boolean;
+  cameraResetKey?: number;
+  transformMode?: ViewportTransformMode;
+  onTransform?: (id: string, transform: Transform) => void;
 }
+
+export type ViewportTransformMode = "translate" | "rotate" | "scale";
 
 const defaultPosition: [number, number, number] = [7, 5, 8];
 const origin: [number, number, number] = [0, 0, 0];
 
 const wedgeGeometry = (() => {
-  // 三棱柱：底面在 y=-0.5，斜面朝 +x，对应「楔形」形体。
-  const vertices = new Float32Array([
-    -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5, -0.5, -0.5, 0.5, -0.5,
-    -0.5, -0.5, 0.5, -0.5, -0.5, -0.5, 0.5, -0.5,
-  ]);
-  const indices = [
-    0, 1, 2, 1, 3, 2, 4, 6, 5, 5, 6, 7, 0, 2, 4, 4, 2, 6, 0, 4, 1, 4, 5, 1, 1, 5, 3, 5, 7, 3, 2, 3,
-    6, 6, 3, 7,
+  // 三棱柱：底面 1×1、高 1，斜面朝 +x，对应「楔形」形体。
+  // 非索引三角面，让三个可见面各自保留硬边法线。
+  const corners = {
+    a: [-0.5, -0.5, -0.5],
+    b: [0.5, -0.5, -0.5],
+    c: [0.5, -0.5, 0.5],
+    d: [-0.5, -0.5, 0.5],
+    t0: [-0.5, 0.5, -0.5],
+    t1: [-0.5, 0.5, 0.5],
+  } as const;
+  const triangles = [
+    corners.a,
+    corners.b,
+    corners.c,
+    corners.a,
+    corners.c,
+    corners.d,
+    corners.a,
+    corners.d,
+    corners.t1,
+    corners.a,
+    corners.t1,
+    corners.t0,
+    corners.b,
+    corners.t1,
+    corners.c,
+    corners.b,
+    corners.t0,
+    corners.t1,
+    corners.a,
+    corners.t0,
+    corners.b,
+    corners.d,
+    corners.c,
+    corners.t1,
   ];
   const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(vertices, 3));
-  geometry.setIndex(indices);
+  geometry.setAttribute("position", new BufferAttribute(Float32Array.from(triangles.flat()), 3));
   geometry.computeVertexNormals();
   return geometry;
 })();
@@ -135,7 +176,91 @@ function ViewportLight({ light }: { light: Light }) {
   return <directionalLight {...common} />;
 }
 
-function SceneContents({ scene, selectedId, onSelect }: SceneViewportProps) {
+function FixedCamera({
+  position,
+  target,
+  fov,
+}: {
+  position: Transform["position"];
+  target: Transform["position"];
+  fov: number;
+}) {
+  const camera = useRef<ThreePerspectiveCamera>(null);
+  const invalidate = useThree((state) => state.invalidate);
+  useLayoutEffect(() => {
+    camera.current?.lookAt(...target);
+    invalidate();
+  }, [invalidate, position, target]);
+  return <PerspectiveCamera ref={camera} makeDefault fov={fov} position={position} />;
+}
+
+function TransformableGroup({
+  object,
+  mode,
+  onTransform,
+  claimPointer,
+  children,
+}: {
+  object: SceneObject;
+  mode: ViewportTransformMode | undefined;
+  onTransform: SceneViewportProps["onTransform"];
+  claimPointer: () => void;
+  children: ReactNode;
+}) {
+  const group = useRef<Group>(null!);
+  const invalidate = useThree((state) => state.invalidate);
+  const { position, rotation, scale } = object.transform;
+
+  function commit() {
+    const node = group.current;
+    const next: Transform = {
+      position: node.position.toArray(),
+      rotation: [node.rotation.x, node.rotation.y, node.rotation.z],
+      scale: node.scale.toArray(),
+    };
+    if (
+      !next.scale.every((value) => Number.isFinite(value) && value > 0) ||
+      !next.position.every(Number.isFinite) ||
+      !next.rotation.every(Number.isFinite)
+    ) {
+      node.position.fromArray(position);
+      node.rotation.set(...rotation);
+      node.scale.fromArray(scale);
+      invalidate();
+      return;
+    }
+    onTransform?.(object.id, next);
+  }
+
+  return (
+    <>
+      <group ref={group} position={position} rotation={rotation} scale={scale}>
+        {children}
+      </group>
+      {mode && onTransform && (
+        <TransformControls
+          object={group}
+          mode={mode}
+          size={1}
+          space="world"
+          onMouseDown={claimPointer}
+          onMouseUp={commit}
+        />
+      )}
+    </>
+  );
+}
+
+function SceneContents({
+  scene,
+  selectedId,
+  onSelect,
+  interactiveCamera = true,
+  cameraResetKey,
+  transformMode,
+  onTransform,
+  claimPointer,
+}: SceneViewportProps & { claimPointer: () => void }) {
   const childrenByParent = useMemo(() => {
     const children = new Map<string, SceneObject[]>();
     for (const object of Object.values(scene.objects)) {
@@ -156,11 +281,16 @@ function SceneContents({ scene, selectedId, onSelect }: SceneViewportProps) {
     const object = scene.objects[id];
     if (!object?.visible || ancestorIds.has(id)) return null;
     const nextAncestorIds = new Set([...ancestorIds, id]);
-    const { position, rotation, scale } = object.transform;
     const material =
       object.materialId === undefined ? undefined : scene.materials[object.materialId];
     return (
-      <group key={id} position={position} rotation={rotation} scale={scale}>
+      <TransformableGroup
+        key={id}
+        object={object}
+        mode={id === selectedId && !object.locked ? transformMode : undefined}
+        onTransform={onTransform}
+        claimPointer={claimPointer}
+      >
         {object.kind === "primitive" && (
           <mesh
             castShadow
@@ -175,13 +305,15 @@ function SceneContents({ scene, selectedId, onSelect }: SceneViewportProps) {
           </mesh>
         )}
         {childrenByParent.get(id)?.map((child) => renderObject(child.id, nextAncestorIds))}
-      </group>
+      </TransformableGroup>
     );
   }
 
   const { bookmarks, activeCameraId } = scene.cameras.landscape;
   const pose = bookmarks.find((bookmark) => bookmark.id === activeCameraId) ?? bookmarks[0];
   const background = scene.environment.bg;
+  const position = pose?.position ?? defaultPosition;
+  const target = pose?.target ?? origin;
   const filmFov = pose ? (360 / Math.PI) * Math.atan(17.5 / pose.focalLengthMm) : 43;
 
   return (
@@ -190,8 +322,14 @@ function SceneContents({ scene, selectedId, onSelect }: SceneViewportProps) {
         attach="background"
         args={[background.kind === "solid" ? background.color : background.topColor]}
       />
-      <PerspectiveCamera makeDefault fov={filmFov} position={pose?.position ?? defaultPosition} />
-      <OrbitControls target={pose?.target ?? origin} minDistance={1} maxDistance={45} />
+      {interactiveCamera ? (
+        <Fragment key={cameraResetKey}>
+          <PerspectiveCamera makeDefault fov={filmFov} position={position} />
+          <OrbitControls makeDefault target={target} minDistance={1} maxDistance={45} />
+        </Fragment>
+      ) : (
+        <FixedCamera position={position} target={target} fov={filmFov} />
+      )}
       <SceneLights lights={scene.lights} />
       {scene.environment.ground.enabled && (
         <>
@@ -208,9 +346,25 @@ function SceneContents({ scene, selectedId, onSelect }: SceneViewportProps) {
 }
 
 export function SceneViewport(props: SceneViewportProps) {
+  const gizmoPointer = useRef(false);
+
+  function select(id: string | undefined) {
+    if (!gizmoPointer.current) props.onSelect?.(id);
+  }
+
   return (
-    <Canvas frameloop="demand" dpr={1} shadows onPointerMissed={() => props.onSelect?.(undefined)}>
-      <SceneContents {...props} />
+    <Canvas
+      frameloop="demand"
+      dpr={1}
+      shadows
+      onPointerDownCapture={() => (gizmoPointer.current = false)}
+      onPointerMissed={() => select(undefined)}
+    >
+      <SceneContents
+        {...props}
+        onSelect={select}
+        claimPointer={() => (gizmoPointer.current = true)}
+      />
     </Canvas>
   );
 }

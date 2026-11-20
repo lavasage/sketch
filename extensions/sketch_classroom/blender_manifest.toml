@@ -1,0 +1,21 @@
+schema_version = "1.0.0"
+
+id = "sketch_classroom"
+version = "0.2.6"
+name = "Sketch 课堂"
+tagline = "把 Blender 变成 Sketch 光影课的练习场"
+maintainer = "Sheencity"
+type = "add-on"
+
+# 课程要求插件源码随插件公开，选 GPL 兼容许可证。
+license = ["SPDX:GPL-3.0-or-later"]
+
+blender_version_min = "4.5.0"
+
+tag = ["3D View"]
+
+# 只连本机连接器（127.0.0.1），不上外网。
+permissions = ["network"]
+
+[build]
+paths_exclude_pattern = ["tools/**", "**/__pycache__/**", "**/*.pyc"]

@@ -1,0 +1,554 @@
+{
+  "formatVersion": "0.1",
+  "unit": {
+    "id": "light",
+    "title": "光影",
+    "lessonId": "light",
+    "courseSource": "apps/web/src/i18n/blender-zh-CN.ts#light",
+    "slide": "第 11 页",
+    "summary": "先追踪受光面和投影，再观察球面上明暗怎样过渡。闯关时只动主光与辅光，物体与相机不动。"
+  },
+  "template": {
+    "templateId": "light",
+    "templateVersion": 1,
+    "source": "apps/web/public/blender-lessons/light.blend",
+    "groundPlaneZ": 0,
+    "objects": {
+      "key-light": {
+        "label": "主光 Key Light",
+        "kind": "light",
+        "bounds": {
+          "kind": "light"
+        }
+      },
+      "fill-light": {
+        "label": "辅光 Fill Light",
+        "kind": "light",
+        "bounds": {
+          "kind": "light"
+        }
+      },
+      "shape-cube": {
+        "label": "立方体 Cube",
+        "kind": "mesh",
+        "bounds": {
+          "halfExtents": [1, 1, 1]
+        }
+      },
+      "shape-sphere": {
+        "label": "球体 Sphere",
+        "kind": "mesh",
+        "bounds": {
+          "radius": 1
+        }
+      },
+      "camera-main": {
+        "label": "相机 Camera",
+        "kind": "camera",
+        "bounds": {
+          "kind": "camera"
+        }
+      },
+      "ground": {
+        "label": "地面 Ground",
+        "kind": "mesh",
+        "bounds": {
+          "halfExtents": [100, 100, 0]
+        }
+      }
+    }
+  },
+  "requires": {
+    "snapshot": [
+      "objects.key-light.location",
+      "objects.shape-cube.location",
+      "objects.shape-cube.rotationQuaternion",
+      "objects.shape-cube.scale",
+      "objects.camera-main.location",
+      "objects.camera-main.rotationQuaternion",
+      "lights.key-light.energy",
+      "lights.fill-light.energy"
+    ],
+    "note": "协议 v0.1 的快照只含 key-light、camera-main、shape-cube、shape-sphere 四个对象的变换，没有辅灯，也没有灯能量。第 2、3 关的主辅比要用到 lights.fill-light.energy：建议在 v0.2 快照里增加可选的顶层 lights 段（对象形状不变，向后兼容），形状见 tools/fixtures/light-template.json。详见 README『与协议 v0.1 的差异』。"
+  },
+  "levels": [
+    {
+      "id": "light-01-shadow-tile",
+      "index": 1,
+      "title": "影子进格",
+      "goal": "把主光挪到物体的另一侧，让立方体的影子整个盖住地上的红格，且影尖不越过黄线。",
+      "mode": "hands-on",
+      "durationSec": 120,
+      "scene": {
+        "overrides": {},
+        "overlays": [
+          {
+            "kind": "rect",
+            "id": "target-tile",
+            "center": [-1.7, -0.85],
+            "size": [0.9, 0.9],
+            "color": "#d92b1f",
+            "label": "红格"
+          },
+          {
+            "kind": "line",
+            "id": "limit-line",
+            "from": [-4.6, -2.05],
+            "to": [2.2, -2.05],
+            "color": "#e0a800",
+            "style": "dashed",
+            "label": "黄线"
+          }
+        ]
+      },
+      "interaction": {
+        "operable": ["key-light"],
+        "locked": ["shape-cube", "shape-sphere", "camera-main", "ground", "fill-light"],
+        "translate": {
+          "key-light": {
+            "min": [-9, -4, 2],
+            "max": [6, 9, 8],
+            "axes": ["x", "y", "z"]
+          }
+        },
+        "rotate": false,
+        "scale": false
+      },
+      "commands": {
+        "allow": [
+          "open_exercise",
+          "read_scene",
+          "select_key_light",
+          "translate_object",
+          "reset_level"
+        ],
+        "deny": [
+          "set_light_energy",
+          "create_object",
+          "delete_object",
+          "run_script",
+          "open_file",
+          "save_file"
+        ]
+      },
+      "limits": {
+        "maxSteps": 12,
+        "maxAgentTurns": null,
+        "maxUndo": 20
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "cover",
+            "kind": "coverage",
+            "label": "影子盖住红格",
+            "object": "shape-cube",
+            "light": "key-light",
+            "rect": {
+              "center": [-1.7, -0.85],
+              "size": [0.9, 0.9]
+            },
+            "weight": 0.6,
+            "full": 0.02,
+            "zero": 0.4,
+            "hard": true
+          },
+          {
+            "id": "tip-band",
+            "kind": "band",
+            "label": "影尖不越过黄线，也不缩回",
+            "quantity": "shadowTip.y",
+            "object": "shape-cube",
+            "light": "key-light",
+            "target": -1.7,
+            "tol": 0.35,
+            "zero": 1.1,
+            "weight": 0.4
+          }
+        ],
+        "passScore": 0.75,
+        "hardFloor": 0.6,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 0.75,
+            "title": "影子听话了"
+          },
+          {
+            "stars": 2,
+            "minScore": 0.88,
+            "title": "格子吃满"
+          },
+          {
+            "stars": 3,
+            "minScore": 0.97,
+            "title": "一格不多"
+          }
+        ]
+      },
+      "hints": [
+        {
+          "afterSec": 25,
+          "text": "影子总是伸向背离主光的一侧。主光现在在物体的前方，所以影子往画面深处跑。"
+        },
+        {
+          "afterSec": 50,
+          "text": "按 G、Y，把主光沿深度往后推。推过物体上方时，影子会甩到画面前方来。"
+        },
+        {
+          "afterSec": 80,
+          "text": "红格要整个被影子盖住；影子的尖别越过黄线，也别缩回格子后面。"
+        }
+      ],
+      "feedback": [
+        {
+          "minScore": 0.97,
+          "text": "影子刚好盖住红格，尖端停在黄线前。"
+        },
+        {
+          "minScore": 0.75,
+          "text": "影子进格了，但要么差一点没盖满，要么拖过了黄线。"
+        },
+        {
+          "minScore": 0,
+          "text": "影子还没进来。看主光在哪一侧，投影就往反方向跑。"
+        }
+      ],
+      "reset": {
+        "mode": "level-start",
+        "text": "一键回到出厂灯位，不扣分。"
+      },
+      "solution": {
+        "key-light": {
+          "location": [-3, 3.3, 4.9]
+        }
+      },
+      "reveal": {
+        "work": "伦勃朗《戴软帽的自画像》（蚀刻版画）",
+        "slide": "第 11 页",
+        "image": "ppt/image27.webp",
+        "caption": "光从画面一侧来，亮面和投影互为反证：受光的那半边脸清晰，帽子在另一侧压出暗。"
+      },
+      "promptCard": null
+    },
+    {
+      "id": "light-02-rembrandt-key",
+      "index": 2,
+      "title": "三角光",
+      "goal": "把主光挪到斜上方 45°，再把辅光压到主光的十分之一，做出伦勃朗式的主辅关系。",
+      "mode": "hands-on",
+      "durationSec": 150,
+      "scene": {
+        "overrides": {
+          "fill-light": {
+            "light": {
+              "energy": 660
+            }
+          }
+        },
+        "overlays": []
+      },
+      "interaction": {
+        "operable": ["key-light", "fill-light"],
+        "locked": ["shape-cube", "shape-sphere", "camera-main", "ground"],
+        "translate": {
+          "key-light": {
+            "min": [-9, -4, 2],
+            "max": [6, 9, 8],
+            "axes": ["x", "y", "z"]
+          }
+        },
+        "rotate": false,
+        "scale": false
+      },
+      "commands": {
+        "allow": [
+          "open_exercise",
+          "read_scene",
+          "select_key_light",
+          "translate_object",
+          "set_light_energy",
+          "reset_level"
+        ],
+        "deny": ["create_object", "delete_object", "run_script", "open_file", "save_file"]
+      },
+      "limits": {
+        "maxSteps": 14,
+        "maxAgentTurns": null,
+        "maxUndo": 20
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "azimuth",
+            "kind": "band",
+            "label": "主光水平方位约 45°",
+            "quantity": "key.azimuth",
+            "light": "key-light",
+            "subject": "shape-cube",
+            "camera": "camera-main",
+            "target": -45,
+            "tol": 5,
+            "zero": 12,
+            "weight": 0.4,
+            "hard": true
+          },
+          {
+            "id": "elevation",
+            "kind": "band",
+            "label": "主光仰角约 40°",
+            "quantity": "key.elevation",
+            "light": "key-light",
+            "subject": "shape-cube",
+            "camera": "camera-main",
+            "target": 40,
+            "tol": 5,
+            "zero": 12,
+            "weight": 0.25
+          },
+          {
+            "id": "key-fill-ratio",
+            "kind": "band",
+            "label": "主辅比约 10:1",
+            "quantity": "keyFillRatio",
+            "key": "key-light",
+            "fill": "fill-light",
+            "scale": "log2",
+            "target": 10,
+            "tol": 0.22,
+            "zero": 0.7,
+            "weight": 0.35
+          }
+        ],
+        "passScore": 0.8,
+        "hardFloor": 0.6,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 0.8,
+            "title": "光有主次了"
+          },
+          {
+            "stars": 2,
+            "minScore": 0.9,
+            "title": "暗部立住了"
+          },
+          {
+            "stars": 3,
+            "minScore": 0.97,
+            "title": "三角光"
+          }
+        ]
+      },
+      "hints": [
+        {
+          "afterSec": 30,
+          "text": "伦勃朗的光从斜上方来：水平方向偏 45°，比主体高 40° 左右。"
+        },
+        {
+          "afterSec": 60,
+          "text": "现在辅光太亮，暗部被提平了，看不出主次。"
+        },
+        {
+          "afterSec": 90,
+          "text": "选中 Fill Light，把能量压到主光的十分之一；主光往画面左边多拖一点。"
+        }
+      ],
+      "feedback": [
+        {
+          "minScore": 0.97,
+          "text": "方位、仰角、主辅比三样都对上了。"
+        },
+        {
+          "minScore": 0.8,
+          "text": "方向差不多，再看主辅比是不是还太亮。"
+        },
+        {
+          "minScore": 0,
+          "text": "主光还停在正前方，暗部也太亮，画面是平的。"
+        }
+      ],
+      "reset": {
+        "mode": "level-start",
+        "text": "回到平光起点，不扣分。"
+      },
+      "solution": {
+        "key-light": {
+          "location": [-5.1, -3.2, 4.9]
+        },
+        "fill-light": {
+          "light": {
+            "energy": 132
+          }
+        }
+      },
+      "reveal": {
+        "work": "伦勃朗《戴软帽的自画像》（蚀刻版画）",
+        "slide": "第 11 页",
+        "image": "ppt/image27.webp",
+        "caption": "主光从画面左侧斜上方来，暗侧颊上留出一小块亮三角。主辅比拉大，暗部才不是灰。"
+      },
+      "promptCard": null
+    },
+    {
+      "id": "light-03-ask-the-agent",
+      "index": 3,
+      "title": "明暗各半",
+      "goal": "不碰鼠标，用自己的 AI 工具把主光移到球的一半受光，再把辅光提回主光的六分之一；五轮指令内说完。",
+      "mode": "agent",
+      "durationSec": 180,
+      "scene": {
+        "overrides": {
+          "fill-light": {
+            "light": {
+              "energy": 66
+            }
+          }
+        },
+        "overlays": []
+      },
+      "interaction": {
+        "operable": ["key-light", "fill-light"],
+        "locked": ["shape-cube", "shape-sphere", "camera-main", "ground"],
+        "translate": {
+          "key-light": {
+            "min": [-9, -4, 2],
+            "max": [6, 9, 8],
+            "axes": ["x", "y", "z"]
+          }
+        },
+        "rotate": false,
+        "scale": false
+      },
+      "commands": {
+        "allow": [
+          "open_exercise",
+          "read_scene",
+          "select_key_light",
+          "translate_object",
+          "set_light_energy",
+          "reset_level"
+        ],
+        "deny": ["create_object", "delete_object", "run_script", "open_file", "save_file"]
+      },
+      "limits": {
+        "maxSteps": 40,
+        "maxAgentTurns": 5,
+        "maxUndo": 20
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "sphere-lit",
+            "kind": "band",
+            "label": "球面受光约一半",
+            "quantity": "sphereLit",
+            "object": "shape-sphere",
+            "light": "key-light",
+            "camera": "camera-main",
+            "target": 0.5,
+            "tol": 0.04,
+            "zero": 0.22,
+            "weight": 0.5,
+            "hard": true
+          },
+          {
+            "id": "key-fill-ratio",
+            "kind": "band",
+            "label": "主辅比约 6:1",
+            "quantity": "keyFillRatio",
+            "key": "key-light",
+            "fill": "fill-light",
+            "scale": "log2",
+            "target": 6,
+            "tol": 0.25,
+            "zero": 0.6,
+            "weight": 0.5,
+            "hard": true
+          }
+        ],
+        "passScore": 0.75,
+        "hardFloor": 0.6,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 0.75,
+            "title": "说清楚了"
+          },
+          {
+            "stars": 2,
+            "minScore": 0.88,
+            "title": "一轮到位"
+          },
+          {
+            "stars": 3,
+            "minScore": 0.97,
+            "title": "不多说一个字"
+          }
+        ]
+      },
+      "hints": [
+        {
+          "afterSec": 30,
+          "text": "把你要的画面说清楚：光打在球的哪一半、暗部要多亮。别报坐标。"
+        },
+        {
+          "afterSec": 70,
+          "text": "光要几乎从侧面来，交界线才会从球的正面穿过。辅光现在压得太死。"
+        },
+        {
+          "afterSec": 120,
+          "text": "让 AI 每改一步先读一次受光比例和主辅比，再决定下一步。"
+        }
+      ],
+      "feedback": [
+        {
+          "minScore": 0.97,
+          "text": "明暗各半，暗部还留得住形。"
+        },
+        {
+          "minScore": 0.75,
+          "text": "只差一样：要么交界线没落在正面，要么暗部还太死。"
+        },
+        {
+          "minScore": 0,
+          "text": "现在球几乎全亮，暗部也压黑了。先把光移到侧后方。"
+        }
+      ],
+      "reset": {
+        "mode": "level-start",
+        "text": "回到起点，轮次清零重新数。"
+      },
+      "solution": {
+        "key-light": {
+          "location": [0.55, 1.5, 4.9]
+        },
+        "fill-light": {
+          "light": {
+            "energy": 220
+          }
+        }
+      },
+      "reveal": {
+        "work": "丢勒《枕头习作》（钢笔画）",
+        "slide": "第 11 页",
+        "image": "ppt/image28.webp",
+        "caption": "暗部没有死黑，褶皱靠一层层排线推开。受光与背光各占一半时，形最立得住。"
+      },
+      "promptCard": {
+        "title": "任务提示词卡 · 光影第 3 关",
+        "constraints": [
+          "不许写坐标，也不许写能量数值。",
+          "五轮指令内完成；每轮可以读一次场景。",
+          "只动主光和辅光，别动物体与相机。"
+        ],
+        "text": "我在用 Blender 学布光，请你通过课程插件帮我调场景。场景里有一个立方体、一个球、一盏主光和一盏辅光。\n\n请把主光挪到能让我看见球的明暗交界线正好从正面穿过的位置——受光面和背光面各占一半。另外把辅光压下去，让暗部还看得出层次、但明显比受光面暗，主光大约是辅光的六倍。\n\n物体和相机都别动。每改一步，先读一次当前的受光比例和主辅比，再决定下一步。",
+        "variant": {
+          "id": "no-numbers",
+          "title": "口令关",
+          "text": "把提示词里所有数字都删掉，只用方位和深浅描述，看 AI 还能不能一次说对。"
+        }
+      }
+    }
+  ]
+}

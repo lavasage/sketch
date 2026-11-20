@@ -1,0 +1,10 @@
+{
+  "name": "@sketch/local-connector",
+  "private": true,
+  "type": "module",
+  "description": "Sketch 本机连接器：环回地址托管课程与 Blender 课堂协议 v0.1",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

@@ -1,0 +1,676 @@
+/**
+ * 关卡判分参考实现（P0-28 · 光影单元）。
+ *
+ * 这是「判分口径」的唯一权威实现：Blender 插件（P0-24）、网页外壳（P0-27）与
+ * MCP 工具层（P0-29）必须与它逐项一致。它只读协议快照里的场景数值
+ * （对象世界变换、灯的 energy／size、相机位姿），不做渲染或像素比对，
+ * 因此三方在任何机器上都会得到同一结果。
+ *
+ * 对象 id 沿用本机连接协议 v0.1 的稳定 id：key-light / fill-light / camera-main /
+ * shape-cube / shape-sphere / ground。
+ *
+ * 用法：
+ *   node score.mjs <levels.json> <snapshot.json>      对一个快照跑全部关卡
+ *   node score.mjs --self-test                        跑内置用例
+ *
+ * 无第三方依赖。
+ */
+
+/** ---------- 向量与四元数（数组形式，与协议快照一致） ---------- */
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => {
+  const l = Math.hypot(a[0], a[1], a[2]);
+  return l < 1e-12 ? [0, 0, 0] : [a[0] / l, a[1] / l, a[2] / l];
+};
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const round = (v, n = 3) => Math.round(v * 10 ** n) / 10 ** n;
+
+/** 四元数 [w, x, y, z] 旋转向量。 */
+export function rotate(q, v) {
+  const [w, x, y, z] = q;
+  const t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])];
+  return [
+    v[0] + w * t[0] + (y * t[2] - z * t[1]),
+    v[1] + w * t[1] + (z * t[0] - x * t[2]),
+    v[2] + w * t[2] + (x * t[1] - y * t[0]),
+  ];
+}
+
+/** ---------- 包围盒 ---------- */
+
+/**
+ * 由快照变换 + 关卡配置里声明的本地包围盒，算世界坐标 8 角。
+ * bounds 三种写法：{ halfExtents:[hx,hy,hz] }、{ radius:r }（球，取立方包围盒）。
+ */
+export function worldCorners(object, bounds) {
+  const { location, rotationQuaternion: q, scale } = object;
+  const half =
+    bounds?.radius !== undefined
+      ? [bounds.radius, bounds.radius, bounds.radius]
+      : (bounds?.halfExtents ?? [0.5, 0.5, 0.5]);
+  const out = [];
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      for (const sz of [-1, 1]) {
+        const local = [sx * half[0] * scale[0], sy * half[1] * scale[1], sz * half[2] * scale[2]];
+        out.push(add(location, rotate(q, local)));
+      }
+  return out;
+}
+
+/** ---------- 投影与影子 ---------- */
+
+/** 世界点沿「灯 → 点」投到 z=planeZ；点与灯同高时返回 null。 */
+export function projectToPlane(point, lightPosition, planeZ = 0) {
+  const dz = lightPosition[2] - point[2];
+  if (Math.abs(dz) < 1e-6) return null;
+  const t = (lightPosition[2] - planeZ) / dz;
+  return [
+    lightPosition[0] + t * (point[0] - lightPosition[0]),
+    lightPosition[1] + t * (point[1] - lightPosition[1]),
+    planeZ,
+  ];
+}
+
+/** Andrew 单调链，返回逆时针凸包。 */
+export function convexHull(points) {
+  const pts = points
+    .map((p) => [p[0], p[1]])
+    .sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]));
+  if (pts.length < 3) return pts;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0)
+      lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i -= 1) {
+    while (
+      upper.length >= 2 &&
+      cross(upper[upper.length - 2], upper[upper.length - 1], pts[i]) <= 0
+    )
+      upper.pop();
+    upper.push(pts[i]);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+/** 几何影子多边形：包围盒 8 角投影后的凸包。 */
+export function shadowPolygon(object, bounds, lightPosition, planeZ = 0) {
+  const projected = worldCorners(object, bounds)
+    .map((c) => projectToPlane(c, lightPosition, planeZ))
+    .filter(Boolean);
+  return convexHull(projected);
+}
+
+/** 影子尖端：投影点中距物体底面中心最远者，与学生眼里的「影子最远点」一致。 */
+export function shadowTip(object, bounds, lightPosition, planeZ = 0) {
+  const base = [object.location[0], object.location[1]];
+  let best = null;
+  let bestD = -1;
+  for (const c of worldCorners(object, bounds)) {
+    const p = projectToPlane(c, lightPosition, planeZ);
+    if (!p) continue;
+    const d = Math.hypot(p[0] - base[0], p[1] - base[1]);
+    if (d > bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+export function polygonArea(poly) {
+  let a = 0;
+  for (let i = 0; i < poly.length; i += 1) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return Math.abs(a) / 2;
+}
+
+const cutX = (a, b, x) => [x, a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1])];
+const cutY = (a, b, y) => [a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]), y];
+
+/** Sutherland–Hodgman：凸多边形裁到轴对齐矩形。 */
+export function clipToRect(poly, rect) {
+  const [cx, cy] = rect.center;
+  const hw = rect.size[0] / 2;
+  const hh = rect.size[1] / 2;
+  const edges = [
+    { inside: (p) => p[0] >= cx - hw, cut: (a, b) => cutX(a, b, cx - hw) },
+    { inside: (p) => p[0] <= cx + hw, cut: (a, b) => cutX(a, b, cx + hw) },
+    { inside: (p) => p[1] >= cy - hh, cut: (a, b) => cutY(a, b, cy - hh) },
+    { inside: (p) => p[1] <= cy + hh, cut: (a, b) => cutY(a, b, cy + hh) },
+  ];
+  let out = poly.slice();
+  for (const edge of edges) {
+    const input = out;
+    out = [];
+    for (let i = 0; i < input.length; i += 1) {
+      const cur = input[i];
+      const prev = input[(i + input.length - 1) % input.length];
+      const curIn = edge.inside(cur);
+      const prevIn = edge.inside(prev);
+      if (curIn) {
+        if (!prevIn) out.push(edge.cut(prev, cur));
+        out.push(cur);
+      } else if (prevIn) {
+        out.push(edge.cut(prev, cur));
+      }
+    }
+    if (out.length === 0) return [];
+  }
+  return out;
+}
+
+/** 格子被影子盖住的比例（0–1）。这是学生看到的那件事。 */
+export function tileCoverage(object, bounds, lightPosition, rect, planeZ = 0) {
+  const shadow = shadowPolygon(object, bounds, lightPosition, planeZ);
+  if (shadow.length < 3) return 0;
+  const clipped = clipToRect(shadow, rect);
+  if (clipped.length < 3) return 0;
+  return clamp01(polygonArea(clipped) / (rect.size[0] * rect.size[1]));
+}
+
+/** ---------- 相机相对角度 ---------- */
+
+export function cameraBasis(camera) {
+  const q = camera.rotationQuaternion;
+  return {
+    forward: rotate(q, [0, 0, -1]),
+    right: rotate(q, [1, 0, 0]),
+    up: rotate(q, [0, 1, 0]),
+  };
+}
+
+/** 主光相对「相机 → 主体」轴的水平方位角（画面右为正）与仰角（度）。 */
+export function azimuthElevation(lightPosition, subjectPosition, camera) {
+  const { forward, right } = cameraBasis(camera);
+  const fh = norm([forward[0], forward[1], 0]);
+  const rh = norm([right[0], right[1], 0]);
+  const v = sub(lightPosition, subjectPosition);
+  const vh = [v[0], v[1], 0];
+  return {
+    azimuth: (Math.atan2(dot(vh, rh), -dot(vh, fh)) * 180) / Math.PI,
+    elevation: (Math.atan2(v[2], Math.hypot(vh[0], vh[1])) * 180) / Math.PI,
+  };
+}
+
+/** 球面可见受光面积占比：(1 + d·v) / 2，d 指向灯，v 指向相机。 */
+export function litRatio(subjectPosition, lightPosition, cameraPosition) {
+  const d = norm(sub(lightPosition, subjectPosition));
+  const v = norm(sub(cameraPosition, subjectPosition));
+  return clamp01((1 + dot(d, v)) / 2);
+}
+
+/** ---------- 取景：把静物投到画框上（「走进画室」「构图」） ---------- */
+
+const DEG = 180 / Math.PI;
+
+/**
+ * 把世界点投到相机画框，返回 [u, v]：左下角 (0,0)，右上角 (1,1)。
+ * 传感器适配取 Blender 默认 AUTO：横幅画面按传感器宽度定水平视角。
+ * 点在相机背后时返回 null。
+ */
+export function projectToFrame(point, camera, intrinsics) {
+  const { forward, right, up } = cameraBasis(camera);
+  const v = sub(point, camera.location);
+  const z = dot(v, forward);
+  if (z <= 1e-6) return null;
+  const k = intrinsics.lens / (intrinsics.sensorWidth / 2);
+  const x = (dot(v, right) / z) * k;
+  const y = (dot(v, up) / z) * k * intrinsics.aspect;
+  return [(x + 1) / 2, (y + 1) / 2];
+}
+
+/** 静物组在画框里的投影包围盒；任何角点在相机背后时 behind=true。 */
+export function subjectFrameBox(snapshot, scene, subjects, cameraId) {
+  const camera = snapshot.objects[cameraId];
+  const intrinsics = snapshot.cameras?.[cameraId];
+  if (!camera || !intrinsics) throw new Error(`快照缺少相机 ${cameraId} 的位姿或焦距`);
+  let minU = Infinity;
+  let minV = Infinity;
+  let maxU = -Infinity;
+  let maxV = -Infinity;
+  let behind = false;
+  for (const id of subjects) {
+    const obj = snapshot.objects[id];
+    if (!obj) throw new Error(`快照缺少对象 ${id}`);
+    for (const corner of worldCorners(obj, scene.objects[id]?.bounds)) {
+      const p = projectToFrame(corner, camera, intrinsics);
+      if (!p) {
+        behind = true;
+        continue;
+      }
+      minU = Math.min(minU, p[0]);
+      maxU = Math.max(maxU, p[0]);
+      minV = Math.min(minV, p[1]);
+      maxV = Math.max(maxV, p[1]);
+    }
+  }
+  return { minU, minV, maxU, maxV, behind };
+}
+
+/** 视口状态 → 眼睛位置与视线方向。Blender 视口：眼睛在 viewLocation 沿视图 +Z 退 viewDistance。 */
+export function viewEye(view) {
+  const back = rotate(view.viewRotation, [0, 0, view.viewDistance]);
+  return {
+    eye: add(view.viewLocation, back),
+    forward: rotate(view.viewRotation, [0, 0, -1]),
+  };
+}
+
+/** 静物组的重心：三个观察位置的方位都绕它算。 */
+export function subjectCentroid(snapshot, subjects) {
+  const c = [0, 0, 0];
+  for (const id of subjects) {
+    const l = need(snapshot, id).location;
+    c[0] += l[0] / subjects.length;
+    c[1] += l[1] / subjects.length;
+    c[2] += l[2] / subjects.length;
+  }
+  return c;
+}
+
+/** 三个观察位置绕静物的水平方位两两最小差（度）。 */
+export function viewsMinSeparation(views, centroid) {
+  const az = views.map((view) => {
+    const d = sub(viewEye(view).eye, centroid);
+    return Math.atan2(d[1], d[0]) * DEG;
+  });
+  let min = 360;
+  for (let i = 0; i < az.length; i++) {
+    for (let j = i + 1; j < az.length; j++) {
+      const diff = Math.abs(((az[i] - az[j] + 540) % 360) - 180);
+      min = Math.min(min, diff);
+    }
+  }
+  return views.length < 2 ? 0 : min;
+}
+
+/** 视线对准静物中心（偏角 ≤ maxOffAxis）的视图占比。 */
+export function viewsFramed(views, centroid, maxOffAxis) {
+  if (!views.length) return 0;
+  const ok = views.filter((view) => {
+    const { eye, forward } = viewEye(view);
+    const d = sub(centroid, eye);
+    const cos = dot(d, forward) / Math.hypot(...d);
+    return Math.acos(Math.min(1, Math.max(-1, cos))) * DEG <= maxOffAxis;
+  });
+  return ok.length / views.length;
+}
+
+/** 取景类可判分量；`views.*` 由学生「拍一张」的观察算，`frame.*` 由相机投影算。 */
+export function frameQuantity(name, term, ctx) {
+  const { snapshot, scene } = ctx;
+  const subjects = term.subjects ?? ["shape-cube", "shape-sphere"];
+  if (name.startsWith("views.")) {
+    const views = snapshot.views ?? [];
+    const centroid = subjectCentroid(snapshot, subjects);
+    if (name === "views.minSeparation") return viewsMinSeparation(views, centroid);
+    if (name === "views.framed") {
+      return views.length >= (term.minViews ?? 3)
+        ? viewsFramed(views, centroid, term.maxOffAxis ?? 20)
+        : 0;
+    }
+  }
+  const box = subjectFrameBox(snapshot, scene, subjects, term.camera ?? "camera-main");
+  if (box.behind) return name === "frame.marginMin" ? -1 : NaN;
+  const top = 1 - box.maxV;
+  const bottom = box.minV;
+  const left = box.minU;
+  const right = 1 - box.maxU;
+  switch (name) {
+    case "frame.fill":
+      return Math.max(0, box.maxU - box.minU) * Math.max(0, box.maxV - box.minV);
+    case "frame.balanceX":
+      return (box.minU + box.maxU) / 2 - 0.5;
+    case "frame.marginMin":
+      return Math.min(top, bottom, left, right);
+    case "frame.bottomMinusTop":
+      return bottom - top;
+    default:
+      throw new Error(`未知可判分量 ${name}`);
+  }
+}
+
+/** ---------- 可判分量的解析 ---------- */
+
+function need(snapshot, id) {
+  const o = snapshot.objects?.[id];
+  if (!o) throw new Error(`快照缺少对象 ${id}`);
+  return o;
+}
+
+function lightEnergy(snapshot, id) {
+  const fromLights = snapshot.lights?.[id]?.energy;
+  if (typeof fromLights === "number") return fromLights;
+  const inline = snapshot.objects?.[id]?.light?.energy;
+  if (typeof inline === "number") return inline;
+  throw new Error(`快照缺少 ${id} 的能量（lights.${id}.energy）`);
+}
+
+/**
+ * 把关卡与单元模板合成一份自足配置：模板给出包围盒与地面高度，
+ * 关卡给出可操作对象、判分项与覆盖值。
+ */
+export function resolveLevel(unit, level) {
+  return {
+    ...level,
+    scene: {
+      groundPlaneZ: unit.template.groundPlaneZ ?? 0,
+      objects: { ...unit.template.objects, ...(level.scene?.objects ?? {}) },
+      overrides: level.scene?.overrides ?? {},
+      overlays: level.scene?.overlays ?? [],
+    },
+    template: unit.template,
+  };
+}
+
+/**
+ * 把一组覆盖值（关卡 overrides 或参考解）应用到快照上，返回新快照。
+ * 覆盖值形如 { "fill-light": { light: { energy: 660 } }, "key-light": { location: [..] } }。
+ */
+export function applyPatch(snapshot, patch) {
+  const next = structuredClone(snapshot);
+  next.lights = next.lights ?? {};
+  for (const [id, changes] of Object.entries(patch ?? {})) {
+    // 取景类的两段整段替换：相机内参按相机 id 合并，「拍一张」的观察列表整段换掉。
+    if (id === "cameras") {
+      next.cameras = { ...(next.cameras ?? {}), ...(changes ?? {}) };
+      continue;
+    }
+    if (id === "views") {
+      next.views = changes ?? [];
+      continue;
+    }
+    const obj = (next.objects[id] = next.objects[id] ?? {
+      rotationQuaternion: [1, 0, 0, 0],
+      scale: [1, 1, 1],
+    });
+    for (const [key, value] of Object.entries(changes)) {
+      if (key === "light") {
+        next.lights[id] = { ...(next.lights[id] ?? {}), ...value };
+        obj.light = { ...(obj.light ?? {}), ...value };
+      } else {
+        obj[key] = value;
+      }
+    }
+  }
+  return next;
+}
+
+/**
+ * 把配置里的 quantity 名解析成数值。所有量都只由快照数值决定。
+ */
+export function quantity(name, term, ctx) {
+  // 取景类分量（走进画室、构图）单独一组，算法在 frameQuantity 里。
+  if (name.startsWith("views.") || name.startsWith("frame.")) {
+    return frameQuantity(name, term, ctx);
+  }
+  const { snapshot, scene } = ctx;
+  const bounds = (id) => scene.objects[id]?.bounds;
+  const planeZ = scene.groundPlaneZ ?? 0;
+  switch (name) {
+    case "shadowTip.x":
+    case "shadowTip.y": {
+      const obj = need(snapshot, term.object);
+      const tip = shadowTip(obj, bounds(term.object), need(snapshot, term.light).location, planeZ);
+      if (!tip) throw new Error("影子尖不存在：灯与角点同高");
+      return name.endsWith("x") ? tip[0] : tip[1];
+    }
+    case "shadowLength": {
+      const obj = need(snapshot, term.object);
+      const tip = shadowTip(obj, bounds(term.object), need(snapshot, term.light).location, planeZ);
+      return Math.hypot(tip[0] - obj.location[0], tip[1] - obj.location[1]);
+    }
+    case "key.azimuth":
+    case "key.elevation": {
+      const { azimuth, elevation } = azimuthElevation(
+        need(snapshot, term.light).location,
+        need(snapshot, term.subject).location,
+        need(snapshot, term.camera ?? "camera-main"),
+      );
+      return name.endsWith("azimuth") ? azimuth : elevation;
+    }
+    case "keyFillRatio":
+      return (
+        lightEnergy(snapshot, term.key ?? "key-light") /
+        lightEnergy(snapshot, term.fill ?? "fill-light")
+      );
+    case "sphereLit":
+      return litRatio(
+        need(snapshot, term.object).location,
+        need(snapshot, term.light).location,
+        need(snapshot, term.camera ?? "camera-main").location,
+      );
+    default:
+      throw new Error(`未知可判分量 ${name}`);
+  }
+}
+
+/** ---------- 计分 ---------- */
+
+/** 差距 d 经 full / zero 线性折算为 0–1 命中度。 */
+export function falloff(d, full, zero) {
+  if (d <= full) return 1;
+  if (d >= zero) return 0;
+  return clamp01(1 - (d - full) / (zero - full));
+}
+
+/**
+ * 单项差距。三种 kind：
+ *   coverage    格子被影子盖住的比例；d = 1 - 覆盖率
+ *   band        可判分量落在 [target-tol, target+tol] 内为满命中，超出后线性衰减
+ *   tipDistance 影子尖到定点（或矩形中心）的世界距离
+ */
+export function termDistance(term, ctx) {
+  switch (term.kind) {
+    case "coverage": {
+      const cov = tileCoverage(
+        need(ctx.snapshot, term.object),
+        ctx.scene.objects[term.object]?.bounds,
+        need(ctx.snapshot, term.light).location,
+        term.rect,
+        ctx.scene.groundPlaneZ ?? 0,
+      );
+      return { d: 1 - cov, value: round(cov) };
+    }
+    case "band": {
+      const v = quantity(term.quantity, term, ctx);
+      const dev =
+        term.scale === "log2" ? Math.abs(Math.log2(v / term.target)) : Math.abs(v - term.target);
+      return { d: Math.max(0, dev - (term.tol ?? 0)), value: round(v) };
+    }
+    case "atLeast": {
+      // 至少 min 才满命中：低于 min 的缺口就是差距（取景类）。
+      const v = quantity(term.quantity, term, ctx);
+      return { d: Math.max(0, term.min - v), value: round(v) };
+    }
+    case "tipDistance": {
+      const tip = shadowTip(
+        need(ctx.snapshot, term.object),
+        ctx.scene.objects[term.object]?.bounds,
+        need(ctx.snapshot, term.light).location,
+        ctx.scene.groundPlaneZ ?? 0,
+      );
+      return {
+        d: Math.hypot(tip[0] - term.point[0], tip[1] - term.point[1]),
+        value: [round(tip[0], 2), round(tip[1], 2)],
+      };
+    }
+    default:
+      throw new Error(`未知判分项 ${term.kind}`);
+  }
+}
+
+/** 单关判分。 */
+export function scoreLevel(level, snapshot) {
+  const ctx = { snapshot, scene: level.scene };
+  const terms = level.scoring.terms.map((term) => {
+    const { d, value } = termDistance(term, ctx);
+    const hit = falloff(d, term.full ?? 0, term.zero ?? 1);
+    return {
+      id: term.id,
+      kind: term.kind,
+      weight: term.weight,
+      hard: Boolean(term.hard),
+      value,
+      distance: round(d),
+      hit: round(hit, 4),
+    };
+  });
+  const wsum = terms.reduce((s, t) => s + t.weight, 0);
+  const total = terms.reduce((s, t) => s + t.weight * t.hit, 0) / wsum;
+  const floor = level.scoring.hardFloor ?? 0.6;
+  const hardOk = terms.every((t) => !t.hard || t.hit >= floor);
+  const passed = total >= level.scoring.passScore && hardOk;
+  const stars = passed ? level.scoring.stars.filter((s) => total >= s.minScore).length : 0;
+  return { levelId: level.id, score: round(total, 4), passed, hardOk, stars, terms };
+}
+
+/** ---------- 自检 ---------- */
+
+const BASE = {
+  objects: {
+    "camera-main": {
+      location: [1.3, -9.4, 4.3],
+      rotationQuaternion: [0.82169, 0.56479, 0.0433, 0.063],
+      scale: [1, 1, 1],
+    },
+    "shape-cube": {
+      location: [-2, 0.7, 0.8],
+      rotationQuaternion: [1, 0, 0, 0],
+      scale: [0.8, 0.8, 0.8],
+    },
+    "shape-sphere": {
+      location: [0.55, 0.15, 1.0],
+      rotationQuaternion: [1, 0, 0, 0],
+      scale: [1, 1, 1],
+    },
+    "key-light": {
+      location: [-3, -3.2, 4.9],
+      rotationQuaternion: [0.85942, 0.3552, -0.14046, -0.33986],
+      scale: [1, 1, 1],
+      light: { energy: 1320, size: 1.2 },
+    },
+    "fill-light": {
+      location: [2, -2, 4.8],
+      rotationQuaternion: [0.89133, 0.24308, 0.10069, 0.3692],
+      scale: [1, 1, 1],
+      light: { energy: 130, size: 4 },
+    },
+  },
+};
+
+function selfTest() {
+  const failures = [];
+  const check = (name, cond, detail) => {
+    if (!cond) failures.push(`${name} → ${detail}`);
+  };
+
+  // 投影：立方体底面角点投影后不动；顶面角点按 t 放大
+  const p0 = projectToPlane([-2.8, -0.1, 0], [-3, -3.2, 4.9]);
+  check(
+    "底面角点不动",
+    Math.abs(p0[0] + 2.8) < 1e-9 && Math.abs(p0[1] + 0.1) < 1e-9,
+    JSON.stringify(p0),
+  );
+  const p1 = projectToPlane([-2.8, -0.1, 1.6], [-3, -3.2, 4.9]);
+  const t = 4.9 / (4.9 - 1.6);
+  check(
+    "顶面角点按 t 投影",
+    Math.abs(p1[0] - (-3 + t * 0.2)) < 1e-9 && Math.abs(p1[1] - (-3.2 + t * 3.1)) < 1e-9,
+    JSON.stringify(p1),
+  );
+
+  // 影子多边形面积应大于等于底面投影面积
+  const poly = shadowPolygon(
+    BASE.objects["shape-cube"],
+    { halfExtents: [1, 1, 1] },
+    [-3, -3.2, 4.9],
+  );
+  check("影子多边形顶点数 ≥ 4", poly.length >= 4, String(poly.length));
+  check("影子面积 > 底面", polygonArea(poly) > 1.6 * 1.6, String(polygonArea(poly)));
+
+  // 覆盖率：整块影子里的格子应满分，远处格子应 0
+  const inside = tileCoverage(
+    BASE.objects["shape-cube"],
+    { halfExtents: [1, 1, 1] },
+    [-3, -3.2, 4.9],
+    {
+      center: [-1.0, 2.4],
+      size: [1.0, 0.9],
+    },
+  );
+  check("格子在影子内 cover=1", Math.abs(inside - 1) < 1e-9, String(inside));
+  const outside = tileCoverage(
+    BASE.objects["shape-cube"],
+    { halfExtents: [1, 1, 1] },
+    [-3, -3.2, 4.9],
+    {
+      center: [3.0, -1.0],
+      size: [1.0, 1.0],
+    },
+  );
+  check("格子在影子外 cover=0", outside === 0, String(outside));
+
+  // 方位角：出厂状态主光在画面左侧
+  const base = { ...BASE, objects: { ...BASE.objects } };
+  const az = azimuthElevation(
+    base.objects["key-light"].location,
+    base.objects["shape-cube"].location,
+    base.objects["camera-main"],
+  );
+  check("出厂方位角为负（画面左）", az.azimuth < 0 && az.azimuth > -30, JSON.stringify(az));
+  check("出厂仰角约 45°", Math.abs(az.elevation - 45.5) < 1, JSON.stringify(az));
+
+  // 受光比例：灯与相机同向时为 1
+  const front = litRatio([0, 0, 1], [0.01, 0.01, 30], [0, 0, 10]);
+  check("正面受光接近 1", front > 0.99, String(front));
+  const back = litRatio([0, 0, 1], [0, 0, -30], [0, 0, 10]);
+  check("背面受光接近 0", back < 0.01, String(back));
+
+  // 归一化与裁剪：影子裁到格子后面积不超过格子
+  const clipped = clipToRect(poly, { center: [-1.0, 2.4], size: [1.0, 0.9] });
+  check(
+    "裁剪面积 ≤ 格子面积",
+    polygonArea(clipped) <= 1.0 * 0.9 + 1e-9,
+    String(polygonArea(clipped)),
+  );
+
+  if (failures.length > 0) {
+    console.error(`自检失败 ${failures.length} 项：`);
+    for (const f of failures) console.error("  -", f);
+    process.exitCode = 1;
+  } else {
+    console.log("自检通过：8 项几何与判分断言");
+  }
+}
+
+const { fileURLToPath } = await import("node:url");
+const { resolve } = await import("node:path");
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const args = isMain ? process.argv.slice(2) : [];
+if (args[0] === "--self-test") {
+  selfTest();
+} else if (args.length === 2) {
+  const { readFileSync } = await import("node:fs");
+  const levels = JSON.parse(readFileSync(args[0], "utf8"));
+  const snapshot = JSON.parse(readFileSync(args[1], "utf8"));
+  for (const level of levels.levels) {
+    const r = scoreLevel(level, snapshot);
+    console.log(`${level.id.padEnd(22)} score=${r.score} passed=${r.passed} stars=${r.stars}`);
+    for (const t of r.terms)
+      console.log(`   ${t.id.padEnd(14)} hit=${t.hit} value=${JSON.stringify(t.value)}`);
+  }
+}

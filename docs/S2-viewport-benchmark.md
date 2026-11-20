@@ -63,3 +63,17 @@ pnpm --filter @sketch/viewport spike:measure -- ../../docs/spikes/s2-1080p.jpg
 ```
 
 脚本要求本机装有 Chrome；无 Chrome 时改用 `channel: "msedge"` 或此前手动安装的 Playwright Chromium。
+
+## P0-13 · React 19 栈复测
+
+本机有头 Chrome 157.0.8103.78，RTX 2070／ANGLE D3D11，1920×1080。React 19.3.1、three 0.187.0、r3f 9.8.2、drei 10.7.9。冻结锁安装和检查通过，pnpm why -r react three 各检出 1 个版本。
+
+| 场景          | mean fps | p95 ms | 采样帧 | 当前 draw calls |
+| ------------- | -------: | -----: | -----: | --------------: |
+| meshesHigh    |    59.95 |   16.8 |    240 |             801 |
+| instancesHigh |    59.90 |   17.1 |    240 |              13 |
+| demandHigh    |    59.95 |   16.8 |    241 |              13 |
+| demandLow     |    59.95 |   16.9 |    240 |              13 |
+| demandIdle    |        — |      — |      0 |               0 |
+
+three 0.170 在阴影渲染后清零计数，0.187 在阴影渲染前清零。两代调用数需按不同统计范围解读。本机动态帧率贴近垂直同步上限，仍无集显验收。十形体、三类灯和阴影画廊实测无页面异常，实际截图保存在 Sage 的 P0-13 测试记录。
