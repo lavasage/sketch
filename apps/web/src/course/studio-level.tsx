@@ -23,7 +23,12 @@ import {
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
 import { PracticeGuide } from "./practice-guide";
-import { type GuideLevel, type ScoreReport } from "./practice-score";
+import {
+  readLevelIntent,
+  scorePractice,
+  type GuideLevel,
+  type ScoreReport,
+} from "./practice-score";
 import { recordScoreEvidence } from "./knowledge";
 import { ToolHintList } from "./tool-tray";
 
@@ -419,22 +424,23 @@ export function StudioLevel({
 
   async function checkComposition() {
     if (!level || !attempt) return;
-    if (guard("read_scene")) return;
-    setPending("capturing");
-    patch({ error: "", notice: "" });
     try {
-      const commandId = crypto.randomUUID();
-      await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
-        type: "read_scene",
-        commandId,
+      const intentIds = readLevelIntent(level.id)?.ids ?? [];
+      const roles = (
+        level.setup as { objects?: Array<{ role: string }> } | undefined
+      )?.objects?.map((item) => item.role);
+      const { snapshot, commandId } = await readScene({
+        intentIds,
+        ...(roles ? { ghostRoles: roles } : {}),
       });
-      const receipt = await waitForReceipt(attempt.attemptId, commandId);
-      if (receipt.state !== "succeeded") throw receiptError(receipt.error);
-      const snapshot = receipt.result?.snapshot;
-      if (!snapshot) throw new Error("回执里没有相机快照。请更新课堂插件后再检查。");
-      const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
-      const result = scoreFrameLevel(configured, snapshot);
-      // 构图判这一眼取景：用这次 read_scene 的回执作证据标识，重复检查不重复记录。
+      const catalog = level.id === "composition-00-place" ? placeDoc : studioDoc;
+      const result = scorePractice(
+        level as unknown as GuideLevel,
+        snapshot,
+        attempt.initialSnapshot,
+        intentIds,
+        catalog,
+      );
       recordScoreEvidence({
         lessonId: level.id,
         attemptId: attempt.attemptId,
@@ -444,8 +450,6 @@ export function StudioLevel({
       });
       setBlock(undefined);
       patch({
-        snapshot,
-        grade: result,
         error: "",
         notice: result.passed
           ? `过关：${feedbackFor(level, result.score)}`
@@ -681,27 +685,29 @@ export function StudioLevel({
                     {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
                   </button>
                 </>
-              ) : (
+              ) : guided ? null : (
                 <p>在 Blender 里取好景，再检查当前画面。</p>
               )}
-              <button
-                type="button"
-                className="course-primary"
-                disabled={
-                  pending !== undefined ||
-                  (walkAround && state.captures.length === 0) ||
-                  gate !== undefined
-                }
-                title={
-                  gate?.title ??
-                  (walkAround && state.captures.length === 0
-                    ? "先在 Blender 里拍下第 1 张观察位置"
-                    : undefined)
-                }
-                onClick={() => void check()}
-              >
-                {walkAround ? "检查画面" : "检查取景"}
-              </button>
+              {!guided && (
+                <button
+                  type="button"
+                  className="course-primary"
+                  disabled={
+                    pending !== undefined ||
+                    (walkAround && state.captures.length === 0) ||
+                    gate !== undefined
+                  }
+                  title={
+                    gate?.title ??
+                    (walkAround && state.captures.length === 0
+                      ? "先在 Blender 里拍下第 1 张观察位置"
+                      : undefined)
+                  }
+                  onClick={() => void check()}
+                >
+                  {walkAround ? "检查画面" : "检查取景"}
+                </button>
+              )}
               <button
                 type="button"
                 className="course-secondary"

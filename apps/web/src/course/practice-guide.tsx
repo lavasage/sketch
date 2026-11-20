@@ -85,7 +85,10 @@ export function PracticeGuide({
         ...(level.setup || step?.ghost ? { ghostRoles } : {}),
       });
       if (kind === "setup" || steps.length > 0) {
-        const report = inspectSetup(level.setup, read.snapshot);
+        const report = inspectSetup(level.setup, read.snapshot, {
+          ...(roles ? { roles } : {}),
+          ...(step?.setupFields ? { fields: step.setupFields } : {}),
+        });
         setSetupReport(report);
       }
       if (kind === "score" && level.scoring?.terms?.length) {

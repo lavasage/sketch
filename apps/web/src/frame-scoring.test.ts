@@ -33,7 +33,8 @@ const doc = studioDoc as unknown as {
 };
 
 describe("P0-36 取景判分 · 网页口径与参考实现一致", () => {
-  for (const raw of doc.levels) {
+  // 构图已改成学生摆放加意图，不走这套固定几何体。只留走进画室的多视角。
+  for (const raw of doc.levels.filter((level) => level.id === "studio-01-walk-around")) {
     it(`${raw.id}: 起点不过、参考解三星、扰动掉星`, () => {
       const level = resolveFrameLevel(doc as never, raw);
       const start = scoreFrameLevel(level, applyFramePatch(base, raw.start));

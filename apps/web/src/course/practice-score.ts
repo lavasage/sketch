@@ -154,8 +154,12 @@ export function applyIntent<
   };
 }
 
-export function inspectSetup(setup: GuideLevel["setup"], snapshot: unknown): SetupReport {
-  return checkSetup(setup ?? {}, snapshot) as SetupReport;
+export function inspectSetup(
+  setup: GuideLevel["setup"],
+  snapshot: unknown,
+  options?: { roles?: readonly string[]; fields?: readonly string[] },
+): SetupReport {
+  return checkSetup(setup ?? {}, snapshot, options) as SetupReport;
 }
 
 export function scorePractice(
