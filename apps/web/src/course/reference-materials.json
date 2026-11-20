@@ -1,0 +1,56 @@
+{
+  "LGT-03": {
+    "image": "lgt-03.png"
+  },
+  "LGT-04": {
+    "image": "lgt-04.png"
+  },
+  "LGT-08": {
+    "image": "lgt-08.png"
+  },
+  "LGT-09": {
+    "image": "lgt-09.png"
+  },
+  "LGT-10": {
+    "image": "lgt-10.png"
+  },
+  "LGT-11": {
+    "image": "lgt-11.png"
+  },
+  "LGT-13": {
+    "image": "lgt-13.png"
+  },
+  "CMP-01": {
+    "image": "cmp-01-web.jpg"
+  },
+  "CMP-02": {
+    "image": "cmp-02-web.jpg"
+  },
+  "CMP-03": {
+    "image": "cmp-03-web.jpg"
+  },
+  "VIEW-01": {
+    "image": "view-01-web.jpg"
+  },
+  "PER-01": {
+    "image": "per-01-web.jpg"
+  },
+  "PER-02": {
+    "image": "per-02-web.jpg"
+  },
+  "PER-03": {
+    "image": "per-03-web.jpg"
+  },
+  "STR-01": {
+    "image": "str-01-web.jpg"
+  },
+  "SPC-01": {
+    "image": "spc-01-web.jpg"
+  },
+  "SPC-02": {
+    "image": "spc-02-web.jpg"
+  },
+  "PRC-01": {
+    "image": "prc-01-web.jpg"
+  }
+}

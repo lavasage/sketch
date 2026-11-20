@@ -22,12 +22,12 @@ type Lecture = {
 const bull = {
   image: "image29.jpeg",
   alt: "毕加索公牛版画习作中不同程度的形体简化",
-  credit: "毕加索《公牛图》系列 · 第 12 页",
+  credit: "毕加索《公牛图》系列",
 };
 const pearl = {
   image: "image32.jpeg",
   alt: "维梅尔《戴珍珠耳环的少女》中的耳环与衣料",
-  credit: "维梅尔《戴珍珠耳环的少女》 · 第 14 页",
+  credit: "维梅尔《戴珍珠耳环的少女》",
 };
 
 export const sketchLecture: Record<LessonId, Lecture> = {
@@ -66,21 +66,21 @@ export const sketchLecture: Record<LessonId, Lecture> = {
         label: "一点透视",
         image: "image21.png",
         alt: "一点透视中沿深度方向收拢的平行边",
-        credit: "透视示意 · 第 8 页",
+        credit: "透视示意",
         cue: "观察沿纵深伸出去的一组线。画面中的这组线朝同一个消失点收拢。",
       },
       {
         label: "两点透视",
         image: "image22.png",
         alt: "两组水平边分别汇向左右消失点的方体图",
-        credit: "透视示意 · 第 8 页",
+        credit: "透视示意",
         cue: "从方体转角看过去。把左右两组水平边分别延长，找两个消失点。",
       },
       {
         label: "三点透视",
         image: "image23.png",
         alt: "三点透视中竖边也出现汇聚的示例",
-        credit: "透视示意 · 第 9 页",
+        credit: "透视示意",
         cue: "抬头或低头观察时，再追踪竖直边。第三个方向也在画面里收拢。",
       },
     ],
@@ -101,14 +101,14 @@ export const sketchLecture: Record<LessonId, Lecture> = {
         label: "伦勃朗",
         image: "image27.webp",
         alt: "伦勃朗作品中的亮面、轮廓与大面积暗部",
-        credit: "伦勃朗明暗案例 · 第 11 页",
+        credit: "伦勃朗明暗案例",
         cue: "找最亮的面和紧挨着它的暗部。注意暗部并未抹去人物的整体轮廓。",
       },
       {
         label: "丢勒《枕头习作》",
         image: "image28.webp",
         alt: "丢勒的枕头习作展示布料折叠和柔和的明暗",
-        credit: "丢勒《枕头习作》 · 第 11 页",
+        credit: "丢勒《枕头习作》",
         cue: "沿一条褶皱看明暗如何转折。即使对比柔和，转折仍然能交代凹凸。",
       },
     ],
