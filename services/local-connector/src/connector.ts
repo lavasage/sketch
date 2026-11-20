@@ -108,6 +108,7 @@ const LEGACY_SESSION_KEY = "legacy";
 /** 课程页当前用到的四份练习；v1 协议只对光影课开口。 */
 const knownLessons = new Set(["volume", "perspective", "light", "material"]);
 const shadowTileTemplate = "light-01-shadow-tile";
+const studioRoomSample = "p048-composition-sample";
 
 type UnitName = "light" | "studio" | "composition";
 
@@ -147,6 +148,11 @@ const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: 
     template: "unit-composition-where",
     unit: "composition",
     slot: "composition-02-where",
+  },
+  [studioRoomSample]: {
+    template: "studio-room-composition-sample",
+    unit: "composition",
+    slot: studioRoomSample,
   },
 };
 
@@ -826,21 +832,32 @@ export class Connector {
     }
 
     if (segments[0] === "answers" && segments.length <= 2) {
-      // 「看」的作答（P0-25）：只有一条写入口和一条读出口，题目 ID 就是去重键。
       if (method === "POST" && segments.length === 1) {
         const answer = parseAnswerBody(await this.readBody(request));
-        const unitId = answer.unitId ?? answer.questionId.split(":")[0] ?? "";
-        const record: AnswerRecord = {
-          questionId: answer.questionId,
-          unitId,
-          choice: answer.choice,
-          answer: answer.answer,
-          passed: answer.choice === answer.answer,
-          answeredAt: iso(this.hooks.now()),
-        };
-        await this.store.mutate((next) => {
-          if (!next.answers) next.answers = {};
-          next.answers[record.questionId] = record;
+        const record = await this.store.mutate((next): AnswerRecord => {
+          const previous = next.answers[answer.questionId];
+          if (previous) {
+            if ((previous.kind ?? "look") !== answer.kind) {
+              fail(409, "request_conflict", "该题号已有另一种作答记录。");
+            }
+            if (previous.kind !== "reflect" || answer.kind !== "reflect") return previous;
+            if (
+              previous.text === answer.text &&
+              previous.selfCheck.length === answer.selfCheck.length &&
+              previous.selfCheck.every((item, index) => item === answer.selfCheck[index])
+            ) {
+              return previous;
+            }
+            next.reflectionHistory ??= {};
+            (next.reflectionHistory[answer.questionId] ??= []).push(previous);
+          }
+          const common = { answeredAt: iso(this.hooks.now()) };
+          const current =
+            "answer" in answer
+              ? { ...answer, ...common, passed: answer.choice === answer.answer }
+              : { ...answer, ...common };
+          next.answers[answer.questionId] = current;
+          return current;
         });
         this.sendJson(response, 200, this.answerView(record));
         await this.touchSession(sessionId);
@@ -848,23 +865,31 @@ export class Connector {
       }
 
       if (method === "GET") {
-        const answers = Object.values(this.store.read().answers ?? {});
+        const state = this.store.read();
         if (segments.length === 2) {
           const questionId = decodeURIComponent(segments[1] ?? "");
-          const found = answers.find((item) => item.questionId === questionId);
+          const found = Object.hasOwn(state.answers, questionId)
+            ? state.answers[questionId]
+            : undefined;
           if (!found) fail(404, "answer_not_found", "这道题还没有作答记录。");
-          this.sendJson(response, 200, this.answerView(found));
+          const view = this.answerView(found);
+          this.sendJson(
+            response,
+            200,
+            url.searchParams.get("history") === "true"
+              ? { answers: [...(state.reflectionHistory?.[questionId] ?? []), view] }
+              : view,
+          );
           await this.touchSession(sessionId);
           return;
         }
+        const answers = Object.values(state.answers).map((item) => this.answerView(item));
         const unitId = url.searchParams.get("unitId");
         const filtered =
           unitId === null ? answers : answers.filter((item) => item.unitId === unitId);
         this.sendJson(response, 200, {
           ...(unitId === null ? {} : { unitId }),
-          answers: filtered
-            .sort((left, right) => right.answeredAt.localeCompare(left.answeredAt))
-            .map((item) => this.answerView(item)),
+          answers: filtered.sort((left, right) => right.answeredAt.localeCompare(left.answeredAt)),
         });
         await this.touchSession(sessionId);
         return;
@@ -874,15 +899,11 @@ export class Connector {
     fail(404, "invalid_request", "没有这个接口。");
   }
 
-  /** 一条作答记录的对外视图：字段与落库一致，`passed` 由连接器算好。 */
-  private answerView(record: AnswerRecord): Record<string, unknown> {
+  private answerView(record: AnswerRecord) {
     return {
-      questionId: record.questionId,
-      unitId: record.unitId,
-      choice: record.choice,
-      answer: record.answer,
-      passed: record.passed,
-      answeredAt: record.answeredAt,
+      ...record,
+      kind: record.kind ?? "look",
+      unitId: record.questionId.split(":")[0] ?? record.unitId,
     };
   }
 
@@ -1903,6 +1924,16 @@ export class Connector {
     // 会把学生支到错的方向（练习其实已经开着，只是没选窗口）。
     // 开练也走这里：待选、掉线直接拒绝，不排队、不拉起另一扇窗口。
     this.assertDispatchTarget(type);
+    if (attempt.lessonId === studioRoomSample) {
+      const addonVersion = this.targetAddonVersion();
+      if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, "0.2.8") < 0) {
+        fail(
+          409,
+          "extension_outdated",
+          "这份画室样例需要插件 0.2.8 或更新版本。请升级后重新接入。",
+        );
+      }
+    }
 
     const state = this.attemptState(attempt);
     if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");

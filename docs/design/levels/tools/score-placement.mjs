@@ -1,0 +1,183 @@
+/** 参数摆放与微调的数值检查，与取景判分共用世界坐标。 */
+
+export const DEGREES = 180 / Math.PI;
+const AXES = ["x", "y", "z"];
+const EPSILON = 1e-7;
+const DEFAULT_TOLERANCE = { location: 0.05, dimensions: 0.05, rotationDeg: 2, lens: 0.1 };
+
+export function fromEulerDeg([x, y, z]) {
+  const [cx, cy, cz] = [x, y, z].map((angle) => Math.cos(angle / (2 * DEGREES)));
+  const [sx, sy, sz] = [x, y, z].map((angle) => Math.sin(angle / (2 * DEGREES)));
+  return [
+    cx * cy * cz + sx * sy * sz,
+    sx * cy * cz - cx * sy * sz,
+    cx * sy * cz + sx * cy * sz,
+    cx * cy * sz - sx * sy * cz,
+  ];
+}
+
+function toEulerDeg([w, x, y, z]) {
+  return [
+    Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)) * DEGREES,
+    Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x)))) * DEGREES,
+    Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * DEGREES,
+  ];
+}
+
+function rotationDistance(a, b) {
+  const cos = Math.abs(a.reduce((sum, component, axis) => sum + component * b[axis], 0));
+  return 2 * Math.acos(Math.min(1, cos / (Math.hypot(...a) * Math.hypot(...b)))) * DEGREES;
+}
+
+export function snapshotObject(snapshot, role) {
+  const added = snapshot.added?.find((object) => object.role === role);
+  if (added)
+    return { ...added, scale: [1, 1, 1], rotationQuaternion: fromEulerDeg(added.rotationDeg) };
+  return snapshot.objects?.[role];
+}
+
+function setupParameters(setup) {
+  return [
+    ...(setup.objects ?? []),
+    ...(setup.camera ? [{ ...setup.camera, role: "camera-main" }] : []),
+    ...(setup.light ? [{ ...setup.light, role: "key-light" }] : []),
+  ];
+}
+
+function compare(row) {
+  const { field, value, target, tolerance } = row;
+  const difference = value === null ? null : value - target;
+  const delta =
+    field === "rotationDeg" && difference !== null
+      ? ((((difference + 180) % 360) + 360) % 360) - 180
+      : difference;
+  return { ...row, delta, ok: delta !== null && Math.abs(delta) <= tolerance + EPSILON };
+}
+
+/** 每个轴独立比较，delta 带方向，缺值用 null。 */
+export function checkSetup(setup, snapshot) {
+  const items = [];
+  for (const target of setupParameters(setup ?? {})) {
+    const { role } = target;
+    const actual = snapshotObject(snapshot, role);
+    if (target.primitive && target.primitive !== actual?.primitive) {
+      items.push({
+        role,
+        field: "primitive",
+        value: actual?.primitive ?? null,
+        target: target.primitive,
+        ok: false,
+      });
+    }
+    for (const field of ["location", "dimensions", "rotationDeg"]) {
+      if (!target[field]) continue;
+      const values =
+        field === "rotationDeg" && actual?.rotationQuaternion
+          ? (actual.rotationDeg ?? toEulerDeg(actual.rotationQuaternion))
+          : actual?.[field];
+      const tolerance = target.tolerance?.[field] ?? DEFAULT_TOLERANCE[field];
+      for (const [index, axis] of AXES.entries()) {
+        items.push(
+          compare({
+            role,
+            field,
+            axis,
+            value: values?.[index] ?? null,
+            target: target[field][index],
+            tolerance,
+          }),
+        );
+      }
+    }
+    if (target.lens !== undefined) {
+      items.push(
+        compare({
+          role,
+          field: "lens",
+          value: snapshot.cameras?.[role]?.lens ?? null,
+          target: target.lens,
+          tolerance: target.tolerance?.lens ?? DEFAULT_TOLERANCE.lens,
+        }),
+      );
+    }
+  }
+  return { passed: items.every((item) => item.ok), items };
+}
+
+/** 微调的中心取摆放目标。未给目标的相机或灯光位姿取尝试的初始快照。 */
+export function checkAdjust(level, snapshot, initialSnapshot) {
+  const targets = new Map(
+    setupParameters(level.setup ?? {}).map((target) => [target.role, target]),
+  );
+  const issues = [];
+  const operable = level.adjust?.operable;
+  if (operable) {
+    for (const item of checkSetup(level.setup, snapshot).items) {
+      if (item.ok || operable.includes(item.role)) continue;
+      issues.push({
+        role: item.role,
+        field: item.field,
+        ...(item.axis ? { axis: item.axis } : {}),
+        code: item.value === null ? "object_missing" : "not_operable",
+        value: item.value,
+        target: item.target,
+        delta: item.delta,
+      });
+    }
+  }
+  for (const [role, limit] of Object.entries(level.adjust?.limits ?? {})) {
+    const current = snapshotObject(snapshot, role);
+    if (!current) {
+      issues.push({ role, code: "object_missing" });
+      continue;
+    }
+    const target = targets.get(role);
+    const initial = initialSnapshot && snapshotObject(initialSnapshot, role);
+    function compareLimit(field, value, max, min = 0) {
+      if (value === undefined || !Number.isFinite(value)) {
+        issues.push({ role, field, code: "baseline_missing" });
+      } else if (value > max + EPSILON || value < min - EPSILON) {
+        issues.push({
+          role,
+          field,
+          code: "out_of_range",
+          value,
+          min,
+          max,
+          direction: value < min ? "low" : "high",
+        });
+      }
+    }
+    if (limit.maxOffset !== undefined) {
+      const center = target?.location ?? initial?.location;
+      compareLimit(
+        "maxOffset",
+        center && Math.hypot(...center.map((value, i) => current.location[i] - value)),
+        limit.maxOffset,
+      );
+    }
+    if (limit.rotateDeg !== undefined) {
+      const rotation = target?.rotationDeg
+        ? fromEulerDeg(target.rotationDeg)
+        : initial?.rotationQuaternion;
+      compareLimit(
+        "rotateDeg",
+        rotation && rotationDistance(rotation, current.rotationQuaternion),
+        limit.rotateDeg,
+      );
+    }
+    if (limit.maxDimensionDelta !== undefined) {
+      const size = target?.dimensions ?? initial?.dimensions;
+      compareLimit(
+        "maxDimensionDelta",
+        size &&
+          current.dimensions &&
+          Math.max(...size.map((value, i) => Math.abs(current.dimensions[i] - value))),
+        limit.maxDimensionDelta,
+      );
+    }
+    if (limit.lens)
+      compareLimit("lens", snapshot.cameras?.[role]?.lens, limit.lens[1], limit.lens[0]);
+  }
+  return { passed: issues.length === 0, issues };
+}

@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkAdjust, checkSetup, quantity, scoreLevel } from "./score.mjs";
+import { fromEulerDeg } from "./score-placement.mjs";
+
+const added = (role, primitive, location, dimensions, rotationDeg = [0, 0, 0]) => ({
+  name: role,
+  role,
+  primitive,
+  location,
+  dimensions,
+  rotationDeg,
+});
+const camera = {
+  location: [0, -8, 2],
+  rotationQuaternion: fromEulerDeg([90, 0, 0]),
+  scale: [1, 1, 1],
+};
+const objects = [
+  added("cube", "cube", [0, 0, 2], [2, 2, 2]),
+  added("sphere", "uv_sphere", [0, -2, 2], [2, 2, 2]),
+  added("cylinder", "cylinder", [0, 0, 4], [1, 1, 2]),
+];
+const scene = { objects: {} };
+const snapshot = () => ({
+  objects: { "camera-main": structuredClone(camera) },
+  cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+  added: structuredClone(objects),
+});
+const read = (name, term, current = snapshot()) =>
+  quantity(name, term, { snapshot: current, scene });
+const near = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`);
+
+test("frame.overlap 检查全部遮挡与分开", () => {
+  const term = { of: ["sphere", "cube"] };
+  near(read("frame.overlap", term), 1);
+  const current = snapshot();
+  current.added[1].location[0] = 4;
+  near(read("frame.overlap", term, current), 0);
+});
+
+test("depth.order 按相机深度检查近、远", () => {
+  assert.equal(read("depth.order", { of: ["sphere", "cube"] }), 1);
+  assert.equal(read("depth.order", { of: ["cube", "sphere"] }), 0);
+});
+
+test("view.faceAngle 区分正对和转过 45°", () => {
+  const term = { object: "cube" };
+  near(read("view.faceAngle", term), 0);
+  const current = snapshot();
+  current.added[0].rotationDeg[2] = 45;
+  near(read("view.faceAngle", term, current), 45);
+});
+
+test("camera.pitch 量出水平和俯拍 30°", () => {
+  near(read("camera.pitch", {}), 0);
+  const current = snapshot();
+  current.objects["camera-main"].rotationQuaternion = fromEulerDeg([60, 0, 0]);
+  near(read("camera.pitch", {}, current), 30);
+});
+
+test("pair.contact 量出上下两面接实和悬空", () => {
+  const term = { of: ["cylinder", "cube"] };
+  near(read("pair.contact", term), 0);
+  const current = snapshot();
+  current.added[2].location[2] += 0.2;
+  near(read("pair.contact", term, current), 0.2);
+});
+
+test("pair.axisAligned 量出两形体的中心轴偏移", () => {
+  const term = { of: ["cylinder", "cube"] };
+  near(read("pair.axisAligned", term), 0);
+  const current = snapshot();
+  current.added[2].location[0] += 0.2;
+  near(read("pair.axisAligned", term, current), 0.2);
+});
+
+test("object.proportion 用应用缩放后的局部轴尺寸", () => {
+  near(read("object.proportion", { object: "cylinder" }), 2);
+  near(read("object.proportion", { object: "cylinder", axes: ["x", "z"] }), 0.5);
+});
+
+test("摆放逐轴检查容差和缺少对象，角度跨 360° 不误报", () => {
+  const setup = { objects, camera: { lens: 35 } };
+  const current = snapshot();
+  current.added[0].rotationDeg[2] = 359;
+  current.added[1].location[0] = 0.05;
+  assert.equal(checkSetup(setup, current).passed, true);
+  current.added[1].dimensions[0] += 0.4;
+  current.added.pop();
+  const result = checkSetup(setup, current);
+  assert.equal(result.passed, false);
+  const wrongSize = result.items.find((item) => item.role === "sphere" && !item.ok);
+  assert.equal(wrongSize.axis, "x");
+  near(wrongSize.delta, 0.4);
+  assert.ok(result.items.some((item) => item.role === "cylinder" && item.value === null));
+});
+
+test("越界只给相关分项零分，范围内保留偏小、偏大建议", () => {
+  const current = snapshot();
+  const advice = { low: "目标太小", high: "目标太大" };
+  const level = {
+    id: "sample",
+    scene,
+    setup: { objects },
+    adjust: {
+      limits: { sphere: { maxOffset: 0.5 }, "camera-main": { rotateDeg: 20, lens: [18, 120] } },
+    },
+    scoring: {
+      passScore: 0.8,
+      stars: [],
+      terms: [
+        {
+          id: "overlap",
+          kind: "band",
+          quantity: "frame.overlap",
+          of: ["sphere", "cube"],
+          target: 0.5,
+          weight: 1,
+          advice,
+        },
+        {
+          id: "contact",
+          kind: "band",
+          quantity: "pair.contact",
+          of: ["cylinder", "cube"],
+          target: 0.1,
+          weight: 1,
+          advice,
+        },
+      ],
+    },
+  };
+  const initialSnapshot = snapshot();
+  assert.equal(scoreLevel(level, current, { initialSnapshot }).terms[0].advice, advice.high);
+  assert.equal(scoreLevel(level, current, { initialSnapshot }).terms[1].advice, advice.low);
+  current.added[1].location[0] = 0.75;
+  const result = scoreLevel(level, current, { initialSnapshot });
+  assert.equal(result.terms[0].hit, 0);
+  assert.deepEqual(
+    result.terms[0].reasons.map(({ role, code }) => [role, code]),
+    [["sphere", "out_of_range"]],
+  );
+  assert.ok(result.terms[1].hit > 0);
+});
+
+test("检测相机焦距、姿态和物体尺寸越界，给出各自原因", () => {
+  const current = snapshot();
+  current.objects["camera-main"].rotationQuaternion = fromEulerDeg([60, 0, 0]);
+  current.cameras["camera-main"].lens = 15;
+  current.added[0].location[0] = 0.2;
+  current.added[2].dimensions[2] += 0.3;
+  const level = {
+    setup: { objects },
+    adjust: {
+      operable: ["cylinder", "camera-main"],
+      limits: {
+        cylinder: { maxDimensionDelta: 0.2 },
+        "camera-main": { rotateDeg: 20, lens: [18, 120] },
+      },
+    },
+  };
+  assert.deepEqual(
+    checkAdjust(level, current, snapshot()).issues.map(({ role, field, code, direction }) => [
+      role,
+      field,
+      code,
+      direction,
+    ]),
+    [
+      ["cube", "location", "not_operable", undefined],
+      ["cylinder", "maxDimensionDelta", "out_of_range", "high"],
+      ["camera-main", "rotateDeg", "out_of_range", "high"],
+      ["camera-main", "lens", "out_of_range", "low"],
+    ],
+  );
+});

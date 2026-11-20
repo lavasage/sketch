@@ -13,8 +13,8 @@ import uuid
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 
-ROLE_KEYS = ("key-light", "camera-main", "shape-cube", "shape-sphere")
-ROLE_ATTR = "sketch_role"
+from .student_objects import RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, template_objects
+
 TEMPLATE_ID_ATTR = "sketch_template_id"
 TEMPLATE_VERSION_ATTR = "sketch_template_version"
 # 单元副本把自己的边界规则写进场景：没有这一段就是老的光影模板，按第一关的默认走。
@@ -72,7 +72,11 @@ def role_index():
     """一次遍历拿到所有标签；重复标签立刻报错，避免"猜一个用"。"""
     found = {}
     duplicates = set()
-    for obj in _scene().objects if _scene() else []:
+    scene = _scene()
+    members = template_objects(scene) if scene else None
+    for obj in scene.objects if scene else []:
+        if members is not None and obj not in members:
+            continue
         role = obj.get(ROLE_ATTR)
         if not isinstance(role, str) or role not in ROLE_KEYS:
             continue
@@ -155,8 +159,19 @@ def snapshot(session_id, attempt_id):
     identity = template_identity()
     if identity is None:
         raise RoleError("template_not_found", "当前文件不是光影课堂模板，读不到练习身份。")
-    objects = {role: world_transform(find_role(role)) for role in ROLE_KEYS}
-    return {
+    scene = _scene()
+    members = template_objects(scene)
+    index = role_index()
+    if members is not None:
+        bpy.context.view_layer.update()
+    objects = {}
+    for role in ROLE_KEYS:
+        obj = index.get(role)
+        if obj is not None:
+            objects[role] = world_transform(obj)
+        elif members is None or role in ("key-light", "camera-main"):
+            raise RoleError("object_missing", "场景里找不到 %s。" % role)
+    result = {
         "sessionId": str(uuid.UUID(session_id)),
         "attemptId": str(uuid.UUID(attempt_id)),
         "templateId": identity[0],
@@ -165,6 +180,9 @@ def snapshot(session_id, attempt_id):
         "objects": objects,
         "cameras": _camera_intrinsics(),
     }
+    if members is not None:
+        result["added"] = added_objects(scene, members)
+    return result
 
 
 def same_path(left, right):
@@ -390,7 +408,10 @@ def _apply_spec_guards(spec):
             operable[item["role"]] = item
     locked = 0
     unlocked = []
+    members = template_objects(scene)
     for obj in scene.objects:
+        if members is not None and obj not in members:
+            continue
         role = obj.get(ROLE_ATTR)
         rule = operable.get(role) if isinstance(role, str) else None
         if rule is None:

@@ -1,0 +1,368 @@
+{
+  "protocolVersion": "0.3",
+  "cases": [
+    {
+      "name": "empty-studio-room",
+      "actor": "extension",
+      "note": "read_scene 指令或回执的 result.snapshot",
+      "response": {
+        "status": 200,
+        "definition": "snapshot",
+        "body": {
+          "sessionId": "11111111-1111-4111-8111-111111111111",
+          "attemptId": "22222222-2222-4222-8222-222222222222",
+          "templateId": "light",
+          "templateVersion": 1,
+          "capturedAt": "2026-11-20T08:01:00.000Z",
+          "objects": {
+            "camera-main": {
+              "location": [0, -8, 4],
+              "rotationQuaternion": [1, 0, 0, 0],
+              "scale": [1, 1, 1]
+            },
+            "key-light": {
+              "location": [2, -3, 5],
+              "rotationQuaternion": [1, 0, 0, 0],
+              "scale": [1, 1, 1]
+            }
+          },
+          "cameras": {
+            "camera-main": {
+              "lens": 35,
+              "sensorWidth": 36,
+              "aspect": 1.5
+            }
+          },
+          "added": []
+        }
+      }
+    },
+    {
+      "name": "recognized-still-life",
+      "actor": "extension",
+      "note": "read_scene 指令或回执的 result.snapshot",
+      "response": {
+        "status": 200,
+        "definition": "snapshot",
+        "body": {
+          "sessionId": "11111111-1111-4111-8111-111111111111",
+          "attemptId": "22222222-2222-4222-8222-222222222222",
+          "templateId": "light",
+          "templateVersion": 1,
+          "capturedAt": "2026-11-20T08:01:00.000Z",
+          "objects": {
+            "camera-main": {
+              "location": [0, -8, 4],
+              "rotationQuaternion": [1, 0, 0, 0],
+              "scale": [1, 1, 1]
+            },
+            "key-light": {
+              "location": [2, -3, 5],
+              "rotationQuaternion": [1, 0, 0, 0],
+              "scale": [1, 1, 1]
+            }
+          },
+          "cameras": {
+            "camera-main": {
+              "lens": 35,
+              "sensorWidth": 36,
+              "aspect": 1.5
+            }
+          },
+          "added": [
+            {
+              "name": "Cube.001",
+              "primitive": "cube",
+              "role": "subject-cube",
+              "location": [0.02, -0.01, 2],
+              "rotationDeg": [0, 0, 0],
+              "dimensions": [2, 2, 2]
+            },
+            {
+              "name": "Sphere",
+              "primitive": "uv_sphere",
+              "role": "subject-sphere",
+              "location": [0.8, -0.6, 1.6],
+              "rotationDeg": [0, 0, 0],
+              "dimensions": [1.2, 1.2, 1.2]
+            },
+            {
+              "name": "Plane",
+              "primitive": "unknown",
+              "role": null,
+              "location": [1, 0, 1],
+              "rotationDeg": [0, 0, 0],
+              "dimensions": [2, 2, 0]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "legacy-look",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "definition": "answerRequest",
+        "body": {
+          "questionId": "studio:look",
+          "unitId": "studio",
+          "choice": 1,
+          "answer": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:look",
+          "unitId": "studio",
+          "kind": "look",
+          "choice": 1,
+          "answer": 0,
+          "passed": false,
+          "answeredAt": "2026-11-20T08:15:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "record-prediction",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "definition": "answerRequest",
+        "body": {
+          "questionId": "studio:predict",
+          "unitId": "studio",
+          "kind": "predict",
+          "choice": 2
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:predict",
+          "unitId": "studio",
+          "kind": "predict",
+          "choice": 2,
+          "answeredAt": "2026-11-20T08:15:01.000Z"
+        }
+      }
+    },
+    {
+      "name": "repeat-prediction",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "definition": "answerRequest",
+        "body": {
+          "questionId": "studio:predict",
+          "kind": "predict",
+          "choice": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:predict",
+          "unitId": "studio",
+          "kind": "predict",
+          "choice": 2,
+          "answeredAt": "2026-11-20T08:15:01.000Z"
+        }
+      }
+    },
+    {
+      "name": "record-reflection",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "definition": "answerRequest",
+        "body": {
+          "questionId": "studio:reflect",
+          "unitId": "studio",
+          "kind": "reflect",
+          "text": "第二张里球体在方体前面。",
+          "selfCheck": [0]
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:reflect",
+          "unitId": "studio",
+          "kind": "reflect",
+          "text": "第二张里球体在方体前面。",
+          "selfCheck": [0],
+          "answeredAt": "2026-11-20T08:15:02.000Z"
+        }
+      }
+    },
+    {
+      "name": "revise-reflection",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "definition": "answerRequest",
+        "body": {
+          "questionId": "studio:reflect",
+          "unitId": "studio",
+          "kind": "reflect",
+          "text": "第二张里球体遮住方体右下角。",
+          "selfCheck": [0, 1]
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:reflect",
+          "unitId": "studio",
+          "kind": "reflect",
+          "text": "第二张里球体遮住方体右下角。",
+          "selfCheck": [0, 1],
+          "answeredAt": "2026-11-20T08:15:03.000Z"
+        }
+      }
+    },
+    {
+      "name": "record-transfer",
+      "actor": "browser",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/answers",
+        "definition": "answerRequest",
+        "body": {
+          "questionId": "studio:transfer",
+          "unitId": "studio",
+          "kind": "transfer",
+          "choice": 1,
+          "answer": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:transfer",
+          "unitId": "studio",
+          "kind": "transfer",
+          "choice": 1,
+          "answer": 1,
+          "passed": true,
+          "answeredAt": "2026-11-20T08:15:04.000Z"
+        }
+      }
+    },
+    {
+      "name": "latest-reflection",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/answers/studio%3Areflect"
+      },
+      "response": {
+        "status": 200,
+        "definition": "answer",
+        "body": {
+          "questionId": "studio:reflect",
+          "unitId": "studio",
+          "kind": "reflect",
+          "text": "第二张里球体遮住方体右下角。",
+          "selfCheck": [0, 1],
+          "answeredAt": "2026-11-20T08:15:03.000Z"
+        }
+      }
+    },
+    {
+      "name": "reflection-history",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/answers/studio%3Areflect?history=true"
+      },
+      "response": {
+        "status": 200,
+        "definition": "answerList",
+        "body": {
+          "answers": [
+            {
+              "questionId": "studio:reflect",
+              "unitId": "studio",
+              "kind": "reflect",
+              "text": "第二张里球体在方体前面。",
+              "selfCheck": [0],
+              "answeredAt": "2026-11-20T08:15:02.000Z"
+            },
+            {
+              "questionId": "studio:reflect",
+              "unitId": "studio",
+              "kind": "reflect",
+              "text": "第二张里球体遮住方体右下角。",
+              "selfCheck": [0, 1],
+              "answeredAt": "2026-11-20T08:15:03.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "answers-by-unit",
+      "actor": "browser",
+      "request": {
+        "method": "GET",
+        "path": "/local-blender/v1/answers?unitId=studio"
+      },
+      "response": {
+        "status": 200,
+        "definition": "answerList",
+        "body": {
+          "unitId": "studio",
+          "answers": [
+            {
+              "questionId": "studio:transfer",
+              "unitId": "studio",
+              "kind": "transfer",
+              "choice": 1,
+              "answer": 1,
+              "passed": true,
+              "answeredAt": "2026-11-20T08:15:04.000Z"
+            },
+            {
+              "questionId": "studio:reflect",
+              "unitId": "studio",
+              "kind": "reflect",
+              "text": "第二张里球体遮住方体右下角。",
+              "selfCheck": [0, 1],
+              "answeredAt": "2026-11-20T08:15:03.000Z"
+            },
+            {
+              "questionId": "studio:predict",
+              "unitId": "studio",
+              "kind": "predict",
+              "choice": 2,
+              "answeredAt": "2026-11-20T08:15:01.000Z"
+            },
+            {
+              "questionId": "studio:look",
+              "unitId": "studio",
+              "kind": "look",
+              "choice": 1,
+              "answer": 0,
+              "passed": false,
+              "answeredAt": "2026-11-20T08:15:00.000Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
