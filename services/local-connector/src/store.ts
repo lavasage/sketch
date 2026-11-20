@@ -12,6 +12,7 @@ import type { CompositionCommand, IntentId } from "./composition.ts";
 import {
   type AnswerBody,
   type AttemptState,
+  type CompositionSource,
   type CommandState,
   type CommandType,
   type HomeworkTerm,
@@ -36,6 +37,7 @@ export interface AttemptRecord {
   /** 课程关卡的内部标识，旧版记录可由当前练习槽与模板摘要确认。 */
   lessonId?: string;
   sharedComposition?: true;
+  compositionSource?: CompositionSource;
   state: AttemptState;
   /** 个人副本的绝对路径，只在连接器与扩展之间流通。 */
   exercisePath: string;

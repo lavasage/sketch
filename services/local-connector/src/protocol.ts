@@ -113,6 +113,7 @@ export interface Snapshot {
   cameras?: Record<string, CameraIntrinsics>;
   added?: AddedObject[];
   outside?: Array<{ name: string; location: Vec3 }>;
+  shadowOffset?: Vec3;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
@@ -219,6 +220,14 @@ export interface ExtensionCommandView {
   /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
   framePath?: string;
   renderPath?: string;
+  checkpointPath?: string;
+  compositionSource?: CompositionSource;
+}
+
+export interface CompositionSource {
+  path: string;
+  objects: Array<Pick<AddedObject, "name" | "role" | "location" | "dimensions">>;
+  sourceId: string;
 }
 
 /** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
@@ -574,6 +583,10 @@ export function parseSnapshot(value: unknown): Snapshot {
   if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
   const added = parseAddedObjects(value["added"]);
   const outside = parseOutsideObjects(value["outside"]);
+  const shadowOffset = value["shadowOffset"];
+  if (shadowOffset !== undefined && (!isVec3(shadowOffset) || shadowOffset[2] !== 0)) {
+    fail(400, "invalid_request", "影子进格的标记只沿台面平移。");
+  }
   const captured: Partial<Record<RoleTag, WorldTransform>> = {};
   for (const role of roleTags) {
     if (
@@ -607,6 +620,7 @@ export function parseSnapshot(value: unknown): Snapshot {
     ...(cameras === undefined ? {} : { cameras }),
     ...(added === undefined ? {} : { added }),
     ...(outside === undefined ? {} : { outside }),
+    ...(shadowOffset === undefined ? {} : { shadowOffset }),
   };
 }
 

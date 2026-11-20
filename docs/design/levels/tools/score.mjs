@@ -658,6 +658,20 @@ function termsForIntent(level, intentId) {
 
 /** 单关判分。 */
 export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) {
+  if (level.id === "light-01-shadow-tile" && snapshot.shadowOffset) {
+    // 承接作品时，台面标记与光位平移同一距离。用原标记坐标判分并显示越线反馈。
+    const objects = { ...snapshot.objects };
+    for (const role of ["shape-cube", "key-light"]) {
+      const object = objects[role];
+      if (object) {
+        objects[role] = {
+          ...object,
+          location: object.location.map((value, axis) => value - snapshot.shadowOffset[axis]),
+        };
+      }
+    }
+    snapshot = { ...snapshot, objects };
+  }
   const subjects = level.setup?.objects?.map(({ role }) => role);
   const ctx = { snapshot, scene: level.scene, subjects: subjects?.length ? subjects : undefined };
   const scoringTerms = termsForIntent(level, intentId);

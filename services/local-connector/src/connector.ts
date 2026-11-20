@@ -30,6 +30,7 @@ import {
   type BlenderState,
   type BrowserCommandType,
   type CommandType,
+  type CompositionSource,
   type ErrorCode,
   type ExtensionCommandView,
   type ExtensionDocument,
@@ -116,6 +117,7 @@ const LEGACY_SESSION_KEY = "legacy";
 const knownLessons = new Set(["volume", "perspective", "light", "material"]);
 const shadowTileTemplate = "light-01-shadow-tile";
 const roomShadowTileTemplate = "studio-room-shadow-tile";
+const shadowWorkSlot = "studio-room-shadow-tile-composition";
 const roomWalkTemplate = "studio-room-walk-around";
 const studioRoomSample = "p048-composition-sample";
 
@@ -1170,14 +1172,7 @@ export class Connector {
    * "当前"）；带上学区就按关卡找它自己那一槽，两关并用时才分得清。
    */
   private currentAttempt(lessonId?: string | null): AttemptRecord | null {
-    const slot =
-      lessonId === undefined || lessonId === null
-        ? this.exerciseTemplateKey
-        : this.resolveLesson(lessonId).slot;
-    const state = this.store.read();
-    const attemptId = state.attemptBySlot[slot];
-    if (!attemptId) return null;
-    return state.attempts[attemptId] ?? null;
+    return this.attemptForSlot(this.resolveLesson(lessonId).slot);
   }
 
   private statusView(sessionId: string, lessonId?: string | null): object {
@@ -1815,7 +1810,14 @@ export class Connector {
       if (previousAttempt) return this.attemptView(previousAttempt, sessionId, lesson.lessonId);
     }
     const existing = this.attemptForSlot(lesson.slot);
-    if (restartFromAttemptId !== undefined && existing?.attemptId !== restartFromAttemptId) {
+    const replacedPreset =
+      !existing && lesson.slot === shadowWorkSlot
+        ? this.attemptForSlot(roomShadowTileTemplate)
+        : null;
+    if (
+      restartFromAttemptId !== undefined &&
+      (existing ?? replacedPreset)?.attemptId !== restartFromAttemptId
+    ) {
       fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
     }
     if (existing && restartFromAttemptId === undefined) {
@@ -1832,12 +1834,20 @@ export class Connector {
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
     const exercise = await this.copyTemplate(attemptId, lesson.templateKey);
+    const seed = lesson.slot === shadowWorkSlot ? this.compositionSeed() : null;
+    let compositionSource: CompositionSource | undefined;
+    if (seed) {
+      const path = join(dirname(exercise.path), "composition-source.blend");
+      await copyFile(seed.path, path);
+      compositionSource = { ...seed, path };
+    }
     const record: AttemptRecord = {
       attemptId,
       ownerSessionId: sessionId,
       templateId: TEMPLATE_ID,
       templateVersion: TEMPLATE_VERSION,
       ...(lesson.templateKey === COMPOSITION_ROOM ? { sharedComposition: true } : {}),
+      ...(compositionSource ? { compositionSource } : {}),
       ...(lesson.lessonId === null
         ? lesson.templateKey === shadowTileTemplate || lesson.templateKey === roomShadowTileTemplate
           ? { lessonId: shadowTileTemplate }
@@ -1887,7 +1897,10 @@ export class Connector {
     if (raw === undefined || raw === null) {
       return {
         templateKey: this.exerciseTemplateKey,
-        slot: this.exerciseTemplateKey,
+        slot:
+          this.exerciseTemplateKey === roomShadowTileTemplate
+            ? this.shadowSlot()
+            : this.exerciseTemplateKey,
         lessonId: null,
       };
     }
@@ -1903,9 +1916,55 @@ export class Connector {
             ? COMPOSITION_ROOM
             : null;
     if (roomTemplate && this.roomTemplates.has(roomTemplate)) {
-      return { templateKey: roomTemplate, slot: roomTemplate, lessonId: raw };
+      return {
+        templateKey: roomTemplate,
+        slot: roomTemplate === roomShadowTileTemplate ? this.shadowSlot() : roomTemplate,
+        lessonId: raw,
+      };
     }
     return { templateKey: entry.template, slot: entry.slot, lessonId: raw };
+  }
+
+  private shadowSlot(): string {
+    return this.attemptForSlot(shadowWorkSlot) || this.compositionSeed()
+      ? shadowWorkSlot
+      : roomShadowTileTemplate;
+  }
+
+  private compositionCheckpoint(attempt: AttemptRecord, commandId: string): string {
+    return join(dirname(attempt.exercisePath), "composition-checks", `${commandId}.blend`);
+  }
+
+  private compositionSeed(): CompositionSource | null {
+    const state = this.store.read();
+    const homework = Object.values(state.homework)
+      .filter((item) => item.passed && isCompositionLesson(item.lessonId))
+      .reverse()
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    let legacy: CompositionSource | null = null;
+    for (const item of homework) {
+      const attempt = state.attempts[item.attemptId];
+      const checked = state.commands[item.commandId]?.result?.["snapshot"] as Snapshot | undefined;
+      if (!attempt?.sharedComposition || !checked?.added) continue;
+      const objects = checked.added.map(({ name, role, location, dimensions }) => ({
+        name,
+        role,
+        location,
+        dimensions,
+      }));
+      if (
+        !objects.some(({ role }) => role === "subject-cube") ||
+        !objects.some(({ role }) => role === "subject-sphere")
+      )
+        continue;
+      const path = this.compositionCheckpoint(attempt, item.commandId);
+      if (existsSync(path)) return { path, objects, sourceId: item.commandId };
+      if (!legacy && existsSync(attempt.exercisePath)) {
+        // 旧课堂包只留个人副本。插件会核对物体，未保存到该副本时保留预置静物。
+        legacy = { path: attempt.exercisePath, objects, sourceId: item.commandId };
+      }
+    }
+    return legacy;
   }
 
   /** 个人副本放在连接器数据目录里，模板保持只读；摘要用于证明副本来源。 */
@@ -1984,9 +2043,17 @@ export class Connector {
     // 会把学生支到错的方向（练习其实已经开着，只是没选窗口）。
     // 开练也走这里：待选、掉线直接拒绝，不排队、不拉起另一扇窗口。
     this.assertDispatchTarget(type);
-    if (attempt.lessonId === studioRoomSample || attempt.sharedComposition) {
+    if (
+      attempt.lessonId === studioRoomSample ||
+      attempt.sharedComposition ||
+      attempt.compositionSource
+    ) {
       const addonVersion = this.targetAddonVersion();
-      const required = attempt.sharedComposition ? "0.2.9" : "0.2.8";
+      const required = attempt.compositionSource
+        ? "0.2.12"
+        : attempt.sharedComposition
+          ? "0.2.9"
+          : "0.2.8";
       if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, required) < 0) {
         fail(
           409,
@@ -2465,6 +2532,15 @@ export class Connector {
         leaseExpiresAt,
         type: command.type,
         exercisePath: attempt.exercisePath,
+        ...(command.type === "open_exercise" && attempt.compositionSource
+          ? { compositionSource: attempt.compositionSource }
+          : {}),
+        ...(command.type === "read_scene" &&
+        attempt.sharedComposition &&
+        isSemanticVersion(addonVersion) &&
+        compareVersions(addonVersion, "0.2.12") >= 0
+          ? { checkpointPath: this.compositionCheckpoint(attempt, command.commandId) }
+          : {}),
         ...(artifactPath ? { artifactPath } : {}),
         ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
         ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),

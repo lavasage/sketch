@@ -26,6 +26,7 @@ COMPOSITION_LESSON_ATTR = "sketch_composition_lesson"
 COMPOSITION_PLACE = "composition-00-place"
 COMPOSITION_SIZE = "composition-01-how-big"
 COMPOSITION_POSITION = "composition-02-where"
+SHADOW_OFFSET_ATTR = "sketch_shadow_offset"
 
 TEMPLATE_ID = "light"
 TEMPLATE_VERSION = 1
@@ -189,6 +190,8 @@ def snapshot(session_id, attempt_id):
         "objects": objects,
         "cameras": _camera_intrinsics(),
     }
+    if SHADOW_OFFSET_ATTR in scene:
+        result["shadowOffset"] = _vec(scene[SHADOW_OFFSET_ATTR])
     if members is not None:
         inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
         result["added"] = added_objects(scene, inside, outside)
