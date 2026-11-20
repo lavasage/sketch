@@ -126,7 +126,11 @@ export function Observation({
                     type="radio"
                     name={`observation-${lessonId}`}
                     checked={answer?.choice === position}
-                    onChange={() => update({ choice: position, checked: false })}
+                    disabled={answer?.checked}
+                    onChange={() => {
+                      // 揭晓后锁定选项，刷新后仍锁定。
+                      if (!answer?.checked) update({ choice: position, checked: false });
+                    }}
                   />
                   <span>{choice}</span>
                 </label>

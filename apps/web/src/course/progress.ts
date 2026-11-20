@@ -1,5 +1,5 @@
-import { requestLocal } from "../blender-classroom-live";
-import { furthestStage, units } from "./course-data";
+import { listHomework, requestLocal } from "../blender-classroom-live";
+import { furthestStage, openDoLevels, openLessonIds, units } from "./course-data";
 
 /** 连接器未就绪时全部返回空账本，页面按「未掌握」的淡线轮廓渲染。 */
 
@@ -147,35 +147,50 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
   }
 }
 
-/** 课程清单里 A 期单元的 do 关卡 id。完成口径以此为准，不在前端写死关卡数。 */
+/** A 期单元的已开放 do 关卡。完成口径只看这些关卡，未开放的不计入。 */
 function aPhaseDoLessons(): Map<string, string[]> {
   const result = new Map<string, string[]>();
   for (const unit of units) {
     if (unit.phase !== "A") continue;
-    const levels = (unit.steps?.do ?? []).map((entry) => entry.level);
-    result.set(unit.id, levels);
+    result.set(unit.id, openDoLevels(unit));
   }
   return result;
 }
 
 /**
- * 已过关的关卡。save() 只在评分 passed 时写入，故有提交记录即算该关过关。
- * 当前连接器仅接受已接入关卡的 lessonId 查询；其余关卡（明暗 02/03、两新单元）尚未接入
- * 真实实练，无成绩可查，不计过关。待连接器扩展后按同一口径补充，不在前端臆造成绩。
+ * 纯函数：单元完成 = 该单元全部已开放的 do 关卡都过关；只过部分不算完成。
+ * 未开放的关卡不在名单里，不影响完成。
+ */
+export function completedUnitIds(passed: ReadonlySet<string>): string[] {
+  return [...aPhaseDoLessons().entries()]
+    .filter(([, levels]) => levels.length > 0 && levels.every((id) => passed.has(id)))
+    .map(([id]) => id);
+}
+
+/**
+ * 已过关的关卡（只查已开放名单）。口径与「我的作业」一致：该关有一份 passed 的作业即过关；
+ * 明暗第一关另外认可过关提交（/submissions，仅接入的关卡可查）。
+ * 查询失败的关卡按未过关算，不在前端臆造成绩。
  */
 async function loadPassedLessons(): Promise<string[]> {
-  const firstLightLesson = units.find((unit) => unit.id === "light")?.steps?.do?.[0]?.level;
-  if (!firstLightLesson) return [];
-  try {
-    const body = await requestLocal<{ submissions: unknown[] }>(
-      `/submissions?lessonId=${encodeURIComponent(firstLightLesson)}`,
-    );
-    return Array.isArray(body?.submissions) && body.submissions.length > 0
-      ? [firstLightLesson]
-      : [];
-  } catch {
-    return [];
-  }
+  const checks = await Promise.all(
+    openLessonIds.map(async (lessonId) => {
+      const homework = await listHomework(lessonId).catch(() => []);
+      if (homework.some((entry) => entry.passed)) return lessonId;
+      if (lessonId === "light-01-shadow-tile") {
+        try {
+          const body = await requestLocal<{ submissions: unknown[] }>(
+            `/submissions?lessonId=${encodeURIComponent(lessonId)}`,
+          );
+          if (Array.isArray(body?.submissions) && body.submissions.length > 0) return lessonId;
+        } catch {
+          // 查不到就按未过关。
+        }
+      }
+      return null;
+    }),
+  );
+  return checks.filter((id): id is string => id !== null);
 }
 
 export async function loadProgress(
@@ -209,11 +224,7 @@ export async function loadProgress(
     lessonId && frameSource === "views" ? loadCaptureFrames(attemptId) : loadMyFrames(attemptId),
     loadPassedLessons(),
   ]);
-  const passed = new Set(passedLessons);
-  // 单元完成 = 课程清单里该单元的全部 do 关卡都过关；只过部分关卡不算完成。
-  const completedUnits = [...aPhaseDoLessons().entries()]
-    .filter(([, levels]) => levels.length > 0 && levels.every((id) => passed.has(id)))
-    .map(([id]) => id);
+  const completedUnits = completedUnitIds(new Set(passedLessons));
   const stage = furthestStage(completedUnits);
   return {
     completedUnits,

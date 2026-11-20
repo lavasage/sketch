@@ -233,7 +233,16 @@ export function recordAnswerEvidence(input: {
 }) {
   const questionId = `${input.unitId}:look`;
   const at = input.at ?? new Date().toISOString();
+  const stored = read();
   for (const point of observationPointsForUnit(input.unitId)) {
+    // 只记首答：揭晓后的改选不覆盖证据，刷新后仍是首答。
+    if (
+      stored.some(
+        (e) => e.pointId === point.id && e.kind === "answer" && e.questionId === questionId,
+      )
+    ) {
+      continue;
+    }
     upsert({
       pointId: point.id,
       kind: "answer",

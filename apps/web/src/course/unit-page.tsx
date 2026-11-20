@@ -199,7 +199,11 @@ function LookStep({ unit, page }: { unit: Unit; page: number }) {
                 type="radio"
                 name={`look-${unit.id}`}
                 checked={choice === index}
-                onChange={() => update({ choice: index, checked: false })}
+                disabled={checked}
+                onChange={() => {
+                  // 揭晓后锁定选项：刷新后仍锁定，证据只记首答。
+                  if (!checked) update({ choice: index, checked: false });
+                }}
               />
               {option}
             </label>
@@ -209,15 +213,15 @@ function LookStep({ unit, page }: { unit: Unit; page: number }) {
           <button
             type="button"
             className="course-primary"
-            disabled={choice === undefined}
+            disabled={choice === undefined || checked}
             onClick={() => {
-              if (choice === undefined) return;
+              if (choice === undefined || checked) return;
               update({ choice, checked: true });
               // 作答即取证：题目 ID 固定为「单元:look」，重答只更新同一条证据。
               recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
             }}
           >
-            {choice === undefined ? "先选一个答案" : "看解释"}
+            {choice === undefined ? "先选一个答案" : checked ? "已揭晓" : "看解释"}
           </button>
           <p
             className={`unit-feedback${checked && choice === look.answer ? " is-right" : ""}`}
