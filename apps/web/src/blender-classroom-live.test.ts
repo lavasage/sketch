@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureSession, requestLocal } from "./blender-classroom-live";
+import { ensureSession, fetchLocalBlob, requestLocal } from "./blender-classroom-live";
 
 type Reply = { status: number; body: unknown };
 
@@ -80,5 +80,48 @@ describe("ensureSession", () => {
       }),
     );
     await expect(ensureSession()).resolves.toBe(false);
+  });
+
+  it("同时来的几次建会话只发一次", async () => {
+    const stub = mockFetch([]);
+    await Promise.all([ensureSession(), ensureSession()]);
+    expect(stub.sessionCount()).toBe(1);
+  });
+});
+
+describe("fetchLocalBlob · 刷新后图片 401", () => {
+  it("第一次 401，重建会话后再取到图", async () => {
+    let images = 0;
+    let sessions = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/browser/session")) {
+          sessions += 1;
+          return { ok: true, status: 200, blob: async () => new Blob() };
+        }
+        images += 1;
+        if (images === 1) return { ok: false, status: 401, blob: async () => new Blob() };
+        return { ok: true, status: 200, blob: async () => new Blob(["png"]) };
+      }),
+    );
+    const blob = await fetchLocalBlob("/local-blender/v1/homework/x/image.png");
+    expect(sessions).toBe(1);
+    expect(images).toBe(2);
+    expect(blob.size).toBe(3);
+  });
+
+  it("重建后仍是 401，就当作画面没有取到", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/browser/session")) return { ok: true, status: 200 };
+        return { ok: false, status: 401 };
+      }),
+    );
+    await expect(fetchLocalBlob("/local-blender/v1/attempts/a/frames/b.png")).rejects.toThrow(
+      "画面没有取到",
+    );
   });
 });

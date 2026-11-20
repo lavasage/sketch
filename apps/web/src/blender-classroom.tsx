@@ -23,6 +23,7 @@ import {
   type ConnectionStatus,
   type Diagnosis,
 } from "./connection-diagnosis";
+import { statusAfterLaunch, windowSelected } from "./prepare-launch";
 import { CourseTopbarUnit } from "./course/topbar";
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import "./sketch-paper.css";
@@ -346,16 +347,16 @@ function PrepareTools({
     setChecking(true);
     setNotice("");
     try {
-      const data = await requestClassroom<Connection>("/setup/blender-launch", {});
-      if (!isConnection(data)) throw new Error("课堂没有收到 Blender 启动状态，请重新检测。");
+      // 启动回执不是 /status。先丢掉它，再读连接状态；窗口稍后才上线时继续轮询。
+      const data = await statusAfterLaunch(
+        () => requestClassroom("/setup/blender-launch", {}),
+        () => requestClassroom<Connection>("/status"),
+      );
       onStatus(data);
-      const selected =
-        data.extension.selection?.state === "selected_online" ||
-        (!data.extension.selection && data.extension.state === "online");
-      if (selected) {
+      if (windowSelected(data)) {
         setNotice("已选定新启动的 Blender 窗口，可以回到课堂打开练习。");
       } else {
-        setAutoPairUntil(Date.now() + 20_000);
+        setAutoPairUntil(Date.now() + 60_000);
         setNotice("课堂正在启动 Blender 并自动连接，连上后这里会自动更新，不用再点检测。");
       }
     } catch (cause) {

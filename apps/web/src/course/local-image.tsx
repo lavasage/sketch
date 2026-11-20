@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ensureSession } from "../blender-classroom-live";
+import { fetchLocalBlob } from "../blender-classroom-live";
 
 /**
  * 本机连接器里的图（检查图、作业图）。
  *
- * 刷新页面后 cookie 常已失效：列表接口 200，图片却 401，页面就误报「画面缺失」。
- * 这里先正常渲染原图，出错时重建一次会话、带一次重试参数再取；
- * 第二次仍失败才回落到页面的「画面缺失」，会话失效不让学生看到报错。
+ * 列表接口走 fetch，会在 401 后重建会话；<img> 不会。刷新后图片因此 401，
+ * 页面把还在的文件说成「画面缺失」。这里用同一次会话把图取成 blob 再显示。
  */
 export function LocalImage({
   src,
@@ -16,40 +15,36 @@ export function LocalImage({
 }: {
   src: string;
   alt: string;
-  /** 真的取不到图（重建会话后仍失败）时回调，页面据此显示「画面缺失」。 */
+  /** 重建会话后仍取不到图时回调，页面据此显示「画面缺失」。 */
   onFailed?: () => void;
   className?: string;
   width?: number;
   height?: number;
   loading?: "lazy" | "eager";
 }) {
-  const [attempt, setAttempt] = useState(0);
-  const failed = useRef(false);
+  const [url, setUrl] = useState<string>();
   const notify = useRef(onFailed);
   notify.current = onFailed;
 
   useEffect(() => {
-    setAttempt(0);
-    failed.current = false;
+    let active = true;
+    let objectUrl: string | undefined;
+    setUrl(undefined);
+    void fetchLocalBlob(src)
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        if (active) setUrl(objectUrl);
+        else URL.revokeObjectURL(objectUrl);
+      })
+      .catch(() => {
+        if (active) notify.current?.();
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [src]);
 
-  const url = attempt === 0 ? src : `${src}${src.includes("?") ? "&" : "?"}renew=${attempt}`;
-
-  return (
-    <img
-      src={url}
-      alt={alt}
-      onError={() => {
-        if (failed.current) return;
-        if (attempt === 0) {
-          // 多半是会话失效：重建会话后用新地址重取一次。
-          void ensureSession().then(() => setAttempt((value) => value + 1));
-          return;
-        }
-        failed.current = true;
-        notify.current?.();
-      }}
-      {...rest}
-    />
-  );
+  if (!url) return null;
+  return <img src={url} alt={alt} {...rest} />;
 }
