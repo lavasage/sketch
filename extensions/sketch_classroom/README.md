@@ -13,7 +13,7 @@
    python extensions/sketch_classroom/tools/build_zip.py
    ```
 
-   产物在 `extensions/sketch_classroom/dist/sketch_classroom-0.2.6.zip`。
+   产物在 `extensions/sketch_classroom/dist/sketch_classroom-0.2.7.zip`。
    要同时更新课堂包里的下载件，加 `--update <课堂包>/downloads`：
    会写出 `sketch_classroom.zip` 与 `sketch_classroom-update.json`（版本 + sha256）。
 

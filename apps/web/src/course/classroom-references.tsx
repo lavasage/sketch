@@ -39,6 +39,17 @@ const groupsByStep: Partial<Record<string, readonly ReferenceGroup[]>> = {
   "creation:look": [{ title: "从起稿到成画", ids: ["PRC-01"] }],
 };
 
+export type { ReferenceGroup };
+
+export function referenceImage(id: keyof typeof assets) {
+  return `/blender-lessons/references/${assets[id].image}`;
+}
+
+export function referenceCaption(id: keyof typeof assets) {
+  const asset = assets[id];
+  return `${asset.title} · ${asset.creator} · ${asset.license}`;
+}
+
 export function classroomReferenceGroups(unitId: string, step: "read" | "look") {
   return groupsByStep[`${unitId}:${step}`] ?? [];
 }

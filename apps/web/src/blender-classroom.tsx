@@ -613,10 +613,9 @@ function PrepareTools({
           )}
         </section>
       </div>
-      <details className="game-support">
-        <summary>外部 AI 工具的 MCP 配置</summary>
-        <p>先启用课堂插件并配对。MCP 服务发布后，由连接器提供对应的配置。</p>
-      </details>
+      <p className="game-support">
+        外部 AI 工具（MCP）：先启用课堂插件并配对，服务发布后由连接器提供配置。
+      </p>
     </>
   );
 }
@@ -958,99 +957,104 @@ export function LiveShadowLevel({
             </div>
             <figcaption>起始构图 · 在 Blender 视口观察光影变化</figcaption>
           </figure>
-          <fieldset className="game-live-prediction">
-            <legend>先预测：主光往画面深处移，立方体的影子会往哪边伸？</legend>
-            <label>
-              <input
-                type="radio"
-                name="shadow-direction"
-                checked={prediction === "front"}
-                onChange={() => setPrediction("front")}
-              />
-              往画面前方
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="shadow-direction"
-                checked={prediction === "back"}
-                onChange={() => setPrediction("back")}
-              />
-              往画面深处
-            </label>
-          </fieldset>
-          <ol className="game-live-steps">
-            <li>打开个人练习，定位主光。</li>
-            <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
-            <li>确认移动后，回此页检查影子落点。</li>
-          </ol>
-          <details className="game-support">
-            <summary>在 Blender 里怎么沿 Y 轴移动？</summary>
-            <p>在 3D 视口左侧工具栏选择「移动（Move）」，拖动绿色箭头。</p>
-            <p>
-              看不到箭头时，保持主光选中，把鼠标放进 3D 视口，按 N 打开侧栏。
-              在「项目（Item）」的「变换（Transform）」中修改「位置 Y」。
-            </p>
-            <p>熟悉后可按 G、Y，移动后按 Enter 确认。</p>
-          </details>
-          <div className="game-actions">
-            <button
-              type="button"
-              className="game-primary"
-              disabled={pending}
-              onClick={() => void open()}
+          <div className="slide-shadow-instructions">
+            <fieldset className="game-live-prediction">
+              <legend>先预测：主光往画面深处移，立方体的影子会往哪边伸？</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="shadow-direction"
+                  checked={prediction === "front"}
+                  onChange={() => setPrediction("front")}
+                />
+                往画面前方
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="shadow-direction"
+                  checked={prediction === "back"}
+                  onChange={() => setPrediction("back")}
+                />
+                往画面深处
+              </label>
+            </fieldset>
+            <ol className="game-live-steps">
+              <li>打开个人练习，定位主光。</li>
+              <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
+              <li>确认移动后，回此页检查影子落点。</li>
+            </ol>
+            <div className="game-support tool-hint">
+              <p className="tool-hint-title">怎么操作：沿 Y 轴移动主光</p>
+              <div className="tool-hint-body">
+                <p>
+                  左侧工具栏选「移动（Move）」，拖动绿色箭头。看不到箭头时按 N 打开侧栏，改「项目 →
+                  变换 → 位置 Y」。熟悉后可按 G、Y，再按 Enter 确认。
+                </p>
+              </div>
+            </div>
+            <div className="game-actions">
+              <button
+                type="button"
+                className="game-primary"
+                disabled={pending}
+                onClick={() => void open()}
+              >
+                {submissionId ? "查看已保存练习" : connected ? "重新连接练习" : "打开练习"}
+              </button>
+              <button
+                type="button"
+                className="game-secondary"
+                disabled={pending || !connected || Boolean(submissionId)}
+                onClick={() => void act("select_key_light")}
+              >
+                定位主光
+              </button>
+              <button
+                type="button"
+                className="game-secondary"
+                disabled={pending || !connected || Boolean(submissionId)}
+                onClick={() => void act("read_scene")}
+              >
+                检查影子
+              </button>
+              <button
+                type="button"
+                className="game-text-button"
+                aria-expanded={hint}
+                onClick={() => setHint(!hint)}
+              >
+                {hint ? "合上提示" : "翻看提示"}
+              </button>
+              <a href="#prepare">准备工具</a>
+            </div>
+            {submissionId && (
+              <button className="game-secondary" disabled={pending} onClick={() => void open(true)}>
+                再练一次
+              </button>
+            )}
+            {(pending || notice) && (
+              <p className="game-annotation" role="status">
+                {pending ? "正在与 Blender 通信…" : notice}
+              </p>
+            )}
+            {error && (
+              <p className="game-error" role="alert">
+                {error}
+              </p>
+            )}
+            <aside
+              className="game-hints game-annotation"
+              aria-label="提示卡"
+              aria-hidden={!hint}
+              data-open={hint || undefined}
             >
-              {submissionId ? "查看已保存练习" : connected ? "重新连接练习" : "打开练习"}
-            </button>
-            <button
-              type="button"
-              className="game-secondary"
-              disabled={pending || !connected || Boolean(submissionId)}
-              onClick={() => void act("select_key_light")}
-            >
-              定位主光
-            </button>
-            <button
-              type="button"
-              className="game-secondary"
-              disabled={pending || !connected || Boolean(submissionId)}
-              onClick={() => void act("read_scene")}
-            >
-              检查影子
-            </button>
-            <button
-              type="button"
-              className="game-text-button"
-              aria-expanded={hint}
-              onClick={() => setHint(!hint)}
-            >
-              {hint ? "合上提示" : "翻看提示"}
-            </button>
-            <a href="#prepare">准备工具</a>
-          </div>
-          {submissionId && (
-            <button className="game-secondary" disabled={pending} onClick={() => void open(true)}>
-              再练一次
-            </button>
-          )}
-          {(pending || notice) && (
-            <p className="game-annotation" role="status">
-              {pending ? "正在与 Blender 通信…" : notice}
-            </p>
-          )}
-          {error && (
-            <p className="game-error" role="alert">
-              {error}
-            </p>
-          )}
-          {hint && (
-            <aside className="game-hints game-annotation" aria-label="提示卡">
               {level.hints.slice(0, 2).map(({ text }) => (
                 <p key={text}>{text}</p>
               ))}
               <p>先让立方体的投影盖住红格，再试着把影尖收回黄线内。</p>
             </aside>
-          )}
+          </div>
         </article>
         <aside className="game-tracker" aria-labelledby="game-tracker-title">
           <h2 id="game-tracker-title">这次检查</h2>
@@ -1102,9 +1106,7 @@ export function LiveShadowLevel({
               )}
               <figure>
                 <img src={`${assets}/${level.reveal.image}`} alt={level.reveal.work} />
-                <figcaption>
-                  {level.reveal.work} · {level.reveal.slide}
-                </figcaption>
+                <figcaption>{level.reveal.work}</figcaption>
               </figure>
               <p className="game-annotation">{level.reveal.caption}</p>
               {!submissionId && (

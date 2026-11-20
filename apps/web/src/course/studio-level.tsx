@@ -20,7 +20,7 @@ import {
   type FrameLevel,
   type FrameSnapshot,
 } from "../frame-scoring";
-import { findSkill, type Unit } from "./course-data";
+import { findSkill, imageForCourseImage, type Unit } from "./course-data";
 import { recordScoreEvidence } from "./knowledge";
 import { ToolHint } from "./tool-tray";
 
@@ -70,6 +70,12 @@ type LessonAttempt = {
 };
 
 type Capture = { commandId: string; view: View };
+
+function savedCaptures(views: readonly View[] = []): Capture[] {
+  return views
+    .flatMap((view) => (view.commandId ? [{ commandId: view.commandId, view }] : []))
+    .slice(-MAX_CAPTURES);
+}
 
 type LevelState = {
   captures: Capture[];
@@ -182,11 +188,9 @@ export function StudioLevel({
         if (found.lessonId && found.lessonId !== level.id) return;
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
         // 连接器留了 views：刷新或重进后直接恢复「已拍 n/3」，不用重拍。
-        const restored = (found.views ?? []).flatMap((view) =>
-          view.commandId ? [{ commandId: view.commandId, view }] : [],
-        );
+        const restored = savedCaptures(found.views);
         patch({
-          ...(restored.length ? { captures: restored.slice(-MAX_CAPTURES) } : {}),
+          ...(restored.length ? { captures: restored } : {}),
           ...(found.initialSnapshot ? { snapshot: found.initialSnapshot } : {}),
         });
       } catch {
@@ -225,6 +229,7 @@ export function StudioLevel({
       });
       const receipt = await waitForReceipt(created.attemptId, commandId);
       if (receipt.state !== "succeeded") throw receiptError(receipt.error);
+      const initialSnapshot = created.initialSnapshot ?? receipt.result?.snapshot ?? null;
       setBlock(undefined);
       // 打开后连接器可能刚拉起目标窗口，重读一次连接状态，别拿旧目标拦下一次拍摄。
       try {
@@ -238,12 +243,12 @@ export function StudioLevel({
       // 回执成功即这一关已连上；后续拍摄按它取视口与快照。
       setAttempts((previous) => ({
         ...previous,
-        [level.id]: { ...created, state: "connected" },
+        [level.id]: { ...created, state: "connected", initialSnapshot },
       }));
       patch({
-        captures: [],
+        captures: savedCaptures(created.views),
         grade: undefined,
-        snapshot: undefined,
+        snapshot: initialSnapshot ?? undefined,
         notice: "练习已打开。在 Blender 里绕静物走动，找到三个不同的观察位置。",
       });
     } catch (cause) {
@@ -327,7 +332,7 @@ export function StudioLevel({
           : feedbackFor(level, result.score),
       });
       // 构图的同次成绩即作业：归档后按关卡读回「我的作业」（P0-25）。
-      await saveComposition(attempt.attemptId, commandId, result);
+      await saveCheckedHomework(attempt.attemptId, commandId, result);
       void submitOutcome(attempt.attemptId, {
         achieved: result.passed,
         score: result.stars,
@@ -340,20 +345,21 @@ export function StudioLevel({
   }
 
   /**
-   * 构图同次检查存为作业：homeworkId 每次检查新建，连接器按 commandId 只归档一次。
+   * 一次检查对应一份作业；重复存档时沿用检查回执 ID，刷新后也可重试。
    * 归档失败只说明状态，不抹掉分数；作业列表按关卡从连接器重读。
    */
-  async function saveComposition(
+  async function saveCheckedHomework(
     attemptId: string,
     commandId: string,
     result: ReturnType<typeof scoreFrameLevel>,
   ) {
     if (!level) return;
     const lessonId = level.id;
-    let homeworkNote: string;
+    const failure = "分数已算出，这次作业未存下。请确认连接器在运行后再检查一次。";
+    let saved: HomeworkEntry | undefined;
     try {
-      const saved = await archiveHomework(attemptId, {
-        homeworkId: crypto.randomUUID(),
+      saved = await archiveHomework(attemptId, {
+        homeworkId: commandId,
         commandId,
         lessonId,
         score: result.score,
@@ -361,14 +367,18 @@ export function StudioLevel({
         passed: result.passed,
         terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
       });
-      homeworkNote =
-        saved.imageState === "missing"
-          ? "本次取景已存为作业；画面没取到，成绩仍然有效。"
-          : "本次取景已存为作业，下方「我的作业」可查看。";
     } catch {
-      homeworkNote = "分数已算出，这次作业未存下。请确认连接器在运行后再检查一次。";
+      // 老候选可能已经用随机 ID 归档过同一次检查。读取历史确认它仍可查看。
     }
     const homework = await listHomework(lessonId).catch(() => []);
+    saved ??= homework.find(
+      (entry) => entry.commandId === commandId && entry.attemptId === attemptId,
+    );
+    const homeworkNote = !saved
+      ? failure
+      : saved.imageState === "missing"
+        ? "本次评分已存为作业。画面没取到，成绩仍然有效。"
+        : "本次评分已存为作业，下方「我的作业」可查看。";
     patch({ homeworkNote, homework });
   }
 
@@ -391,7 +401,8 @@ export function StudioLevel({
       await checkComposition();
       return;
     }
-    if (state.captures.length === 0) {
+    const lastCapture = state.captures.at(-1);
+    if (!lastCapture) {
       patch({ error: "还没有拍下观察位置。请先「拍一张」，并确认插件已更新。" });
       return;
     }
@@ -401,26 +412,13 @@ export function StudioLevel({
       patch({ error: "没有读到这次练习的起始快照，无法按参考规则判分。请重新打开练习。" });
       return;
     }
+    setPending("capturing");
     try {
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
       const patched = applyFramePatch(base, {
         views: state.captures.map((item) => item.view),
       });
       const result = scoreFrameLevel(configured, patched);
-      // 画室按这一组观察位置判分：证据挂在本次采用的三张回执上。
-      const captureKey = state.captures
-        .map((item) => item.commandId)
-        .sort()
-        .join("+");
-      if (captureKey && attempt) {
-        recordScoreEvidence({
-          lessonId: level.id,
-          attemptId: attempt.attemptId,
-          commandId: captureKey,
-          passed: result.passed,
-          terms: result.terms,
-        });
-      }
       patch({
         grade: result,
         error: "",
@@ -429,6 +427,8 @@ export function StudioLevel({
           : feedbackFor(level, result.score),
       });
       if (attempt) {
+        // 判分用同一练习里当前整组三拍。最后一次拍摄是这组的稳定回执和封面。
+        await saveCheckedHomework(attempt.attemptId, lastCapture.commandId, result);
         // 评分即回填本次尝试的过关结果；回填失败只提示，不抹掉分数。
         void submitOutcome(attempt.attemptId, {
           achieved: result.passed,
@@ -437,6 +437,8 @@ export function StudioLevel({
       }
     } catch (cause) {
       patch({ error: cause instanceof Error ? cause.message : "判分失败，请重新检查。" });
+    } finally {
+      setPending(undefined);
     }
   }
 
@@ -455,22 +457,34 @@ export function StudioLevel({
 
   return (
     <section className="studio-level" aria-labelledby="studio-level-title">
-      <nav className="studio-level-levels" aria-label="实练练习">
-        {levels.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={index === levelIndex ? "step" : undefined}
-            onClick={() => setLevelIndex(index)}
-          >
-            {index + 1}. {item.title}
-          </button>
-        ))}
-      </nav>
+      {levels.length > 1 && (
+        <nav className="studio-level-levels" aria-label="选择练习">
+          {levels.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={index === levelIndex ? "step" : undefined}
+              onClick={() => setLevelIndex(index)}
+            >
+              {index + 1}. {item.title}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <article className="studio-task game-sheet">
-        <h3 id="studio-level-title">{level.title}</h3>
-        <p className="studio-goal">{level.goal}</p>
+        <header>
+          <h1 id="studio-level-title">{level.title}</h1>
+          <p className="studio-goal">{level.goal}</p>
+        </header>
+        <figure className="studio-task-example">
+          <img
+            src={imageForCourseImage(
+              walkAround ? "studio-view-oblique.jpg" : "composition-fit.jpg",
+            )}
+            alt={walkAround ? "从斜侧面观察静物台" : "Blender 静物取景示范"}
+          />
+        </figure>
         {toolSkill && <ToolHint skill={toolSkill} />}
         <p className="studio-limit">
           约 {Math.floor(level.durationSec / 60)} 分钟 · 只动允许的视角或相机
@@ -489,153 +503,166 @@ export function StudioLevel({
         </ol>
       </article>
 
-      <div className="studio-actions">
-        <button
-          type="button"
-          className="course-secondary"
-          onClick={() => setHintIndex((i) => Math.min(i + 1, level.hints.length - 1))}
-        >
-          翻看提示
-        </button>
-        {level.hints[hintIndex] && <p className="course-note">{level.hints[hintIndex].text}</p>}
-      </div>
+      <aside className="studio-workbench game-sheet" aria-label="练习操作">
+        <div className="studio-actions">
+          <button
+            type="button"
+            className="course-secondary"
+            onClick={() => setHintIndex((i) => Math.min(i + 1, level.hints.length - 1))}
+          >
+            翻看提示
+          </button>
+          {level.hints[hintIndex] && <p className="course-note">{level.hints[hintIndex].text}</p>}
+        </div>
 
-      <div className="studio-views">
-        {issue && (
-          <div className="course-diagnosis" data-kind={issue.kind} role="status">
-            <strong>{issue.title}</strong>
-            <p>{issue.detail}</p>
-            <a href="#prepare">
-              {issue.action === "update_connector"
-                ? "到准备工具页更新连接器"
-                : issue.action === "update_extension"
-                  ? "到准备工具页更新插件并重新配对"
-                  : "到准备工具页重新配对"}
-              →
-            </a>
+        <div className="studio-views">
+          {issue && (
+            <div className="course-diagnosis" data-kind={issue.kind} role="status">
+              <strong>{issue.title}</strong>
+              <p>{issue.detail}</p>
+              <a href="#prepare">
+                {issue.action === "update_connector"
+                  ? "到准备工具页更新连接器"
+                  : issue.action === "update_extension"
+                    ? "到准备工具页更新插件并重新配对"
+                    : "到准备工具页重新配对"}
+                →
+              </a>
+            </div>
+          )}
+          {attemptReady ? (
+            <>
+              {walkAround ? (
+                <>
+                  <p>
+                    已拍下 {state.captures.length}/3 个观察位置
+                    {state.captures.length === 0 && " · 先拍下第 1 张，才能检查画面"}
+                  </p>
+                  <button
+                    type="button"
+                    className="course-secondary"
+                    disabled={
+                      pending !== undefined ||
+                      state.captures.length >= MAX_CAPTURES ||
+                      gate !== undefined
+                    }
+                    title={
+                      gate?.title ??
+                      (state.captures.length >= MAX_CAPTURES
+                        ? "三个位置都拍好了，可以直接检查画面"
+                        : pending
+                          ? "正在等 Blender 回执"
+                          : undefined)
+                    }
+                    onClick={() => void capture()}
+                  >
+                    {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
+                  </button>
+                </>
+              ) : (
+                <p>在 Blender 里取好景，再检查当前画面。</p>
+              )}
+              <button
+                type="button"
+                className="course-primary"
+                disabled={
+                  pending !== undefined ||
+                  (walkAround && state.captures.length === 0) ||
+                  gate !== undefined
+                }
+                title={
+                  gate?.title ??
+                  (walkAround && state.captures.length === 0
+                    ? "先在 Blender 里拍下第 1 张观察位置"
+                    : undefined)
+                }
+                onClick={() => void check()}
+              >
+                {walkAround ? "检查画面" : "检查取景"}
+              </button>
+              <button
+                type="button"
+                className="course-secondary"
+                disabled={pending !== undefined}
+                onClick={() => void openExercise(true)}
+              >
+                重新开始这个练习
+              </button>
+            </>
+          ) : (
+            <>
+              <p>打开练习后，到 Blender 里操作。</p>
+              <button
+                type="button"
+                className="course-primary"
+                disabled={pending !== undefined}
+                title={openGate?.title}
+                onClick={() => void openExercise()}
+              >
+                {pending === "opening" ? "正在打开……" : "打开练习"}
+              </button>
+            </>
+          )}
+        </div>
+
+        {state.grade && (
+          <div className="studio-grade" role="status">
+            <p className="studio-grade-score">命中度 {Math.round(state.grade.score * 100)}%</p>
+            <p>{feedbackFor(level, state.grade.score)}</p>
+            <ul>
+              {state.grade.terms.map((term) => (
+                <li key={term.id}>
+                  {term.hit >= 1 ? "已到位" : "待调整"} · 命中度 {Math.round(term.hit * 100)}%
+                </li>
+              ))}
+            </ul>
           </div>
         )}
-        {attemptReady ? (
-          <>
-            {walkAround ? (
-              <>
-                <p>
-                  已拍下 {state.captures.length}/3 个观察位置
-                  {state.captures.length === 0 && " · 先拍下第 1 张，才能检查画面"}
-                </p>
-                <button
-                  type="button"
-                  className="course-secondary"
-                  disabled={
-                    pending !== undefined ||
-                    state.captures.length >= MAX_CAPTURES ||
-                    gate !== undefined
-                  }
-                  title={
-                    gate?.title ??
-                    (state.captures.length >= MAX_CAPTURES
-                      ? "三个位置都拍好了，可以直接检查画面"
-                      : pending
-                        ? "正在等 Blender 回执"
-                        : undefined)
-                  }
-                  onClick={() => void capture()}
-                >
-                  {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
-                </button>
-              </>
-            ) : (
-              <p>取好景后点「检查取景」：判分读这一眼的机位、朝向与焦距，不做渲染比对。</p>
-            )}
-            <button
-              type="button"
-              className="course-primary"
-              disabled={
-                pending !== undefined ||
-                (walkAround && state.captures.length === 0) ||
-                gate !== undefined
-              }
-              title={
-                gate?.title ??
-                (walkAround && state.captures.length === 0
-                  ? "先在 Blender 里拍下第 1 张观察位置"
-                  : undefined)
-              }
-              onClick={() => void check()}
-            >
-              {walkAround ? "检查画面" : "检查取景"}
-            </button>
-            <button
-              type="button"
-              className="course-secondary"
-              disabled={pending !== undefined}
-              onClick={() => void openExercise(true)}
-            >
-              重新开始这个练习
-            </button>
-          </>
-        ) : (
-          <>
-            <p>这个练习还没打开。打开后，同一组静物会出现在你的 Blender 里。</p>
-            <button
-              type="button"
-              className="course-primary"
-              disabled={pending !== undefined}
-              title={openGate?.title}
-              onClick={() => void openExercise()}
-            >
-              {pending === "opening" ? "正在打开……" : "打开练习"}
-            </button>
-          </>
+        {state.homeworkNote && (
+          <p className="course-note" role="status">
+            {state.homeworkNote}
+          </p>
         )}
-      </div>
-
-      {state.grade && (
-        <div className="studio-grade" role="status">
-          <p className="studio-grade-score">命中度 {Math.round(state.grade.score * 100)}%</p>
-          <p>{feedbackFor(level, state.grade.score)}</p>
-          <ul>
-            {state.grade.terms.map((term) => (
-              <li key={term.id}>
-                {term.hit >= 1 ? "已到位" : "待调整"} · 命中度 {Math.round(term.hit * 100)}%
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {state.homeworkNote && (
-        <p className="course-note" role="status">
-          {state.homeworkNote}
-        </p>
-      )}
-      {state.homework && state.homework.length > 0 && (
-        <div className="studio-homework">
-          <h4>我的作业（本关）</h4>
-          <ul>
-            {state.homework.slice(0, 5).map((item) => (
-              <li key={item.homeworkId}>
-                命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
-                {new Date(item.savedAt).toLocaleString("zh-CN", {
-                  month: "numeric",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {state.notice && (
-        <p className="course-note" role="status">
-          {state.notice}
-        </p>
-      )}
-      {state.error && (
-        <p className="unit-feedback" role="alert">
-          {state.error}
-        </p>
-      )}
+        {state.homework && state.homework.length > 0 && (
+          <div className="studio-homework">
+            <h4>
+              我的作业（本关）
+              {state.homework.length > 3 && ` · 共 ${state.homework.length} 份，显示最近 3 份`}
+            </h4>
+            <ul>
+              {state.homework.slice(0, 3).map((item) => (
+                <li key={item.homeworkId}>
+                  命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
+                  {new Date(item.savedAt).toLocaleString("zh-CN", {
+                    month: "numeric",
+                    day: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}{" "}
+                  ·{" "}
+                  {item.imageState === "ready" && item.image ? (
+                    <a href={item.image.url} target="_blank" rel="noopener">
+                      查看作业图
+                    </a>
+                  ) : (
+                    "画面缺失"
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {state.notice && (
+          <p className="course-note" role="status">
+            {state.notice}
+          </p>
+        )}
+        {state.error && (
+          <p className="unit-feedback" role="alert">
+            {state.error}
+          </p>
+        )}
+      </aside>
     </section>
   );
 }

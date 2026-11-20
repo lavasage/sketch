@@ -1,9 +1,9 @@
 """检查与「拍一张」时出一张「我的画面」。
 
-从练习相机做一次 OpenGL 视口渲染，转成灰度过 1200 像素宽，写到连接器指定的路径。
+从练习相机做一次 OpenGL 视口渲染，转成灰度 1200 像素宽，写到连接器指定的路径。
 三条硬要求写在代码里：
 
-1. 不动学生的视角与选择——用 `view_context=False` 从相机出图，不碰 `region_3d`；
+1. 保留学生的视角、着色与选择。明暗检查临时使用相机视图和真实场景灯光；
 2. 不动场景设置——渲染分辨率、格式、输出路径用完即还原；「拍一张」还要临时借
    场景相机摆到学生这一眼的位置，出完立刻把机位、焦距与传感器还原；
 3. 出不了图不能挡住判分——任何异常都退化成 `None`，回执照常发。
@@ -16,6 +16,8 @@ import traceback
 import bpy
 import numpy
 from mathutils import Quaternion, Vector
+
+from .roles import UNIT_ATTR
 
 # 网页「比」这一步的并排图按 1200 宽排版，再大也只是浪费本机磁盘。
 TARGET_WIDTH = 1200
@@ -79,7 +81,7 @@ def _to_grayscale(source, destination):
         bpy.data.images.remove(image)
 
 
-def _render_gray(scene, path, width, aspect):
+def _render_gray(scene, path, width, aspect, view_context=False):
     """按给定画幅渲染一张灰度图到 path，返回回执字段；出不了图返回 None。
 
     只碰渲染设置，不碰相机；相机与渲染设置的还原由调用方负责。
@@ -97,7 +99,9 @@ def _render_gray(scene, path, width, aspect):
         render.image_settings.file_format = "PNG"
         render.image_settings.color_mode = "RGB"
         bpy.context.view_layer.update()
-        result = bpy.ops.render.opengl(write_still=True, view_context=False, animation=False)
+        result = bpy.ops.render.opengl(
+            write_still=True, view_context=view_context, animation=False
+        )
         if "FINISHED" not in result or not os.path.exists(temp):
             return None
         real_width, real_height = _to_grayscale(temp, path)
@@ -129,9 +133,58 @@ def capture(path, width=TARGET_WIDTH):
     saved = _settings(scene)
     try:
         aspect = saved["resolution_y"] / max(1, saved["resolution_x"])
-        return _render_gray(scene, path, width, aspect)
+        if scene.get(UNIT_ATTR) in ("studio", "composition"):
+            return _render_gray(scene, path, width, aspect)
+        return _capture_lit_camera(scene, path, width, aspect)
+    except Exception:
+        traceback.print_exc()
+        return None
     finally:
         _restore(scene, saved)
+
+
+def _capture_lit_camera(scene, path, width, aspect):
+    """从真实灯光下的相机视图出图。没有可用视口时交回缺图，成绩仍有效。"""
+    for window in bpy.context.window_manager.windows:
+        if window.scene != scene:
+            continue
+        for area in window.screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            region = next((item for item in area.regions if item.type == "WINDOW"), None)
+            space = area.spaces.active
+            view = space.region_3d
+            if region is None or view is None:
+                continue
+            shading = space.shading
+            overlay = space.overlay
+            saved_space = space.use_local_camera, overlay.show_overlays
+            saved_shading = shading.type, shading.use_scene_lights, shading.use_scene_world
+            saved_view = (
+                view.view_perspective,
+                view.view_location.copy(),
+                view.view_rotation.copy(),
+                view.view_distance,
+            )
+            with bpy.context.temp_override(window=window, area=area, region=region):
+                try:
+                    space.use_local_camera = False
+                    overlay.show_overlays = False
+                    view.view_perspective = "CAMERA"
+                    shading.type = "MATERIAL"
+                    shading.use_scene_lights = True
+                    shading.use_scene_world = True
+                    return _render_gray(scene, path, width, aspect, view_context=True)
+                finally:
+                    shading.type, shading.use_scene_lights, shading.use_scene_world = saved_shading
+                    space.use_local_camera, overlay.show_overlays = saved_space
+                    (
+                        view.view_perspective,
+                        view.view_location,
+                        view.view_rotation,
+                        view.view_distance,
+                    ) = saved_view
+    return None
 
 
 def capture_view(path, view, lens, height_ratio, width=TARGET_WIDTH):

@@ -1,16 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LiveShadowLevel } from "../blender-classroom";
 import { getCheckAnchor } from "./check-anchor";
-import { ClassroomReferences, classroomReferenceGroups } from "./classroom-references";
 import { recordAnswerEvidence } from "./knowledge";
 import { KnowledgeSummary } from "./knowledge-summary";
+import { pointsForUnit } from "./knowledge-tree";
+import {
+  classroomReferenceGroups,
+  referenceCaption,
+  referenceImage,
+  type ReferenceGroup,
+} from "./classroom-references";
 import {
   findSkill,
   findUnit,
   imageForCourseImage,
   imageForSlide,
   stageOrder,
-  drawingStages,
   units,
   type Unit,
 } from "./course-data";
@@ -22,11 +27,11 @@ import { CourseTopbarUnit } from "./topbar";
 import type { LessonId } from "../i18n/blender-zh-CN";
 
 const steps = [
-  { id: "read", label: "读" },
-  { id: "look", label: "看" },
-  { id: "do", label: "做" },
-  { id: "compare", label: "比" },
-  { id: "gain", label: "得" },
+  { id: "read", label: "读", name: "读课件" },
+  { id: "look", label: "看", name: "看画例" },
+  { id: "do", label: "做", name: "在 Blender 里练" },
+  { id: "compare", label: "比", name: "把画摆在一起" },
+  { id: "gain", label: "得", name: "这一课的收获" },
 ] as const;
 
 type StepId = (typeof steps)[number]["id"];
@@ -46,56 +51,78 @@ function observationsForUnit(unitId: string) {
 }
 
 /**
- * 不放原图的课件页：走进画室第 4 页原图是一张翻译网页截图，第 5 页是黑底文字幻灯片。
- * 这两页只把要点排成文字，不把不该给学生看的原图挂在课堂上。
+ * 课件版式只有两种：单图「对开」（左图版、右文页）与多图「横卷」（上图版、下文条）。
+ * 图版与文页尺寸由舞台固定，内容换页不换框。
  */
-const textOnlySlides = new Set(["studio:4", "studio:5"]);
-
-function ReadStep({ unit }: { unit: Unit }) {
-  const reading = unit.steps?.read ?? [];
+function Slide({
+  images,
+  children,
+  label,
+}: {
+  images: ReadonlyArray<{ src: string; alt: string; caption?: string | undefined }>;
+  children: ReactNode;
+  label: string;
+}) {
+  if (images.length === 0)
+    return (
+      <section className="slide-solo slide-sheet" aria-label={label}>
+        {children}
+      </section>
+    );
   return (
-    <section className="unit-step-panel" aria-labelledby="unit-read-title">
-      <h2 id="unit-read-title">读 · 回到课件原页</h2>
-      <ClassroomReferences groups={classroomReferenceGroups(unit.id, "read")} />
-      {reading.length === 0 ? (
-        <p className="course-note">这一单元的课件页尚未接入。</p>
-      ) : (
-        <ol className="unit-reading-list">
-          {reading.map((item) => {
-            const textOnly = textOnlySlides.has(`${unit.id}:${item.slide}`);
-            const pageImage = textOnly ? undefined : imageForSlide(item.image);
-            return (
-              <li
-                key={`${item.slide}-${item.title}`}
-                className={`unit-reading course-sheet${textOnly ? " unit-reading-text" : ""}`}
-              >
-                {!textOnly && (
-                  <div className="unit-reading-image">
-                    {pageImage ? (
-                      <img src={pageImage} alt={`课件第 ${item.slide} 页 · ${item.title}`} />
-                    ) : (
-                      <p>第 {item.slide} 页为纯文字，见右侧原文。</p>
-                    )}
-                    <span>课件第 {item.slide} 页</span>
-                  </div>
-                )}
-                <div>
-                  <h3>{item.title}</h3>
-                  <ul>
-                    {item.points.map((point) => (
-                      <li key={point}>{point}</li>
-                    ))}
-                  </ul>
-                  {"review" in item && typeof item.review === "string" && (
-                    <p className="course-note">{item.review}</p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      )}
+    <section className={images.length > 1 ? "slide-band" : "slide-spread"} aria-label={label}>
+      <div className="slide-plate">
+        <div className="slide-well" data-count={images.length}>
+          {images.map((image) => (
+            <figure key={image.src}>
+              <img src={image.src} alt={image.alt} />
+              {image.caption && <figcaption>{image.caption}</figcaption>}
+            </figure>
+          ))}
+        </div>
+      </div>
+      <div className="slide-sheet">{children}</div>
     </section>
+  );
+}
+
+function ReferenceSlide({ group }: { group: ReferenceGroup }) {
+  return (
+    <Slide
+      label={group.title}
+      images={group.ids.map((id, index) => ({
+        src: referenceImage(id),
+        alt: group.ids.length === 1 ? group.title : `${group.title} · 图 ${index + 1}`,
+        caption: referenceCaption(id),
+      }))}
+    >
+      <h1 className="slide-title">{group.title}</h1>
+      {group.note && <p className="slide-lead">{group.note}</p>}
+    </Slide>
+  );
+}
+
+function ReadStep({ unit, page }: { unit: Unit; page: number }) {
+  const references = classroomReferenceGroups(unit.id, "read");
+  const reference = references[page];
+  const item = (unit.steps?.read ?? [])[page - references.length];
+  if (reference) return <ReferenceSlide group={reference} />;
+  if (!item)
+    return (
+      <Slide label="课件阅读" images={[]}>
+        <p className="slide-lead">这一单元的课件页尚未接入。</p>
+      </Slide>
+    );
+  const pageImage = imageForSlide(item.image);
+  return (
+    <Slide label="课件阅读" images={pageImage ? [{ src: pageImage, alt: item.title }] : []}>
+      <h1 className="slide-title">{item.title}</h1>
+      <ul className="slide-points">
+        {item.points.map((point) => (
+          <li key={point}>{point}</li>
+        ))}
+      </ul>
+    </Slide>
   );
 }
 
@@ -121,7 +148,7 @@ function writeLookAnswer(unitId: string, answer: LookAnswer) {
   }
 }
 
-function LookStep({ unit }: { unit: Unit }) {
+function LookStep({ unit, page }: { unit: Unit; page: number }) {
   const look = unit.steps?.look;
   const references = classroomReferenceGroups(unit.id, "look");
   // 原资料库的观察模块按裁决并入课堂：体积→画室，透视→透视，光影与材质→明暗。
@@ -133,8 +160,15 @@ function LookStep({ unit }: { unit: Unit }) {
     setSaved(answer);
     writeLookAnswer(unit.id, answer);
   };
+  const referenceIndex = page - Number(Boolean(look));
+  const reference = references[referenceIndex];
+  const observation = observations[referenceIndex - references.length];
   if (!look && observations.length === 0 && references.length === 0)
-    return <p className="course-note">这一单元的观察问题尚未接入。</p>;
+    return (
+      <Slide label="观察与预测" images={[]}>
+        <p className="slide-lead">这一单元的观察问题尚未接入。</p>
+      </Slide>
+    );
 
   const images = look
     ? "images" in look
@@ -143,38 +177,39 @@ function LookStep({ unit }: { unit: Unit }) {
         ? [look.image]
         : []
     : [];
-  return (
-    <section className="unit-step-panel" aria-labelledby="unit-look-title">
-      <h2 id="unit-look-title">看 · 先预测，再验证</h2>
-      {look && (
-        <>
-          <p className="unit-prompt">{look.prompt}</p>
-          {images.length > 0 && (
-            <div className="unit-look-images">
-              {images.map((image) => (
-                <img key={image} src={imageForCourseImage(image)} alt={`观察用图 · ${image}`} />
-              ))}
-            </div>
-          )}
-          <fieldset className="unit-choices">
-            <legend>你的判断</legend>
-            {look.options.map((option, index) => (
-              <label key={option}>
-                <input
-                  type="radio"
-                  name={`look-${unit.id}`}
-                  checked={choice === index}
-                  onChange={() => update({ choice: index, checked: false })}
-                />
-                {option}
-              </label>
-            ))}
-          </fieldset>
+  if (look && page === 0)
+    return (
+      <Slide
+        label="观察与预测"
+        images={images.flatMap((image) => {
+          const src = imageForCourseImage(image);
+          return src ? [{ src, alt: `观察用图 · ${image}` }] : [];
+        })}
+      >
+        <h1 className="slide-title slide-question-title">{look.prompt}</h1>
+        <fieldset className="unit-choices">
+          <legend>你的判断</legend>
+          {look.options.map((option, index) => (
+            <label
+              key={option}
+              data-selected={choice === index || undefined}
+              data-answer={checked && index === look.answer ? true : undefined}
+            >
+              <input
+                type="radio"
+                name={`look-${unit.id}`}
+                checked={choice === index}
+                onChange={() => update({ choice: index, checked: false })}
+              />
+              {option}
+            </label>
+          ))}
+        </fieldset>
+        <div className="slide-answer">
           <button
             type="button"
-            className="course-secondary"
+            className="course-primary"
             disabled={choice === undefined}
-            title={choice === undefined ? "先选一个答案，再看解释" : undefined}
             onClick={() => {
               if (choice === undefined) return;
               update({ choice, checked: true });
@@ -182,36 +217,39 @@ function LookStep({ unit }: { unit: Unit }) {
               recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
             }}
           >
-            看解释
+            {choice === undefined ? "先选一个答案" : "看解释"}
           </button>
-          {choice === undefined && <p className="course-note">先选一个答案，再看解释。</p>}
-          {checked && (
-            <p
-              className={`unit-feedback${choice === look.answer ? " is-right" : ""}`}
-              role="status"
-            >
-              {choice === look.answer ? "看对了。" : "再看一眼："} {look.explain}
-            </p>
-          )}
-        </>
-      )}
-      <ClassroomReferences groups={references} />
-      {observations.map((entry) => (
-        <Observation key={entry.id} lessonId={entry.id} expandable={entry.expandable} />
-      ))}
-    </section>
-  );
+          <p
+            className={`unit-feedback${checked && choice === look.answer ? " is-right" : ""}`}
+            role="status"
+            data-empty={!checked || undefined}
+          >
+            {checked ? `${choice === look.answer ? "看对了。" : "再看一眼："}${look.explain}` : ""}
+          </p>
+        </div>
+      </Slide>
+    );
+  if (reference) return <ReferenceSlide group={reference} />;
+  if (observation) return <Observation key={observation.id} lessonId={observation.id} />;
+  return null;
 }
+
+const comparisonTitles: Record<string, string> = {
+  "image24.webp": "静物构图示范",
+  "image27.webp": "伦勃朗《戴软帽的自画像》",
+  "image28.webp": "丢勒《枕头习作》",
+};
 
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
   const frames = progress.frames;
-  const anchor = getCheckAnchor();
+  const lastCheck = getCheckAnchor();
+  const anchor = lastCheck?.attemptId === progress.attemptId ? lastCheck : undefined;
   // 有本次检查锚点时，默认定位到 commandId 匹配的画面，而不是列表首张。
   const anchorIndex = anchor
     ? frames.findIndex((frame) => frame.commandId === anchor.commandId)
     : -1;
-  const [active, setActive] = useState(anchorIndex >= 0 ? anchorIndex : 0);
+  const [active, setActive] = useState<number>();
   const [zoomed, setZoomed] = useState(false);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const anchoredOnce = useRef(false);
@@ -233,7 +271,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [zoomed]);
 
-  if (!compare) return <p className="course-note">这一单元的对照素材尚未接入。</p>;
+  if (!compare)
+    return (
+      <Slide label="对照" images={[]}>
+        <p className="slide-lead">这一单元的对照素材尚未接入。</p>
+      </Slide>
+    );
 
   const threeViews = compare.mine === "three-views";
   // 画室按三次拍摄的固定顺序入位：第 1/2/3 张各占一个图位，缺位不补、不移动。
@@ -249,7 +292,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
       : threeViews
         ? "在真实 Blender 中绕静物拍下三个观察位置后，画面会回传到这里。"
         : "在真实 Blender 中完成一次「检查」后，画面会回传到这里。";
-  const currentIndex = frames.length ? Math.min(active, frames.length - 1) : 0;
+  const currentIndex = frames.length ? Math.min(active ?? frames.length - 1, frames.length - 1) : 0;
   const current = frames[currentIndex];
   const isThisCheck = (commandId: string) => Boolean(anchor && commandId === anchor.commandId);
   // 锚点存在但列表里没有那张图（已被轮转掉）：明确报状态，不拿别的图冒充本次。
@@ -265,178 +308,178 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   }));
 
   return (
-    <section className="unit-step-panel" aria-labelledby="unit-compare-title">
-      <h2 id="unit-compare-title">比 · 把画摆在一起</h2>
-      <p className="unit-prompt">{compare.prompt}</p>
-      {anchoredMissing && (
-        <p className="unit-feedback" role="status">
-          这次检查的画面已不在本机（只保留最近 12 张）。分数仍然有效，下面显示的是其它检查的画面。
-        </p>
-      )}
-      {threeViews ? (
-        <div className="unit-six-grid">
-          <div className="unit-six-row">
-            <h3 className="unit-six-row-label">
-              我的三张观察位置 · 按拍摄顺序（{threeViewFrames.length}/3）
-            </h3>
-            <div className="unit-six-cells">
-              {studentSlots.map(({ position, frame, index }) => (
-                <figure
-                  className="unit-frame course-sheet"
-                  key={frame?.commandId ?? `mine-slot-${position}`}
-                >
-                  {frame ? (
-                    frameUnavailable(frame.url) ? (
-                      <div className="unit-frame-empty">
-                        <span>画面缺失</span>
-                        <p>这张画面已不在本机。分数仍然有效。</p>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="unit-frame-image"
-                        onClick={() => {
-                          setActive(index);
-                          setZoomed(true);
-                        }}
-                        aria-label={`放大第 ${position + 1} 个观察位置`}
-                      >
-                        <img
-                          src={frame.url}
-                          alt={`第 ${position + 1} 个观察位置`}
-                          onError={() =>
-                            setBroken((previous) => ({ ...previous, [frame.url]: true }))
-                          }
-                        />
-                        <span className="unit-frame-zoomhint">点图放大</span>
-                      </button>
-                    )
-                  ) : (
-                    <div className="unit-frame-empty">
-                      <span>第 {position + 1} 位</span>
-                      <p>等你在 Blender 里拍下这个位置</p>
-                    </div>
-                  )}
-                  <figcaption>
-                    第 {position + 1} 位
-                    {frame ? (isThisCheck(frame.commandId) ? " · 本次拍摄" : "") : " · 待拍摄"}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          </div>
-          {hasDemonstrations && (
+    <section className="slide-band slide-compare" aria-labelledby="unit-compare-title">
+      <div className="slide-plate">
+        {threeViews ? (
+          <div className="unit-six-grid">
             <div className="unit-six-row">
-              <h3 className="unit-six-row-label">Blender 示范 · 三个观察位置</h3>
+              <h3 className="unit-six-row-label">
+                我的三张观察位置 · 按拍摄顺序（{threeViewFrames.length}/3）
+              </h3>
               <div className="unit-six-cells">
-                {demonstrations.map((demonstration) => (
-                  <figure className="unit-frame course-sheet" key={demonstration.image}>
-                    <img
-                      src={imageForCourseImage(demonstration.image)}
-                      alt={`Blender 示范 · ${demonstration.title}`}
-                    />
-                    <figcaption>{demonstration.title}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="unit-compare-grid">
-          <figure className="unit-frame course-sheet">
-            {current ? (
-              <>
-                {frameUnavailable(current.url) ? (
-                  <div className="unit-frame-empty">
-                    <span>画面缺失</span>
-                    <p>这张画面已不在本机。分数仍然有效。</p>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="unit-frame-image"
-                    onClick={() => setZoomed(true)}
-                    aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
+                {studentSlots.map(({ position, frame, index }) => (
+                  <figure
+                    className="unit-frame course-sheet"
+                    key={frame?.commandId ?? `mine-slot-${position}`}
                   >
-                    <img
-                      src={current.url}
-                      alt={mineLabel}
-                      onError={() =>
-                        setBroken((previous) => ({ ...previous, [current.url]: true }))
-                      }
-                    />
-                    <span className="unit-frame-zoomhint">点图放大</span>
-                  </button>
-                )}
-                {frames.length > 1 && (
-                  <div
-                    className="unit-frame-strip"
-                    role="group"
-                    aria-label={`${mineLabel} · 前后切换`}
-                  >
-                    {frames.map((frame, index) => (
-                      <button
-                        type="button"
-                        key={frame.commandId}
-                        className="unit-frame-thumb"
-                        aria-pressed={index === currentIndex}
-                        aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
-                        onClick={() => setActive(index)}
-                      >
-                        {frameUnavailable(frame.url) ? (
-                          <span className="unit-frame-thumb-missing" aria-hidden="true">
-                            ×
-                          </span>
-                        ) : (
+                    {frame ? (
+                      frameUnavailable(frame.url) ? (
+                        <div className="unit-frame-window unit-frame-empty">
+                          <span>画面缺失</span>
+                          <p>这张画面已不在本机。分数仍然有效。</p>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="unit-frame-window unit-frame-image"
+                          onClick={() => {
+                            setActive(index);
+                            setZoomed(true);
+                          }}
+                          aria-label={`放大第 ${position + 1} 个观察位置`}
+                        >
                           <img
                             src={frame.url}
-                            alt=""
+                            alt={`第 ${position + 1} 个观察位置`}
                             onError={() =>
                               setBroken((previous) => ({ ...previous, [frame.url]: true }))
                             }
                           />
-                        )}
-                        <span>{index + 1}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <figcaption>
-                  {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
-                  {currentIndex + 1} 张
-                </figcaption>
-              </>
-            ) : (
-              <>
-                <div className="unit-frame-empty">
-                  <span>{mineLabel}</span>
-                  <p>{emptyHint}</p>
-                </div>
-                <figcaption>{mineLabel}</figcaption>
-              </>
-            )}
-          </figure>
-          {compare.references.map((reference) => (
-            <figure className="unit-frame course-sheet" key={reference.image}>
-              <img
-                src={imageForSlide(reference.image)}
-                alt={`名作 · 课件第 ${reference.slide} 页`}
-              />
-              <figcaption>名作 · 课件第 {reference.slide} 页</figcaption>
-            </figure>
-          ))}
-          {compare.references.length === 0 && (
-            <figure className="unit-frame course-sheet">
-              <div className="unit-frame-empty">
-                <span>名作</span>
-                <p>本单元的名作对照将随课件页接入。</p>
+                          <span className="unit-frame-zoomhint">点图放大</span>
+                        </button>
+                      )
+                    ) : (
+                      <div className="unit-frame-window unit-frame-empty">
+                        <span>待拍摄</span>
+                      </div>
+                    )}
+                    <figcaption>
+                      第 {position + 1} 位
+                      {frame && isThisCheck(frame.commandId) ? " · 本次拍摄" : ""}
+                    </figcaption>
+                  </figure>
+                ))}
               </div>
-              <figcaption>名作</figcaption>
+            </div>
+            {hasDemonstrations && (
+              <div className="unit-six-row">
+                <h3 className="unit-six-row-label">Blender 示范 · 三个观察位置</h3>
+                <div className="unit-six-cells">
+                  {demonstrations.map((demonstration) => (
+                    <figure className="unit-frame course-sheet" key={demonstration.image}>
+                      <div className="unit-frame-window">
+                        <img
+                          src={imageForCourseImage(demonstration.image)}
+                          alt={`Blender 示范 · ${demonstration.title}`}
+                        />
+                      </div>
+                      <figcaption>{demonstration.title}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="unit-compare-grid">
+            <figure className="unit-frame course-sheet">
+              {current ? (
+                <>
+                  {frameUnavailable(current.url) ? (
+                    <div className="unit-frame-empty">
+                      <span>画面缺失</span>
+                      <p>这张画面已不在本机。分数仍然有效。</p>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="unit-frame-image"
+                      onClick={() => setZoomed(true)}
+                      aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
+                    >
+                      <img
+                        src={current.url}
+                        alt={mineLabel}
+                        onError={() =>
+                          setBroken((previous) => ({ ...previous, [current.url]: true }))
+                        }
+                      />
+                      <span className="unit-frame-zoomhint">点图放大</span>
+                    </button>
+                  )}
+                  {frames.length > 1 && (
+                    <div
+                      className="unit-frame-strip"
+                      role="group"
+                      aria-label={`${mineLabel} · 前后切换`}
+                    >
+                      {frames.map((frame, index) => (
+                        <button
+                          type="button"
+                          key={frame.commandId}
+                          className="unit-frame-thumb"
+                          aria-pressed={index === currentIndex}
+                          aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
+                          onClick={() => setActive(index)}
+                        >
+                          {frameUnavailable(frame.url) ? (
+                            <span className="unit-frame-thumb-missing" aria-hidden="true">
+                              ×
+                            </span>
+                          ) : (
+                            <img
+                              src={frame.url}
+                              alt=""
+                              onError={() =>
+                                setBroken((previous) => ({ ...previous, [frame.url]: true }))
+                              }
+                            />
+                          )}
+                          <span>{index + 1}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <figcaption>
+                    {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
+                    {currentIndex + 1} 张
+                  </figcaption>
+                </>
+              ) : (
+                <>
+                  <div className="unit-frame-empty">
+                    <span>{mineLabel}</span>
+                    <p>{emptyHint}</p>
+                  </div>
+                  <figcaption>{mineLabel}</figcaption>
+                </>
+              )}
             </figure>
-          )}
-        </div>
-      )}
+            {compare.references.map(({ image }) => {
+              const title = comparisonTitles[image] ?? "对照范例";
+              return (
+                <figure className="unit-frame course-sheet" key={image}>
+                  <div className="unit-frame-window">
+                    <img src={imageForSlide(image)} alt={title} />
+                  </div>
+                  <figcaption>{title}</figcaption>
+                </figure>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="slide-sheet">
+        <h1 id="unit-compare-title" className="slide-title">
+          把画摆在一起
+        </h1>
+        <p className="slide-lead">{compare.prompt}</p>
+        {anchoredMissing && (
+          <p className="unit-feedback" role="status">
+            这次检查的画面已不在本机（只保留最近 12 张）。分数仍然有效，上面显示的是其它检查的画面。
+          </p>
+        )}
+      </div>
       {zoomed && current && !frameUnavailable(current.url) && (
         <div
           className="frame-lightbox"
@@ -486,7 +529,38 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   );
 }
 
-function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
+/** 「得」有知识点时分两页：先工具，再知识点与证据；进下一单元的按钮放在最后一页。 */
+function gainPageCount(unitId: string) {
+  return pointsForUnit(unitId).length > 0 ? 2 : 1;
+}
+
+function GainNext({ unit }: { unit: Unit }) {
+  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
+  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
+  return (
+    <div className="unit-gain-next slide-sheet-foot">
+      {following ? (
+        <a className="course-primary" href={`#/unit/${following.id}`}>
+          进入下一单元
+          <span className="course-primary-name">{following.title}</span>
+        </a>
+      ) : (
+        <a className="course-primary" href="#/">
+          回到画纸
+        </a>
+      )}
+    </div>
+  );
+}
+
+function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; page: number }) {
+  if (page > 0)
+    return (
+      <section className="slide-solo slide-sheet slide-knowledge" aria-label="知识点与证据">
+        <KnowledgeSummary unitId={unit.id} />
+        <GainNext unit={unit} />
+      </section>
+    );
   const gain = unit.steps?.gain;
   const ids = [...(gain?.skills ?? []), ...(gain?.optionalSkills ?? [])];
   const learned = ids.flatMap((id) => {
@@ -495,58 +569,42 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   });
   const stage = unit.advancesTo;
   const stageIndex = stageOrder(stage);
-  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
-  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
   return (
-    <section className="unit-step-panel" aria-labelledby="unit-gain-title">
-      <h2 id="unit-gain-title">得 · 画纸往前一步</h2>
-      <div className="unit-gain-grid">
-        <div>
-          <p className="unit-gain-caption">这一单元你学会了：</p>
-          <ul className="unit-gain-skills">
-            {learned.map((skill) => {
-              // 能力复盘按 P0-34 的实际账本显示，不把「本单元会用到」当成「已经学会」。
-              const status = skillStatus(progress.ledger, skill.id);
-              const label =
-                status === "proficient"
-                  ? "练得熟练"
-                  : status === "mastered"
-                    ? "已达成"
-                    : status === "seen"
-                      ? "用过，还未达成"
-                      : "还没用过";
-              return (
-                <li key={skill.id}>
-                  <strong>{skill.name}</strong>
-                  <span>{skill.keys}</span>
-                  <small className="unit-gain-status" data-status={status}>
-                    {label}
-                  </small>
-                </li>
-              );
-            })}
-          </ul>
-          {learned.length === 0 && <p className="course-note">本单元的 Blender 能力尚未接入。</p>}
+    <section className="slide-spread slide-gain" aria-labelledby="unit-gain-title">
+      <div className="slide-plate">
+        <div className="slide-well">
+          <StillLife stageIndex={Math.max(progress.stageIndex, stageIndex)} />
         </div>
-        <StillLife stageIndex={Math.max(progress.stageIndex, stageIndex)} compact />
       </div>
-      <KnowledgeSummary unitId={unit.id} />
-      {stage && (
-        <p className="unit-gain-advance">
-          画纸从上一阶段推进到「{drawingStages[stageIndex]?.title}」。
-        </p>
-      )}
-      <div className="unit-gain-next">
-        {following ? (
-          <a className="course-primary" href={`#/unit/${following.id}`}>
-            进入下一单元
-            <span className="course-primary-name">{following.title}</span>
-          </a>
-        ) : (
-          <a className="course-primary" href="#/">
-            回到画纸
-          </a>
-        )}
+      <div className="slide-sheet">
+        <h1 id="unit-gain-title" className="slide-title">
+          这一课用过的工具
+        </h1>
+        <ul className="unit-gain-skills">
+          {learned.map((skill) => {
+            // 能力复盘按 P0-34 的实际账本显示，不把「本单元会用到」当成「已经学会」。
+            const status = skillStatus(progress.ledger, skill.id);
+            const label =
+              status === "proficient"
+                ? "练得熟练"
+                : status === "mastered"
+                  ? "已达成"
+                  : status === "seen"
+                    ? "用过，还未达成"
+                    : "还没用过";
+            return (
+              <li key={skill.id}>
+                <strong>{skill.name}</strong>
+                <span>{skill.keys}</span>
+                <small className="unit-gain-status" data-status={status}>
+                  {label}
+                </small>
+              </li>
+            );
+          })}
+        </ul>
+        {learned.length === 0 && <p className="course-note">本单元的 Blender 能力尚未接入。</p>}
+        {gainPageCount(unit.id) === 1 && <GainNext unit={unit} />}
       </div>
     </section>
   );
@@ -561,6 +619,7 @@ export function UnitPage({
 }) {
   const unit = findUnit(unitId);
   const [step, setStep] = useState<StepId>(initialStep);
+  const [page, setPage] = useState(0);
   const [progress, setProgress] = useState<Progress | undefined>();
   // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
@@ -587,22 +646,50 @@ export function UnitPage({
 
   if (!unit) {
     return (
-      <main className="blender-course unit-page">
+      <main className="blender-course unit-page unit-slides">
         <p>没有找到这个单元。</p>
         <a href="#/">返回主页</a>
       </main>
     );
   }
 
+  const pageCount = (section: StepId) => {
+    if (section === "read")
+      return Math.max(
+        1,
+        classroomReferenceGroups(unit.id, "read").length + (unit.steps?.read?.length ?? 0),
+      );
+    if (section === "look")
+      return Math.max(
+        1,
+        Number(Boolean(unit.steps?.look)) +
+          classroomReferenceGroups(unit.id, "look").length +
+          observationsForUnit(unit.id).length,
+      );
+    if (section === "gain") return gainPageCount(unit.id);
+    return 1;
+  };
+  const stepIndex = steps.findIndex(({ id }) => id === step);
+  const count = pageCount(step);
+  const slideNumber =
+    steps.slice(0, stepIndex).reduce((total, item) => total + pageCount(item.id), 0) + page + 1;
+  const totalSlides = steps.reduce((total, item) => total + pageCount(item.id), 0);
+  function goTo(nextStep: StepId, nextPage = 0) {
+    setStep(nextStep);
+    setPage(nextPage);
+  }
+  const previous = page > 0 ? step : steps[stepIndex - 1]?.id;
+  const next = page + 1 < count ? step : steps[stepIndex + 1]?.id;
+
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
   const studioLevel = unit.id === "studio" || unit.id === "composition";
 
   return (
-    <main className="blender-course unit-page">
+    <main className="blender-course unit-page unit-slides">
       <CourseTopbarUnit />
 
-      {/* 目录式页签只展示进度：按作画顺序列单元，标当前与已完成；实际操作仍由五步承担。 */}
+      {/* 单元目录仍提供学习位置，日常翻页使用底部导航。 */}
       <nav className="unit-directory-tabs" aria-label="课程单元进度">
         <ol>
           {units
@@ -619,7 +706,7 @@ export function UnitPage({
                   <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
                   <span className="unit-tab-name">{item.title}</span>
                   <span className="unit-tab-status">
-                    {done ? "已学" : current ? "正在学" : "未开放"}
+                    {done ? "已学" : current ? "正在学" : "未学"}
                   </span>
                 </li>
               );
@@ -627,71 +714,113 @@ export function UnitPage({
         </ol>
       </nav>
 
-      <nav className="unit-steps" aria-label="单元五步">
-        {steps.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-current={step === item.id ? "step" : undefined}
-            onClick={() => setStep(item.id)}
-          >
-            <span>{item.label}</span>
-          </button>
-        ))}
-      </nav>
-
-      <div className="unit-body">
-        <header className="unit-body-head">
-          <h1>{unit.title}</h1>
-          <p className="unit-question">{unit.question}</p>
-        </header>
-        {step === "read" && <ReadStep unit={unit} />}
-        {step === "look" && <LookStep unit={unit} />}
-        {step === "do" && (
-          <section className="unit-step-panel" aria-labelledby="unit-do-title">
-            <h2 id="unit-do-title">做 · 在 Blender 里回答画面问题</h2>
-            {liveLevel ? (
-              <LiveShadowLevel sound={false} onSaved={() => undefined} />
-            ) : studioLevel ? (
-              <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
-            ) : hasLevels ? (
-              <p className="course-note">实练正在接入，请先用准备工具页完成连接。</p>
-            ) : (
-              <p className="course-note">这一单元的实练尚未接入，可先读课件、看名作。</p>
-            )}
-          </section>
-        )}
-        {step === "compare" && (
-          <CompareStep
-            unit={unit}
-            progress={
-              progress ?? {
-                completedUnits: [],
-                ledger: [],
-                stageIndex: -1,
-                stageId: null,
-                frames: [],
-                passedLessons: [],
+      <div
+        className="unit-body"
+        key={step === "read" || step === "look" || step === "gain" ? `${step}-${page}` : step}
+        data-slide-step={step}
+      >
+        <p className="slide-eyebrow">
+          <span>{unit.title}</span>
+          <span>
+            {steps[stepIndex]?.label} · {steps[stepIndex]?.name}
+          </span>
+        </p>
+        <div className="slide-content">
+          {step === "read" && <ReadStep unit={unit} page={page} />}
+          {step === "look" && <LookStep unit={unit} page={page} />}
+          {step === "do" && (
+            <section className="slide-do" aria-label="Blender 实练">
+              {liveLevel ? (
+                <LiveShadowLevel sound={false} onSaved={() => undefined} />
+              ) : studioLevel ? (
+                <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
+              ) : (
+                <Slide label="Blender 实练" images={[]}>
+                  <p className="slide-lead">
+                    {hasLevels
+                      ? "实练正在接入，请先用准备工具页完成连接。"
+                      : "这一单元的实练尚未接入，可先读课件、看名作。"}
+                  </p>
+                </Slide>
+              )}
+            </section>
+          )}
+          {step === "compare" && (
+            <CompareStep
+              unit={unit}
+              progress={
+                progress ?? {
+                  completedUnits: [],
+                  ledger: [],
+                  stageIndex: -1,
+                  stageId: null,
+                  frames: [],
+                  passedLessons: [],
+                }
               }
-            }
-          />
-        )}
-        {step === "gain" && (
-          <GainStep
-            unit={unit}
-            progress={
-              progress ?? {
-                completedUnits: [],
-                ledger: [],
-                stageIndex: -1,
-                stageId: null,
-                frames: [],
-                passedLessons: [],
+            />
+          )}
+          {step === "gain" && (
+            <GainStep
+              unit={unit}
+              page={page}
+              progress={
+                progress ?? {
+                  completedUnits: [],
+                  ledger: [],
+                  stageIndex: -1,
+                  stageId: null,
+                  frames: [],
+                  passedLessons: [],
+                }
               }
-            }
-          />
-        )}
+            />
+          )}
+        </div>
       </div>
+      <nav className="unit-slide-footer" aria-label="课件翻页">
+        <button
+          type="button"
+          className="course-secondary"
+          disabled={!previous}
+          onClick={() => previous && goTo(previous, page > 0 ? page - 1 : pageCount(previous) - 1)}
+        >
+          上一页
+        </button>
+        <span className="slide-progress" aria-live="polite">
+          <span className="slide-ticks" aria-hidden="true">
+            {steps.map((item, itemIndex) => (
+              <span key={item.id} className="slide-tick-group" data-step={item.label}>
+                {Array.from({ length: pageCount(item.id) }, (_, tickIndex) => {
+                  const before =
+                    itemIndex < stepIndex || (itemIndex === stepIndex && tickIndex < page);
+                  const now = itemIndex === stepIndex && tickIndex === page;
+                  return (
+                    <i
+                      key={tickIndex}
+                      data-state={now ? "current" : before ? "done" : "upcoming"}
+                    />
+                  );
+                })}
+              </span>
+            ))}
+          </span>
+          <span className="slide-count">
+            {steps[stepIndex]?.label} · {slideNumber} / {totalSlides}
+          </span>
+        </span>
+        {next ? (
+          <button
+            type="button"
+            className="course-primary"
+            onClick={() => goTo(next, page + 1 < count ? page + 1 : 0)}
+          >
+            下一页
+          </button>
+        ) : (
+          <span />
+        )}
+      </nav>
     </main>
   );
 }

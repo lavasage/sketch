@@ -26,6 +26,7 @@ export type Progress = {
   stageIndex: number;
   stageId: string | null;
   frames: FrameView[];
+  attemptId?: string;
   /** 已过关的关卡 id（来自读课程清单的 do.level），与「单元完成」分开。 */
   passedLessons: string[];
 };
@@ -220,6 +221,7 @@ export async function loadProgress(
     stageIndex: stage.index,
     stageId: stage.stage?.id ?? null,
     frames,
+    ...(attemptId ? { attemptId } : {}),
     passedLessons,
   };
 }

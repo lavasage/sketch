@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listHomework } from "../blender-classroom-live";
+import { listHomework, requestLocal } from "../blender-classroom-live";
 import {
   evidenceFromHomework,
   evidenceState,
@@ -30,7 +30,9 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
     let active = true;
     setSource({ status: "loading" });
     const lessons = lessonIdsForUnit(unitId);
-    void Promise.all(lessons.map((lessonId) => listHomework(lessonId, { strict: true })))
+    // On a direct link in a fresh browser, the progress request may not have set its cookie yet.
+    void requestLocal("/browser/session", {})
+      .then(() => Promise.all(lessons.map((lessonId) => listHomework(lessonId, { strict: true }))))
       .then((lists) => {
         if (active) setSource({ status: "ready", evidence: evidenceFromHomework(lists.flat()) });
       })

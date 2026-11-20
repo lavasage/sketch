@@ -1413,6 +1413,27 @@ function grayPng(width: number, height: number): Buffer {
 }
 
 describe("检查画面回传 v0.2", () => {
+  it("给使用新版插件的明暗检查保留 50 秒出图租约", async () => {
+    const test = await harness();
+    test.extension.identity!.addonVersion = "0.2.7";
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${attemptId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    expect(Date.parse(String(command["leaseExpiresAt"])) - test.clock.current.getTime()).toBe(
+      50_000,
+    );
+  });
+
   it("检查指令带上落盘路径，回执的图能被网页取回", async () => {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
@@ -2071,6 +2092,188 @@ describe("作业归档 v0.2", () => {
       "/local-blender/v1/homework?lessonId=studio-01-walk-around",
     );
     expect((studio.body["homework"] as unknown[]).length).toBe(0);
+  });
+
+  it("判分项明细落库并原样读回，旧作业读 null", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const opened = await openAnother(test, "light-01-shadow-tile");
+    const first = await check(test, opened);
+
+    const withTerms = await archive(test, opened.attemptId, {
+      homeworkId: nextId(),
+      commandId: first.commandId,
+      lessonId: "light-01-shadow-tile",
+      score: 0.87,
+      stars: 2,
+      passed: true,
+      terms: [
+        { id: "cover", hit: 1, weight: 0.6 },
+        { id: "tip-band", hit: 0.675, weight: 0.4 },
+      ],
+    });
+    expect(withTerms.status).toBe(201);
+    expect(withTerms.body["terms"]).toEqual([
+      { id: "cover", hit: 1, weight: 0.6 },
+      { id: "tip-band", hit: 0.675, weight: 0.4 },
+    ]);
+
+    // weight 是可选展示信息：只给 id 与 hit 也要能存。
+    test.clock.advance(1_000);
+    const second = await check(test, opened);
+    const withoutWeight = await archive(test, opened.attemptId, {
+      homeworkId: nextId(),
+      commandId: second.commandId,
+      lessonId: "light-01-shadow-tile",
+      score: 0.5,
+      passed: false,
+      terms: [{ id: "cover", hit: 0.5 }],
+    });
+    expect(withoutWeight.status).toBe(201);
+    expect(withoutWeight.body["terms"]).toEqual([{ id: "cover", hit: 0.5 }]);
+
+    // 旧作业口径：省略 terms 就读回 null，不补写、不推测。
+    test.clock.advance(1_000);
+    const third = await check(test, opened);
+    const legacy = await archive(test, opened.attemptId, {
+      homeworkId: nextId(),
+      commandId: third.commandId,
+      lessonId: "light-01-shadow-tile",
+      score: 0.2,
+      passed: false,
+    });
+    expect(legacy.status).toBe(201);
+    expect(legacy.body["terms"]).toBeNull();
+
+    // 列表与详情都带明细，顺序按 savedAt 倒序。
+    const list = await test.browser.call(
+      "GET",
+      "/local-blender/v1/homework?lessonId=light-01-shadow-tile",
+    );
+    const items = list.body["homework"] as Record<string, unknown>[];
+    expect(items).toHaveLength(3);
+    expect(items[0]?.["terms"]).toBeNull();
+    expect(items[1]?.["terms"]).toEqual([{ id: "cover", hit: 0.5 }]);
+    expect(items[2]?.["terms"]).toHaveLength(2);
+
+    // 刷新、换会话都不影响：读的是连接器，不是浏览器存储。
+    await test.browser.bootstrap();
+    const reread = await test.browser.call(
+      "GET",
+      `/local-blender/v1/homework/${String(withTerms.body["homeworkId"])}`,
+    );
+    expect(reread.status).toBe(200);
+    expect(reread.body["terms"]).toEqual([
+      { id: "cover", hit: 1, weight: 0.6 },
+      { id: "tip-band", hit: 0.675, weight: 0.4 },
+    ]);
+  });
+
+  it("判分项明细不合法就拒收：重复 id、越界 hit、空数组与未知字段", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const opened = await openAnother(test, "light-01-shadow-tile");
+    const first = await check(test, opened);
+
+    const base = {
+      commandId: first.commandId,
+      lessonId: "light-01-shadow-tile",
+      score: 0.8,
+      passed: true,
+    };
+
+    const duplicated = await archive(test, opened.attemptId, {
+      ...base,
+      homeworkId: nextId(),
+      terms: [
+        { id: "cover", hit: 1 },
+        { id: "cover", hit: 0.4 },
+      ],
+    });
+    expect(duplicated.status).toBe(400);
+    expect((duplicated.body["error"] as Record<string, unknown>)["code"]).toBe("invalid_request");
+
+    const outOfRange = await archive(test, opened.attemptId, {
+      ...base,
+      homeworkId: nextId(),
+      terms: [{ id: "cover", hit: 1.4 }],
+    });
+    expect(outOfRange.status).toBe(400);
+
+    const notFinite = await archive(test, opened.attemptId, {
+      ...base,
+      homeworkId: nextId(),
+      terms: [{ id: "cover", hit: Number.POSITIVE_INFINITY }],
+    });
+    expect(notFinite.status).toBe(400);
+
+    const empty = await archive(test, opened.attemptId, {
+      ...base,
+      homeworkId: nextId(),
+      terms: [],
+    });
+    expect(empty.status).toBe(400);
+
+    const badId = await archive(test, opened.attemptId, {
+      ...base,
+      homeworkId: nextId(),
+      terms: [{ id: "Cover", hit: 1 }],
+    });
+    expect(badId.status).toBe(400);
+
+    const negativeWeight = await archive(test, opened.attemptId, {
+      ...base,
+      homeworkId: nextId(),
+      terms: [{ id: "cover", hit: 1, weight: -0.5 }],
+    });
+    expect(negativeWeight.status).toBe(400);
+
+    // 被拒的请求不留残档。
+    const list = await test.browser.call(
+      "GET",
+      "/local-blender/v1/attempts/" + opened.attemptId + "/homework",
+    );
+    expect((list.body["homework"] as unknown[]).length).toBe(0);
+  });
+
+  it("同一 homeworkId 重试时明细不重复追加，明细缺失不覆盖已有值", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const opened = await openAnother(test, "light-01-shadow-tile");
+    const first = await check(test, opened);
+    const homeworkId = nextId();
+    const terms = [
+      { id: "cover", hit: 1, weight: 0.6 },
+      { id: "tip-band", hit: 0.9, weight: 0.4 },
+    ];
+
+    const created = await archive(test, opened.attemptId, {
+      homeworkId,
+      commandId: first.commandId,
+      lessonId: "light-01-shadow-tile",
+      score: 0.93,
+      stars: 3,
+      passed: true,
+      terms,
+    });
+    expect(created.status).toBe(201);
+
+    // 幂等重试：即使这次不带 terms，也要原样回第一次那条。
+    const retried = await archive(test, opened.attemptId, {
+      homeworkId,
+      commandId: first.commandId,
+      lessonId: "light-01-shadow-tile",
+      score: 0.93,
+      stars: 3,
+      passed: true,
+    });
+    expect(retried.status).toBe(201);
+    expect(retried.body["terms"]).toEqual(terms);
+    expect(retried.body["savedAt"]).toBe(created.body["savedAt"]);
+
+    const list = await test.browser.call(
+      "GET",
+      "/local-blender/v1/homework?lessonId=light-01-shadow-tile",
+    );
+    expect((list.body["homework"] as unknown[]).length).toBe(1);
+    expect((list.body["homework"] as Record<string, unknown>[])[0]?.["terms"]).toEqual(terms);
   });
 });
 

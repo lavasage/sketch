@@ -12,6 +12,7 @@ import {
   type AttemptState,
   type CommandState,
   type CommandType,
+  type HomeworkTerm,
   type ProtocolErrorBody,
   type Snapshot,
   type ViewRecord,
@@ -104,6 +105,11 @@ export interface HomeworkRecord {
   stars: number | null;
   passed: boolean;
   savedAt: string;
+  /**
+   * 判分项明细（P0-25）。没有明细的旧作业为 `null`：不补写、不推测，
+   * 网页看到 `null` 就不生成知识证据。
+   */
+  terms: HomeworkTerm[] | null;
   /** 复制过来的作业图；合法缺图时为 null，成绩照留。 */
   imagePath: string | null;
   imageWidth: number | null;

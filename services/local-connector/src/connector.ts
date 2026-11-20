@@ -54,6 +54,7 @@ import {
   parseFrameReport,
   parseHomeworkBody,
   supportsCaptureView,
+  compareVersions,
   BROWSER_COMMAND_TYPES,
   reject,
   TEMPLATE_ID,
@@ -80,6 +81,7 @@ import {
 const HEARTBEAT_TIMEOUT_MS = 8_000;
 /** 指令租约：取走后 15 秒内必须回执，否则按「执行情况未知」处理。 */
 const LEASE_MS = 15_000;
+const LIT_FRAME_LEASE_MS = 50_000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const SESSION_REFRESH_MS = 6 * 60 * 60 * 1000;
 const PAIRING_CODE_TTL_MS = 120_000;
@@ -2263,7 +2265,16 @@ export class Connector {
 
       const leaseId = this.hooks.newId();
       const now = this.hooks.now();
-      const leaseExpiresAt = iso(new Date(now.getTime() + LEASE_MS));
+      const addonVersion = this.targetAddonVersion();
+      const litFrame =
+        command.type === "read_scene" &&
+        this.attemptUnit(attempt) === "light" &&
+        addonVersion !== null &&
+        isSemanticVersion(addonVersion) &&
+        compareVersions(addonVersion, "0.2.7") >= 0;
+      const leaseExpiresAt = iso(
+        new Date(now.getTime() + (litFrame ? LIT_FRAME_LEASE_MS : LEASE_MS)),
+      );
       await this.store.mutate((next) => {
         const record = next.commands[command.commandId];
         if (!record) return;
@@ -2772,6 +2783,7 @@ export class Connector {
       stars: request.stars ?? null,
       passed: request.passed,
       savedAt: iso(this.hooks.now()),
+      terms: request.terms === undefined ? null : request.terms,
       imagePath,
       imageWidth: image?.width ?? null,
       imageHeight: image?.height ?? null,
@@ -2811,6 +2823,8 @@ export class Connector {
       ...(record.stars === null ? {} : { stars: record.stars }),
       passed: record.passed,
       savedAt: record.savedAt,
+      // 旧作业没有明细：回 null，让网页明确区分「没有证据」与「证据为空」。
+      terms: record.terms ?? null,
       imageState: ready ? "ready" : "missing",
       image: ready
         ? {
