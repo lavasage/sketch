@@ -2783,6 +2783,7 @@ export class Connector {
       stars: request.stars ?? null,
       passed: request.passed,
       savedAt: iso(this.hooks.now()),
+      terms: request.terms === undefined ? null : request.terms,
       imagePath,
       imageWidth: image?.width ?? null,
       imageHeight: image?.height ?? null,
@@ -2822,6 +2823,8 @@ export class Connector {
       ...(record.stars === null ? {} : { stars: record.stars }),
       passed: record.passed,
       savedAt: record.savedAt,
+      // 旧作业没有明细：回 null，让网页明确区分「没有证据」与「证据为空」。
+      terms: record.terms ?? null,
       imageState: ready ? "ready" : "missing",
       image: ready
         ? {

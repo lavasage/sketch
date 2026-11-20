@@ -15,6 +15,7 @@ import {
   type ShadowGrade,
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
+import { attachHomeworkToEvidence, recordScoreEvidence } from "./course/knowledge";
 import {
   blockingDiagnosis,
   diagnose,
@@ -862,6 +863,14 @@ export function LiveShadowLevel({
       }
       const next = gradeShadow(attempt.initialSnapshot, result?.snapshot);
       setGrade(next);
+      // 判分项即知识证据：同一次检查（attempt + command）重复保存不增加记录。
+      recordScoreEvidence({
+        lessonId: shadowLessonId,
+        attemptId: attempt.attemptId,
+        commandId: result.commandId,
+        passed: next.passed,
+        terms: next.terms,
+      });
       if (sound && next.passed) soundEffect("stamp");
       // 记下同次锚点，供「比」页按 commandId 定位这次检查的画面。
       setCheckAnchor({
@@ -880,7 +889,10 @@ export function LiveShadowLevel({
           score: next.score,
           stars: next.stars,
           passed: next.passed,
+          // 判分项明细随作业存到连接器，知识证据由它推出（P0-25）。
+          terms: next.terms.map((term) => ({ id: term.id, hit: term.hit })),
         });
+        attachHomeworkToEvidence(attempt.attemptId, result.commandId, homeworkId);
         setHomework(await listHomework(shadowLessonId));
         setHomeworkNote(
           saved?.imageState === "missing"

@@ -351,7 +351,11 @@ POST /local-blender/v1/attempts/{attemptId}/homework
   "lessonId": "light-01-shadow-tile",
   "score": 0.87,
   "stars": 2,
-  "passed": true
+  "passed": true,
+  "terms": [
+    { "id": "cover", "hit": 1, "weight": 0.6 },
+    { "id": "tip-band", "hit": 0.675, "weight": 0.4 }
+  ]
 }
 ```
 
@@ -363,6 +367,7 @@ POST /local-blender/v1/attempts/{attemptId}/homework
 | `score`      | 是   | 0–1 的比例，与网页进度条同源                                               |
 | `stars`      | 否   | 0–5 的整数；网页没算星就不传                                               |
 | `passed`     | 是   | 这次检查是否通过                                                           |
+| `terms`      | 否   | 判分项明细（见 7.1.1）；省略或 `null` 即「没有明细的作业」                 |
 
 校验顺序固定为「先回执、后图」，任一步不过都不建档：
 
@@ -379,6 +384,25 @@ POST /local-blender/v1/attempts/{attemptId}/homework
 
 过了 8 条再去找图：本次检查确实有图就把 PNG **复制**到 `dataDir/homework/<attemptId>/<homeworkId>.png`，`imageState` 为 `ready`；没有图就是 `missing`。第一次归档与幂等重试都回 `201`，响应体是 7.2 的作业详情。
 
+#### 7.1.1 判分项明细 `terms`（P0-25）
+
+网页算完这一关的判分项后，把「哪一项、得几分」随作业一起报上来，连接器**原样落库**。这样刷网页、换浏览器、清缓存之后，知识证据仍能从本机连接器读回。
+
+| 字段     | 必填 | 口径                                                                        |
+| -------- | ---- | --------------------------------------------------------------------------- |
+| `id`     | 是   | 与关卡配置 `scoring.terms[].id` 同名（如 `cover`、`tip-band`），小写字母开头 |
+| `hit`    | 是   | 0–1 的有限数；这一项的命中度                                                 |
+| `weight` | 否   | 非负；只是可选展示信息，连接器不做加权计算                                   |
+
+口径（Leader 2026-11-20 批准）：
+
+- **不做知识点映射**。连接器只管存与读；哪一项对应哪个知识点，由网页按课程知识树决定。
+- **同一条作业内 `id` 唯一**。重复报同一项会让证据算重，直接 `400 invalid_request`，不悄悄合并。
+- **`hit` 必须是 0–1 的有限数**，`weight` 若给必须非负。越界说明网页算错了，宁可拒收。
+- **给了就不能是空数组**。没有明细就整个省略，语义是「这条作业没有明细」。
+- **旧作业读回 `terms: null`**：不补写、不推测。网页看到 `null` 就不生成知识证据。
+- 幂等重试以第一次落库的明细为准：重试请求即使不带 `terms`，也原样返回第一次那条。
+
 ```json
 {
   "homeworkId": "…",
@@ -389,6 +413,10 @@ POST /local-blender/v1/attempts/{attemptId}/homework
   "stars": 2,
   "passed": true,
   "savedAt": "2026-11-19T02:10:37.101Z",
+  "terms": [
+    { "id": "cover", "hit": 1, "weight": 0.6 },
+    { "id": "tip-band", "hit": 0.675, "weight": 0.4 }
+  ],
   "imageState": "ready",
   "image": {
     "url": "/local-blender/v1/homework/…/image.png",
@@ -414,6 +442,8 @@ GET /local-blender/v1/homework/{homeworkId}/image.png → 200 image/png ／ 404 
 - `imageState`：`ready`／`missing`（建档时没图，或文件被手工清掉）。每次读都看盘，不缓存成 `ready`；缺图时分数照留，`image` 为 `null`。
 - 作业图独立留在 `dataDir/homework/<attemptId>/<homeworkId>.png`，**不参与检查图那 12 张的轮转**：学生重开练习、检查图被挤掉之后，正式作业图仍能打开。
 - 作业未配对扩展也能读：归档与取图都走浏览器同源会话，不需要 Blender 在跑。
+- `terms`：每次读都照库里那份原样返回；没有明细的旧作业固定 `null`，**不按分数推测**（0.87 不等于「cover 拿满」）。
+- 同一检查归档后刷新页面、换浏览器或清网页缓存，知识证据仍从连接器读回；同一次检查重试不增加记录，另一次评分可累计（P0-25 通过闸门）。
 
 ### 7.3 边界
 

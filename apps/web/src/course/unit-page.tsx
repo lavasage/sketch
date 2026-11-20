@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { LiveShadowLevel } from "../blender-classroom";
 import { getCheckAnchor } from "./check-anchor";
 import { ClassroomReferences, classroomReferenceGroups } from "./classroom-references";
+import { recordAnswerEvidence } from "./knowledge";
+import { KnowledgeSummary } from "./knowledge-summary";
 import {
   findSkill,
   findUnit,
@@ -173,7 +175,12 @@ function LookStep({ unit }: { unit: Unit }) {
             className="course-secondary"
             disabled={choice === undefined}
             title={choice === undefined ? "先选一个答案，再看解释" : undefined}
-            onClick={() => choice !== undefined && update({ choice, checked: true })}
+            onClick={() => {
+              if (choice === undefined) return;
+              update({ choice, checked: true });
+              // 作答即取证：题目 ID 固定为「单元:look」，重答只更新同一条证据。
+              recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
+            }}
           >
             看解释
           </button>
@@ -523,6 +530,7 @@ function GainStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         </div>
         <StillLife stageIndex={Math.max(progress.stageIndex, stageIndex)} compact />
       </div>
+      <KnowledgeSummary unitId={unit.id} />
       {stage && (
         <p className="unit-gain-advance">
           画纸从上一阶段推进到「{drawingStages[stageIndex]?.title}」。

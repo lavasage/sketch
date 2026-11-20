@@ -666,6 +666,7 @@ export function isCapabilityId(value: unknown): value is string {
  *
  * 只报「哪一次检查、多少分、归到哪一关」，**不带任何画面**：图片由连接器按
  * `commandId` 从本机检查图里另存一份。`lessonId` 可省略，省略时按这份练习自己的关卡。
+ * `terms` 是 P0-25 的判分项明细，可省略；省略即为没有明细的作业。
  */
 export interface HomeworkBody {
   homeworkId: string;
@@ -674,7 +675,24 @@ export interface HomeworkBody {
   score: number;
   stars?: number;
   passed: boolean;
+  terms?: HomeworkTerm[];
 }
+
+/**
+ * 一条判分项得分（P0-25，Leader 2026-11-20 批准）。
+ *
+ * 只报「哪一项、得几分」，**不做知识点映射**：映射由网页按课程知识树做，连接器只负责
+ * 原样落库与读回。`id` 与关卡配置 `scoring.terms[].id` 同名（如 `cover`、`tip-band`）。
+ * `weight` 是可选展示信息，网页算总权重时已用过，存下来只为讲评时能显示。
+ */
+export interface HomeworkTerm {
+  id: string;
+  hit: number;
+  weight?: number;
+}
+
+/** 判分项 ID 与关卡配置同一个口径：小写字母开头，可带数字与连字符。 */
+const homeworkTermIdPattern = /^[a-z][a-z0-9-]{0,31}$/;
 
 /**
  * 校验归档请求体。分数用 0–1 的比例（进度条与星级同源），星数是可选的 0–5 整数。
@@ -701,6 +719,7 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
   if (lessonId !== undefined && (typeof lessonId !== "string" || lessonId === "")) {
     fail(400, "invalid_request", "字段 lessonId 必须是非空字符串。");
   }
+  const terms = parseHomeworkTerms(body["terms"]);
   return {
     homeworkId,
     commandId,
@@ -708,7 +727,46 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     passed,
     ...(lessonId === undefined ? {} : { lessonId }),
     ...(stars === undefined ? {} : { stars }),
+    ...(terms === undefined ? {} : { terms }),
   };
+}
+
+/**
+ * 判分项明细。省略或 `null` 表示这条作业没有明细（旧作业），不补写、不推测。
+ *
+ * 拒绝的口径（Leader 批准）：同一条作业内 ID 唯一；`hit` 是 0–1 的有限数；
+ * `weight` 只是可选展示信息，若给就必须是非负数。
+ */
+export function parseHomeworkTerms(value: unknown): HomeworkTerm[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) fail(400, "invalid_request", "字段 terms 必须是数组。");
+  if (value.length === 0) fail(400, "invalid_request", "字段 terms 给了就不能是空数组。");
+  const seen = new Set<string>();
+  const terms: HomeworkTerm[] = [];
+  value.forEach((item, index) => {
+    const label = `terms[${index}]`;
+    if (!isPlainObject(item)) fail(400, "invalid_request", `${label} 必须是对象。`);
+    const id = item["id"];
+    if (typeof id !== "string" || !homeworkTermIdPattern.test(id)) {
+      fail(400, "invalid_request", `${label}.id 必须是判分项 ID（小写字母开头）。`);
+    }
+    // 同一作业里重复报同一项，会让证据算重，直接拒绝而不是悄悄合并。
+    if (seen.has(id)) fail(400, "invalid_request", `${label}.id 重复：${id}。`);
+    seen.add(id);
+    const hit = item["hit"];
+    if (typeof hit !== "number" || !Number.isFinite(hit) || hit < 0 || hit > 1) {
+      fail(400, "invalid_request", `${label}.hit 必须是 0–1 之间的数。`);
+    }
+    const weight = item["weight"];
+    if (
+      weight !== undefined &&
+      (typeof weight !== "number" || !Number.isFinite(weight) || weight < 0)
+    ) {
+      fail(400, "invalid_request", `${label}.weight 必须是非负数。`);
+    }
+    terms.push(weight === undefined ? { id, hit } : { id, hit, weight });
+  });
+  return terms;
 }
 
 /**

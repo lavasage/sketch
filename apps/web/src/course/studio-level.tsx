@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { requestLocal, submitOutcome } from "../blender-classroom-live";
+import {
+  archiveHomework,
+  listHomework,
+  requestLocal,
+  submitOutcome,
+  type HomeworkEntry,
+} from "../blender-classroom-live";
 import {
   blockingDiagnosis,
   receiptError,
@@ -15,6 +21,7 @@ import {
   type FrameSnapshot,
 } from "../frame-scoring";
 import { findSkill, type Unit } from "./course-data";
+import { recordScoreEvidence } from "./knowledge";
 import { ToolHint } from "./tool-tray";
 
 /**
@@ -76,6 +83,9 @@ type LevelState = {
   grade?: ReturnType<typeof scoreFrameLevel> | undefined;
   notice: string;
   error: string;
+  /** 本关作业（连接器按关卡读回）与最近一次存作业的结果说明。 */
+  homework?: HomeworkEntry[] | undefined;
+  homeworkNote?: string | undefined;
 };
 
 const emptyState: LevelState = { captures: [], notice: "", error: "" };
@@ -304,6 +314,14 @@ export function StudioLevel({
       if (!snapshot) throw new Error("回执里没有相机快照。请更新课堂插件后再检查。");
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
       const result = scoreFrameLevel(configured, snapshot);
+      // 构图判这一眼取景：用这次 read_scene 的回执作证据标识，重复检查不重复记录。
+      recordScoreEvidence({
+        lessonId: level.id,
+        attemptId: attempt.attemptId,
+        commandId,
+        passed: result.passed,
+        terms: result.terms,
+      });
       setBlock(undefined);
       patch({
         snapshot,
@@ -313,6 +331,8 @@ export function StudioLevel({
           ? `过关：${feedbackFor(level, result.score)}`
           : feedbackFor(level, result.score),
       });
+      // 构图的同次成绩即作业：归档后按关卡读回「我的作业」（P0-25）。
+      await saveComposition(attempt.attemptId, commandId, result);
       void submitOutcome(attempt.attemptId, {
         achieved: result.passed,
         score: result.stars,
@@ -323,6 +343,51 @@ export function StudioLevel({
       setPending(undefined);
     }
   }
+
+  /**
+   * 构图同次检查存为作业：homeworkId 每次检查新建，连接器按 commandId 只归档一次。
+   * 归档失败只说明状态，不抹掉分数；作业列表按关卡从连接器重读。
+   */
+  async function saveComposition(
+    attemptId: string,
+    commandId: string,
+    result: ReturnType<typeof scoreFrameLevel>,
+  ) {
+    if (!level) return;
+    const lessonId = level.id;
+    let homeworkNote: string;
+    try {
+      const saved = await archiveHomework(attemptId, {
+        homeworkId: crypto.randomUUID(),
+        commandId,
+        lessonId,
+        score: result.score,
+        stars: result.stars,
+        passed: result.passed,
+        terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
+      });
+      homeworkNote =
+        saved.imageState === "missing"
+          ? "本次取景已存为作业；画面没取到，成绩仍然有效。"
+          : "本次取景已存为作业，下方「我的作业」可查看。";
+    } catch {
+      homeworkNote = "分数已算出，这次作业未存下。请确认连接器在运行后再检查一次。";
+    }
+    const homework = await listHomework(lessonId).catch(() => []);
+    patch({ homeworkNote, homework });
+  }
+
+  // 「我的作业」按关卡读取：换练习、刷新后仍能看到本关旧作业（P0-37）。
+  useEffect(() => {
+    if (!level) return;
+    let active = true;
+    void listHomework(level.id).then((homework) => {
+      if (active) patch({ homework });
+    });
+    return () => {
+      active = false;
+    };
+  }, [level?.id]);
 
   async function check() {
     if (!level) return;
@@ -347,6 +412,20 @@ export function StudioLevel({
         views: state.captures.map((item) => item.view),
       });
       const result = scoreFrameLevel(configured, patched);
+      // 画室按这一组观察位置判分：证据挂在本次采用的三张回执上。
+      const captureKey = state.captures
+        .map((item) => item.commandId)
+        .sort()
+        .join("+");
+      if (captureKey && attempt) {
+        recordScoreEvidence({
+          lessonId: level.id,
+          attemptId: attempt.attemptId,
+          commandId: captureKey,
+          passed: result.passed,
+          terms: result.terms,
+        });
+      }
       patch({
         grade: result,
         error: "",
@@ -524,6 +603,29 @@ export function StudioLevel({
             {state.grade.terms.map((term) => (
               <li key={term.id}>
                 {term.hit >= 1 ? "已到位" : "待调整"} · 命中度 {Math.round(term.hit * 100)}%
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {state.homeworkNote && (
+        <p className="course-note" role="status">
+          {state.homeworkNote}
+        </p>
+      )}
+      {state.homework && state.homework.length > 0 && (
+        <div className="studio-homework">
+          <h4>我的作业（本关）</h4>
+          <ul>
+            {state.homework.slice(0, 5).map((item) => (
+              <li key={item.homeworkId}>
+                命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
+                {new Date(item.savedAt).toLocaleString("zh-CN", {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
               </li>
             ))}
           </ul>

@@ -8,6 +8,7 @@
     "第 11、12 条是 v0.2 的可选 lessonId：关卡 ID 决定打开哪份副本，回执里的 unit 说明是哪个单元；不认的关卡回 404，不拿别的单元的副本顶替。",
     "第 13–18 条是 v0.2 第 6 节「拍一张」：每个回执只对应一个观察位置，连接器按回执 ID（commandId）去重；练习视图与 /status 都带 views，画面与观察来自同一次调用。",
     "第 19–30 条是 v0.2 第 7 节「作业归档」：先确认回执是同一练习、同一关卡的成功检查，再复制那张检查图；同一 homeworkId 幂等，同一 commandId 只归档一次；合法缺图标 missing，错练习或错关卡的回执拒绝；「我的作业」按关卡跨 attemptId 倒序。",
+    "作业归档请求可带可选 terms（P0-25）：[{ id, hit, weight? }]，id 与关卡评分项同名、同一条作业内唯一，hit 为 0–1。省略或 null 即旧作业，读回时 terms 为 null，不补写、不推测；连接器不做知识点映射。第 31–32 条专测重复 id 与越界 hit 被拒。",
     "第 31–38 条是 v0.2 第 8 节「会话归属与重配」：扩展报 extensionSession 与 addonVersion，兑换短码的窗口成为目标；非目标轮询回 superseded 且不刷心跳，非目标回执被拒；在线发码即重配，旧凭据与旧排队指令同一次切换里作废；「拍一张」要求目标报过可核对的插件版本。",
     "第 39–47 条是 v0.2 第 9 节「选定窗口」：网页显式启动用一次性 claim 选定新窗口；桌面已开的窗口在面板点「接入此窗口」，地址取自本机登记，已有选定需 confirm 换窗；心跳不改变选定，别的窗口只作为候选出现在 /status；没有选定时拍摄和开练回 selection_required，选定掉线时开练回 target_offline，两条都不拉起新进程。"
   ],
@@ -777,7 +778,7 @@
     {
       "name": "archive-homework",
       "actor": "browser",
-      "note": "主动检查拿到分数后归档一条作业；连接器按 commandId 把那张检查图复制成独立的作业图。",
+      "note": "主动检查拿到分数后归档一条作业；连接器按 commandId 把那张检查图复制成独立的作业图。带判分项明细 terms（P0-25），省略即旧作业。",
       "request": {
         "method": "POST",
         "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
@@ -787,7 +788,11 @@
           "lessonId": "studio-01-walk-around",
           "score": 0.87,
           "stars": 2,
-          "passed": true
+          "passed": true,
+          "terms": [
+            { "id": "spread", "hit": 1, "weight": 0.6 },
+            { "id": "framed", "hit": 0.675, "weight": 0.4 }
+          ]
         }
       },
       "response": {
@@ -802,6 +807,10 @@
           "stars": 2,
           "passed": true,
           "savedAt": "2026-11-19T08:05:00.000Z",
+          "terms": [
+            { "id": "spread", "hit": 1, "weight": 0.6 },
+            { "id": "framed", "hit": 0.675, "weight": 0.4 }
+          ],
           "imageState": "ready",
           "image": {
             "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
@@ -825,7 +834,11 @@
           "lessonId": "studio-01-walk-around",
           "score": 0.87,
           "stars": 2,
-          "passed": true
+          "passed": true,
+          "terms": [
+            { "id": "spread", "hit": 1, "weight": 0.6 },
+            { "id": "framed", "hit": 0.675, "weight": 0.4 }
+          ]
         }
       },
       "response": {
@@ -840,6 +853,10 @@
           "stars": 2,
           "passed": true,
           "savedAt": "2026-11-19T08:05:00.000Z",
+          "terms": [
+            { "id": "spread", "hit": 1, "weight": 0.6 },
+            { "id": "framed", "hit": 0.675, "weight": 0.4 }
+          ],
           "imageState": "ready",
           "image": {
             "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
@@ -853,7 +870,7 @@
     {
       "name": "archive-homework-without-image",
       "actor": "browser",
-      "note": "回执合法但那次检查没出图：照常建档、成绩保留，imageState 标 missing，image 为 null。",
+      "note": "回执合法但那次检查没出图：照常建档、成绩保留，imageState 标 missing，image 为 null。判分项明细照存。",
       "request": {
         "method": "POST",
         "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
@@ -863,7 +880,11 @@
           "lessonId": "studio-01-walk-around",
           "score": 0.4,
           "stars": 1,
-          "passed": false
+          "passed": false,
+          "terms": [
+            { "id": "spread", "hit": 0.6, "weight": 0.6 },
+            { "id": "framed", "hit": 0.1, "weight": 0.4 }
+          ]
         }
       },
       "response": {
@@ -878,6 +899,10 @@
           "stars": 1,
           "passed": false,
           "savedAt": "2026-11-19T08:06:00.000Z",
+          "terms": [
+            { "id": "spread", "hit": 0.6, "weight": 0.6 },
+            { "id": "framed", "hit": 0.1, "weight": 0.4 }
+          ],
           "imageState": "missing",
           "image": null
         }
@@ -963,6 +988,63 @@
       }
     },
     {
+      "name": "archive-homework-rejects-duplicate-term",
+      "actor": "browser",
+      "note": "同一条作业里重复报同一个判分项会让证据算重，直接拒绝而不是悄悄合并。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000046",
+          "commandId": "44ca3000-0700-4000-8000-000000000034",
+          "lessonId": "studio-01-walk-around",
+          "score": 0.87,
+          "passed": true,
+          "terms": [
+            { "id": "spread", "hit": 1, "weight": 0.6 },
+            { "id": "spread", "hit": 0.5, "weight": 0.6 }
+          ]
+        }
+      },
+      "response": {
+        "status": 400,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "terms[1].id 重复：spread。"
+          }
+        }
+      }
+    },
+    {
+      "name": "archive-homework-rejects-term-hit-out-of-range",
+      "actor": "browser",
+      "note": "判分项命中度必须落在 0–1；越界说明网页算错了，宁可拒收也不要留下对不上的证据。",
+      "request": {
+        "method": "POST",
+        "path": "/local-blender/v1/attempts/44ca3000-0700-4000-8000-000000000019/homework",
+        "body": {
+          "homeworkId": "44ca3000-0700-4000-8000-000000000047",
+          "commandId": "44ca3000-0700-4000-8000-000000000034",
+          "lessonId": "studio-01-walk-around",
+          "score": 0.87,
+          "passed": true,
+          "terms": [{ "id": "spread", "hit": 1.4 }]
+        }
+      },
+      "response": {
+        "status": 400,
+        "definition": "errorResponse",
+        "body": {
+          "error": {
+            "code": "invalid_request",
+            "message": "terms[0].hit 必须是 0–1 之间的数。"
+          }
+        }
+      }
+    },
+    {
       "name": "list-homework-by-attempt",
       "actor": "browser",
       "request": {
@@ -984,6 +1066,10 @@
               "stars": 1,
               "passed": false,
               "savedAt": "2026-11-19T08:06:00.000Z",
+              "terms": [
+                { "id": "spread", "hit": 0.6, "weight": 0.6 },
+                { "id": "framed", "hit": 0.1, "weight": 0.4 }
+              ],
               "imageState": "missing",
               "image": null
             },
@@ -996,6 +1082,10 @@
               "stars": 2,
               "passed": true,
               "savedAt": "2026-11-19T08:05:00.000Z",
+              "terms": [
+                { "id": "spread", "hit": 1, "weight": 0.6 },
+                { "id": "framed", "hit": 0.675, "weight": 0.4 }
+              ],
               "imageState": "ready",
               "image": {
                 "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
@@ -1031,6 +1121,10 @@
               "stars": 1,
               "passed": false,
               "savedAt": "2026-11-19T08:06:00.000Z",
+              "terms": [
+                { "id": "spread", "hit": 0.6, "weight": 0.6 },
+                { "id": "framed", "hit": 0.1, "weight": 0.4 }
+              ],
               "imageState": "missing",
               "image": null
             },
@@ -1043,6 +1137,10 @@
               "stars": 2,
               "passed": true,
               "savedAt": "2026-11-19T08:05:00.000Z",
+              "terms": [
+                { "id": "spread", "hit": 1, "weight": 0.6 },
+                { "id": "framed", "hit": 0.675, "weight": 0.4 }
+              ],
               "imageState": "ready",
               "image": {
                 "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
@@ -1060,6 +1158,7 @@
               "stars": 3,
               "passed": true,
               "savedAt": "2026-11-19T07:40:00.000Z",
+              "terms": null,
               "imageState": "ready",
               "image": {
                 "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000040/image.png",
@@ -1091,6 +1190,10 @@
           "stars": 2,
           "passed": true,
           "savedAt": "2026-11-19T08:05:00.000Z",
+          "terms": [
+            { "id": "spread", "hit": 1, "weight": 0.6 },
+            { "id": "framed", "hit": 0.675, "weight": 0.4 }
+          ],
           "imageState": "ready",
           "image": {
             "url": "/local-blender/v1/homework/44ca3000-0700-4000-8000-000000000041/image.png",
