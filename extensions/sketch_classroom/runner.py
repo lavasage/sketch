@@ -14,7 +14,7 @@ import uuid
 
 import bpy
 
-from . import api, detect, frame, goal_ghost, roles
+from . import api, detect, frame, goal_ghost, render_queue, roles
 
 POLL_INTERVAL = 1.0
 # 能力事件按批上报：攒够 8 条或过了 2 秒就送，既不用每条一个请求，也不会让账本落后太多。
@@ -50,6 +50,31 @@ def _ensure_guards():
         roles.ensure_level_guards()
 
 
+def _add_image(result, command, view=None):
+    frame_path = command.get("framePath")
+    render_path = command.get("renderPath")
+    if isinstance(render_path, str) and render_path:
+        result["renderState"] = "preview"
+        try:
+            if render_queue.schedule(render_path, view):
+                result["renderState"] = "rendering"
+        except Exception:
+            traceback.print_exc()
+    if not isinstance(frame_path, str) or not frame_path:
+        return
+    try:
+        with goal_ghost.hide_during_capture():
+            report = (
+                frame.capture_view(frame_path, view["view"], view["lens"], view["frameAspect"])
+                if view else frame.capture(frame_path, preview_only=bool(render_path))
+            )
+    except Exception:
+        traceback.print_exc()
+        return
+    if report:
+        result["frame"] = report
+
+
 def run_command(command):
     """在主线程执行一条课堂指令。这里是唯一碰场景的地方。"""
     kind = command.get("type")
@@ -72,11 +97,7 @@ def run_command(command):
             if lesson == roles.COMPOSITION_PLACE:
                 goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
-            frame_path = command.get("framePath")
-            if isinstance(frame_path, str) and frame_path:
-                report = frame.capture(frame_path)
-                if report:
-                    result["frame"] = report
+            _add_image(result, command)
             return Outcome(True, result)
         if kind == "select_key_light":
             _ensure_guards()
@@ -111,6 +132,7 @@ def _open_exercise(command):
     if command.get("lessonId"):
         roles.activate_composition_lesson(command["lessonId"])
     _ensure_guards()
+    goal_ghost.show_volume(bpy.context.scene)
     if roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
     return Outcome(True, {"snapshot": _as_snapshot(command)})
@@ -123,16 +145,7 @@ def _capture_view(command):
     """
     state = roles.capture_view_state()
     result = {"view": state["view"]}
-    frame_path = command.get("framePath")
-    if isinstance(frame_path, str) and frame_path:
-        report = frame.capture_view(
-            frame_path,
-            state["view"],
-            state.get("lens"),
-            state.get("frameAspect"),
-        )
-        if report:
-            result["frame"] = report
+    _add_image(result, command, state)
     return Outcome(True, result)
 
 

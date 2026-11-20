@@ -15,7 +15,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, goal_ghost, roles, runner, still_life, updates
+from . import api, goal_ghost, render_queue, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -740,6 +740,7 @@ def _guard_after_load(_dummy):
         goal_ghost.clear()
         if roles.template_identity():
             roles.ensure_level_guards()
+            goal_ghost.show_volume(bpy.context.scene)
     except Exception:  # noqa: BLE001 - 加载期不能抛，宁可这次少锁一次
         traceback.print_exc()
 
@@ -777,6 +778,7 @@ def unregister():
     _stop_timer()
     _runner.stop()
     goal_ghost.clear()
+    render_queue.stop()
     try:
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:

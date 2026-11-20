@@ -31,13 +31,17 @@ def check(source, out):
     initial = run(source, "open_exercise", PLACE)
     assert initial["added"] == []
     setup = json.loads(bpy.context.scene["sketch_setup"])["objects"]
-    for target in setup:
-        if target["primitive"] == "cube":
-            bpy.ops.mesh.primitive_cube_add(location=target["location"])
-        elif target["primitive"] == "uv_sphere":
-            bpy.ops.mesh.primitive_uv_sphere_add(location=target["location"])
-        obj = bpy.context.object
-        obj.dimensions = target["dimensions"]
+    cube, sphere = setup
+    bpy.ops.mesh.primitive_cube_add(location=bpy.context.scene.cursor.location)
+    obj = bpy.context.object
+    oversized = run(source, "read_scene", PLACE)
+    assert oversized["added"] == [] and [item["name"] for item in oversized["outside"]] == [obj.name]
+    obj.dimensions = cube["dimensions"]
+    resized = run(source, "read_scene", PLACE)
+    assert resized["outside"] == []
+    obj.location = cube["location"]
+    bpy.ops.mesh.primitive_uv_sphere_add(location=sphere["location"])
+    bpy.context.object.dimensions = sphere["dimensions"]
     placed = run(source, "read_scene", PLACE, goalGhost={"roles": ["subject-cube"]})
     assert {obj["role"] for obj in placed["added"]} == {"subject-cube", "subject-sphere"}
 
@@ -57,7 +61,8 @@ def check(source, out):
     run(source, "open_exercise", SIZE)
     assert camera.data.lens == 95
     out.write_text(json.dumps({
-        "initial": initial, "placed": placed, "size": size, "position": position,
+        "initial": initial, "oversized": oversized, "resized": resized,
+        "placed": placed, "size": size, "position": position,
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
 

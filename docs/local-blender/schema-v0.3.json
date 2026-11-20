@@ -80,6 +80,23 @@
           "items": {
             "$ref": "#/definitions/addedObject"
           }
+        },
+        "outside": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "location"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "location": {
+                "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3"
+              }
+            }
+          }
         }
       },
       "if": {

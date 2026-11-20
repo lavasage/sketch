@@ -112,6 +112,7 @@ export interface Snapshot {
   /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
   cameras?: Record<string, CameraIntrinsics>;
   added?: AddedObject[];
+  outside?: Array<{ name: string; location: Vec3 }>;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
@@ -217,6 +218,7 @@ export interface ExtensionCommandView {
   intentId?: string | string[];
   /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
   framePath?: string;
+  renderPath?: string;
 }
 
 /** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
@@ -571,6 +573,7 @@ export function parseSnapshot(value: unknown): Snapshot {
   const objects = value["objects"];
   if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
   const added = parseAddedObjects(value["added"]);
+  const outside = parseOutsideObjects(value["outside"]);
   const captured: Partial<Record<RoleTag, WorldTransform>> = {};
   for (const role of roleTags) {
     if (
@@ -603,7 +606,24 @@ export function parseSnapshot(value: unknown): Snapshot {
     objects: captured as Snapshot["objects"],
     ...(cameras === undefined ? {} : { cameras }),
     ...(added === undefined ? {} : { added }),
+    ...(outside === undefined ? {} : { outside }),
   };
+}
+
+function parseOutsideObjects(value: unknown): Snapshot["outside"] {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail(400, "invalid_request", "快照的 outside 段必须是数组。");
+  return value.map((item) => {
+    if (
+      !isPlainObject(item) ||
+      typeof item["name"] !== "string" ||
+      !item["name"] ||
+      !isVec3(item["location"])
+    ) {
+      fail(400, "invalid_request", "区域外物体必须有名称和位置。");
+    }
+    return { name: item["name"], location: item["location"] };
+  });
 }
 
 function parseAddedObjects(value: unknown): AddedObject[] | undefined {

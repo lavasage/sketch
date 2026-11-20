@@ -27,8 +27,6 @@ def template_objects(scene):
 
 
 def primitive_type(obj):
-    if obj.mode == "EDIT":
-        obj.update_from_editmode()
     from .still_life import ASSETS, ASSET_ATTR
 
     asset_id = obj.get(ASSET_ATTR)
@@ -52,14 +50,10 @@ def object_dimensions(obj, scale):
     ]
 
 
-def added_objects(scene, members):
+def added_objects(scene, included, excluded):
     from .mesh_analysis import mesh_readback
 
-    candidates = {
-        obj: primitive_type(obj)
-        for obj in sorted(scene.objects, key=lambda item: item.name)
-        if obj.type == "MESH" and obj not in members
-    }
+    candidates = {obj: primitive_type(obj) for obj in included}
     bindings = scene.get(BINDINGS_ATTR, {})
     requirements = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
     remaining = set(candidates)
@@ -75,7 +69,8 @@ def added_objects(scene, members):
         if bound in remaining and bound.get(ROLE_ATTR) == role:
             assigned[bound] = role
             remaining.remove(bound)
-    reserved = set(assigned.values())
+    preserved = {role: obj for role, obj in bindings.items() if obj in excluded and role in by_role}
+    reserved = set(assigned.values()) | set(preserved)
     for role, requirement in by_role.items():
         if role in reserved:
             continue
@@ -99,7 +94,7 @@ def added_objects(scene, members):
             obj[ROLE_ATTR] = role
         elif role is None and ROLE_ATTR in obj:
             del obj[ROLE_ATTR]
-    updated_bindings = {role: obj for obj, role in assigned.items()}
+    updated_bindings = {**preserved, **{role: obj for obj, role in assigned.items()}}
     if dict(bindings.items()) != updated_bindings:
         scene[BINDINGS_ATTR] = updated_bindings
 

@@ -2899,14 +2899,14 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(receipt.status).toBe(200);
   });
 
-  it("构图三关共享副本，同关卡回执的意图跨浏览器保留", async () => {
+  it("构图三关共享副本，意图归档和异步画面跨浏览器保留", async () => {
     const test = await harness({ withCompositionTemplate: true });
     await test.browser.bootstrap();
-    const desktop = windowClient(test, DESKTOP, "0.2.9");
+    const desktop = windowClient(test, DESKTOP, "0.2.11");
     const attached = await desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.9" }),
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.11" }),
     );
     expect(attached.status).toBe(200);
     desktop.bearer = String(attached.body["accessToken"]);
@@ -2928,6 +2928,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const sessionId = String(attempts[0]?.["sessionId"]);
     const url = `/local-blender/v1/attempts/${attemptId}`;
     let document = blankDocument as unknown;
+    const renderPaths = new Map<string, string>();
     async function run(type: string, lessonId: string, options: Record<string, unknown> = {}) {
       const commandId = nextId();
       const queued = await test.browser.call("POST", `${url}/commands`, {
@@ -2946,6 +2947,16 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       expect(command["lessonId"]).toBe(lessonId);
       if (options["goalGhost"]) expect(command["goalGhost"]).toEqual(options["goalGhost"]);
       document = exerciseDocument(String(command["exercisePath"]));
+      const result: Record<string, unknown> = { snapshot: snapshotFor(sessionId, attemptId) };
+      if (type === "read_scene") {
+        const path = String(command["framePath"]);
+        const preview = grayPng(1200, 900);
+        await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+        await writeFile(path, preview);
+        renderPaths.set(commandId, String(command["renderPath"]));
+        result["renderState"] = "rendering";
+        result["frame"] = { path, width: 1200, height: 900, bytes: preview.length, captureMs: 100 };
+      }
       const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
         protocolVersion: "0.2",
         instanceId: test.instanceId,
@@ -2958,13 +2969,15 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
         type,
         document,
         outcome: "succeeded",
-        result: { snapshot: snapshotFor(sessionId, attemptId) },
+        result,
       });
       expect(receipt.status).toBe(200);
       return commandId;
     }
     await run("open_exercise", "composition-00-place");
-    await run("read_scene", "composition-00-place", { goalGhost: { roles: ["subject-cube"] } });
+    const previewId = await run("read_scene", "composition-00-place", {
+      goalGhost: { roles: ["subject-cube"] },
+    });
     await run("open_exercise", "composition-02-where");
     const commandId = await run("read_scene", "composition-02-where", {
       intentId: ["left", "top-loose"],
@@ -2981,6 +2994,17 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(saved.status).toBe(201);
     expect(saved.body["lessonId"]).toBe("composition-02-where");
     expect(saved.body["intentId"]).toEqual(["left", "top-loose"]);
+    expect(saved.body["imageState"]).toBe("rendering");
+    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    await writeFile(renderPaths.get(commandId) ?? "", grayPng(1200, 900));
+    test.clock.advance(20_001);
+    const frames = await test.browser.call("GET", `${url}/frames`);
+    expect(frames.body["frames"]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: previewId, imageState: "preview" }),
+        expect.objectContaining({ commandId, imageState: "ready" }),
+      ]),
+    );
 
     const another = new HttpClient(test.base);
     await another.bootstrap();
@@ -2989,7 +3013,12 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       "/local-blender/v1/homework?lessonId=composition-02-where",
     );
     expect(list.body["homework"]).toMatchObject([
-      { homeworkId: homework.homeworkId, intentId: ["left", "top-loose"] },
+      {
+        homeworkId: homework.homeworkId,
+        intentId: ["left", "top-loose"],
+        imageState: "ready",
+        score: 1,
+      },
     ]);
   });
 

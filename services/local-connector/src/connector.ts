@@ -12,7 +12,7 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -99,6 +99,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_CAPABILITY_EVENT_IDS = 4000;
 /** 一份练习最多留 12 张检查画面，多的按时间从旧到新删，别把状态目录堆满。 */
 const MAX_FRAMES = 12;
+const RENDER_WAIT_MS = 20_000;
 /**
  * 一份练习最多留这么多次「拍一张」。走进画室只要三个位置，多出来的按顺序丢掉最旧的，
  * 免得学生一直按把状态文件撑大。
@@ -739,7 +740,9 @@ export class Connector {
       if (segments.length === 3 && segments[2] === "frames" && method === "GET") {
         this.sendJson(response, 200, {
           attemptId: attempt.attemptId,
-          frames: attempt.frames.map((frame) => this.frameView(attempt.attemptId, frame)),
+          frames: await Promise.all(
+            attempt.frames.map((frame) => this.frameView(attempt.attemptId, frame)),
+          ),
         });
         await this.touchSession(sessionId);
         return;
@@ -750,7 +753,9 @@ export class Connector {
         const commandId = fileName.endsWith(".png") ? fileName.slice(0, -4) : "";
         const frame = attempt.frames.find((item) => item.commandId === commandId);
         if (!frame) fail(404, "frame_not_found", "没有这张画面。");
-        await this.sendFrameFile(response, frame.filePath);
+        const picture = await this.picture(attemptId, commandId, frame.filePath, frame.render);
+        if (!picture.path) fail(404, "frame_not_found", "这张画面仍在生成或已不在本机。");
+        await this.sendFrameFile(response, picture.path);
         return;
       }
 
@@ -2417,6 +2422,10 @@ export class Connector {
       const leaseId = this.hooks.newId();
       const now = this.hooks.now();
       const addonVersion = this.targetAddonVersion();
+      const renderRequested =
+        (command.type === "read_scene" || command.type === "capture_view") &&
+        isSemanticVersion(addonVersion) &&
+        compareVersions(addonVersion, "0.2.11") >= 0;
       const litFrame =
         command.type === "read_scene" &&
         this.attemptUnit(attempt) === "light" &&
@@ -2433,6 +2442,7 @@ export class Connector {
         record.dispatchedAt = iso(now);
         record.leaseId = leaseId;
         record.leaseExpiresAt = leaseExpiresAt;
+        if (renderRequested) record.renderRequested = true;
       });
       this.extension.inFlight = { commandId: command.commandId, leaseId, leaseExpiresAt };
 
@@ -2458,10 +2468,15 @@ export class Connector {
         ...(artifactPath ? { artifactPath } : {}),
         ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
         ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),
-        ...(command.composition?.intentId === undefined ? {} : { intentId: command.composition.intentId }),
+        ...(command.composition?.intentId === undefined
+          ? {}
+          : { intentId: command.composition.intentId }),
         // 检查与「拍一张」都要从练习里回一张画面：路径由连接器指定，扩展只管往这里写。
         ...(command.type === "read_scene" || command.type === "capture_view"
           ? { framePath: this.framePath(attempt.attemptId, command.commandId) }
+          : {}),
+        ...(renderRequested
+          ? { renderPath: this.renderPath(attempt.attemptId, command.commandId) }
           : {}),
       };
     }
@@ -2602,11 +2617,16 @@ export class Connector {
         ].slice(-MAX_VIEWS);
         current.updatedAt = iso(this.hooks.now());
       });
-      if (frame) {
-        const stored = await this.recordFrame(attempt, commandId, frame);
+      if (frame || command.renderRequested) {
+        const stored = await this.recordFrame(
+          attempt,
+          commandId,
+          frame,
+          command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
+        );
         await this.finishCommand(commandId, {
           view: record,
-          ...(stored === null ? {} : { frame: this.frameView(attempt.attemptId, stored) }),
+          ...(stored === null ? {} : { frame: await this.frameView(attempt.attemptId, stored) }),
         });
         return;
       }
@@ -2657,7 +2677,14 @@ export class Connector {
         record.lastSnapshot = snapshot;
         record.updatedAt = iso(this.hooks.now());
       });
-      if (frame) await this.recordFrame(attempt, commandId, frame);
+      if (frame || command.renderRequested) {
+        await this.recordFrame(
+          attempt,
+          commandId,
+          frame,
+          command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
+        );
+      }
       await this.finishCommand(commandId, { snapshot });
       return;
     }
@@ -2742,13 +2769,19 @@ export class Connector {
   }
 
   /** 一张画面的对外视图：只给回执 ID 与可取回的地址，不暴露本机落盘路径。 */
-  private frameView(attemptId: string, frame: FrameRecord): Record<string, unknown> {
+  private async frameView(attemptId: string, frame: FrameRecord): Promise<Record<string, unknown>> {
+    const picture = frame.render
+      ? await this.picture(attemptId, frame.commandId, frame.filePath, frame.render)
+      : null;
     return {
       commandId: frame.commandId,
-      url: `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png`,
-      width: frame.width,
-      height: frame.height,
-      bytes: frame.bytes,
+      url:
+        `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png` +
+        (picture ? `?image=${picture.state}` : ""),
+      ...(picture ? { imageState: picture.state } : {}),
+      width: picture?.width ?? frame.width,
+      height: picture?.height ?? frame.height,
+      bytes: picture?.bytes ?? frame.bytes,
       captureMs: frame.captureMs,
       capturedAt: frame.capturedAt,
     };
@@ -2759,12 +2792,54 @@ export class Connector {
     return join(this.options.dataDir, "frames", attemptId, `${commandId}.png`);
   }
 
+  private renderPath(attemptId: string, commandId: string): string {
+    return join(this.options.dataDir, "renders", attemptId, `${commandId}.png`);
+  }
+
+  private async picture(
+    attemptId: string,
+    commandId: string,
+    preview: string | null,
+    render: FrameRecord["render"],
+  ): Promise<{
+    state: "ready" | "preview" | "rendering" | "missing";
+    path: string | null;
+    bytes?: number;
+    width?: number;
+    height?: number;
+  }> {
+    const read = async (path: string) => {
+      const info = await stat(path).catch(() => null);
+      if (!info?.isFile() || info.size === 0) return null;
+      const size = await this.readPngSize(path);
+      return size ? { ...size, bytes: info.size, path } : null;
+    };
+    if (render?.until) {
+      const path = this.renderPath(attemptId, commandId);
+      const finished = await read(path);
+      if (finished) return { state: "ready", ...finished };
+      if (Date.parse(render.until) > this.hooks.now().getTime() && !existsSync(path + ".failed")) {
+        return { state: "rendering", path: null };
+      }
+    }
+    const fallback = preview ? await read(preview) : null;
+    return fallback
+      ? { state: render ? "preview" : "ready", ...fallback }
+      : { state: "missing", path: null };
+  }
+
   /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
   private async readPngSize(filePath: string): Promise<{ width: number; height: number } | null> {
-    const head = await readFile(filePath)
-      .then((buffer) => buffer.subarray(0, 24))
-      .catch(() => null);
-    if (head === null || head.length < 24) return null;
+    const file = await open(filePath, "r").catch(() => null);
+    if (!file) return null;
+    const head = Buffer.alloc(24);
+    try {
+      if ((await file.read(head, 0, head.length, 0)).bytesRead !== head.length) return null;
+    } catch {
+      return null;
+    } finally {
+      await file.close();
+    }
     const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     if (!head.subarray(0, 8).equals(signature)) return null;
     return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
@@ -2779,29 +2854,39 @@ export class Connector {
   private async recordFrame(
     attempt: AttemptRecord,
     commandId: string,
-    report: ReturnType<typeof parseFrameReport>,
+    report: ReturnType<typeof parseFrameReport> | null,
+    renderRequested?: boolean,
   ): Promise<FrameRecord | null> {
     const expected = this.framePath(attempt.attemptId, commandId);
-    if (!samePath(report.path, expected)) {
+    if (report && !samePath(report.path, expected)) {
       fail(400, "invalid_request", "视口图不在本次检查给定的路径上。");
     }
     const info = await stat(expected).catch(() => null);
     const size = info && info.isFile() ? await this.readPngSize(expected) : null;
-    if (info === null || !info.isFile() || info.size === 0 || size === null) {
+    if ((!info?.isFile() || info.size === 0 || size === null) && renderRequested === undefined) {
       await this.markAttemptProblem(attempt.attemptId, {
         code: "storage_failed",
         message: "检查画面没能落盘，判分照常，但这张「我的画面」缺了。",
       });
       return null;
     }
-    const frame = {
+    const frame: FrameRecord = {
       commandId,
       filePath: expected,
-      width: size.width,
-      height: size.height,
-      bytes: info.size,
-      captureMs: Math.round(report.captureMs),
+      width: size?.width ?? 1200,
+      height: size?.height ?? 900,
+      bytes: info?.size ?? 0,
+      captureMs: Math.round(report?.captureMs ?? 0),
       capturedAt: iso(this.hooks.now()),
+      ...(renderRequested === undefined
+        ? {}
+        : {
+            render: {
+              until: renderRequested
+                ? iso(new Date(this.hooks.now().getTime() + RENDER_WAIT_MS))
+                : null,
+            },
+          }),
     };
     const dropped: string[] = [];
     await this.store.mutate((next) => {
@@ -2962,6 +3047,7 @@ export class Connector {
       imageWidth: image?.width ?? null,
       imageHeight: image?.height ?? null,
       imageBytes: image?.bytes ?? null,
+      ...(frame?.render ? { render: frame.render } : {}),
     };
     await this.store.mutate((next) => {
       next.homework[record.homeworkId] = record;
@@ -2979,15 +3065,12 @@ export class Connector {
 
   /** 一条作业的对外视图。图在不在每次都看盘：学生手工清掉后要显示 `missing`，不能报 ready。 */
   private async homeworkView(record: HomeworkRecord): Promise<Record<string, unknown>> {
-    const info = record.imagePath === null ? null : await stat(record.imagePath).catch(() => null);
-    const ready = info !== null && info.isFile() && info.size > 0;
-    let width = record.imageWidth;
-    let height = record.imageHeight;
-    if (ready && (width === null || height === null) && record.imagePath !== null) {
-      const size = await this.readPngSize(record.imagePath);
-      width = size?.width ?? null;
-      height = size?.height ?? null;
-    }
+    const picture = await this.picture(
+      record.attemptId,
+      record.commandId,
+      record.imagePath,
+      record.render,
+    );
     return {
       homeworkId: record.homeworkId,
       attemptId: record.attemptId,
@@ -3000,13 +3083,15 @@ export class Connector {
       savedAt: record.savedAt,
       // 旧作业没有明细：回 null，让网页明确区分「没有证据」与「证据为空」。
       terms: record.terms ?? null,
-      imageState: ready ? "ready" : "missing",
-      image: ready
+      imageState: picture.state,
+      image: picture.path
         ? {
-            url: `/local-blender/v1/homework/${record.homeworkId}/image.png`,
-            width: width ?? 0,
-            height: height ?? 0,
-            bytes: info.size,
+            url:
+              `/local-blender/v1/homework/${record.homeworkId}/image.png` +
+              (record.render ? `?image=${picture.state}` : ""),
+            width: picture.width ?? 0,
+            height: picture.height ?? 0,
+            bytes: picture.bytes ?? 0,
           }
         : null,
     };
@@ -3026,7 +3111,9 @@ export class Connector {
   }
 
   private async sendHomeworkFile(response: ServerResponse, record: HomeworkRecord): Promise<void> {
-    const filePath = record.imagePath;
+    const filePath = (
+      await this.picture(record.attemptId, record.commandId, record.imagePath, record.render)
+    ).path;
     const info = filePath === null ? null : await stat(filePath).catch(() => null);
     if (filePath === null || info === null || !info.isFile() || info.size === 0) {
       fail(404, "homework_image_not_found", "这条作业的画面已不在本机。");
