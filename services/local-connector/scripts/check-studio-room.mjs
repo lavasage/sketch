@@ -145,7 +145,7 @@ try {
   assert.equal(wrongSetup.passed, false);
   const offset = wrongSetup.items.find((item) => item.role === "subject-cube" && !item.ok);
   assert.equal(offset.axis, "x");
-  assert.ok(Math.abs(offset.delta - 0.2) < 1e-6);
+  assert.ok(Math.abs(offset.delta - 0.05) < 1e-6);
   assert.ok(wrong.added.some((object) => object.primitive === "cylinder" && object.role === null));
   assert.ok(wrong.added.some((object) => object.primitive === "cone" && object.role === null));
   assert.ok(wrong.added.some((object) => object.primitive === "unknown" && object.role === null));
@@ -159,7 +159,7 @@ try {
     adjust: {
       operable: ["subject-sphere", "camera-main"],
       limits: {
-        "subject-sphere": { maxOffset: 0.75 },
+        "subject-sphere": { maxOffset: 0.1875 },
         "camera-main": { rotateDeg: 20, lens: [18, 120] },
       },
     },

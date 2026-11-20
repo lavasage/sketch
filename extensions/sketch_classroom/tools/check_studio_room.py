@@ -36,16 +36,16 @@ def exercise(base_url, evidence_path):
                 target = setup["objects"][0]
                 bpy.ops.mesh.primitive_cube_add(location=target["location"])
                 cube = bpy.context.object
-                cube.location.x += 0.2
+                cube.location.x += 0.05
                 cube.dimensions = target["dimensions"]
                 target = setup["objects"][1]
                 bpy.ops.mesh.primitive_uv_sphere_add(location=target["location"])
                 sphere = bpy.context.object
                 sphere.dimensions = target["dimensions"]
-                bpy.ops.mesh.primitive_cube_add(size=1, location=(2.3, 1.45, 0.5))
-                bpy.ops.mesh.primitive_cylinder_add(radius=0.3, depth=0.6, location=(-2.3, 0.5, 0.3))
-                bpy.ops.mesh.primitive_cone_add(radius1=0.3, depth=0.6, location=(2.0, 0.4, 0.3))
-                bpy.ops.mesh.primitive_plane_add(size=0.4, location=(0.0, 1.5, 0.01))
+                bpy.ops.mesh.primitive_cube_add(size=0.25, location=(0.575, 0.3625, 0.125))
+                bpy.ops.mesh.primitive_cylinder_add(radius=0.075, depth=0.15, location=(-0.575, 0.125, 0.075))
+                bpy.ops.mesh.primitive_cone_add(radius1=0.075, depth=0.15, location=(0.50, 0.10, 0.075))
+                bpy.ops.mesh.primitive_plane_add(size=0.10, location=(0.0, 0.375, 0.0025))
             elif read == 2:
                 assert cube[ROLE_ATTR] == "subject-cube"
                 assert sphere[ROLE_ATTR] == "subject-sphere"
@@ -53,7 +53,7 @@ def exercise(base_url, evidence_path):
                 cube.location = setup["objects"][0]["location"]
             elif read == 3:
                 sphere.name = "学生改名的前景球"
-                sphere.location.x = -0.25
+                sphere.location.x = -0.0625
                 # Shift+D 的同类副本也会复制自定义属性；原球仍应保留角色。
                 duplicate = sphere.copy()
                 duplicate.data = sphere.data.copy()
@@ -63,7 +63,7 @@ def exercise(base_url, evidence_path):
                 assert sphere[ROLE_ATTR] == "subject-sphere"
                 assert duplicate.get(ROLE_ATTR) is None
                 bpy.data.objects.remove(duplicate, do_unlink=True)
-                sphere.location.x = 0.35
+                sphere.location.x = 0.0875
             # 后台模式没有学生视口，QA 在这条链路只验数值与 HTTP 回执。
             command.pop("framePath", None)
         client.queue.put(("poll", {"command": command}))

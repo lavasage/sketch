@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -12,17 +13,25 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom"))
 
-from build_studio import add_camera, add_light, link, mesh_box, mesh_drape, principled, reset_scene, stamp
+from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
+from build_studio import add_camera, add_light, link, mesh_box, principled, reset_scene, stamp
 from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
-CAMERA_LOCATION = (0.0, -9.0, 2.1)
-CAMERA_TARGET = (0.0, 0.0, 0.85)
+TABLE_WIDTH = 1.65
+TABLE_DEPTH = 1.18
+TABLE_HEIGHT = 1.06
+CAMERA_LOCATION = (0.0, -2.25, 0.525)
+CAMERA_TARGET = (0.0, 0.0, 0.2125)
+STUDIO_CAMERA_LOCATION = (2.05, -3.0, 1.35)
+STUDIO_CAMERA_TARGET = (0.0, 0.0, -0.39)
 SETUP = {
     "objects": [
-        {"role": "subject-cube", "primitive": "cube", "location": [-0.65, 0.35, 0.8],
-         "dimensions": [1.6, 1.6, 1.6], "rotationDeg": [0, 0, 0]},
-        {"role": "subject-sphere", "primitive": "uv_sphere", "location": [1.0, -0.55, 0.6],
-         "dimensions": [1.2, 1.2, 1.2], "rotationDeg": [0, 0, 0]},
+        {"role": "subject-cube", "primitive": "cube", "location": [-0.1625, 0.0875, 0.2],
+         "dimensions": [0.4, 0.4, 0.4], "rotationDeg": [0, 0, 0],
+         "tolerance": {"location": 0.0125, "dimensions": 0.0125}},
+        {"role": "subject-sphere", "primitive": "uv_sphere", "location": [0.25, -0.1375, 0.15],
+         "dimensions": [0.3, 0.3, 0.3], "rotationDeg": [0, 0, 0],
+         "tolerance": {"location": 0.0125, "dimensions": 0.0125}},
     ],
     "camera": {"lens": 35},
 }
@@ -48,46 +57,126 @@ def aim(location, target):
     return (Vector(target) - Vector(location)).to_track_quat("-Z", "Y")
 
 
+def neutral(color, strength=1.0):
+    red, green, blue, alpha = color
+    value = (0.299 * red + 0.587 * green + 0.114 * blue) * strength
+    return (value, value, value, alpha)
+
+
+def cloth_mesh():
+    """一整张蓝布覆盖台面，翻过桌沿后自然垂落，近角布脚更长。"""
+    half_x = TABLE_WIDTH / 2
+    half_y = TABLE_DEPTH / 2
+    corners = [(-half_x, -half_y), (half_x, -half_y), (half_x, half_y), (-half_x, half_y)]
+    edge_drop = [0.63, 0.83, 0.65, 0.69]
+    corner_drop = [0.98, 1.08, 0.86, 0.92]
+    edge_samples = 72
+    ring_size = 4 * edge_samples
+    rings = 44
+    rim = []
+    for edge, start in enumerate(corners):
+        end = corners[(edge + 1) % 4]
+        for index in range(edge_samples):
+            t = index / edge_samples
+            x = start[0] + t * (end[0] - start[0])
+            y = start[1] + t * (end[1] - start[1])
+            normal = Vector((
+                math.copysign(max(0.0, (abs(x) - half_x + 0.11) / 0.11), x),
+                math.copysign(max(0.0, (abs(y) - half_y + 0.11) / 0.11), y),
+            )).normalized()
+            drop = edge_drop[edge]
+            near_start = max(0.0, 1 - t / 0.23) ** 1.35
+            near_end = max(0.0, 1 - (1 - t) / 0.23) ** 1.35
+            drop += (corner_drop[edge] - drop) * near_start
+            drop += (corner_drop[(edge + 1) % 4] - drop) * near_end
+            phase = 2 * math.pi * (edge + t) / 4
+            rim.append((x, y, normal, drop, phase, max(near_start, near_end)))
+    vertices = []
+    for row in range(rings + 1):
+        s = row / rings
+        for x, y, normal, drop, phase, corner in rim:
+            # 主褶由不等距的布量形成。细褶斜向穿过主褶，布脚轻微卷起。
+            bend = 3.2 * s * math.sin(3 * phase + 0.4)
+            pleat = math.sin(22 * phase + 1.35 * math.sin(5 * phase) + bend)
+            fine = math.sin(49 * phase + 13 * s + 1.4 * math.sin(17 * phase - 8 * s))
+            width = 0.54 + 0.46 * math.sin(4 * phase - 0.9) ** 2
+            fall = 0.010 + 0.033 * (1 - math.exp(-20 * s)) + (0.024 + 0.065 * corner) * s
+            offset = fall + width * s ** 0.76 * (0.028 * pleat + 0.008 * fine)
+            wrinkle = 0.004 * (1 - math.exp(-18 * s)) * math.sin(82 * phase + 31 * s)
+            hem = s ** 2 * (0.018 * math.sin(13 * phase + 0.6) + 0.007 * fine)
+            z = max(-TABLE_HEIGHT + 0.008, -drop * s + hem + wrinkle)
+            vertices.append((x + normal.x * offset, y + normal.y * offset, z))
+    faces = [tuple(range(ring_size))]
+    for row in range(rings):
+        for i in range(ring_size):
+            a = row * ring_size + i
+            b = row * ring_size + (i + 1) % ring_size
+            faces.append((b, a, a + ring_size, b + ring_size))
+    mesh = bpy.data.meshes.new("整张垂褶衬布")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    return mesh
+
+
 def build(out, unit, operable, preplaced, setup):
     scene = reset_scene()
     scene.name = "Sketch · 画室"
     scene.render.resolution_x = 1200
     scene.render.resolution_y = 900
     scene.tool_settings.use_snap = False
+    scene.unit_settings.system = "METRIC"
+    scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
+    scene.world.node_tree.nodes["Background"].inputs[1].default_value = 0.12
 
-    wall = principled("暖灰墙面", (0.62, 0.59, 0.54, 1), 0.9)
-    floor = principled("温灰地面", (0.34, 0.32, 0.29, 1), 0.85)
-    wood = principled("暗色台架", (0.19, 0.14, 0.10, 1), 0.7)
-    fabric = principled("灰白织物", (0.61, 0.60, 0.56, 1), 0.95)
-    box(scene, "ground", "地面", (18, 18, 0.2), (0, -0.5, -1.4), floor)
-    box(scene, "backdrop", "后墙", (18, 0.25, 6), (0, 5.8, 1.7), wall)
-    box(scene, "wall-left", "左墙", (0.25, 15, 6), (-8.8, -1.5, 1.7), wall)
-    box(scene, "wall-right", "右墙", (0.25, 15, 6), (8.8, -1.5, 1.7), wall)
-    box(scene, "support", "静物台", (6.7, 4.3, 0.22), (0, 0, -0.115), wood)
-    for i, (x, y) in enumerate([(-3, -1.8), (-3, 1.8), (3, -1.8), (3, 1.8)], start=1):
-        box(scene, "table-leg-%d" % i, "台腿 %d" % i, (0.26, 0.26, 1.08), (x, y, -0.76), wood)
-    cloth = mesh_drape("衬布", (-3.3, 3.3), (-2.13, 2.13), 0, 0.008)
-    for vertex in cloth.vertices:
-        damp = 1.0 - max(0.0, min(1.0, (2.0 - abs(vertex.co.x)) / 0.4))
-        vertex.co.z *= damp
-    link(scene, cloth, "素色衬布", "drape", fabric, smooth=True)
+    wall = principled("暖灰墙面", neutral(BACKDROP, 0.58), 0.9)
+    floor = principled("温灰地面", neutral(FABRIC, 0.70), 0.85)
 
-    for role, name, position, energy, size in [
-        ("key-light", "主光", (-3.2, -3.7, 4.6), 1450, 2.1),
-        ("fill-light", "辅光", (3.6, -1.6, 3.8), 450, 3.7),
+    wood = principled("旧木台座", neutral(WOOD, 0.48), 0.79)
+    fabric = principled("深灰衬布", neutral(FABRIC, 0.70), 0.92)
+    for material in (wall, floor, wood, fabric):
+        material.diffuse_color = material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value
+    nodes = fabric.node_tree.nodes
+    surface = nodes["Principled BSDF"]
+    surface.inputs["Sheen Weight"].default_value = 0.12
+    texture = nodes.new("ShaderNodeTexNoise")
+    texture.inputs["Scale"].default_value = 150
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 0.23
+    bump.inputs["Distance"].default_value = 0.0016
+    fabric.node_tree.links.new(texture.outputs["Fac"], bump.inputs["Height"])
+    fabric.node_tree.links.new(bump.outputs["Normal"], surface.inputs["Normal"])
+    box(scene, "ground", "地面", (8, 8, 0.2), (0, -0.8, -TABLE_HEIGHT - 0.1), floor)
+    box(scene, "backdrop", "后墙", (8, 0.20, 4.2), (0, 2.6, 1.05), wall)
+    box(scene, "wall-left", "左墙", (0.20, 8, 4.2), (-3.25, -0.95, 1.05), wall)
+    box(scene, "wall-right", "右墙", (0.20, 8, 4.2), (3.25, -0.95, 1.05), wall)
+    box(scene, "support", "静物台", (TABLE_WIDTH, TABLE_DEPTH, 0.065), (0, 0, -0.035), wood)
+    pedestal_height = TABLE_HEIGHT - 0.07
+    box(scene, "table-base", "静物台木底座", (TABLE_WIDTH - 0.14, TABLE_DEPTH - 0.13, pedestal_height),
+        (0, 0, -TABLE_HEIGHT + pedestal_height / 2), wood)
+    cloth = link(scene, cloth_mesh(), "垂褶衬布", "drape", fabric, smooth=True)
+    cloth.data.polygons[0].use_smooth = False
+    thickness = cloth.modifiers.new("布边厚度", "SOLIDIFY")
+    thickness.thickness = 0.0015
+
+    for role, name, position, energy, size, color in [
+        ("key-light", "主光", (-1.85, -2.0, 1.60), 265, 0.58, (1.0, 1.0, 1.0)),
+        ("fill-light", "辅光", (1.75, -0.7, 1.48), 24, 1.6, (1.0, 1.0, 1.0)),
     ]:
-        add_light(scene, role, name, {
-            "location": position, "quaternion": aim(position, (0, 0, 0.7)),
+        light = add_light(scene, role, name, {
+            "location": position, "quaternion": aim(position, (0, 0, 0.18)),
             "energy": energy, "size": size,
         })
-    camera = add_camera(scene, "camera-main", "主相机", {"lens": 35, "sensor": 36},
-                        location=CAMERA_LOCATION, target=CAMERA_TARGET)
+        light.data.color = color
+    location = STUDIO_CAMERA_LOCATION if unit == "studio" else CAMERA_LOCATION
+    target = STUDIO_CAMERA_TARGET if unit == "studio" else CAMERA_TARGET
+    camera = add_camera(scene, "camera-main", "主相机",
+                        {"lens": 41 if unit == "studio" else 35, "sensor": 36},
+                        location=location, target=target)
 
     if preplaced:
-        plaster = principled("石膏", (0.80, 0.77, 0.70, 1), 0.8)
-        cube = SETUP["objects"][0]
-        box(scene, "shape-cube", "立方体", cube["dimensions"], cube["location"], plaster)
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=(0.45, -0.55, 0.6))
+        plaster = principled("石膏", neutral(PLASTER), 0.68)
+        box(scene, "shape-cube", "立方体", (0.40, 0.40, 0.40), (-0.22, 0.13, 0.20), plaster)
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.16, location=(0.20, -0.13, 0.16))
         sphere = bpy.context.object
         sphere.name = "球体"
         sphere[ROLE_ATTR] = "shape-sphere"
@@ -115,13 +204,16 @@ def build(out, unit, operable, preplaced, setup):
             if area.type != "VIEW_3D":
                 continue
             space = area.spaces.active
+            space.shading.color_type = "MATERIAL"
+            space.shading.show_cavity = True
+            space.shading.cavity_type = "BOTH"
             space.overlay.show_extras = bool(operable)
             space.overlay.show_floor = False
             space.overlay.show_axis_x = False
             space.overlay.show_axis_y = False
-            space.region_3d.view_location = CAMERA_TARGET
+            space.region_3d.view_location = target
             space.region_3d.view_rotation = camera.rotation_euler.to_quaternion()
-            space.region_3d.view_distance = 9.0
+            space.region_3d.view_distance = (Vector(location) - Vector(target)).length
             space.region_3d.view_perspective = "PERSP"
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(out), compress=True)

@@ -1,6 +1,6 @@
 # P0-48 画室模板与 QA 步骤
 
-插件 0.2.8 支持新画室快照。四份 `.blend` 位于 `apps/web/public/blender-lessons/`。连接器可用 `templateId: "light"`、`lessonId: "p048-composition-sample"` 创建构图样例，继续使用 `open_exercise`、`read_scene`，走独立练习槽。
+插件 0.2.8 支持新画室快照。画室静物台约 1.65 × 1.18 米，台面离地约 1.06 米。深灰衬布覆盖整个台面，四角垂得更长。四份 `.blend` 位于 `apps/web/public/blender-lessons/`。连接器可用 `templateId: "light"`、`lessonId: "p048-composition-sample"` 创建构图样例，继续使用 `open_exercise`、`read_scene`，走独立练习槽。
 
 | 文件                                   | 台面           | 可操作                   |
 | -------------------------------------- | -------------- | ------------------------ |
@@ -10,6 +10,8 @@
 | `studio-room-light.blend`              | 空             | 学生形体、主光平移       |
 
 场景内 `sketch_setup` 写入摆放角色、类型和目标位置。生成脚本在 `docs/design/levels/scenes/build_studio_room.py`。四个文件的墙、地、台架、衬布、辅光保持锁定，现有课件和练习 ID 继续使用原入口。
+
+四份画室素材沿用现有石膏示范图的哑光材质、灰阶、主光和弱辅光。离线预览由 `docs/design/levels/scenes/render_studio_room.py` 批量出图。
 
 ## 网页判分接口
 
@@ -56,10 +58,10 @@ $blender = 'E:/Sage/Environment/Sketch/Blender/blender-4.5.16-windows-x64/blende
 node services/local-connector/scripts/check-studio-room.mjs $blender E:/Sage/Sandbox/Verify/P0-48 47850
 ```
 
-预期空台面回 `added: []`；方体 X 故意偏 0.2 时返回数值差；到位后通过摆放；球改名和移动 1.25 后仍属原角色且这一项为 0 分；移回到限制内后构图过关。输出目录内有 `result.json` 保存每阶段回读和判分。此脚本用真实 Blender 的后台模式及回执验证数值，画面回传沿用课堂发布流程。
+预期空台面回 `added: []`；方体 X 故意偏 0.05 米 时返回数值差；到位后通过摆放；球改名和移动 0.3125 米后仍属原角色且这一项为 0 分；移回到限制内后构图过关。输出目录内有 `result.json` 保存每阶段回读和判分。此脚本用真实 Blender 的后台模式及回执验证数值，画面回传沿用课堂发布流程。
 
 ## 交给 Leader 组织的真人复核
 
 1. 用 Blender 4.5 打开 `studio-room-walk-around.blend`，用小键盘 1、3、7 或中键转动视口。预期能从不同角度看清台面上的方体和球体，墙面、桌缘与布褶不盖住主体，无法选中或拖动预置物和画室环境。
 2. 打开构图样例副本。预期台面为空。添加立方体和 UV 球，在 N 面板按 `sketch_setup` 的位置和尺寸摆放。预期能选中和拖动学生创建的两件物体，画室台架、地面和墙面仍锁定。
-3. 如已有接 v0.3 的网页构建，按样例参数检查摆放，把球体 X 从 1.0 改为 −0.25，再改为 0.35。预期依次看到通过摆放、超出范围且重叠项零分、移回范围内后过关。新样例应与现有三个单元的入口分开验。
+3. 如已有接 v0.3 的网页构建，按样例参数检查摆放，把球体 X 从 0.25 改为 −0.0625，再改为 0.0875。预期依次看到通过摆放、超出范围且重叠项零分、移回范围内后过关。新样例应与现有三个单元的入口分开验。
