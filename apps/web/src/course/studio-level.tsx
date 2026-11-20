@@ -13,6 +13,7 @@ import {
   type Diagnosis,
 } from "../connection-diagnosis";
 import doc from "../../../../docs/design/levels/studio-frame.levels.json";
+import modelingDoc from "../../../../docs/design/levels/modeling.levels.json";
 import {
   applyFramePatch,
   resolveFrameLevel,
@@ -96,6 +97,13 @@ const studioDoc = doc as unknown as {
   template: { objects: Record<string, unknown> };
   levels: LevelConfig[];
 };
+const placeDoc = modelingDoc as unknown as { levels: LevelConfig[] };
+const lessonOrder = [
+  "composition-00-place",
+  "composition-01-how-big",
+  "composition-02-where",
+  "studio-01-walk-around",
+];
 
 function feedbackFor(level: LevelConfig, score: number): string {
   const tiers = [...level.feedback].sort((a, b) => b.minScore - a.minScore);
@@ -131,10 +139,17 @@ export function StudioLevel({
   sound?: boolean;
   onLessonChange?: (lessonId: string) => void;
 }) {
-  const levels = useMemo(
-    () => studioDoc.levels.filter((level) => level.courseUnit === unit.id),
-    [unit.id],
-  );
+  const levels = useMemo(() => {
+    const owned = [
+      ...placeDoc.levels.filter((level) => level.courseUnit === unit.id),
+      ...studioDoc.levels.filter((level) => level.courseUnit === unit.id),
+    ];
+    return owned.sort((left, right) => {
+      const leftOrder = lessonOrder.indexOf(left.id);
+      const rightOrder = lessonOrder.indexOf(right.id);
+      return (leftOrder < 0 ? 99 : leftOrder) - (rightOrder < 0 ? 99 : rightOrder);
+    });
+  }, [unit.id]);
   const [levelIndex, setLevelIndex] = useState(0);
   const level = levels[levelIndex];
   const [byLevel, setByLevel] = useState<Record<string, LevelState>>({});
@@ -304,16 +319,26 @@ export function StudioLevel({
     return current as unknown as GuideLevel;
   }
 
-  async function readScene(): Promise<{ snapshot: FrameSnapshot; commandId: string }> {
+  async function readScene(request?: {
+    intentIds?: string[];
+    ghostRoles?: string[];
+  }): Promise<{ snapshot: FrameSnapshot; commandId: string }> {
     if (!level || !attempt) throw new Error("先打开练习。");
     if (guard("read_scene")) throw new Error("先到准备页把 Blender 连上。");
     setPending("capturing");
     patch({ error: "", notice: "" });
     try {
       const commandId = crypto.randomUUID();
+      const intentId =
+        request?.intentIds && request.intentIds.length > 1
+          ? request.intentIds
+          : request?.intentIds?.[0];
       await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
         type: "read_scene",
         commandId,
+        lessonId: level.id,
+        ...(intentId ? { intentId } : {}),
+        ...(request?.ghostRoles ? { goalGhost: { roles: request.ghostRoles } } : {}),
       });
       const receipt = await waitForReceipt(attempt.attemptId, commandId);
       if (receipt.state !== "succeeded") throw receiptError(receipt.error);
@@ -670,6 +695,7 @@ export function StudioLevel({
             busy={pending !== undefined}
             ready={attemptReady && gate === undefined}
             initialSnapshot={attempt?.initialSnapshot ?? undefined}
+            catalog={level.id === "composition-00-place" ? placeDoc : studioDoc}
             onRead={readScene}
             onScored={keepScore}
           />

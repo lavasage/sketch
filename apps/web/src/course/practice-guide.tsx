@@ -10,6 +10,7 @@ import {
   roleLabel,
   scorePractice,
   setupGap,
+  stepItems,
   writeGhost,
   writeIntent,
   type GuideLevel,
@@ -29,6 +30,7 @@ export function PracticeGuide({
   busy,
   ready,
   initialSnapshot,
+  catalog,
   onRead,
   onScored,
 }: {
@@ -37,21 +39,34 @@ export function PracticeGuide({
   busy: boolean;
   ready: boolean;
   initialSnapshot?: unknown;
-  onRead: () => Promise<ReadResult>;
+  catalog?: unknown;
+  onRead: (request: { intentIds: string[]; ghostRoles?: string[] }) => Promise<ReadResult>;
   onScored: (result: ScoreReport, commandId: string) => void;
 }) {
   const steps = level.steps ?? [];
   const [stepIndex, setStepIndex] = useState(0);
   const [setupReport, setSetupReport] = useState<SetupReport>();
   const [score, setScore] = useState<ScoreReport>();
-  const [intentId, setIntentId] = useState(() => readLevelIntent(level.id)?.id);
+  const groups = intentOptions(level.intents);
+  const [picked, setPicked] = useState<Record<string, string>>(() => {
+    const saved = readLevelIntent(level.id);
+    const ids = saved?.ids ?? [];
+    const next: Record<string, string> = {};
+    groups.forEach((group, index) => {
+      const id = ids[index];
+      if (id && group.options.some((option) => option.id === id)) next[String(index)] = id;
+    });
+    return next;
+  });
   const [ghost, setGhost] = useState(() => readGhost(level.id));
   const [error, setError] = useState("");
   const step = steps[stepIndex];
   const roles = step?.setupRoles;
-  const setupItems = (setupReport?.items ?? []).filter(
-    (item) => !roles || roles.includes(item.role),
-  );
+  const selectedIds = groups
+    .map((_, index) => picked[String(index)])
+    .filter((id): id is string => Boolean(id));
+  const intentsReady = groups.length === 0 || selectedIds.length === groups.length;
+  const setupItems = stepItems(setupReport?.items ?? [], roles, step?.setupFields);
   const gaps = setupItems.flatMap((item) => {
     const text = setupGap(item, roleLabel(level, item.role));
     return text ? [text] : [];
@@ -62,13 +77,19 @@ export function PracticeGuide({
   async function check(kind: "setup" | "score") {
     setError("");
     try {
-      const read = await onRead();
+      const ghostRoles = ghost
+        ? (roles ?? level.setup?.objects?.map((item) => item.role) ?? [])
+        : [];
+      const read = await onRead({
+        intentIds: selectedIds,
+        ...(level.setup || step?.ghost ? { ghostRoles } : {}),
+      });
       if (kind === "setup" || steps.length > 0) {
         const report = inspectSetup(level.setup, read.snapshot);
         setSetupReport(report);
       }
       if (kind === "score" && level.scoring?.terms?.length) {
-        const result = scorePractice(level, read.snapshot, initialSnapshot, intentId);
+        const result = scorePractice(level, read.snapshot, initialSnapshot, selectedIds, catalog);
         setScore(result);
         onScored(result, read.commandId);
       }
@@ -178,18 +199,25 @@ export function PracticeGuide({
 
       {(!steps.length || setupPassed) && intentOptions(level.intents).length > 0 && (
         <div className="practice-intents">
-          {intentOptions(level.intents).map((group) => (
-            <fieldset key={group.prompt}>
-              <legend>{group.prompt}</legend>
+          {groups.map((group, index) => (
+            <fieldset key={group.prompt ?? group.group ?? index}>
+              <legend>{group.prompt ?? group.group}</legend>
               {group.options.map((option) => (
-                <label key={option.id} data-selected={intentId === option.id || undefined}>
+                <label
+                  key={option.id}
+                  data-selected={picked[String(index)] === option.id || undefined}
+                >
                   <input
                     type="radio"
-                    name={`intent-${level.id}-${group.prompt}`}
-                    checked={intentId === option.id}
+                    name={`intent-${level.id}-${index}`}
+                    checked={picked[String(index)] === option.id}
                     onChange={() => {
-                      setIntentId(option.id);
-                      writeIntent(unitId, level.id, option);
+                      const next = { ...picked, [String(index)]: option.id };
+                      setPicked(next);
+                      const chosen = groups.flatMap((item, itemIndex) =>
+                        item.options.filter((entry) => entry.id === next[String(itemIndex)]),
+                      );
+                      writeIntent(unitId, level.id, chosen);
                     }}
                   />
                   <span>
@@ -223,7 +251,7 @@ export function PracticeGuide({
             disabled={
               !ready ||
               busy ||
-              (Boolean(level.intents) && !intentId) ||
+              !intentsReady ||
               (Boolean(level.setup) && !setupPassed && steps.length === 0)
             }
             onClick={() => void check("score")}

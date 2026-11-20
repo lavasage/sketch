@@ -28,6 +28,7 @@ export type ScoreReport = {
 };
 
 export function checkSetup(setup: unknown, snapshot: unknown): SetupReport;
+export function resolveLevel(catalog: unknown, level: unknown): unknown;
 export function scoreLevel(
   level: unknown,
   snapshot: unknown,

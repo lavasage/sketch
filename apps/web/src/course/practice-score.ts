@@ -3,7 +3,7 @@
  * 意图覆盖只改本次判分用的关卡副本；连接器还没有 intentId 字段，选择先记在本机。
  */
 
-import { checkSetup, scoreLevel } from "./score-reference.js";
+import { checkSetup, resolveLevel, scoreLevel } from "./score-reference.js";
 
 export type SetupItem = {
   role: string;
@@ -46,9 +46,13 @@ export type IntentOption = {
   overrides?: Record<string, Record<string, unknown>>;
 };
 
+export type IntentGroup = { group?: string; prompt?: string; options: IntentOption[] };
+
+/** 清单里意图有两种写法：单组对象，或多组数组（构图第二关）。 */
 export type IntentSpec =
-  | { prompt?: string; options: IntentOption[]; groups?: undefined }
-  | { groups: Array<{ prompt?: string; options: IntentOption[] }>; options?: undefined };
+  | { prompt?: string; options: IntentOption[]; groups?: IntentGroup[] }
+  | { groups: IntentGroup[]; options?: undefined; prompt?: undefined }
+  | IntentGroup[];
 
 export type SetupObject = {
   role: string;
@@ -79,6 +83,7 @@ export type GuideLevel = {
     goal?: string;
     skills?: string[];
     setupRoles?: string[];
+    setupFields?: string[];
     ghost?: boolean;
     hint?: string;
     done?: string;
@@ -109,17 +114,11 @@ export function roleLabel(level: GuideLevel, role: string): string {
   return objects.find((item) => item.role === role)?.label ?? role;
 }
 
-export function intentOptions(
-  spec: IntentSpec | undefined,
-): Array<{ prompt: string; options: IntentOption[] }> {
+export function intentOptions(spec: IntentSpec | undefined): IntentGroup[] {
   if (!spec) return [];
-  if (spec.groups) {
-    return spec.groups.map((group) => ({
-      prompt: group.prompt ?? "选一个做法",
-      options: group.options,
-    }));
-  }
-  return [{ prompt: spec.prompt ?? "选一个做法", options: spec.options }];
+  if (Array.isArray(spec)) return spec;
+  if (spec.groups) return spec.groups;
+  return [{ prompt: spec.prompt ?? "选一个做法", options: spec.options ?? [] }];
 }
 
 export function findIntent(
@@ -135,16 +134,19 @@ export function findIntent(
 /** 把所选意图的 overrides 盖到判分项上，再交给 scoreLevel。 */
 export function applyIntent<
   T extends { scoring?: { terms?: Array<{ id: string }> }; intents?: IntentSpec },
->(level: T, intentId: string | undefined): T {
-  const option = findIntent(level.intents, intentId);
-  if (!option?.overrides || !level.scoring?.terms) return level;
+>(level: T, intentIds: readonly string[]): T {
+  const overrides = intentIds.flatMap((id) => {
+    const option = findIntent(level.intents, id);
+    return option?.overrides ? [option.overrides] : [];
+  });
+  if (overrides.length === 0 || !level.scoring?.terms) return level;
   return {
     ...level,
     scoring: {
       ...level.scoring,
       terms: level.scoring.terms.map((term) => {
-        const over = option.overrides?.[term.id];
-        return over ? { ...term, ...over } : term;
+        const over = Object.assign({}, ...overrides.map((item) => item[term.id] ?? {}));
+        return Object.keys(over).length ? { ...term, ...over } : term;
       }),
     },
   };
@@ -158,9 +160,26 @@ export function scorePractice(
   level: GuideLevel,
   snapshot: unknown,
   initialSnapshot: unknown,
-  intentId: string | undefined,
+  intentIds: readonly string[],
+  catalog?: unknown,
 ): ScoreReport {
-  return scoreLevel(applyIntent(level, intentId), snapshot, { initialSnapshot }) as ScoreReport;
+  const prepared = catalog
+    ? resolveLevel(catalog, applyIntent(level, intentIds))
+    : applyIntent(level, intentIds);
+  return scoreLevel(prepared, snapshot, { initialSnapshot }) as ScoreReport;
+}
+
+/** 步骤卡可以只查某几个字段；基本体类型始终保留。 */
+export function stepItems(
+  items: readonly SetupItem[],
+  roles: readonly string[] | undefined,
+  fields: readonly string[] | undefined,
+): SetupItem[] {
+  return items.filter((item) => {
+    if (roles && !roles.includes(item.role)) return false;
+    if (fields && item.field !== "primitive" && !fields.includes(item.field)) return false;
+    return true;
+  });
 }
 
 /** 没到位的一项，说成「球体的 X 位置差了 0.4」。到位的不单列。 */
@@ -200,7 +219,7 @@ export function limitSentence(
 const intentLevelKey = (levelId: string) => `sketch.intent.${levelId}`;
 const intentUnitKey = (unitId: string) => `sketch.intent.unit.${unitId}`;
 
-export type SavedIntent = { id: string; label: string; levelId: string; at: string };
+export type SavedIntent = { id: string; ids: string[]; label: string; levelId: string; at: string };
 
 function storage(): Storage | undefined {
   try {
@@ -215,9 +234,15 @@ function readSaved(key: string): SavedIntent | undefined {
     const raw = storage()?.getItem(key);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as Partial<SavedIntent>;
-    if (typeof parsed.id !== "string" || typeof parsed.label !== "string") return undefined;
+    const ids = Array.isArray(parsed.ids)
+      ? parsed.ids.filter((item): item is string => typeof item === "string")
+      : typeof parsed.id === "string"
+        ? [parsed.id]
+        : [];
+    if (ids.length === 0 || typeof parsed.label !== "string") return undefined;
     return {
-      id: parsed.id,
+      id: ids[0] ?? "",
+      ids,
       label: parsed.label,
       levelId: typeof parsed.levelId === "string" ? parsed.levelId : "",
       at: typeof parsed.at === "string" ? parsed.at : "",
@@ -235,10 +260,15 @@ export function readUnitIntent(unitId: string): SavedIntent | undefined {
   return readSaved(intentUnitKey(unitId));
 }
 
-export function writeIntent(unitId: string, levelId: string, option: IntentOption): SavedIntent {
+export function writeIntent(
+  unitId: string,
+  levelId: string,
+  options: readonly IntentOption[],
+): SavedIntent {
   const saved: SavedIntent = {
-    id: option.id,
-    label: option.label,
+    id: options[0]?.id ?? "",
+    ids: options.map((option) => option.id),
+    label: options.map((option) => option.label).join("、"),
     levelId,
     at: new Date().toISOString(),
   };
