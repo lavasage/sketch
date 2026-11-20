@@ -15,6 +15,7 @@ import {
   type FrameSnapshot,
 } from "../frame-scoring";
 import { findSkill, type Unit } from "./course-data";
+import { recordScoreEvidence } from "./knowledge";
 import { ToolHint } from "./tool-tray";
 
 /**
@@ -299,6 +300,14 @@ export function StudioLevel({
       if (!snapshot) throw new Error("回执里没有相机快照。请更新课堂插件后再检查。");
       const configured = resolveFrameLevel(studioDoc as never, level as unknown as FrameLevel);
       const result = scoreFrameLevel(configured, snapshot);
+      // 构图判这一眼取景：用这次 read_scene 的回执作证据标识，重复检查不重复记录。
+      recordScoreEvidence({
+        lessonId: level.id,
+        attemptId: attempt.attemptId,
+        commandId,
+        passed: result.passed,
+        terms: result.terms,
+      });
       setBlock(undefined);
       patch({
         snapshot,
@@ -342,6 +351,20 @@ export function StudioLevel({
         views: state.captures.map((item) => item.view),
       });
       const result = scoreFrameLevel(configured, patched);
+      // 画室按这一组观察位置判分：证据挂在本次采用的三张回执上。
+      const captureKey = state.captures
+        .map((item) => item.commandId)
+        .sort()
+        .join("+");
+      if (captureKey && attempt) {
+        recordScoreEvidence({
+          lessonId: level.id,
+          attemptId: attempt.attemptId,
+          commandId: captureKey,
+          passed: result.passed,
+          terms: result.terms,
+        });
+      }
       patch({
         grade: result,
         error: "",
