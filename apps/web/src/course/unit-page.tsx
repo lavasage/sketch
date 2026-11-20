@@ -217,7 +217,7 @@ function LookStep({ unit, page }: { unit: Unit; page: number }) {
             onClick={() => {
               if (choice === undefined || checked) return;
               update({ choice, checked: true });
-              // 作答即取证：题目 ID 固定为「单元:look」，重答只更新同一条证据。
+              // 作答即取证：题目 ID 固定为「单元:look」，只记首答。
               recordAnswerEvidence({ unitId: unit.id, choice, answer: look.answer });
             }}
           >
