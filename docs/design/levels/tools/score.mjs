@@ -16,6 +16,10 @@
  * 无第三方依赖。
  */
 
+import { checkAdjust, checkSetup, DEGREES, snapshotObject } from "./score-placement.mjs";
+
+export { checkAdjust, checkSetup };
+
 /** ---------- 向量与四元数（数组形式，与协议快照一致） ---------- */
 
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -48,9 +52,10 @@ export function rotate(q, v) {
 export function worldCorners(object, bounds) {
   const { location, rotationQuaternion: q, scale } = object;
   const half =
-    bounds?.radius !== undefined
+    object.dimensions?.map((value) => value / 2) ??
+    (bounds?.radius !== undefined
       ? [bounds.radius, bounds.radius, bounds.radius]
-      : (bounds?.halfExtents ?? [0.5, 0.5, 0.5]);
+      : (bounds?.halfExtents ?? [0.5, 0.5, 0.5]));
   const out = [];
   for (const sx of [-1, 1])
     for (const sy of [-1, 1])
@@ -234,7 +239,7 @@ export function projectToFrame(point, camera, intrinsics) {
 
 /** 静物组在画框里的投影包围盒；任何角点在相机背后时 behind=true。 */
 export function subjectFrameBox(snapshot, scene, subjects, cameraId) {
-  const camera = snapshot.objects[cameraId];
+  const camera = need(snapshot, cameraId);
   const intrinsics = snapshot.cameras?.[cameraId];
   if (!camera || !intrinsics) throw new Error(`快照缺少相机 ${cameraId} 的位姿或焦距`);
   let minU = Infinity;
@@ -243,8 +248,7 @@ export function subjectFrameBox(snapshot, scene, subjects, cameraId) {
   let maxV = -Infinity;
   let behind = false;
   for (const id of subjects) {
-    const obj = snapshot.objects[id];
-    if (!obj) throw new Error(`快照缺少对象 ${id}`);
+    const obj = need(snapshot, id);
     for (const corner of worldCorners(obj, scene.objects[id]?.bounds)) {
       const p = projectToFrame(corner, camera, intrinsics);
       if (!p) {
@@ -313,6 +317,19 @@ export function viewsFramed(views, centroid, maxOffAxis) {
 export function frameQuantity(name, term, ctx) {
   const { snapshot, scene } = ctx;
   const subjects = term.subjects ?? ["shape-cube", "shape-sphere"];
+  const camera = term.camera ?? "camera-main";
+  if (name === "frame.overlap") {
+    const [front, back] = term.of;
+    const a = subjectFrameBox(snapshot, scene, [front], camera);
+    const b = subjectFrameBox(snapshot, scene, [back], camera);
+    if (a.behind || b.behind) return NaN;
+    const span = (low, high) => Math.max(0, Math.min(high, 1) - Math.max(low, 0));
+    const backArea = span(b.minU, b.maxU) * span(b.minV, b.maxV);
+    const area =
+      span(Math.max(a.minU, b.minU), Math.min(a.maxU, b.maxU)) *
+      span(Math.max(a.minV, b.minV), Math.min(a.maxV, b.maxV));
+    return backArea > 0 ? area / backArea : 0;
+  }
   if (name.startsWith("views.")) {
     const views = snapshot.views ?? [];
     const centroid = subjectCentroid(snapshot, subjects);
@@ -323,7 +340,7 @@ export function frameQuantity(name, term, ctx) {
         : 0;
     }
   }
-  const box = subjectFrameBox(snapshot, scene, subjects, term.camera ?? "camera-main");
+  const box = subjectFrameBox(snapshot, scene, subjects, camera);
   if (box.behind) return name === "frame.marginMin" ? -1 : NaN;
   const top = 1 - box.maxV;
   const bottom = box.minV;
@@ -345,9 +362,16 @@ export function frameQuantity(name, term, ctx) {
 
 /** ---------- 可判分量的解析 ---------- */
 
+class MissingObject extends Error {
+  constructor(role) {
+    super(`快照缺少对象 ${role}`);
+    this.role = role;
+  }
+}
+
 function need(snapshot, id) {
-  const o = snapshot.objects?.[id];
-  if (!o) throw new Error(`快照缺少对象 ${id}`);
+  const o = snapshotObject(snapshot, id);
+  if (!o) throw new MissingObject(id);
   return o;
 }
 
@@ -421,6 +445,65 @@ export function quantity(name, term, ctx) {
   const bounds = (id) => scene.objects[id]?.bounds;
   const planeZ = scene.groundPlaneZ ?? 0;
   switch (name) {
+    case "depth.order": {
+      const camera = need(snapshot, term.camera ?? "camera-main");
+      const { forward } = cameraBasis(camera);
+      const distances = term.of.map((role) =>
+        dot(sub(need(snapshot, role).location, camera.location), forward),
+      );
+      return Number(
+        distances.every(
+          (value, index) => value > 0 && (index === 0 || value > distances[index - 1] + 1e-6),
+        ),
+      );
+    }
+    case "view.faceAngle": {
+      const camera = need(snapshot, term.camera ?? "camera-main");
+      const obj = need(snapshot, term.object);
+      const face = rotate(obj.rotationQuaternion, [0, -1, 0]);
+      const direction = sub(camera.location, obj.location);
+      if (Math.hypot(...face.slice(0, 2)) < 1e-6 || Math.hypot(...direction.slice(0, 2)) < 1e-6) {
+        return NaN;
+      }
+      const cosine = dot(norm([face[0], face[1], 0]), norm([direction[0], direction[1], 0]));
+      return Math.acos(Math.max(-1, Math.min(1, cosine))) * DEGREES;
+    }
+    case "camera.pitch": {
+      const {
+        forward: [x, y, z],
+      } = cameraBasis(need(snapshot, term.camera ?? "camera-main"));
+      return Math.atan2(Math.abs(z), Math.hypot(x, y)) * DEGREES;
+    }
+    case "pair.contact": {
+      const [upper, lower] = term.of;
+      const [a, b] = [upper, lower].map((role) => {
+        const corners = worldCorners(need(snapshot, role), bounds(role));
+        return [0, 1, 2].map((axis) => {
+          const values = corners.map((corner) => corner[axis]);
+          return [Math.min(...values), Math.max(...values)];
+        });
+      });
+      const gap = (axis) => Math.max(0, a[axis][0] - b[axis][1], b[axis][0] - a[axis][1]);
+      return Math.hypot(gap(0), gap(1), a[2][0] - b[2][1]);
+    }
+    case "pair.axisAligned": {
+      const [a, b] = term.of.map((role) => need(snapshot, role).location);
+      return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }
+    case "object.proportion": {
+      const obj = need(snapshot, term.object);
+      const box = bounds(term.object);
+      const half =
+        box?.radius !== undefined
+          ? [box.radius, box.radius, box.radius]
+          : (box?.halfExtents ?? [0.5, 0.5, 0.5]);
+      const dimensions =
+        obj.dimensions ?? half.map((value, i) => 2 * value * Math.abs(obj.scale[i]));
+      const [a, b] = (term.axes ?? ["z", "x"]).map(
+        (axis) => dimensions[["x", "y", "z"].indexOf(axis)],
+      );
+      return b > 0 ? a / b : NaN;
+    }
     case "shadowTip.x":
     case "shadowTip.y": {
       const obj = need(snapshot, term.object);
@@ -487,14 +570,25 @@ export function termDistance(term, ctx) {
     }
     case "band": {
       const v = quantity(term.quantity, term, ctx);
+      if (!Number.isFinite(v)) return { d: Infinity, value: null };
       const dev =
         term.scale === "log2" ? Math.abs(Math.log2(v / term.target)) : Math.abs(v - term.target);
-      return { d: Math.max(0, dev - (term.tol ?? 0)), value: round(v) };
+      const d = Math.max(0, dev - (term.tol ?? 0));
+      return {
+        d,
+        value: round(v),
+        direction: d > 0 ? (v < term.target ? "low" : "high") : undefined,
+      };
     }
     case "atLeast": {
       // 至少 min 才满命中：低于 min 的缺口就是差距（取景类）。
       const v = quantity(term.quantity, term, ctx);
-      return { d: Math.max(0, term.min - v), value: round(v) };
+      if (!Number.isFinite(v)) return { d: Infinity, value: null };
+      return {
+        d: Math.max(0, term.min - v),
+        value: round(v),
+        direction: v < term.min ? "low" : undefined,
+      };
     }
     case "tipDistance": {
       const tip = shadowTip(
@@ -513,29 +607,81 @@ export function termDistance(term, ctx) {
   }
 }
 
+function termRoles(term) {
+  const { quantity: name = "" } = term;
+  const usesCamera = /^(frame\.|view\.|depth\.|camera\.|key\.(azimuth|elevation)$|sphereLit$)/.test(
+    name,
+  );
+  return [
+    term.object,
+    term.subject,
+    term.light,
+    term.camera,
+    term.key,
+    term.fill,
+    ...(usesCamera && !term.camera ? ["camera-main"] : []),
+    ...(term.of ?? []),
+    ...(term.subjects ??
+      (/^(views\.|frame\.)/.test(name) && !term.of ? ["shape-cube", "shape-sphere"] : [])),
+    ...(name === "keyFillRatio" ? [term.key ?? "key-light", term.fill ?? "fill-light"] : []),
+  ];
+}
+
 /** 单关判分。 */
-export function scoreLevel(level, snapshot) {
+export function scoreLevel(level, snapshot, { initialSnapshot } = {}) {
   const ctx = { snapshot, scene: level.scene };
+  const adjust = level.adjust ? checkAdjust(level, snapshot, initialSnapshot) : undefined;
   const terms = level.scoring.terms.map((term) => {
-    const { d, value } = termDistance(term, ctx);
-    const hit = falloff(d, term.full ?? 0, term.zero ?? 1);
+    let reasons = [];
+    if (adjust?.issues.length) {
+      const roles = termRoles(term);
+      reasons = adjust.issues.filter((issue) => roles.includes(issue.role));
+    }
+    let metric = { d: Infinity, value: null };
+    try {
+      metric = termDistance(term, ctx);
+    } catch (error) {
+      if (!(error instanceof MissingObject) || (!level.setup && !level.adjust)) throw error;
+      if (!reasons.some((issue) => issue.role === error.role)) {
+        reasons.push({ role: error.role, code: "object_missing" });
+      }
+    }
+    const { d, value } = metric;
+    const direction =
+      metric.direction ??
+      (d > 0 && term.kind === "coverage"
+        ? "low"
+        : d > 0 && term.kind === "tipDistance"
+          ? "high"
+          : undefined);
+    const hit = reasons.length ? 0 : falloff(d, term.full ?? 0, term.zero ?? 1);
     return {
       id: term.id,
       kind: term.kind,
       weight: term.weight,
       hard: Boolean(term.hard),
       value,
-      distance: round(d),
+      distance: Number.isFinite(d) ? round(d) : null,
       hit: round(hit, 4),
+      ...(reasons.length ? { reasons } : {}),
+      ...(term.advice && direction ? { direction, advice: term.advice[direction] } : {}),
     };
   });
   const wsum = terms.reduce((s, t) => s + t.weight, 0);
   const total = terms.reduce((s, t) => s + t.weight * t.hit, 0) / wsum;
   const floor = level.scoring.hardFloor ?? 0.6;
   const hardOk = terms.every((t) => !t.hard || t.hit >= floor);
-  const passed = total >= level.scoring.passScore && hardOk;
+  const passed = total >= level.scoring.passScore && hardOk && (adjust?.passed ?? true);
   const stars = passed ? level.scoring.stars.filter((s) => total >= s.minScore).length : 0;
-  return { levelId: level.id, score: round(total, 4), passed, hardOk, stars, terms };
+  return {
+    levelId: level.id,
+    score: round(total, 4),
+    passed,
+    hardOk,
+    stars,
+    terms,
+    ...(adjust ? { adjust } : {}),
+  };
 }
 
 /** ---------- 自检 ---------- */

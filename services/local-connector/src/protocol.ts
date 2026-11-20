@@ -107,9 +107,21 @@ export interface Snapshot {
   templateId: typeof TEMPLATE_ID;
   templateVersion: typeof TEMPLATE_VERSION;
   capturedAt: string;
-  objects: Record<RoleTag, WorldTransform>;
+  objects: Record<"key-light" | "camera-main", WorldTransform> &
+    Partial<Record<"shape-cube" | "shape-sphere", WorldTransform>>;
   /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
   cameras?: Record<string, CameraIntrinsics>;
+  added?: AddedObject[];
+}
+
+const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
+export interface AddedObject {
+  name: string;
+  primitive: (typeof primitives)[number];
+  role: string | null;
+  location: Vec3;
+  rotationDeg: Vec3;
+  dimensions: Vec3;
 }
 
 export interface AttemptView {
@@ -548,10 +560,19 @@ export function parseSnapshot(value: unknown): Snapshot {
   if (!isPlainObject(value)) fail(400, "invalid_request", "快照必须是对象。");
   const objects = value["objects"];
   if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
+  const added = parseAddedObjects(value["added"]);
+  const captured: Partial<Record<RoleTag, WorldTransform>> = {};
   for (const role of roleTags) {
+    if (
+      added !== undefined &&
+      (role === "shape-cube" || role === "shape-sphere") &&
+      objects[role] === undefined
+    )
+      continue;
     if (!isWorldTransform(objects[role])) {
       fail(400, "invalid_request", `快照缺少角色 ${role} 的世界变换。`);
     }
+    captured[role] = objects[role];
   }
   if (!isUuid(value["sessionId"])) fail(400, "invalid_request", "快照 sessionId 无效。");
   if (!isUuid(value["attemptId"])) fail(400, "invalid_request", "快照 attemptId 无效。");
@@ -562,8 +583,6 @@ export function parseSnapshot(value: unknown): Snapshot {
   if (!isIsoDateTime(value["capturedAt"])) {
     fail(400, "invalid_request", "快照 capturedAt 必须是 UTC 时间。");
   }
-  const captured: Record<string, unknown> = {};
-  for (const role of roleTags) captured[role] = (objects as Record<string, unknown>)[role];
   const cameras = parseCameras(value["cameras"]);
   return {
     sessionId: value["sessionId"],
@@ -571,9 +590,45 @@ export function parseSnapshot(value: unknown): Snapshot {
     templateId: TEMPLATE_ID,
     templateVersion: TEMPLATE_VERSION,
     capturedAt: value["capturedAt"],
-    objects: captured as unknown as Record<RoleTag, WorldTransform>,
+    objects: captured as Snapshot["objects"],
     ...(cameras === undefined ? {} : { cameras }),
+    ...(added === undefined ? {} : { added }),
   };
+}
+
+function parseAddedObjects(value: unknown): AddedObject[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail(400, "invalid_request", "快照的 added 段必须是数组。");
+  const assigned = new Set<string>();
+  return value.map((item) => {
+    if (!isPlainObject(item)) fail(400, "invalid_request", "added 项必须是网格对象。");
+    const { name, primitive, role, location, rotationDeg, dimensions } = item;
+    if (
+      typeof name !== "string" ||
+      !name ||
+      !primitives.includes(primitive as AddedObject["primitive"]) ||
+      (role !== null &&
+        (typeof role !== "string" ||
+          !/^[a-z][a-z0-9-]{0,63}$/.test(role) ||
+          assigned.has(role) ||
+          roleTags.some((reserved) => role === reserved))) ||
+      !isVec3(location) ||
+      !isVec3(rotationDeg) ||
+      !isVec3(dimensions) ||
+      dimensions.some((dimension) => dimension < 0)
+    ) {
+      fail(400, "invalid_request", "added 项的类型、角色或变换无效。");
+    }
+    if (role !== null) assigned.add(role);
+    return {
+      name,
+      primitive: primitive as AddedObject["primitive"],
+      role,
+      location,
+      rotationDeg,
+      dimensions,
+    };
+  });
 }
 
 /** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */
@@ -695,52 +750,74 @@ export interface HomeworkTerm {
 /** 判分项 ID 与关卡配置同一个口径：小写字母开头，可带数字与连字符。 */
 const homeworkTermIdPattern = /^[a-z][a-z0-9-]{0,31}$/;
 
-/**
- * 「看」的作答（P0-25 观察题持久化）。
- *
- * 网页把「哪道题、选了什么、正确答案是什么」报上来，连接器原样落库。**不做知识点映射**，
- * 也不判对错——正确答案由课程包决定，连接器只存网页报来的两个数，供刷新、换浏览器后读回。
- * `passed` 由连接器按 `choice === answer` 自己算一次，避免网页与记录口径不一致。
- */
-export interface AnswerBody {
-  /** 题目稳定 ID，例如 `light:look`。同一题重答只更新那一条。 */
+interface AnswerIdentity {
   questionId: string;
-  /** 学生选的那一项。 */
-  choice: number;
-  /** 正确项；由课程包给出，连接器不猜。 */
-  answer: number;
-  /** 属于哪个单元；省略时按 questionId 前缀推断。 */
-  unitId?: string;
+  unitId: string;
 }
 
-const questionIdPattern = /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]{0,31}$/;
+export type AnswerBody = AnswerIdentity &
+  (
+    | { kind: "look" | "transfer"; choice: number; answer: number }
+    | { kind: "predict"; choice: number }
+    | { kind: "reflect"; text: string; selfCheck: number[] }
+  );
 
-/** 作答校验：题目 ID 形如 `单元:题目`，选项是非负整数，不给正确答案就拒收。 */
+const questionIdPattern = /^[a-z][a-z0-9-]{0,63}:[a-z][a-z0-9-]{0,31}$/;
+
 export function parseAnswerBody(value: unknown): AnswerBody {
   const body = asBody(value);
   const questionId = body["questionId"];
   if (typeof questionId !== "string" || !questionIdPattern.test(questionId)) {
     fail(400, "invalid_request", "字段 questionId 必须形如「单元:题目」。");
   }
-  const option = (field: string): number => {
+  const [unitId, suffix] = questionId.split(":") as [string, string];
+  if (body["unitId"] !== undefined && body["unitId"] !== unitId) {
+    fail(400, "invalid_request", "unitId 必须与 questionId 的单元前缀一致。");
+  }
+  const kind = body["kind"] === undefined ? "look" : body["kind"];
+  if (kind !== "look" && kind !== "predict" && kind !== "reflect" && kind !== "transfer") {
+    fail(400, "invalid_request", "字段 kind 不是支持的作答类型。");
+  }
+  if (body["kind"] !== undefined && suffix !== kind) {
+    fail(400, "invalid_request", "显式指定 kind 时，questionId 必须形如「单元:kind」。");
+  }
+  if (
+    body["kind"] === undefined &&
+    suffix !== "look" &&
+    (suffix === "predict" || suffix === "reflect" || suffix === "transfer")
+  ) {
+    fail(400, "invalid_request", "这道题必须指定对应的 kind。");
+  }
+  const identity = { questionId, unitId };
+  const option = (field: "choice" | "answer"): number => {
     const raw = body[field];
     if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 63) {
       fail(400, "invalid_request", `字段 ${field} 必须是 0–63 的整数。`);
     }
     return raw;
   };
-  const choice = option("choice");
-  const answer = option("answer");
-  const unitId = body["unitId"];
-  if (unitId !== undefined && (typeof unitId !== "string" || unitId === "")) {
-    fail(400, "invalid_request", "字段 unitId 必须是非空字符串。");
+  if (kind === "reflect") {
+    const rawText = typeof body["text"] === "string" ? body["text"] : "";
+    const text = rawText.trim();
+    const selfCheck = body["selfCheck"];
+    if (!text || [...rawText].length > 200) {
+      fail(400, "invalid_request", "字段 text 须为 1–200 个字符。");
+    }
+    if (
+      !Array.isArray(selfCheck) ||
+      selfCheck.some((index) => !Number.isSafeInteger(index) || index < 0)
+    ) {
+      fail(400, "invalid_request", "字段 selfCheck 须为非负整数序号数组。");
+    }
+    return {
+      ...identity,
+      kind,
+      text,
+      selfCheck: [...new Set<number>(selfCheck)].sort((a, b) => a - b),
+    };
   }
-  return {
-    questionId,
-    choice,
-    answer,
-    ...(unitId === undefined ? {} : { unitId }),
-  };
+  if (kind === "predict") return { ...identity, kind, choice: option("choice") };
+  return { ...identity, kind, choice: option("choice"), answer: option("answer") };
 }
 
 /**

@@ -103,7 +103,8 @@ def _open_exercise(command):
             )
         bpy.ops.wm.open_mainfile(filepath=target)
     _ensure_guards()
-    roles.present_key_light()
+    if roles.template_objects(bpy.context.scene) is None:
+        roles.present_key_light()
     return Outcome(True, {"snapshot": _as_snapshot(command)})
 
 

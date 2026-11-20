@@ -14,6 +14,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   applyPatch,
+  checkAdjust,
+  checkSetup,
   frameQuantity,
   projectToFrame,
   resolveLevel,
@@ -27,6 +29,8 @@ import {
 
 export {
   applyPatch as applyFramePatch,
+  checkAdjust,
+  checkSetup,
   frameQuantity,
   projectToFrame,
   resolveLevel as resolveFrameLevel,
@@ -38,8 +42,8 @@ export {
 };
 
 /** 单关判分：与 `scoreLevel` 同一份实现。 */
-export function scoreFrameLevel(level, snapshot) {
-  return scoreLevel(level, snapshot);
+export function scoreFrameLevel(level, snapshot, options) {
+  return scoreLevel(level, snapshot, options);
 }
 
 /** 按配置跑全部关卡：起点必须不过关，参考解必须三星，参考解扰动后必须掉星。 */

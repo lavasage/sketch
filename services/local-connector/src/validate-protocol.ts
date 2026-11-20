@@ -23,6 +23,12 @@ const schemaFiles = {
 } as const;
 type ProtocolDoc = keyof typeof schemaFiles;
 
+interface ExampleCase {
+  name: string;
+  request?: { method?: string; path?: string; definition?: string; body?: unknown };
+  response: { status: number; definition?: string; body?: unknown };
+}
+
 interface Validator {
   (value: unknown): boolean;
   errors?: unknown;
@@ -116,15 +122,13 @@ async function main(): Promise<void> {
   }
 
   // 先确认文档里的样例本身是自洽的（条数随 examples 增长，不写死）。
+  const casesByVersion = new Map<ProtocolDoc, ExampleCase[]>();
   for (const version of Object.keys(schemaFiles) as ProtocolDoc[]) {
     const file = `examples-v${version}.json`;
     const examples = JSON.parse(await readFile(join(docsDir, file), "utf8")) as {
-      cases: {
-        name: string;
-        request?: { definition?: string; body?: unknown };
-        response: { status: number; definition?: string; body?: unknown };
-      }[];
+      cases: ExampleCase[];
     };
+    casesByVersion.set(version, examples.cases);
     for (const item of examples.cases) {
       for (const payload of [item.request, item.response]) {
         const definition = payload?.definition;
@@ -159,7 +163,7 @@ async function main(): Promise<void> {
       pickBlender: async () => null,
     },
   });
-  const port = await connector.listen(0);
+  const port = await connector.listen(Number(process.env.SKETCH_PROTOCOL_PORT ?? 0));
   const base = `http://127.0.0.1:${port}`;
   const api = `${base}/local-blender/v1`;
   let cookie = "";
@@ -183,6 +187,19 @@ async function main(): Promise<void> {
 
   try {
     await check("建立会话", "browserSession", await call("POST", "/browser/session", {}));
+    for (const item of casesByVersion.get("0.3") ?? []) {
+      const { request, response } = item;
+      if (!request?.method || !request.path || !response.definition) continue;
+      const actual = await call(
+        request.method,
+        request.path.replace("/local-blender/v1", ""),
+        request.body,
+      );
+      if (actual.status !== response.status) {
+        failures.push(`v0.3 实际 ${item.name} 回 ${actual.status}，预期 ${response.status}`);
+      }
+      await check(item.name, response.definition, actual, "0.3");
+    }
     await check("初始状态", "status", await call("GET", "/status"));
     const pairing = (await check(
       "生成配对码",

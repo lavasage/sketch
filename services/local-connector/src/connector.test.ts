@@ -126,6 +126,7 @@ interface Harness {
 }
 
 const cleanups: (() => Promise<void>)[] = [];
+const verificationPort = Number(process.env.SKETCH_CONNECTOR_TEST_PORT ?? 0);
 
 afterEach(async () => {
   while (cleanups.length > 0) {
@@ -200,7 +201,7 @@ async function harness(options?: {
       pickBlender: async () => null,
     },
   });
-  const port = await connector.listen(0);
+  const port = await connector.listen(verificationPort);
   const base = `http://127.0.0.1:${port}`;
 
   const close = async () => {
@@ -404,7 +405,7 @@ describe("断网可开课", () => {
       await updated.close();
     });
 
-    const port = await updated.listen(0);
+    const port = await updated.listen(verificationPort);
     const client = new HttpClient(`http://127.0.0.1:${port}`);
     await client.bootstrap();
     const retry = await client.call("POST", "/local-blender/v1/attempts", formerRequest);
@@ -616,8 +617,8 @@ describe("断网可开课", () => {
   });
 });
 
-describe("观察题作答 v0.2（P0-25）", () => {
-  it("作答落库后可按题目与单元读回，同题重答只更新一条", async () => {
+describe("作答记录 v0.3（P0-48）", () => {
+  it("旧请求仍可按题目与单元读回，同题重答保留首答和时间", async () => {
     const test = await harness();
     await test.browser.bootstrap();
 
@@ -629,12 +630,13 @@ describe("观察题作答 v0.2（P0-25）", () => {
     expect(first.status).toBe(200);
     expect(first.body["questionId"]).toBe("light:look");
     expect(first.body["unitId"]).toBe("light");
+    expect(first.body["kind"]).toBe("look");
     expect(first.body["choice"]).toBe(1);
     expect(first.body["answer"]).toBe(2);
     // 对错由连接器按 choice === answer 算，不收网页报的 passed。
     expect(first.body["passed"]).toBe(false);
 
-    // 同一题再答一次：只更新那一条，不堆历史。
+    // 同题重答返回第一次作答，包含原时间与对错。
     test.clock.advance(1_000);
     const second = await test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "light:look",
@@ -642,21 +644,21 @@ describe("观察题作答 v0.2（P0-25）", () => {
       answer: 2,
     });
     expect(second.status).toBe(200);
-    expect(second.body["passed"]).toBe(true);
+    expect(second.body).toEqual(first.body);
 
     const list = await test.browser.call("GET", "/local-blender/v1/answers");
     expect(list.status).toBe(200);
     const items = list.body["answers"] as Record<string, unknown>[];
     expect(items).toHaveLength(1);
-    expect(items[0]?.["choice"]).toBe(2);
-    expect(items[0]?.["passed"]).toBe(true);
+    expect(items[0]?.["choice"]).toBe(1);
+    expect(items[0]?.["passed"]).toBe(false);
 
     // 按题目 ID 读回：换浏览器（清缓存）后仍能从那一条恢复。
     await test.browser.bootstrap();
     const single = await test.browser.call("GET", "/local-blender/v1/answers/light%3Alook");
     expect(single.status).toBe(200);
-    expect(single.body["choice"]).toBe(2);
-    expect(single.body["passed"]).toBe(true);
+    expect(single.body["choice"]).toBe(1);
+    expect(single.body["passed"]).toBe(false);
 
     // 换个单元再答一题，按 unitId 过滤只回那一个单元。
     const other = await test.browser.call("POST", "/local-blender/v1/answers", {
@@ -671,6 +673,85 @@ describe("观察题作答 v0.2（P0-25）", () => {
     expect((lightOnly.body["answers"] as unknown[]).length).toBe(1);
     const studioOnly = await test.browser.call("GET", "/local-blender/v1/answers?unitId=studio");
     expect((studioOnly.body["answers"] as unknown[]).length).toBe(1);
+  });
+
+  it("并发预测保留一个首答，新图检验由连接器判定且重答不改", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const path = "/local-blender/v1/answers";
+    const predict = { questionId: "studio:predict", kind: "predict" };
+    const responses = await Promise.all(
+      [1, 2].map((choice) => test.browser.call("POST", path, { ...predict, choice })),
+    );
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(responses[0]?.body).toEqual(responses[1]?.body);
+    expect(responses[0]?.body).not.toHaveProperty("passed");
+
+    const transfer = { questionId: "studio:transfer", kind: "transfer", answer: 1 };
+    const first = await test.browser.call("POST", path, { ...transfer, choice: 0 });
+    const repeated = await test.browser.call("POST", path, { ...transfer, choice: 1 });
+    expect(first.body["passed"]).toBe(false);
+    expect(repeated.body).toEqual(first.body);
+    const wrongUnit = await test.browser.call("POST", path, {
+      ...transfer,
+      unitId: "light",
+      choice: 1,
+    });
+    expect(wrongUnit.status).toBe(400);
+    const wrongKind = await test.browser.call("POST", path, {
+      ...transfer,
+      kind: "look",
+      choice: 1,
+    });
+    expect(wrongKind.status).toBe(400);
+  });
+
+  it("反思保留各版，按题读最新版，重试不会重复存版", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const path = "/local-blender/v1/answers";
+    const reflect = { questionId: "studio:reflect", kind: "reflect" };
+    const first = await test.browser.call("POST", path, {
+      ...reflect,
+      text: " 第一版 ",
+      selfCheck: [],
+    });
+    expect(first.body).toMatchObject({ kind: "reflect", text: "第一版", selfCheck: [] });
+    expect(first.body).not.toHaveProperty("passed");
+    test.clock.advance(1000);
+    const second = await test.browser.call("POST", path, {
+      ...reflect,
+      text: "第二版",
+      selfCheck: [2, 0, 2],
+    });
+    expect(second.body["selfCheck"]).toEqual([0, 2]);
+    test.clock.advance(1000);
+    const repeat = await test.browser.call("POST", path, {
+      ...reflect,
+      text: "第二版",
+      selfCheck: [0, 2],
+    });
+    expect(repeat.body).toEqual(second.body);
+    const question = `${path}/studio%3Areflect`;
+    expect((await test.browser.call("GET", question)).body).toEqual(second.body);
+    expect((await test.browser.call("GET", `${question}?history=true`)).body).toEqual({
+      answers: [first.body, second.body],
+    });
+    const invalid = await test.browser.call("POST", path, {
+      ...reflect,
+      text: "字".repeat(201),
+      selfCheck: [],
+    });
+    const badIndex = await test.browser.call("POST", path, {
+      ...reflect,
+      text: "第三版",
+      selfCheck: [-1],
+    });
+    expect([invalid.status, badIndex.status]).toEqual([400, 400]);
+    const state = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as {
+      reflectionHistory: Record<string, unknown[]>;
+    };
+    expect(state.reflectionHistory[reflect.questionId]).toEqual([first.body]);
   });
 
   it("作答不合法就拒收：题目 ID 形状、选项越界、缺正确答案", async () => {
@@ -720,7 +801,7 @@ describe("观察题作答 v0.2（P0-25）", () => {
       webRoot: join(test.dataDir, "..", "web"),
       templatesDir: join(test.dataDir, "..", "templates"),
     });
-    const port = await reopened.listen(0);
+    const port = await reopened.listen(verificationPort);
     const base = `http://127.0.0.1:${port}`;
     const browser = new HttpClient(base);
     await browser.bootstrap();
@@ -1188,7 +1269,7 @@ describe("提交与重启恢复", () => {
     cleanups.push(async () => {
       await reopened.close();
     });
-    const port = await reopened.listen(0);
+    const port = await reopened.listen(verificationPort);
     const client = new HttpClient(`http://127.0.0.1:${port}`);
     await client.bootstrap();
     const restored = await client.call("GET", `/local-blender/v1/submissions/${submissionId}`);

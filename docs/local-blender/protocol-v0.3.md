@@ -20,7 +20,7 @@ HTTP 路径仍为 `/local-blender/v1`，配对和指令流程沿用 v0.2。用 [
 | `reflect`  | `text`、`selfCheck`          | `text`、`selfCheck`          | 文本或勾选变动时追加一版 |
 | `transfer` | `choice`、`answer`           | `choice`、`answer`、`passed` | 回首答                   |
 
-四种记录都含 `kind`、`questionId`、`unitId`、`answeredAt`。选项序号从零开始，范围 0–63。反思文本去首尾空白后须有 1–200 个 Unicode 字符，自评是零起点的非负整数序号数组，允许没有勾选。重复序号会合并，按序号返回。预测和反思没有 `passed`，观察和新图检验由连接器比较学生选项和课程正确项。
+四种记录都含 `kind`、`questionId`、`unitId`、`answeredAt`。选项序号从零开始，范围 0–63。反思文本最多 200 个 Unicode 字符，去首尾空白后须有内容。自评是零起点的非负整数序号数组，允许没有勾选。重复序号会合并，按序号返回。预测和反思没有 `passed`，观察和新图检验由连接器比较学生选项和课程正确项。
 
 - `POST /answers` 返回保存的记录，首答重试返回原记录和原时间。
 - `GET /answers?unitId=studio` 返回该单元每道题的最新记录，按时间倒序。
