@@ -46,23 +46,25 @@
             "role": "subject-cube",
             "label": "立方体",
             "primitive": "cube",
-            "location": [-0.1625, 0, 1.185],
+            "location": [-0.1625, 0, 0.125],
             "dimensions": [0.25, 0.25, 0.25],
             "tolerance": {
               "location": 0.0125,
               "dimensions": 0.0125
-            }
+            },
+            "rotationDeg": [0, 0, 0]
           },
           {
             "role": "subject-sphere",
             "label": "球",
             "primitive": "uv_sphere",
-            "location": [0.0875, -0.0625, 1.16],
+            "location": [0.0875, -0.0625, 0.1],
             "dimensions": [0.2, 0.2, 0.2],
             "tolerance": {
               "location": 0.0125,
               "dimensions": 0.0125
-            }
+            },
+            "rotationDeg": [0, 0, 0]
           }
         ]
       },

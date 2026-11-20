@@ -118,7 +118,7 @@ def cloth_mesh():
     return mesh
 
 
-def build(out, unit, operable, preplaced, setup):
+def build(out, unit, operable, preplaced, setup, camera_pose=None):
     scene = reset_scene()
     scene.name = "Sketch · 画室"
     scene.render.resolution_x = 1200
@@ -167,11 +167,22 @@ def build(out, unit, operable, preplaced, setup):
             "energy": energy, "size": size,
         })
         light.data.color = color
-    location = STUDIO_CAMERA_LOCATION if unit == "studio" else CAMERA_LOCATION
-    target = STUDIO_CAMERA_TARGET if unit == "studio" else CAMERA_TARGET
-    camera = add_camera(scene, "camera-main", "主相机",
-                        {"lens": 41 if unit == "studio" else 35, "sensor": 36},
-                        location=location, target=target)
+    default_pose = (
+        (STUDIO_CAMERA_LOCATION, STUDIO_CAMERA_TARGET, 41)
+        if unit == "studio" else (CAMERA_LOCATION, CAMERA_TARGET, 35)
+    )
+    location, target, lens = default_pose
+    if camera_pose is None:
+        camera = add_camera(scene, "camera-main", "主相机", {"lens": lens, "sensor": 36},
+                            location=location, target=target)
+    else:
+        location = camera_pose["location"]
+        target = (-0.035, 0, 0.11)
+        camera = add_camera(
+            scene, "camera-main", "主相机", {"lens": camera_pose["lens"], "sensor": 36},
+            location=location, quaternion=camera_pose["rotation"],
+        )
+        scene["sketch_composition_camera"] = camera_pose
 
     if preplaced:
         plaster = principled("石膏", neutral(PLASTER), 0.68)
@@ -228,7 +239,27 @@ def build(out, unit, operable, preplaced, setup):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--composition-levels", type=Path)
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     options.out_dir.mkdir(parents=True, exist_ok=True)
     for name, variant in VARIANTS.items():
         build(options.out_dir.resolve() / name, *variant)
+    if options.composition_levels:
+        doc = json.loads(options.composition_levels.read_text(encoding="utf-8"))
+        level = next(level for level in doc["levels"] if level["id"] == "composition-00-place")
+        frame_path = options.composition_levels.with_name("studio-frame.levels.json")
+        frame = json.loads(frame_path.read_text(encoding="utf-8"))
+        shots = {item["id"]: item.get("start") for item in frame["levels"]}
+        size = shots["composition-01-how-big"]
+        position = shots["composition-02-where"]
+        build(
+            options.out_dir.resolve() / "studio-room-composition.blend",
+            "composition", [{"role": "camera-main"}], False, level["setup"],
+            camera_pose={
+                "location": size["camera-main"]["location"],
+                "rotation": size["camera-main"]["rotationQuaternion"],
+                "lens": size["cameras"]["camera-main"]["lens"],
+                "positionRotation": position["camera-main"]["rotationQuaternion"],
+                "positionLens": position["cameras"]["camera-main"]["lens"],
+            },
+        )

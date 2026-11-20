@@ -14,7 +14,7 @@ import uuid
 
 import bpy
 
-from . import api, detect, frame, roles
+from . import api, detect, frame, goal_ghost, roles
 
 POLL_INTERVAL = 1.0
 # 能力事件按批上报：攒够 8 条或过了 2 秒就送，既不用每条一个请求，也不会让账本落后太多。
@@ -64,8 +64,13 @@ def run_command(command):
                     message="当前打开的不是这份练习，请切回课堂个人副本。",
                 )
         if kind == "read_scene":
+            lesson = command.get("lessonId")
+            if lesson and bpy.context.scene.get(roles.COMPOSITION_LESSON_ATTR) != lesson:
+                raise roles.RoleError("different_project", "请先在网页打开这一关，再检查。")
             _ensure_guards()
             result = {"snapshot": _as_snapshot(command)}
+            if lesson == roles.COMPOSITION_PLACE:
+                goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             frame_path = command.get("framePath")
             if isinstance(frame_path, str) and frame_path:
@@ -102,6 +107,9 @@ def _open_exercise(command):
                 message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
             )
         bpy.ops.wm.open_mainfile(filepath=target)
+    goal_ghost.clear()
+    if command.get("lessonId"):
+        roles.activate_composition_lesson(command["lessonId"])
     _ensure_guards()
     if roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
