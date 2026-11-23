@@ -312,4 +312,13 @@ test("灯光种类、正交和材质旋钮按快照读数", () => {
   current.lights["辅光"] = { type: "AREA", energy: 20, color: [1, 1, 1], size: 1 };
   current.lights["fill-light"] = current.lights["辅光"];
   assert.equal(read("keyFillRatio", { key: "key-light", fill: "fill-light" }, current), 2);
+  current.viewportCardinal = "top";
+  assert.equal(read("view.cardinal", { cardinal: "top" }, current), 1);
+  current.cameras["camera-main"].dof = { enabled: true, focus: "middle", aperture: 2.8 };
+  current.cameraAlignDeg = 3;
+  assert.equal(read("camera.focus", { focus: "middle" }, current), 1);
+  assert.equal(read("camera.dofEnabled", {}, current), 1);
+  assert.equal(read("camera.aperture", {}, current), 2.8);
+  assert.equal(read("camera.align", {}, current), 3);
+  assert.equal(read("camera.aspect", {}, current), 1);
 });

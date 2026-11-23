@@ -117,6 +117,28 @@ def run_command(command):
         return Outcome(False, code="execution_failed", message=str(exc))
 
 
+def _show_rendered_view():
+    """打开练习后视口用渲染着色，学生看到的就是要交的画面。没有界面时跳过。"""
+    context = bpy.context
+    windows = getattr(context.window_manager, "windows", None)
+    if not windows:
+        return
+    for window in windows:
+        screen = window.screen
+        if screen is None:
+            continue
+        for area in screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            shading = area.spaces.active.shading
+            try:
+                shading.type = "RENDERED"
+                shading.use_scene_lights = True
+                shading.use_scene_world = True
+            except Exception:
+                continue
+
+
 def _open_exercise(command):
     target = command.get("exercisePath")
     if not isinstance(target, str) or not target:
@@ -145,6 +167,7 @@ def _open_exercise(command):
     carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
     goal_ghost.show_volume(bpy.context.scene)
+    _show_rendered_view()
     if carried or roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
     if carried:

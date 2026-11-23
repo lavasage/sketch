@@ -478,6 +478,24 @@ export function quantity(name, term, ctx) {
     }
     case "view.orthographic":
       return snapshot.viewport === "ORTHO" ? 1 : 0;
+    case "view.cardinal":
+      return snapshot.viewportCardinal === (term.cardinal ?? "front") ? 1 : 0;
+    case "camera.aspect": {
+      const aspect = snapshot.cameras?.[term.camera ?? "camera-main"]?.aspect;
+      return typeof aspect === "number" ? aspect : NaN;
+    }
+    case "camera.align":
+      return typeof snapshot.cameraAlignDeg === "number" ? snapshot.cameraAlignDeg : NaN;
+    case "camera.dofEnabled":
+      return snapshot.cameras?.[term.camera ?? "camera-main"]?.dof?.enabled ? 1 : 0;
+    case "camera.aperture": {
+      const aperture = snapshot.cameras?.[term.camera ?? "camera-main"]?.dof?.aperture;
+      return typeof aperture === "number" ? aperture : NaN;
+    }
+    case "camera.focus": {
+      const focus = snapshot.cameras?.[term.camera ?? "camera-main"]?.dof?.focus;
+      return focus === term.focus ? 1 : 0;
+    }
     case "object.parent": {
       const child = need(snapshot, term.object);
       return child.parent === term.parent ? 1 : 0;

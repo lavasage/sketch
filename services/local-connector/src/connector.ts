@@ -141,6 +141,11 @@ const lessonCarry: Record<string, string> = {
   "material-03-metal": "structure-03-book",
   "material-04-glass": "structure-03-book",
   "material-05-assign": "structure-03-book",
+  "space-01-layers": "structure-03-book",
+  "space-02-overlap": "space-01-layers",
+  "space-03-depth-of-field": "space-02-overlap",
+  "space-04-mark-layers": "space-03-depth-of-field",
+  "space-05-finish": "space-04-mark-layers",
 };
 /** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
 const forksComposition = new Set([
@@ -156,10 +161,12 @@ const forksComposition = new Set([
   "material-03-metal",
   "material-04-glass",
   "material-05-assign",
+  "space-01-layers",
+  "studio-02-identify",
 ]);
 const studioRoomSample = "p048-composition-sample";
 
-type UnitName = "light" | "studio" | "composition" | "perspective" | "material";
+type UnitName = "light" | "studio" | "composition" | "perspective" | "material" | "space";
 
 /**
  * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
@@ -322,6 +329,48 @@ const lessonTemplates: Record<
     template: "studio-room-structure",
     unit: "material",
     slot: "material-05-assign",
+    setup: { objects: [] },
+  },
+  "space-01-layers": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-01-layers",
+    setup: {
+      objects: [
+        { role: "front", primitive: "cube", location: [0, -0.25, 0.08] },
+        { role: "middle", primitive: "uv_sphere", location: [0, 0, 0.08] },
+        { role: "back", primitive: "cylinder", location: [0, 0.25, 0.08] },
+      ],
+    },
+  },
+  "space-02-overlap": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-02-overlap",
+    setup: { objects: [] },
+  },
+  "space-03-depth-of-field": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-03-depth-of-field",
+    setup: { objects: [] },
+  },
+  "space-04-mark-layers": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-04-mark-layers",
+    setup: { objects: [] },
+  },
+  "space-05-finish": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-05-finish",
+    setup: { objects: [] },
+  },
+  "studio-02-identify": {
+    template: "studio-room-walk-around",
+    unit: "studio",
+    slot: "studio-02-identify",
     setup: { objects: [] },
   },
 };
@@ -2015,6 +2064,8 @@ export class Connector {
       (lesson.lessonId.startsWith("structure-") ||
         lesson.lessonId.startsWith("perspective-") ||
         lesson.lessonId.startsWith("material-") ||
+        lesson.lessonId.startsWith("space-") ||
+        lesson.lessonId === "studio-02-identify" ||
         lesson.lessonId === "light-04-three-planes" ||
         lesson.lessonId === "light-04-kinds" ||
         lesson.lessonId === "light-06-real-source" ||
