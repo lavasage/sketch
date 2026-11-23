@@ -1,0 +1,183 @@
+/**
+ * 练习后端的两种实现：
+ * - `createMockBackend`：蓝图页用，按 `ExercisePlan` 造样例结果，不连 Blender；
+ * - `createLiveBackend`：真机。已有协议能直接对上的方法在这里实现；其余标「待接入」，
+ *   由开发按 `BackendCapability` 逐项补齐后把能力加进 `LIVE_CAPABILITIES`。
+ */
+import { requestLocal } from "../blender-classroom-live";
+import type {
+  AnswerPayload,
+  AttemptRef,
+  BackendCapability,
+  CheckRequest,
+  CheckResult,
+  ExerciseBackend,
+  ExerciseImage,
+  OverlayLine,
+} from "./contracts";
+import { findPlan, type ExercisePlan } from "./plan";
+
+/** 真机后端目前已具备的新能力。开发接入一项就加一项，蓝图页的「待接入」会随之消失。 */
+export const LIVE_CAPABILITIES: ReadonlySet<BackendCapability> = new Set<BackendCapability>([]);
+
+/** 这一页在真机上还缺哪些能力。 */
+export function missingCapabilities(plan: ExercisePlan): BackendCapability[] {
+  return plan.needs.filter((need) => !LIVE_CAPABILITIES.has(need));
+}
+
+export const capabilityLabels: Record<BackendCapability, string> = {
+  "snapshot.edges": "快照给出立方体的棱",
+  "snapshot.lights": "快照给出灯光种类、强度、颜色、大小",
+  "snapshot.materials": "快照给出材质参数",
+  "snapshot.dof": "快照给出相机景深",
+  "snapshot.primitives": "快照给出台面基本体的个数与类型",
+  "command.applyLightPreset": "新指令：套用真实光源预设",
+  "command.duplicateObject": "新指令：为对照复制物体",
+  "ledger.selection": "能力账本记录点选与视图切换",
+  "answer.marks": "作答接口保存图上标记",
+  "image.pairs": "作业接口返回同一轮的前后两张图",
+};
+
+// ---------- 样例后端 ----------
+
+const sampleOverlay: Record<string, OverlayLine[]> = {
+  "perspective-01-one-point": [
+    { group: "纵深", from: [0.38, 0.62], to: [0.5, 0.42] },
+    { group: "纵深", from: [0.62, 0.62], to: [0.5, 0.42] },
+    { group: "纵深", from: [0.38, 0.82], to: [0.5, 0.42] },
+    { group: "纵深", from: [0.62, 0.82], to: [0.5, 0.42] },
+  ],
+  "perspective-02-two-point": [
+    { group: "左侧水平边", from: [0.48, 0.7], to: [0.04, 0.46] },
+    { group: "左侧水平边", from: [0.48, 0.86], to: [0.04, 0.46] },
+    { group: "右侧水平边", from: [0.48, 0.7], to: [0.96, 0.46] },
+    { group: "右侧水平边", from: [0.48, 0.86], to: [0.96, 0.46] },
+  ],
+  "perspective-03-three-point": [
+    { group: "左侧水平边", from: [0.46, 0.6], to: [0.04, 0.4] },
+    { group: "右侧水平边", from: [0.46, 0.6], to: [0.96, 0.4] },
+    { group: "竖直边", from: [0.34, 0.8], to: [0.47, 0.06] },
+    { group: "竖直边", from: [0.6, 0.8], to: [0.47, 0.06] },
+  ],
+};
+
+const sampleAdvice: Record<string, { low: string; high: string }> = {
+  face: { low: "正面还没有转正：再转一点，让正面和相机平行。", high: "转过头了：往回转一点。" },
+  pitch: { low: "相机还太平：把相机再抬高或压低一些。", high: "俯仰太大，方盒快出画了：收一点。" },
+  ratio: {
+    low: "主辅光差得不够：把辅光调暗一点。",
+    high: "差得太多，暗部全黑了：把辅光调亮一点。",
+  },
+  overlap: { low: "两件还分得太开：把前景往中景挪一点。", high: "挡得太多：把前景往旁边挪一点。" },
+};
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+export function createMockBackend(): ExerciseBackend {
+  const rendering = new Map<string, ExerciseImage>();
+  let counter = 0;
+  return {
+    mode: "mock",
+    capabilities: new Set<BackendCapability>(Object.keys(capabilityLabels) as BackendCapability[]),
+    async open(lessonId: string): Promise<AttemptRef> {
+      await wait(300);
+      return { attemptId: `mock-${lessonId}`, lessonId, source: "preset" };
+    },
+    async check(request: CheckRequest): Promise<CheckResult> {
+      await wait(500);
+      const plan = findPlan(request.lessonId);
+      counter += 1;
+      const homeworkId = `mock-hw-${counter}`;
+      const terms = (plan?.terms ?? []).map((term, index) => {
+        const hit = index === 0 ? 1 : 0.4;
+        const advice = sampleAdvice[term.id];
+        return {
+          id: term.id,
+          label: term.label,
+          hit,
+          ...(hit < 1 && advice ? { advice: advice.low } : {}),
+        };
+      });
+      const score = terms.length
+        ? terms.reduce((sum, term) => sum + term.hit, 0) / terms.length
+        : 1;
+      const overlay = sampleOverlay[request.lessonId];
+      const finalImage: ExerciseImage = {
+        state: "ready",
+        url: plan?.sample ?? "",
+        ...(overlay ? { overlay } : {}),
+      };
+      rendering.set(homeworkId, finalImage);
+      return {
+        homeworkId,
+        checkedAt: new Date().toISOString(),
+        score: {
+          score,
+          passed: score >= 0.75,
+          stars: score >= 0.98 ? 3 : score >= 0.75 ? 1 : 0,
+          terms,
+        },
+        image: { state: "rendering" },
+        ...(plan?.imageOnly ? { imageOnly: plan.imageOnly } : {}),
+      };
+    },
+    async refreshImage(homeworkId: string): Promise<ExerciseImage> {
+      await wait(1200);
+      return rendering.get(homeworkId) ?? { state: "missing" };
+    },
+    async capture(attemptId: string) {
+      await wait(400);
+      const plan = findPlan(attemptId.replace(/^mock-/, ""));
+      return { captured: 1, image: { state: "ready" as const, url: plan?.sample ?? "" } };
+    },
+    async saveAnswer() {
+      await wait(200);
+    },
+    async applyLightPreset() {
+      await wait(400);
+    },
+  };
+}
+
+// ---------- 真机后端 ----------
+
+class PendingCapability extends Error {
+  constructor(what: string) {
+    super(`这一项还在接入中：${what}。请先用已开放的练习。`);
+  }
+}
+
+/**
+ * 真机后端。已实现：打开练习（按 lessonId）、保存作答。
+ * 待接入：检查（各类练习的读场景与判分仍由现有页面 studio-level、blender-classroom 承担，
+ * 迁移到这里时按 CheckRequest/CheckResult 返回），以及 BackendCapability 里的新能力。
+ */
+export function createLiveBackend(): ExerciseBackend {
+  return {
+    mode: "live",
+    capabilities: LIVE_CAPABILITIES,
+    async open(lessonId: string): Promise<AttemptRef> {
+      await requestLocal("/browser/session", {});
+      const attempt = await requestLocal<{ attemptId: string; source?: string }>("/attempts", {
+        requestId: crypto.randomUUID(),
+        templateId: "light",
+        lessonId,
+      });
+      return {
+        attemptId: attempt.attemptId,
+        lessonId,
+        source: attempt.source === "student-work" ? "student-work" : "preset",
+      };
+    },
+    async check(): Promise<CheckResult> {
+      throw new PendingCapability("统一检查接口");
+    },
+    async refreshImage(): Promise<ExerciseImage> {
+      throw new PendingCapability("作业图轮询");
+    },
+    async saveAnswer(questionId: string, payload: AnswerPayload) {
+      if (payload.kind === "marks") throw new PendingCapability(capabilityLabels["answer.marks"]);
+      await requestLocal("/answers", { questionId, ...payload });
+    },
+  };
+}

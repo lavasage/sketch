@@ -707,15 +707,33 @@ export function StudioLevel({
             structureNote && <p className="course-note">{structureNote}</p>
           )}
         </header>
-        {unit.id !== "structure" && (
-          <figure className="studio-task-example">
-            <img
-              src={imageForCourseImage(
-                walkAround ? "studio-view-oblique.jpg" : "composition-fit.jpg",
-              )}
-              alt={walkAround ? "从斜侧面观察静物台" : "Blender 静物取景示范"}
-            />
-          </figure>
+        <figure className="studio-task-example">
+          <img
+            src={imageForCourseImage(
+              unit.id === "structure"
+                ? "still-life-structure.jpg"
+                : walkAround
+                  ? "studio-view-oblique.jpg"
+                  : "composition-fit.jpg",
+            )}
+            alt={
+              unit.id === "structure"
+                ? "体块结构与中轴示意"
+                : walkAround
+                  ? "从斜侧面观察静物台"
+                  : "Blender 静物取景示范"
+            }
+          />
+        </figure>
+        {unit.id === "structure" && guided?.imageNotes && guided.imageNotes.length > 0 && (
+          <div className="studio-structure-notes">
+            <strong>看图核对要点</strong>
+            <ul>
+              {guided.imageNotes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {/* 步骤卡里已经按步列了工具卡；有 steps 时不再在题目下重复一遍。 */}
         {hasToolSkill && !guided && <ToolHintList skills={level.skills ?? []} />}

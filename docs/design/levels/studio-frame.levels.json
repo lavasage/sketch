@@ -252,14 +252,18 @@
           {
             "id": "fill",
             "kind": "band",
-            "label": "主体占画面约一半",
+            "label": "主体大小达到所选意图",
             "quantity": "frame.fill",
             "target": 0.4,
             "tol": 0.06,
             "full": 0,
             "zero": 0.2,
             "weight": 0.6,
-            "hard": true
+            "hard": true,
+            "advice": {
+              "low": "主体比你选的小：把相机焦距调大一点，主体会变大。",
+              "high": "主体比你选的大：把相机焦距调小一点，主体会变小。"
+            }
           },
           {
             "id": "margin",
@@ -270,7 +274,11 @@
             "full": 0,
             "zero": 0.06,
             "weight": 0.4,
-            "hard": true
+            "hard": true,
+            "advice": {
+              "low": "有一边顶到了纸边：把焦距调小一点，或者把主体转回画面里。",
+              "high": "四边留得很宽，这一项没有问题。"
+            }
           }
         ],
         "passScore": 0.75,
@@ -476,23 +484,31 @@
           {
             "id": "balance",
             "kind": "band",
-            "label": "左右均衡",
+            "label": "左右位置达到所选意图",
             "quantity": "frame.balanceX",
             "target": 0,
             "tol": 0.05,
             "full": 0,
             "zero": 0.2,
-            "weight": 0.4
+            "weight": 0.4,
+            "advice": {
+              "low": "主体比你选的位置更靠左：把相机向左转一点，主体会在画面里往右移。",
+              "high": "主体比你选的位置更靠右：把相机向右转一点，主体会在画面里往左移。"
+            }
           },
           {
             "id": "top-tight",
             "kind": "atLeast",
-            "label": "上紧下松",
+            "label": "上下留白达到所选意图",
             "quantity": "frame.bottomMinusTop",
             "min": 0.02,
             "full": 0,
             "zero": 0.15,
-            "weight": 0.35
+            "weight": 0.35,
+            "advice": {
+              "low": "主体在画面里偏下，上方空白比你选的多：把相机朝下转一点，主体会往上走。",
+              "high": "主体在画面里偏上，上方空白比你选的少：把相机朝上转一点，主体会往下走。"
+            }
           },
           {
             "id": "margin",
@@ -503,7 +519,11 @@
             "full": 0,
             "zero": 0.06,
             "weight": 0.25,
-            "hard": true
+            "hard": true,
+            "advice": {
+              "low": "有一边顶到了纸边：把焦距调小一点，或者把主体转回画面里。",
+              "high": "四边留得很宽，这一项没有问题。"
+            }
           }
         ],
         "passScore": 0.75,

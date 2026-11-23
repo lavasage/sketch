@@ -16,9 +16,14 @@ import {
   imageForCourseImage,
   imageForSlide,
   stageOrder,
+  unitAvailability,
   units,
   type Unit,
 } from "./course-data";
+import { createLiveBackend } from "../exercises/backend";
+import { ExercisePage } from "../exercises/exercise-page";
+import { plannedDoLessons } from "./unit-sequence";
+import { findPlan } from "../exercises/plan";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
 import { markShadowResultRevealed, shadowCompareLine } from "./shadow-prediction";
 import { labelForIntent, readUnitIntent } from "./practice-score";
@@ -37,6 +42,7 @@ import {
   type StepId,
 } from "./unit-sequence";
 import { StudioLevel } from "./studio-level";
+import { UnitProgressBar } from "./unit-progress-bar";
 import { LocalImage } from "./local-image";
 import { StillLife } from "./still-life";
 import { CourseTopbarUnit } from "./topbar";
@@ -124,7 +130,7 @@ function ReadStep({ unit, page }: { unit: Unit; page: number }) {
       },
     ];
   });
-  const pageImage = references.length === 0 ? imageForSlide(item.image) : undefined;
+  const pageImage = references.length === 0 ? imageForCourseImage(item.image) : undefined;
   const images = references.length
     ? references
     : pageImage
@@ -562,7 +568,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               ) : (
                 <>
                   <div className="unit-frame-empty">
-                    <span>{mineLabel}</span>
+                    <span>尚无检查画面</span>
                     <p>{emptyHint}</p>
                   </div>
                   <figcaption>{mineLabel}</figcaption>
@@ -717,8 +723,10 @@ function gainPageCount(unitId: string) {
 }
 
 function GainNext({ unit }: { unit: Unit }) {
-  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
-  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
+  // 按单元顺接进入下一个可访问单元（含开放与建设中），不再跨单元跳关。
+  const following = units.find(
+    (item) => item.index > unit.index && unitAvailability(item) !== "locked",
+  );
   return (
     <div className="unit-gain-next slide-sheet-foot">
       {following ? (
@@ -803,6 +811,7 @@ export function UnitPage({
   const [step, setStep] = useState<StepId>(initialStep);
   const [page, setPage] = useState(0);
   const [progress, setProgress] = useState<Progress | undefined>();
+  const [liveBackend] = useState(createLiveBackend);
   // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
   const usesLessonSlot = unit?.id === "studio" || unit?.id === "composition";
@@ -859,35 +868,21 @@ export function UnitPage({
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
   const studioLevel = unit.id === "studio" || unit.id === "composition" || unit.id === "structure";
+  // 还没有正式练习组件的单元：每个计划练习占「做」的一页，用通用练习页；未接入的检查会如实提示。
+  const plannedId = step === "do" ? plannedDoLessons(unit)[page] : undefined;
+  const plannedPlan = plannedId ? findPlan(plannedId) : undefined;
 
   return (
     <main className="blender-course unit-page unit-slides">
-      <CourseTopbarUnit />
-
-      {/* 单元目录仍提供学习位置，日常翻页使用底部导航。 */}
-      <nav className="unit-directory-tabs" aria-label="课程单元进度">
-        <ol>
-          {units
-            .filter((item) => item.phase === "A")
-            .map((item) => {
-              const done = (progress?.completedUnits ?? []).includes(item.id);
-              const current = item.id === unit.id;
-              return (
-                <li
-                  key={item.id}
-                  data-state={done ? "done" : current ? "current" : "upcoming"}
-                  aria-current={current ? "step" : undefined}
-                >
-                  <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
-                  <span className="unit-tab-name">{item.title}</span>
-                  <span className="unit-tab-status">
-                    {done ? "已学" : current ? "正在学" : "未学"}
-                  </span>
-                </li>
-              );
-            })}
-        </ol>
-      </nav>
+      <CourseTopbarUnit
+        center={
+          <UnitProgressBar
+            unit={unit}
+            completedUnits={progress?.completedUnits ?? []}
+            passedLessons={progress?.passedLessons ?? []}
+          />
+        }
+      />
 
       <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
         <p className="slide-eyebrow">
@@ -905,6 +900,8 @@ export function UnitPage({
                 <LiveShadowLevel sound={false} onSaved={() => undefined} />
               ) : studioLevel ? (
                 <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
+              ) : plannedPlan ? (
+                <ExercisePage key={plannedPlan.lessonId} plan={plannedPlan} backend={liveBackend} />
               ) : (
                 <Slide label="Blender 实练" images={[]}>
                   <p className="slide-lead">

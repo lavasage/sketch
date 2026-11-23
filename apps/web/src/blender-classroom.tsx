@@ -1341,7 +1341,15 @@ export function BlenderClassroom() {
   }, [checkNonce]);
 
   useEffect(() => {
-    document.title = "光影 · 素描场景";
+    document.title =
+      view.page === "prepare"
+        ? "准备工具 · 素描场景"
+        : view.page === "map"
+          ? "关卡地图 · 素描场景"
+          : "光影 · 素描场景";
+  }, [view.page]);
+
+  useEffect(() => {
     function updateView() {
       setView(readView());
       window.scrollTo(0, 0);
