@@ -1,7 +1,7 @@
 {
   "version": "0.3",
   "task": "SKETCH-P0-55",
-  "about": "结构三练的网格与判分正反样例，尺寸取标定文档的正式起点（台灯底座 0.14×0.14×0.03、杆 Ø0.03×0.20；陶罐成品 Ø0.18×0.20；书 0.16×0.22×0.03）。check-structure-samples.mjs 用参考判分逐条跑：pass 必须通过，fail 必须不通过并指出最差项。公差与配分是回归起点，正式值待真实样件核定。",
+  "about": "结构三练的网格与判分正反样例，尺寸取标定文档的正式起点（台灯底座 0.14×0.14×0.03、杆 Ø0.03×0.20；陶罐成品 Ø0.18×0.20；书 0.16×0.22×0.03）。check-structure-samples.mjs 用参考判分逐条跑：pass 必须通过，fail 必须不通过并指出最差项。公差与配分是回归起点；11-23 真人验收发现台灯关原口径拦不住「整体放大一倍」，已补两条 mesh.dimensions 绝对尺寸项。",
   "note": "尺寸单位米；profile 是沿高度取的 17 个半径（自下而上），与协议 v0.3 的 mesh 读回一致。",
   "imageOnly": [
     "台灯的穿插：pair.contact 没有有符号距离，杆穿进底座时读到 0 间隙，得靠顶视／侧视图证（标定文档已列此限制）。",
@@ -55,8 +55,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
-          "weight": 0.4,
-          "hard": true
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
         },
         {
           "id": "axis",
@@ -65,8 +66,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
-          "weight": 0.3,
-          "hard": true
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
         },
         {
           "id": "proportion",
@@ -76,7 +78,30 @@
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
-          "weight": 0.3
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
         }
       ],
       "expect": {
@@ -129,8 +154,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
-          "weight": 0.4,
-          "hard": true
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
         },
         {
           "id": "axis",
@@ -139,8 +165,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
-          "weight": 0.3,
-          "hard": true
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
         },
         {
           "id": "proportion",
@@ -150,7 +177,30 @@
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
-          "weight": 0.3
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
         }
       ],
       "expect": {
@@ -204,8 +254,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
-          "weight": 0.4,
-          "hard": true
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
         },
         {
           "id": "axis",
@@ -214,8 +265,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
-          "weight": 0.3,
-          "hard": true
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
         },
         {
           "id": "proportion",
@@ -225,7 +277,30 @@
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
-          "weight": 0.3
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
         }
       ],
       "expect": {
@@ -279,8 +354,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
-          "weight": 0.4,
-          "hard": true
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
         },
         {
           "id": "axis",
@@ -289,8 +365,9 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
-          "weight": 0.3,
-          "hard": true
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
         },
         {
           "id": "proportion",
@@ -300,12 +377,152 @@
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
-          "weight": 0.3
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
         }
       ],
       "expect": {
         "passed": false,
         "worstTerm": "proportion"
+      }
+    },
+    {
+      "id": "lamp-fail-doubled",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "底座做成 28×28×6、杆 Ø6×40（标定的两倍）：接实、共轴、比例全对，但绝对尺寸错一倍，旧口径给 0.983 通过。",
+      "bounds": {
+        "lamp-base": {
+          "bounds": {
+            "halfExtents": [0.14, 0.14, 0.03]
+          }
+        },
+        "lamp-rod": {
+          "bounds": {
+            "halfExtents": [0.03, 0.03, 0.2]
+          }
+        }
+      },
+      "snapshot": {
+        "objects": {},
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, -0.326, 0.057],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.279, 0.279, 0.06],
+            "mesh": {
+              "vertexCount": 8,
+              "faceCount": 6,
+              "bevelled": false,
+              "profile": [
+                0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395,
+                0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395
+              ]
+            }
+          },
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0, -0.331, 0.287],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.06, 0.06, 0.4],
+            "mesh": {
+              "vertexCount": 98,
+              "faceCount": 96,
+              "bevelled": false,
+              "profile": [
+                0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03,
+                0.03, 0.03, 0.03
+              ]
+            }
+          }
+        ]
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "lamp-rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
+        }
+      ],
+      "expect": {
+        "passed": false
       }
     },
     {

@@ -41,7 +41,7 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
-          "weight": 0.4,
+          "weight": 0.3,
           "hard": true,
           "label": "杆底和座顶接实"
         },
@@ -52,7 +52,7 @@
           "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
-          "weight": 0.3,
+          "weight": 0.2,
           "hard": true,
           "label": "杆在底座水平中心"
         },
@@ -64,8 +64,30 @@
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
-          "weight": 0.3,
+          "weight": 0.2,
           "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
         }
       ],
       "steps": [
@@ -93,7 +115,9 @@
       "failures": {
         "contact": "杆和底座之间有缝，先接实。",
         "axis": "杆偏出了底座中心，从顶视图把它对回中间。",
-        "proportion": "杆的高度和直径比不对，参照参考图改长度或直径。"
+        "proportion": "杆的高度和直径比不对，参照参考图改长度或直径。",
+        "base-dimensions": "底座不是 14×14×3 厘米：按厘米量一遍，别整块放大。",
+        "rod-dimensions": "杆不是 Ø3×20 厘米：直径 3 厘米、高 20 厘米，注意默认立方体/圆柱是 2 米。"
       },
       "hints": [
         {
@@ -104,7 +128,8 @@
           "afterSec": 60,
           "text": "顶视图最能看出偏心：从正上方看，杆应落在底座正中央。"
         }
-      ]
+      ],
+      "note": "11-23 真人验收：学生做成标定尺寸的两倍，旧三项给 0.983 通过；补 base-dimensions／rod-dimensions 两条绝对尺寸项后不过。"
     },
     {
       "id": "structure-02-jar",
