@@ -2,8 +2,12 @@
  * 承接样例的判分口径核对（P0-56）。
  *
  * 同一份快照跑两遍：参考判分 `docs/design/levels/tools/score.mjs`（含 shadowOffset 平移）
- * 与网页判分 `apps/web/src/light-scoring.mjs`（当前未含）。输出逐项对照，判断两份实现
- * 在「承接作品、非零位移」这一情形下是否同一口径。
+ * 与网页判分内核 `apps/web/src/light-scoring.mjs`。输出逐项对照。
+ *
+ * **范围**：这里比的是「参考实现」与「网页判分内核」，不是课堂口径。课堂真正调用的是
+ * `apps/web/src/blender-classroom-live.ts` 的 `gradeShadow`（入口会做位移归一化与前置校验），
+ * 它由 Dev-Web 的 `blender-classroom-live.test.ts` 负责。读到 diverged 时先看内核有没有
+ * 消费 `shadowOffset`，不要把内核级差异当成课堂判分失败（11-23 评审已指出这处误读风险）。
  *
  *   node docs/design/levels/tools/check-carry-samples.mjs [--out 结果文件]
  */
@@ -69,6 +73,8 @@ const report = {
   checkedAt: new Date().toISOString(),
   samples: samplesPath.replace(repo, ".").replaceAll("\\", "/"),
   cases: summary,
+  // scope 写明这一份能证明什么、不能证明什么。
+  scope: "reference-vs-web-kernel; 课堂入口 gradeShadow 由 apps/web 的测试负责",
   verdict: summary.every((item) => item.sameScoring) ? "same" : "diverged",
 };
 const out = argument("out");
