@@ -114,6 +114,8 @@ export interface Snapshot {
   added?: AddedObject[];
   outside?: Array<{ name: string; location: Vec3 }>;
   shadowOffset?: Vec3;
+  /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
+  tableOrigin?: Vec3;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
@@ -123,6 +125,8 @@ export interface AddedObject {
   primitive: AddedPrimitive;
   role: string | null;
   location: Vec3;
+  /** 相对台面中心的位置。没有台面原点的旧快照不带这一段。 */
+  tableLocation?: Vec3;
   rotationDeg: Vec3;
   dimensions: Vec3;
   mesh?: {
@@ -142,6 +146,7 @@ export interface AttemptView {
   lessonId?: string;
   /** 这份副本属于哪个单元。三份副本的 `templateId` 都是 `light`，靠它区分。 */
   unit?: "light" | "studio" | "composition";
+  practiceSource?: "preset" | "composition" | "previous-lesson";
   state: AttemptState;
   initialSnapshot: Snapshot | null;
   submissionId: string | null;
@@ -222,6 +227,7 @@ export interface ExtensionCommandView {
   renderPath?: string;
   checkpointPath?: string;
   compositionSource?: CompositionSource;
+  practiceSource?: "preset" | "composition" | "previous-lesson";
 }
 
 export interface CompositionSource {
@@ -610,6 +616,10 @@ export function parseSnapshot(value: unknown): Snapshot {
     fail(400, "invalid_request", "快照 capturedAt 必须是 UTC 时间。");
   }
   const cameras = parseCameras(value["cameras"]);
+  const tableOrigin = value["tableOrigin"];
+  if (tableOrigin !== undefined && !isVec3(tableOrigin)) {
+    fail(400, "invalid_request", "快照 tableOrigin 必须是三维坐标。");
+  }
   return {
     sessionId: value["sessionId"],
     attemptId: value["attemptId"],
@@ -621,6 +631,7 @@ export function parseSnapshot(value: unknown): Snapshot {
     ...(added === undefined ? {} : { added }),
     ...(outside === undefined ? {} : { outside }),
     ...(shadowOffset === undefined ? {} : { shadowOffset }),
+    ...(tableOrigin === undefined ? {} : { tableOrigin }),
   };
 }
 
@@ -646,7 +657,10 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
   const assigned = new Set<string>();
   return value.map((item) => {
     if (!isPlainObject(item)) fail(400, "invalid_request", "added 项必须是网格对象。");
-    const { name, primitive, role, location, rotationDeg, dimensions, mesh } = item;
+    const { name, primitive, role, location, tableLocation, rotationDeg, dimensions, mesh } = item;
+    if (tableLocation !== undefined && !isVec3(tableLocation)) {
+      fail(400, "invalid_request", "added 项的台面相对坐标无效。");
+    }
     if (
       typeof name !== "string" ||
       !name ||
@@ -671,6 +685,7 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       primitive: primitive as AddedObject["primitive"],
       role,
       location,
+      ...(tableLocation === undefined ? {} : { tableLocation }),
       rotationDeg,
       dimensions,
       ...(readback === undefined ? {} : { mesh: readback }),

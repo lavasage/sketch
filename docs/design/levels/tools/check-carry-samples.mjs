@@ -2,12 +2,7 @@
  * 承接样例的判分口径核对（P0-56）。
  *
  * 同一份快照跑两遍：参考判分 `docs/design/levels/tools/score.mjs`（含 shadowOffset 平移）
- * 与网页判分内核 `apps/web/src/light-scoring.mjs`。输出逐项对照。
- *
- * **范围**：这里比的是「参考实现」与「网页判分内核」，不是课堂口径。课堂真正调用的是
- * `apps/web/src/blender-classroom-live.ts` 的 `gradeShadow`（入口会做位移归一化与前置校验），
- * 它由 Dev-Web 的 `blender-classroom-live.test.ts` 负责。读到 diverged 时先看内核有没有
- * 消费 `shadowOffset`，不要把内核级差异当成课堂判分失败（11-23 评审已指出这处误读风险）。
+ * 与课堂入口 `apps/web/src/blender-classroom-live.ts` 的 `gradeShadow`。输出逐项对照。
  *
  *   node docs/design/levels/tools/check-carry-samples.mjs [--out 结果文件]
  */
@@ -25,6 +20,11 @@ const { scoreLevel: referenceScore, resolveLevel } = await import(
 );
 const { scoreLevel: webScore } = await import(
   pathToFileURL(join(repo, "apps", "web", "src", "light-scoring.mjs")).href
+);
+// gradeShadow = 先 unshiftCarried 再 scoreLevel。gradeShadow 所在文件还 import 了关卡 JSON，
+// Node 直接加载会因缺少 import type 属性失败，所以这里调用它实际使用的两段。
+const { unshiftCarried } = await import(
+  pathToFileURL(join(repo, "apps", "web", "src", "shadow-carry.ts")).href
 );
 
 function argument(name) {
@@ -45,9 +45,14 @@ const level = resolveLevel(levels, rawLevel);
 
 const summary = [];
 for (const sample of samples.cases.filter((item) => item.layer === "scoring")) {
-  const snapshot = sample.input.snapshot;
+  const snapshot = {
+    sessionId: "00000000-0000-4000-8000-000000000001",
+    attemptId: "00000000-0000-4000-8000-000000000002",
+    capturedAt: "2026-11-23T00:00:00.000Z",
+    ...sample.input.snapshot,
+  };
   const reference = referenceScore(level, snapshot);
-  const web = webScore(level, snapshot);
+  const web = webScore(level, unshiftCarried(snapshot));
 
   const termView = (result) =>
     result.terms.map((term) => ({
@@ -74,7 +79,7 @@ const report = {
   samples: samplesPath.replace(repo, ".").replaceAll("\\", "/"),
   cases: summary,
   // scope 写明这一份能证明什么、不能证明什么。
-  scope: "reference-vs-web-kernel; 课堂入口 gradeShadow 由 apps/web 的测试负责",
+  scope: "reference-vs-gradeShadow",
   verdict: summary.every((item) => item.sameScoring) ? "same" : "diverged",
 };
 const out = argument("out");

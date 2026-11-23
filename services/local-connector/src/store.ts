@@ -38,6 +38,8 @@ export interface AttemptRecord {
   lessonId?: string;
   sharedComposition?: true;
   compositionSource?: CompositionSource;
+  /** 结构练习的起点：预置台面、构图作业，或上一关副本。预置不伪装成学生作品。 */
+  practiceSource?: "preset" | "composition" | "previous-lesson";
   state: AttemptState;
   /** 个人副本的绝对路径，只在连接器与扩展之间流通。 */
   exercisePath: string;

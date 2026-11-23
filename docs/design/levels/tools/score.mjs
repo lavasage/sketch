@@ -729,6 +729,9 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
       hard: Boolean(term.hard),
       value,
       distance: Number.isFinite(d) ? round(d) : null,
+      ...(Number.isFinite(d) && /^(pair\.|mesh\.)/.test(term.quantity ?? "")
+        ? { deltaCm: round(d * 100, 2) }
+        : {}),
       hit: round(hit, 4),
       ...(reasons.length ? { reasons } : {}),
       ...(profile ? { profile } : {}),

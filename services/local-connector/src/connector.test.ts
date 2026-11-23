@@ -3178,6 +3178,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       lessonId: "structure-01-lamp-frame",
     });
     expect(first.status).toBe(200);
+    expect(first.body["practiceSource"]).toBe("preset");
     const firstId = String(first.body["attemptId"]);
     // 第一关学生做出来的东西：直接写进副本，模拟他保存过的状态。
     await writeFile(join(test.dataDir, "attempts", firstId, "exercise.blend"), "学生做好的台灯");
@@ -3188,6 +3189,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       lessonId: "structure-02-jar",
     });
     expect(second.status).toBe(200);
+    expect(second.body["practiceSource"]).toBe("previous-lesson");
     const secondId = String(second.body["attemptId"]);
     expect(secondId).not.toBe(firstId);
 

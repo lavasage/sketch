@@ -1194,6 +1194,7 @@ export class Connector {
       templateVersion: attempt.templateVersion,
       ...(lessonId === undefined ? {} : { lessonId }),
       ...(lesson === null ? {} : { unit: lesson.unit }),
+      ...(attempt.practiceSource === undefined ? {} : { practiceSource: attempt.practiceSource }),
       state: this.attemptState(attempt),
       initialSnapshot: attempt.initialSnapshot,
       submissionId: attempt.submissionId,
@@ -1882,12 +1883,24 @@ export class Connector {
       carryAttempt !== null && existsSync(carryAttempt.exercisePath)
         ? carryAttempt.exercisePath
         : null;
+    const compositionStart =
+      lesson.lessonId === "structure-01-lamp-frame" && carryPath === null
+        ? this.compositionSeed()
+        : null;
+    const sourcePath = carryPath ?? compositionStart?.path ?? null;
+    const practiceSource = lesson.lessonId?.startsWith("structure-")
+      ? carryPath !== null
+        ? "previous-lesson"
+        : compositionStart
+          ? "composition"
+          : "preset"
+      : undefined;
     const exercise =
-      carryPath === null
+      sourcePath === null
         ? await this.copyTemplate(attemptId, lesson.templateKey)
-        : await this.copyExercise(attemptId, carryPath);
-    if (carryPath !== null && lesson.setup !== undefined) {
-      // 副本是上一关的，角色表要换成本关的：插件开练时读这份 sidecar。
+        : await this.copyExercise(attemptId, sourcePath);
+    if (lesson.setup !== undefined && practiceSource !== undefined) {
+      // 预置模板、构图作业和上一关副本的角色表都不同，开练时按本关重写。
       await writeFile(join(dirname(exercise.path), "setup.json"), JSON.stringify(lesson.setup));
     }
     const seed = lesson.slot === shadowWorkSlot ? this.compositionSeed() : null;
@@ -1904,6 +1917,7 @@ export class Connector {
       templateVersion: TEMPLATE_VERSION,
       ...(lesson.templateKey === COMPOSITION_ROOM ? { sharedComposition: true } : {}),
       ...(compositionSource ? { compositionSource } : {}),
+      ...(practiceSource === undefined ? {} : { practiceSource }),
       ...(lesson.lessonId === null
         ? lesson.templateKey === shadowTileTemplate || lesson.templateKey === roomShadowTileTemplate
           ? { lessonId: shadowTileTemplate }
@@ -2614,6 +2628,9 @@ export class Connector {
         exercisePath: attempt.exercisePath,
         ...(command.type === "open_exercise" && attempt.compositionSource
           ? { compositionSource: attempt.compositionSource }
+          : {}),
+        ...(command.type === "open_exercise" && attempt.practiceSource
+          ? { practiceSource: attempt.practiceSource }
           : {}),
         ...(command.type === "read_scene" &&
         attempt.sharedComposition &&

@@ -195,7 +195,20 @@ def snapshot(session_id, attempt_id):
     if members is not None:
         inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
         result["added"] = added_objects(scene, inside, outside)
-        if work_volume.read(scene) is not None:
+        volume = work_volume.read(scene)
+        if volume is not None:
+            low, high = volume["min"], volume["max"]
+            # 台面中心在工作区底面。学生物体的世界坐标减去它，才对得上标定里的相对位置。
+            result["tableOrigin"] = [
+                round((low[0] + high[0]) / 2, 6),
+                round((low[1] + high[1]) / 2, 6),
+                round(low[2], 6),
+            ]
+            origin = result["tableOrigin"]
+            for item in result["added"]:
+                item["tableLocation"] = [
+                    round(item["location"][axis] - origin[axis], 9) for axis in range(3)
+                ]
             result["outside"] = [
                 {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
                 for obj in outside
