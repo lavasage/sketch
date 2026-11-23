@@ -53,10 +53,20 @@ export function checkUnit(doc, baseSnapshot) {
   for (const raw of doc.levels) {
     if (!raw.solution || !raw.nudged) continue;
     const level = resolveLevel(doc, raw);
-    const initial = applyPatch(baseSnapshot, raw.start);
-    const start = scoreLevel(level, initial);
-    const solved = scoreLevel(level, applyPatch(initial, raw.solution));
-    const nudged = scoreLevel(level, applyPatch(initial, raw.nudged));
+    const base = raw.setup
+      ? {
+          ...baseSnapshot,
+          added: raw.setup.objects.map((item) => ({
+            ...item,
+            rotationDeg: item.rotationDeg ?? [0, 0, 0],
+          })),
+        }
+      : baseSnapshot;
+    const initial = applyPatch(base, raw.start);
+    const options = { initialSnapshot: initial };
+    const start = scoreLevel(level, initial, options);
+    const solved = scoreLevel(level, applyPatch(initial, raw.solution), options);
+    const nudged = scoreLevel(level, applyPatch(initial, raw.nudged), options);
     rows.push({ id: raw.id, start, solved, nudged });
     if (start.passed) problems.push(`${raw.id} 起点就过关了`);
     if (solved.stars !== 3) problems.push(`${raw.id} 参考解只有 ${solved.stars} 星`);

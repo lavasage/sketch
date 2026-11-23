@@ -1,0 +1,98 @@
+"""网格的尺寸、轮廓半径和可见倒角证据。数值按物体局部轴计。"""
+
+import math
+from collections import defaultdict
+
+PROFILE_SLICES = 17
+EPSILON = 1e-9
+
+
+def radial_profile(vertices, edges):
+    if not vertices:
+        return [0.0] * PROFILE_SLICES
+    columns = tuple(zip(*vertices))
+    center_x = (min(columns[0]) + max(columns[0])) / 2
+    center_y = (min(columns[1]) + max(columns[1])) / 2
+    min_z, max_z = min(columns[2]), max(columns[2])
+    step = (max_z - min_z) / (PROFILE_SLICES - 1)
+
+    def radius(x, y):
+        return math.hypot(x - center_x, y - center_y)
+
+    if step <= EPSILON:
+        return [max(radius(x, y) for x, y, _ in vertices)] * PROFILE_SLICES
+    profile = [0.0] * PROFILE_SLICES
+    for x, y, z in vertices:
+        index = round((z - min_z) / step)
+        if abs(min_z + index * step - z) <= EPSILON:
+            profile[index] = max(profile[index], radius(x, y))
+    for a, b in edges:
+        p, q = sorted((vertices[a], vertices[b]), key=lambda vertex: vertex[2])
+        dz = q[2] - p[2]
+        if dz <= EPSILON:
+            continue
+        first = max(0, math.ceil((p[2] - min_z - EPSILON) / step))
+        last = min(PROFILE_SLICES - 1, math.floor((q[2] - min_z + EPSILON) / step))
+        for index in range(first, last + 1):
+            t = (min_z + index * step - p[2]) / dz
+            value = radius(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+            profile[index] = max(profile[index], value)
+    return [round(value, 6) for value in profile]
+
+
+def has_chamfer(mesh):
+    """方体倒角后的斜面连通带应夹在两个互相垂直的主面之间。"""
+    if len(mesh.polygons) <= 6:
+        return False
+    axis_by_face = {}
+    edge_faces = defaultdict(list)
+    for face in mesh.polygons:
+        normal = tuple(abs(value) for value in face.normal)
+        axis = max(range(3), key=normal.__getitem__)
+        axis_by_face[face.index] = axis if normal[axis] > 0.999 else None
+        vertices = tuple(face.vertices)
+        for a, b in zip(vertices, vertices[1:] + vertices[:1]):
+            edge_faces[tuple(sorted((a, b)))].append(face.index)
+    adjacent = defaultdict(set)
+    for faces in edge_faces.values():
+        if len(faces) == 2:
+            a, b = faces
+            adjacent[a].add(b)
+            adjacent[b].add(a)
+    visited = set()
+    for start, axis in axis_by_face.items():
+        if axis is not None or start in visited:
+            continue
+        pending = [start]
+        visited.add(start)
+        axes = set()
+        while pending:
+            face = pending.pop()
+            for neighbor in adjacent[face]:
+                normal_axis = axis_by_face[neighbor]
+                if normal_axis is not None:
+                    axes.add(normal_axis)
+                elif neighbor not in visited:
+                    visited.add(neighbor)
+                    pending.append(neighbor)
+            if len(axes) >= 2:
+                return True
+    return False
+
+
+def mesh_readback(obj, scale):
+    mesh = obj.data
+    scaled_vertices = [
+        tuple(float(coord) * abs(axis) for coord, axis in zip(vertex.co, scale))
+        for vertex in mesh.vertices
+    ]
+    modifier = any(item.type == "BEVEL" and item.show_viewport and item.width > 0
+                   for item in obj.modifiers)
+    return {
+        "vertexCount": len(mesh.vertices),
+        "faceCount": len(mesh.polygons),
+        "profile": radial_profile(scaled_vertices, (edge.vertices for edge in mesh.edges)),
+        "bevelled": bool(modifier or has_chamfer(mesh)),
+        # 右键「平滑着色」会把每个面的 use_smooth 打开。有一个面还是平的，就不算收尾完成。
+        "smooth": bool(mesh.polygons) and all(polygon.use_smooth for polygon in mesh.polygons),
+    }

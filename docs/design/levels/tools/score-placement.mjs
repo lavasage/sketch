@@ -29,10 +29,31 @@ function rotationDistance(a, b) {
   return 2 * Math.acos(Math.min(1, cos / (Math.hypot(...a) * Math.hypot(...b)))) * DEGREES;
 }
 
+const NAME_HINTS = {
+  "subject-cube": ["立方体", "cube"],
+  "subject-sphere": ["球体", "球", "sphere"],
+};
+
+/** 角色没绑上，但快照里有同名物体。用来避免把「看见了」说成「还没有」。 */
+function namedStandIn(snapshot, role) {
+  const hints = NAME_HINTS[role];
+  if (!hints) return undefined;
+  const piles = [...(snapshot.added ?? []), ...(snapshot.outside ?? [])];
+  return piles.find((object) => {
+    const name = String(object?.name ?? "").toLowerCase();
+    return object?.role !== role && hints.some((hint) => name.includes(hint.toLowerCase()));
+  });
+}
+
 export function snapshotObject(snapshot, role) {
   const added = snapshot.added?.find((object) => object.role === role);
   if (added)
-    return { ...added, scale: [1, 1, 1], rotationQuaternion: fromEulerDeg(added.rotationDeg) };
+    return {
+      ...added,
+      location: added.tableLocation ?? added.location,
+      scale: [1, 1, 1],
+      rotationQuaternion: fromEulerDeg(added.rotationDeg),
+    };
   return snapshot.objects?.[role];
 }
 
@@ -55,22 +76,25 @@ function compare(row) {
 }
 
 /** 每个轴独立比较，delta 带方向，缺值用 null。 */
-export function checkSetup(setup, snapshot) {
+export function checkSetup(setup, snapshot, { roles, fields } = {}) {
   const items = [];
   for (const target of setupParameters(setup ?? {})) {
     const { role } = target;
+    if (roles && !roles.includes(role)) continue;
     const actual = snapshotObject(snapshot, role);
     if (target.primitive && target.primitive !== actual?.primitive) {
+      const named = actual ? undefined : namedStandIn(snapshot, role);
       items.push({
         role,
         field: "primitive",
-        value: actual?.primitive ?? null,
+        value: actual?.primitive ?? named?.primitive ?? null,
         target: target.primitive,
         ok: false,
+        ...(named ? { standIn: true } : {}),
       });
     }
     for (const field of ["location", "dimensions", "rotationDeg"]) {
-      if (!target[field]) continue;
+      if (!target[field] || (fields && !fields.includes(field))) continue;
       const values =
         field === "rotationDeg" && actual?.rotationQuaternion
           ? (actual.rotationDeg ?? toEulerDeg(actual.rotationQuaternion))
@@ -89,7 +113,7 @@ export function checkSetup(setup, snapshot) {
         );
       }
     }
-    if (target.lens !== undefined) {
+    if (target.lens !== undefined && (!fields || fields.includes("lens"))) {
       items.push(
         compare({
           role,

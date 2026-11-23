@@ -112,16 +112,29 @@ export interface Snapshot {
   /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
   cameras?: Record<string, CameraIntrinsics>;
   added?: AddedObject[];
+  outside?: Array<{ name: string; location: Vec3 }>;
+  shadowOffset?: Vec3;
+  /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
+  tableOrigin?: Vec3;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
+type AddedPrimitive = (typeof primitives)[number] | `asset-${string}`;
 export interface AddedObject {
   name: string;
-  primitive: (typeof primitives)[number];
+  primitive: AddedPrimitive;
   role: string | null;
   location: Vec3;
+  /** 相对台面中心的位置。没有台面原点的旧快照不带这一段。 */
+  tableLocation?: Vec3;
   rotationDeg: Vec3;
   dimensions: Vec3;
+  mesh?: {
+    vertexCount: number;
+    faceCount: number;
+    profile: number[];
+    bevelled: boolean;
+  };
 }
 
 export interface AttemptView {
@@ -133,6 +146,7 @@ export interface AttemptView {
   lessonId?: string;
   /** 这份副本属于哪个单元。三份副本的 `templateId` 都是 `light`，靠它区分。 */
   unit?: "light" | "studio" | "composition";
+  practiceSource?: "preset" | "composition" | "previous-lesson";
   state: AttemptState;
   initialSnapshot: Snapshot | null;
   submissionId: string | null;
@@ -205,8 +219,21 @@ export interface ExtensionCommandView {
   type: CommandType;
   exercisePath: string;
   artifactPath?: string;
+  lessonId?: string;
+  goalGhost?: { roles: string[] };
+  intentId?: string | string[];
   /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
   framePath?: string;
+  renderPath?: string;
+  checkpointPath?: string;
+  compositionSource?: CompositionSource;
+  practiceSource?: "preset" | "composition" | "previous-lesson";
+}
+
+export interface CompositionSource {
+  path: string;
+  objects: Array<Pick<AddedObject, "name" | "role" | "location" | "dimensions">>;
+  sourceId: string;
 }
 
 /** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
@@ -561,6 +588,11 @@ export function parseSnapshot(value: unknown): Snapshot {
   const objects = value["objects"];
   if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
   const added = parseAddedObjects(value["added"]);
+  const outside = parseOutsideObjects(value["outside"]);
+  const shadowOffset = value["shadowOffset"];
+  if (shadowOffset !== undefined && (!isVec3(shadowOffset) || shadowOffset[2] !== 0)) {
+    fail(400, "invalid_request", "影子进格的标记只沿台面平移。");
+  }
   const captured: Partial<Record<RoleTag, WorldTransform>> = {};
   for (const role of roleTags) {
     if (
@@ -584,6 +616,10 @@ export function parseSnapshot(value: unknown): Snapshot {
     fail(400, "invalid_request", "快照 capturedAt 必须是 UTC 时间。");
   }
   const cameras = parseCameras(value["cameras"]);
+  const tableOrigin = value["tableOrigin"];
+  if (tableOrigin !== undefined && !isVec3(tableOrigin)) {
+    fail(400, "invalid_request", "快照 tableOrigin 必须是三维坐标。");
+  }
   return {
     sessionId: value["sessionId"],
     attemptId: value["attemptId"],
@@ -593,7 +629,26 @@ export function parseSnapshot(value: unknown): Snapshot {
     objects: captured as Snapshot["objects"],
     ...(cameras === undefined ? {} : { cameras }),
     ...(added === undefined ? {} : { added }),
+    ...(outside === undefined ? {} : { outside }),
+    ...(shadowOffset === undefined ? {} : { shadowOffset }),
+    ...(tableOrigin === undefined ? {} : { tableOrigin }),
   };
+}
+
+function parseOutsideObjects(value: unknown): Snapshot["outside"] {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail(400, "invalid_request", "快照的 outside 段必须是数组。");
+  return value.map((item) => {
+    if (
+      !isPlainObject(item) ||
+      typeof item["name"] !== "string" ||
+      !item["name"] ||
+      !isVec3(item["location"])
+    ) {
+      fail(400, "invalid_request", "区域外物体必须有名称和位置。");
+    }
+    return { name: item["name"], location: item["location"] };
+  });
 }
 
 function parseAddedObjects(value: unknown): AddedObject[] | undefined {
@@ -602,11 +657,15 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
   const assigned = new Set<string>();
   return value.map((item) => {
     if (!isPlainObject(item)) fail(400, "invalid_request", "added 项必须是网格对象。");
-    const { name, primitive, role, location, rotationDeg, dimensions } = item;
+    const { name, primitive, role, location, tableLocation, rotationDeg, dimensions, mesh } = item;
+    if (tableLocation !== undefined && !isVec3(tableLocation)) {
+      fail(400, "invalid_request", "added 项的台面相对坐标无效。");
+    }
     if (
       typeof name !== "string" ||
       !name ||
-      !primitives.includes(primitive as AddedObject["primitive"]) ||
+      (!primitives.includes(primitive as (typeof primitives)[number]) &&
+        (typeof primitive !== "string" || !/^asset-[a-z][a-z0-9-]{0,56}$/.test(primitive))) ||
       (role !== null &&
         (typeof role !== "string" ||
           !/^[a-z][a-z0-9-]{0,63}$/.test(role) ||
@@ -620,15 +679,41 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       fail(400, "invalid_request", "added 项的类型、角色或变换无效。");
     }
     if (role !== null) assigned.add(role);
+    const readback = parseMeshReadback(mesh);
     return {
       name,
       primitive: primitive as AddedObject["primitive"],
       role,
       location,
+      ...(tableLocation === undefined ? {} : { tableLocation }),
       rotationDeg,
       dimensions,
+      ...(readback === undefined ? {} : { mesh: readback }),
     };
   });
+}
+
+function parseMeshReadback(value: unknown): AddedObject["mesh"] {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value)) fail(400, "invalid_request", "网格读数必须是对象。");
+  const { vertexCount, faceCount, profile, bevelled } = value;
+  if (
+    typeof vertexCount !== "number" ||
+    !Number.isSafeInteger(vertexCount) ||
+    vertexCount < 0 ||
+    typeof faceCount !== "number" ||
+    !Number.isSafeInteger(faceCount) ||
+    faceCount < 0 ||
+    !Array.isArray(profile) ||
+    profile.length !== 17 ||
+    profile.some(
+      (radius) => typeof radius !== "number" || !Number.isFinite(radius) || radius < 0,
+    ) ||
+    typeof bevelled !== "boolean"
+  ) {
+    fail(400, "invalid_request", "网格读数缺少有效的计数、17 个半径或倒角状态。");
+  }
+  return { vertexCount, faceCount, profile, bevelled };
 }
 
 /** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */
@@ -732,6 +817,8 @@ export interface HomeworkBody {
   stars?: number;
   passed: boolean;
   terms?: HomeworkTerm[];
+  /** 单步检查的步骤。省略表示整关作业，才能成为下一单元的来源。 */
+  stepId?: string;
 }
 
 /**
@@ -846,6 +933,13 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     fail(400, "invalid_request", "字段 lessonId 必须是非空字符串。");
   }
   const terms = parseHomeworkTerms(body["terms"]);
+  const stepId = body["stepId"];
+  if (
+    stepId !== undefined &&
+    (typeof stepId !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(stepId))
+  ) {
+    fail(400, "invalid_request", "字段 stepId 必须是步骤 ID。");
+  }
   return {
     homeworkId,
     commandId,
@@ -854,6 +948,7 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     ...(lessonId === undefined ? {} : { lessonId }),
     ...(stars === undefined ? {} : { stars }),
     ...(terms === undefined ? {} : { terms }),
+    ...(stepId === undefined ? {} : { stepId }),
   };
 }
 

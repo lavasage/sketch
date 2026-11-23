@@ -6,6 +6,8 @@ import type {
 } from "../../../services/local-connector/src/protocol";
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
+import type { HomeworkImageState } from "./homework-image";
+import { unshiftCarried } from "./shadow-carry";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 
 const api = "/local-blender/v1";
@@ -141,10 +143,15 @@ export type HomeworkEntry = {
   stars: number;
   passed: boolean;
   savedAt: string;
-  imageState: "ready" | "missing";
+  /** P0-51：图异步渲染，先回分数；旧连接器只会给 ready／missing。 */
+  imageState: HomeworkImageState;
   image: { url: string; width: number; height: number; bytes: number } | null;
   /** 判分项明细（P0-25 接口变更）；旧作业没有，为 null 或省略。 */
   terms?: HomeworkTerm[] | null;
+  /** 这次检查所选意图。一组是字符串，两组是左右、上下。旧作业没有。 */
+  intentId?: string | string[];
+  /** P0-51 B：步骤卡的单步取证；连接器据此把它排除在「下一单元作品来源」之外。 */
+  stepId?: string;
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */
@@ -160,6 +167,8 @@ export function archiveHomework(
     stars: number;
     passed: boolean;
     terms?: HomeworkTerm[];
+    /** 单步检查带上步骤 ID；整关检查不带，用作承接来源。 */
+    stepId?: string;
   },
 ) {
   return requestLocal<HomeworkEntry>(`/attempts/${encodeURIComponent(attemptId)}/homework`, entry);
@@ -250,7 +259,8 @@ export function gradeShadow(initial: Snapshot | null, actual: Snapshot | undefin
       throw new Error("机位或参考形体发生了变化。请在 Blender 撤销这些改动，再检查。");
     }
   }
-  return scoreLevel(level, actual);
+  // P0-56：承接构图作品时红格与主光起点一起平移过，判分前减回原坐标再算覆盖。
+  return scoreLevel(level, unshiftCarried(actual));
 }
 
 export type ShadowGrade = ReturnType<typeof gradeShadow>;

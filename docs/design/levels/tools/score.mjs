@@ -17,6 +17,7 @@
  */
 
 import { checkAdjust, checkSetup, DEGREES, snapshotObject } from "./score-placement.mjs";
+import { meshQuantity, profileDifference } from "./score-mesh.mjs";
 
 export { checkAdjust, checkSetup };
 
@@ -316,7 +317,7 @@ export function viewsFramed(views, centroid, maxOffAxis) {
 /** 取景类可判分量；`views.*` 由学生「拍一张」的观察算，`frame.*` 由相机投影算。 */
 export function frameQuantity(name, term, ctx) {
   const { snapshot, scene } = ctx;
-  const subjects = term.subjects ?? ["shape-cube", "shape-sphere"];
+  const subjects = term.subjects ?? ctx.subjects ?? ["shape-cube", "shape-sphere"];
   const camera = term.camera ?? "camera-main";
   if (name === "frame.overlap") {
     const [front, back] = term.of;
@@ -442,6 +443,7 @@ export function quantity(name, term, ctx) {
     return frameQuantity(name, term, ctx);
   }
   const { snapshot, scene } = ctx;
+  if (name.startsWith("mesh.")) return meshQuantity(name, term, need(snapshot, term.object));
   const bounds = (id) => scene.objects[id]?.bounds;
   const planeZ = scene.groundPlaneZ ?? 0;
   switch (name) {
@@ -581,13 +583,15 @@ export function termDistance(term, ctx) {
       };
     }
     case "atLeast": {
-      // 至少 min 才满命中：低于 min 的缺口就是差距（取景类）。
+      // 意图可以只给一端，也可以同时限制两端。
       const v = quantity(term.quantity, term, ctx);
       if (!Number.isFinite(v)) return { d: Infinity, value: null };
+      const below = term.min === undefined ? 0 : Math.max(0, term.min - v);
+      const above = term.max === undefined ? 0 : Math.max(0, v - term.max);
       return {
-        d: Math.max(0, term.min - v),
+        d: Math.max(below, above),
         value: round(v),
-        direction: v < term.min ? "low" : undefined,
+        direction: below > 0 ? "low" : above > 0 ? "high" : undefined,
       };
     }
     case "tipDistance": {
@@ -607,7 +611,7 @@ export function termDistance(term, ctx) {
   }
 }
 
-function termRoles(term) {
+function termRoles(term, subjects) {
   const { quantity: name = "" } = term;
   const usesCamera = /^(frame\.|view\.|depth\.|camera\.|key\.(azimuth|elevation)$|sphereLit$)/.test(
     name,
@@ -622,31 +626,94 @@ function termRoles(term) {
     ...(usesCamera && !term.camera ? ["camera-main"] : []),
     ...(term.of ?? []),
     ...(term.subjects ??
-      (/^(views\.|frame\.)/.test(name) && !term.of ? ["shape-cube", "shape-sphere"] : [])),
+      (/^(views\.|frame\.)/.test(name) && !term.of
+        ? (subjects ?? ["shape-cube", "shape-sphere"])
+        : [])),
     ...(name === "keyFillRatio" ? [term.key ?? "key-light", term.fill ?? "fill-light"] : []),
   ];
 }
 
+function termsForIntent(level, intentId) {
+  if (intentId === undefined) return level.scoring.terms;
+  const groups = Array.isArray(level.intents) ? level.intents : [level.intents];
+  const selected = Array.isArray(intentId) ? intentId : [intentId];
+  if (selected.length !== groups.length) throw new Error("每组意图须选一项");
+  const overrides = new Map();
+  for (const [index, group] of groups.entries()) {
+    const option = group?.options.find((item) => item.id === selected[index]);
+    if (!option) throw new Error(`当前关卡没有意图 ${selected[index]}`);
+    for (const [id, patch] of Object.entries(option.overrides)) {
+      overrides.set(id, { ...overrides.get(id), ...patch });
+    }
+  }
+  return level.scoring.terms.map((term) => {
+    const patch = overrides.get(term.id);
+    if (!patch) return term;
+    if (term.kind === "atLeast" && (patch.min !== undefined || patch.max !== undefined)) {
+      return { ...term, min: undefined, max: undefined, ...patch };
+    }
+    return { ...term, ...patch };
+  });
+}
+
 /** 单关判分。 */
-export function scoreLevel(level, snapshot, { initialSnapshot } = {}) {
-  const ctx = { snapshot, scene: level.scene };
+export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) {
+  if (level.id === "light-01-shadow-tile" && snapshot.shadowOffset) {
+    // 承接作品时，台面标记与光位平移同一距离。用原标记坐标判分并显示越线反馈。
+    const objects = { ...snapshot.objects };
+    for (const role of ["shape-cube", "key-light"]) {
+      const object = objects[role];
+      if (object) {
+        objects[role] = {
+          ...object,
+          location: object.location.map((value, axis) => value - snapshot.shadowOffset[axis]),
+        };
+      }
+    }
+    snapshot = { ...snapshot, objects };
+  }
+  const subjects = level.setup?.objects?.map(({ role }) => role);
+  const ctx = { snapshot, scene: level.scene, subjects: subjects?.length ? subjects : undefined };
+  const scoringTerms = termsForIntent(level, intentId);
   const adjust = level.adjust ? checkAdjust(level, snapshot, initialSnapshot) : undefined;
-  const terms = level.scoring.terms.map((term) => {
+  if (!scoringTerms.length && level.setup) {
+    const setup = checkSetup(level.setup, snapshot);
+    const passed = setup.passed && (adjust?.passed ?? true);
+    return {
+      levelId: level.id,
+      score: Number(passed),
+      passed,
+      hardOk: passed,
+      stars: passed ? level.scoring.stars.length : 0,
+      terms: [],
+      setup,
+      ...(adjust ? { adjust } : {}),
+    };
+  }
+  const terms = scoringTerms.map((term) => {
     let reasons = [];
     if (adjust?.issues.length) {
-      const roles = termRoles(term);
+      const roles = termRoles(term, ctx.subjects);
       reasons = adjust.issues.filter((issue) => roles.includes(issue.role));
     }
     let metric = { d: Infinity, value: null };
     try {
       metric = termDistance(term, ctx);
     } catch (error) {
-      if (!(error instanceof MissingObject) || (!level.setup && !level.adjust)) throw error;
+      if (
+        !(error instanceof MissingObject) ||
+        (!level.setup && !level.adjust && !term.quantity?.startsWith("mesh."))
+      )
+        throw error;
       if (!reasons.some((issue) => issue.role === error.role)) {
         reasons.push({ role: error.role, code: "object_missing" });
       }
     }
     const { d, value } = metric;
+    const profile =
+      term.quantity === "mesh.profile"
+        ? profileDifference(snapshotObject(snapshot, term.object)?.mesh, term.profile)
+        : null;
     const direction =
       metric.direction ??
       (d > 0 && term.kind === "coverage"
@@ -662,9 +729,14 @@ export function scoreLevel(level, snapshot, { initialSnapshot } = {}) {
       hard: Boolean(term.hard),
       value,
       distance: Number.isFinite(d) ? round(d) : null,
+      ...(Number.isFinite(d) && /^(pair\.|mesh\.)/.test(term.quantity ?? "")
+        ? { deltaCm: round(d * 100, 2) }
+        : {}),
       hit: round(hit, 4),
       ...(reasons.length ? { reasons } : {}),
-      ...(term.advice && direction ? { direction, advice: term.advice[direction] } : {}),
+      ...(profile ? { profile } : {}),
+      ...(direction && (term.advice || intentId !== undefined) ? { direction } : {}),
+      ...(term.advice && direction ? { advice: term.advice[direction] } : {}),
     };
   });
   const wsum = terms.reduce((s, t) => s + t.weight, 0);
@@ -681,6 +753,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot } = {}) {
     stars,
     terms,
     ...(adjust ? { adjust } : {}),
+    ...(intentId === undefined ? {} : { intentId }),
   };
 }
 
@@ -803,20 +876,24 @@ function selfTest() {
   }
 }
 
-const { fileURLToPath } = await import("node:url");
-const { resolve } = await import("node:path");
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-const args = isMain ? process.argv.slice(2) : [];
-if (args[0] === "--self-test") {
-  selfTest();
-} else if (args.length === 2) {
-  const { readFileSync } = await import("node:fs");
-  const levels = JSON.parse(readFileSync(args[0], "utf8"));
-  const snapshot = JSON.parse(readFileSync(args[1], "utf8"));
-  for (const level of levels.levels) {
-    const r = scoreLevel(level, snapshot);
-    console.log(`${level.id.padEnd(22)} score=${r.score} passed=${r.passed} stars=${r.stars}`);
-    for (const t of r.terms)
-      console.log(`   ${t.id.padEnd(14)} hit=${t.hit} value=${JSON.stringify(t.value)}`);
+// 浏览器包也会 import 这个模块。命令行入口不能在加载时碰 process 或 node: 内置模块。
+const runningInNode = typeof process !== "undefined" && Array.isArray(process.argv);
+if (runningInNode) {
+  const { fileURLToPath } = await import("node:url");
+  const { resolve } = await import("node:path");
+  const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  const args = isMain ? process.argv.slice(2) : [];
+  if (args[0] === "--self-test") {
+    selfTest();
+  } else if (args.length === 2) {
+    const { readFileSync } = await import("node:fs");
+    const levels = JSON.parse(readFileSync(args[0], "utf8"));
+    const snapshot = JSON.parse(readFileSync(args[1], "utf8"));
+    for (const level of levels.levels) {
+      const r = scoreLevel(level, snapshot);
+      console.log(`${level.id.padEnd(22)} score=${r.score} passed=${r.passed} stars=${r.stars}`);
+      for (const t of r.terms)
+        console.log(`   ${t.id.padEnd(14)} hit=${t.hit} value=${JSON.stringify(t.value)}`);
+    }
   }
 }

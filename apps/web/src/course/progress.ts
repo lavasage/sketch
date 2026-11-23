@@ -1,4 +1,5 @@
 import { listHomework, requestLocal } from "../blender-classroom-live";
+import type { HomeworkImageState } from "../homework-image";
 import { furthestStage, openDoLevels, openLessonIds, units } from "./course-data";
 
 /** 连接器未就绪时全部返回空账本，页面按「未掌握」的淡线轮廓渲染。 */
@@ -18,6 +19,8 @@ export type FrameView = {
   bytes: number;
   captureMs: number;
   capturedAt: string;
+  /** P0-51 异步渲染：渲染中／预览回退／正式图；老连接器与旧检查图没有这个字段。 */
+  imageState?: HomeworkImageState;
 };
 
 export type Progress = {
@@ -35,6 +38,13 @@ const localApi = "/local-blender/v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** 只认协议里的四种状态；缺字段（老连接器）留空，页面按「有图就可用」处理。 */
+function frameState(value: unknown): HomeworkImageState | undefined {
+  return value === "ready" || value === "preview" || value === "rendering" || value === "missing"
+    ? value
+    : undefined;
 }
 
 async function loadLedger(): Promise<LedgerEntry[]> {
@@ -78,6 +88,7 @@ async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]>
       const commandId = frame["commandId"];
       const url = frame["url"];
       if (typeof commandId !== "string" || typeof url !== "string") return [];
+      const state = frameState(frame["imageState"]);
       return [
         {
           commandId,
@@ -87,6 +98,7 @@ async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]>
           bytes: typeof frame["bytes"] === "number" ? frame["bytes"] : 0,
           captureMs: typeof frame["captureMs"] === "number" ? frame["captureMs"] : 0,
           capturedAt: typeof frame["capturedAt"] === "string" ? frame["capturedAt"] : "",
+          ...(state ? { imageState: state } : {}),
         },
       ];
     });
@@ -120,6 +132,7 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
               bytes?: number;
               captureMs?: number;
               capturedAt?: string;
+              imageState?: string;
             };
           };
         }>(
@@ -130,6 +143,7 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
     return receipts.flatMap((receipt, index) => {
       const frame = receipt?.result?.frame;
       if (!frame?.url) return [];
+      const state = frameState(frame.imageState);
       return [
         {
           commandId: frame.commandId ?? commandIds[index] ?? "",
@@ -139,6 +153,7 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
           bytes: frame.bytes ?? 0,
           captureMs: frame.captureMs ?? 0,
           capturedAt: frame.capturedAt ?? "",
+          ...(state ? { imageState: state } : {}),
         },
       ];
     });

@@ -13,6 +13,7 @@ import uuid
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 
+from . import work_volume
 from .student_objects import RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, template_objects
 
 TEMPLATE_ID_ATTR = "sketch_template_id"
@@ -20,6 +21,12 @@ TEMPLATE_VERSION_ATTR = "sketch_template_version"
 # 单元副本把自己的边界规则写进场景：没有这一段就是老的光影模板，按第一关的默认走。
 GUARD_ATTR = "sketch_guard"
 UNIT_ATTR = "sketch_unit"
+COMPOSITION_CAMERA_ATTR = "sketch_composition_camera"
+COMPOSITION_LESSON_ATTR = "sketch_composition_lesson"
+COMPOSITION_PLACE = "composition-00-place"
+COMPOSITION_SIZE = "composition-01-how-big"
+COMPOSITION_POSITION = "composition-02-where"
+SHADOW_OFFSET_ATTR = "sketch_shadow_offset"
 
 TEMPLATE_ID = "light"
 TEMPLATE_VERSION = 1
@@ -163,6 +170,9 @@ def snapshot(session_id, attempt_id):
     members = template_objects(scene)
     index = role_index()
     if members is not None:
+        for obj in scene.objects:
+            if obj.type == "MESH" and obj.mode == "EDIT":
+                obj.update_from_editmode()
         bpy.context.view_layer.update()
     objects = {}
     for role in ROLE_KEYS:
@@ -180,8 +190,29 @@ def snapshot(session_id, attempt_id):
         "objects": objects,
         "cameras": _camera_intrinsics(),
     }
+    if SHADOW_OFFSET_ATTR in scene:
+        result["shadowOffset"] = _vec(scene[SHADOW_OFFSET_ATTR])
     if members is not None:
-        result["added"] = added_objects(scene, members)
+        inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
+        result["added"] = added_objects(scene, inside, outside)
+        volume = work_volume.read(scene)
+        if volume is not None:
+            low, high = volume["min"], volume["max"]
+            # 台面中心在工作区底面。学生物体的世界坐标减去它，才对得上标定里的相对位置。
+            result["tableOrigin"] = [
+                round((low[0] + high[0]) / 2, 6),
+                round((low[1] + high[1]) / 2, 6),
+                round(low[2], 6),
+            ]
+            origin = result["tableOrigin"]
+            for item in result["added"]:
+                item["tableLocation"] = [
+                    round(item["location"][axis] - origin[axis], 9) for axis in range(3)
+                ]
+            result["outside"] = [
+                {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
+                for obj in outside
+            ]
     return result
 
 
@@ -355,7 +386,38 @@ def guard_spec():
         return None
     if not isinstance(spec, dict) or not isinstance(spec.get("operable", []), list):
         return None
+    if scene.get(COMPOSITION_CAMERA_ATTR) is not None:
+        spec["operable"] = [{
+            "role": "camera-main",
+            "rotate": scene.get(COMPOSITION_LESSON_ATTR) == COMPOSITION_POSITION,
+        }]
     return spec
+
+
+def activate_composition_lesson(lesson):
+    scene = _scene()
+    baseline = scene.get(COMPOSITION_CAMERA_ATTR)
+    if baseline is None or lesson not in (COMPOSITION_PLACE, COMPOSITION_SIZE, COMPOSITION_POSITION):
+        raise RoleError("invalid_request", "这份文件没有指定的构图关卡。")
+    previous = scene.get(COMPOSITION_LESSON_ATTR)
+    if lesson == previous:
+        return
+    camera = find_role("camera-main")
+    if previous == COMPOSITION_SIZE:
+        scene["sketch_size_lens"] = camera.data.lens
+    elif previous == COMPOSITION_POSITION:
+        scene["sketch_position_rotation"] = tuple(camera.rotation_quaternion)
+    camera.rotation_mode = "QUATERNION"
+    camera.rotation_quaternion = (
+        scene.get("sketch_position_rotation", baseline["positionRotation"])
+        if lesson == COMPOSITION_POSITION else baseline["rotation"]
+    )
+    camera.data.lens = (
+        baseline["positionLens"] if lesson == COMPOSITION_POSITION
+        else scene.get("sketch_size_lens", baseline["lens"]) if lesson == COMPOSITION_SIZE
+        else baseline["lens"]
+    )
+    scene[COMPOSITION_LESSON_ATTR] = lesson
 
 
 def ensure_level_guards():

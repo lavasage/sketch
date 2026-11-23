@@ -14,12 +14,14 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom"))
 
 from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
-from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp
+from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
 from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
 TABLE_WIDTH = 1.65
 TABLE_DEPTH = 1.18
 TABLE_HEIGHT = 1.06
+TABLE_INSET = 0.02
+WORK_HEIGHT = 0.8
 CAMERA_LOCATION = (0.0, -2.25, 0.525)
 CAMERA_TARGET = (0.0, 0.0, 0.2125)
 STUDIO_CAMERA_LOCATION = (2.05, -3.0, 1.35)
@@ -43,6 +45,7 @@ VARIANTS = {
         "composition", [{"role": "camera-main", "rotate": True}], False, SETUP,
     ),
     "studio-room-light.blend": ("light", [{"role": "key-light", "translate": True}], False, {}),
+    "studio-room-structure.blend": ("structure", [], False, {}),
 }
 
 
@@ -106,7 +109,10 @@ def cloth_mesh():
             hem = s ** 2 * (0.018 * math.sin(13 * phase + 0.6) + 0.007 * fine)
             z = max(-TABLE_HEIGHT + 0.008, -drop * s + hem + wrinkle)
             vertices.append((x + normal.x * offset, y + normal.y * offset, z))
-    faces = [tuple(range(ring_size))]
+    # 台面不要用一整张 288 边的大面。中心点连到布边，每张都贴在 z=0 上。
+    center = len(vertices)
+    vertices.append((0.0, 0.0, 0.0))
+    faces = [(center, index, (index + 1) % ring_size) for index in range(ring_size)]
     for row in range(rings):
         for i in range(ring_size):
             a = row * ring_size + i
@@ -115,18 +121,29 @@ def cloth_mesh():
     mesh = bpy.data.meshes.new("整张垂褶衬布")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
+    import bmesh
+    grid = bmesh.new()
+    grid.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(grid, faces=grid.faces)
+    for face in grid.faces:
+        if len(face.verts) == 3 and face.normal.z < 0:
+            face.normal_flip()
+    grid.to_mesh(mesh)
+    grid.free()
+    mesh.update()
     return mesh
 
 
-def build(out, unit, operable, preplaced, setup):
+def build(out, unit, operable, preplaced, setup, camera_pose=None):
     scene = reset_scene()
     scene.name = "Sketch · 画室"
     scene.render.resolution_x = 1200
     scene.render.resolution_y = 900
     scene.tool_settings.use_snap = False
     scene.unit_settings.system = "METRIC"
-    scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
-    scene.world.node_tree.nodes["Background"].inputs[1].default_value = 0.12
+    background = world_background(scene.world)
+    background.inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
+    background.inputs[1].default_value = 0.12
 
     wall = principled("暖灰墙面", neutral(BACKDROP, 0.58), 0.9)
     floor = principled("温灰地面", neutral(FABRIC, 0.70), 0.85)
@@ -134,9 +151,10 @@ def build(out, unit, operable, preplaced, setup):
     wood = principled("旧木台座", neutral(WOOD, 0.48), 0.79)
     fabric = principled("深灰衬布", neutral(FABRIC, 0.70), 0.92)
     for material in (wall, floor, wood, fabric):
-        material.diffuse_color = material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value
+        bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+        material.diffuse_color = bsdf.inputs["Base Color"].default_value
     nodes = fabric.node_tree.nodes
-    surface = nodes["Principled BSDF"]
+    surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     surface.inputs["Sheen Weight"].default_value = 0.12
     texture = nodes.new("ShaderNodeTexNoise")
     texture.inputs["Scale"].default_value = 150
@@ -154,9 +172,13 @@ def build(out, unit, operable, preplaced, setup):
     box(scene, "table-base", "静物台木底座", (TABLE_WIDTH - 0.14, TABLE_DEPTH - 0.13, pedestal_height),
         (0, 0, -TABLE_HEIGHT + pedestal_height / 2), wood)
     cloth = link(scene, cloth_mesh(), "垂褶衬布", "drape", fabric, smooth=True)
-    cloth.data.polygons[0].use_smooth = False
+    for polygon in cloth.data.polygons:
+        if len(polygon.vertices) == 3 and abs(cloth.data.vertices[polygon.vertices[0]].co.z) < 1e-6:
+            polygon.use_smooth = False
     thickness = cloth.modifiers.new("布边厚度", "SOLIDIFY")
     thickness.thickness = 0.0015
+    # 厚度只往台面下长，方体底面落在 z=0 时不会吃进布里。
+    thickness.offset = -1
 
     for role, name, position, energy, size, color in [
         ("key-light", "主光", (-1.85, -2.0, 1.60), 265, 0.58, (1.0, 1.0, 1.0)),
@@ -167,11 +189,22 @@ def build(out, unit, operable, preplaced, setup):
             "energy": energy, "size": size,
         })
         light.data.color = color
-    location = STUDIO_CAMERA_LOCATION if unit == "studio" else CAMERA_LOCATION
-    target = STUDIO_CAMERA_TARGET if unit == "studio" else CAMERA_TARGET
-    camera = add_camera(scene, "camera-main", "主相机",
-                        {"lens": 41 if unit == "studio" else 35, "sensor": 36},
-                        location=location, target=target)
+    default_pose = (
+        (STUDIO_CAMERA_LOCATION, STUDIO_CAMERA_TARGET, 41)
+        if unit == "studio" else (CAMERA_LOCATION, CAMERA_TARGET, 35)
+    )
+    location, target, lens = default_pose
+    if camera_pose is None:
+        camera = add_camera(scene, "camera-main", "主相机", {"lens": lens, "sensor": 36},
+                            location=location, target=target)
+    else:
+        location = camera_pose["location"]
+        target = (-0.035, 0, 0.11)
+        camera = add_camera(
+            scene, "camera-main", "主相机", {"lens": camera_pose["lens"], "sensor": 36},
+            location=location, quaternion=camera_pose["rotation"],
+        )
+        scene["sketch_composition_camera"] = camera_pose
 
     if preplaced:
         plaster = principled("石膏", neutral(PLASTER), 0.68)
@@ -192,6 +225,18 @@ def build(out, unit, operable, preplaced, setup):
 
     stamp(scene, "light")
     scene["sketch_unit"] = unit
+    half_width = TABLE_WIDTH / 2 - TABLE_INSET
+    half_depth = TABLE_DEPTH / 2 - TABLE_INSET
+    scene["sketch_work_volume"] = json.dumps({
+        # 底面略低于台面，底边正好贴在 z=0 的方体仍算在练习区内。
+        "min": [round(-half_width, 6), round(-half_depth, 6), -0.02],
+        "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
+        "showBounds": True,
+    })
+    if unit in ("composition", "structure", "material", "space"):
+        scene.cursor.location.z = WORK_HEIGHT / 2
+    if unit in ("structure", "material", "space"):
+        scene["sketch_asset_library"] = True
     scene["sketch_guard"] = json.dumps({"unit": unit, "operable": operable})
     scene[SETUP_ATTR] = json.dumps(setup)
     scene[ROOM_OBJECTS_ATTR] = {obj[ROLE_ATTR]: obj for obj in scene.objects}
@@ -228,7 +273,27 @@ def build(out, unit, operable, preplaced, setup):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--composition-levels", type=Path)
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     options.out_dir.mkdir(parents=True, exist_ok=True)
     for name, variant in VARIANTS.items():
         build(options.out_dir.resolve() / name, *variant)
+    if options.composition_levels:
+        doc = json.loads(options.composition_levels.read_text(encoding="utf-8"))
+        level = next(level for level in doc["levels"] if level["id"] == "composition-00-place")
+        frame_path = options.composition_levels.with_name("studio-frame.levels.json")
+        frame = json.loads(frame_path.read_text(encoding="utf-8"))
+        shots = {item["id"]: item.get("start") for item in frame["levels"]}
+        size = shots["composition-01-how-big"]
+        position = shots["composition-02-where"]
+        build(
+            options.out_dir.resolve() / "studio-room-composition.blend",
+            "composition", [{"role": "camera-main"}], False, level["setup"],
+            camera_pose={
+                "location": size["camera-main"]["location"],
+                "rotation": size["camera-main"]["rotationQuaternion"],
+                "lens": size["cameras"]["camera-main"]["lens"],
+                "positionRotation": position["camera-main"]["rotationQuaternion"],
+                "positionLens": position["cameras"]["camera-main"]["lens"],
+            },
+        )

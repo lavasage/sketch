@@ -176,3 +176,87 @@ test("检测相机焦距、姿态和物体尺寸越界，给出各自原因", ()
     ],
   );
 });
+
+test("摆放步骤只检查指定物体与字段", () => {
+  const current = snapshot();
+  current.added[0].dimensions = [1, 1, 1];
+  const setup = { objects };
+  assert.equal(checkSetup(setup, current, { roles: ["cube"], fields: ["location"] }).passed, true);
+  assert.equal(
+    checkSetup(setup, current, { roles: ["cube"], fields: ["dimensions"] }).passed,
+    false,
+  );
+});
+
+test("多组意图分别应用数值覆盖，上限替代原有下限", () => {
+  const current = snapshot();
+  const level = {
+    id: "intent-sample",
+    scene,
+    intents: [
+      { options: [{ id: "horizontal", overrides: { pitch: { max: 5 } } }] },
+      { options: [{ id: "thin", overrides: { ratio: { target: 2 } } }] },
+    ],
+    scoring: {
+      passScore: 1,
+      stars: [],
+      terms: [
+        { id: "pitch", kind: "atLeast", quantity: "camera.pitch", min: 15, zero: 15, weight: 1 },
+        {
+          id: "ratio",
+          kind: "band",
+          quantity: "object.proportion",
+          object: "cylinder",
+          target: 1,
+          zero: 1,
+          weight: 1,
+        },
+      ],
+    },
+  };
+  assert.equal(scoreLevel(level, current).passed, false);
+  const intentId = ["horizontal", "thin"];
+  const result = scoreLevel(level, current, { intentId });
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.intentId, intentId);
+  assert.throws(() => scoreLevel(level, current, { intentId: ["horizontal", "unknown"] }));
+});
+
+test("网格判分保留陶罐差异位置，尺寸、顶点数和倒角各自计量", () => {
+  const current = snapshot();
+  const mesh = current.added[2];
+  mesh.mesh = { vertexCount: 96, faceCount: 66, bevelled: true, profile: Array(17).fill(0.1) };
+  mesh.mesh.profile[8] = 0.13;
+  const profile = Array(17).fill(0.1);
+  near(read("mesh.profile", { object: "cylinder", profile }, current), 0.03);
+  assert.equal(read("mesh.vertexCount", { object: "cylinder" }, current), 96);
+  assert.equal(read("mesh.dimensions", { object: "cylinder", axis: "z" }, current), 2);
+  near(read("mesh.dimensions", { object: "cylinder", dimensions: [1, 0.95, 2] }, current), 0.05);
+  assert.equal(read("mesh.bevelled", { object: "cylinder" }, current), 1);
+  const level = {
+    id: "pot",
+    scene,
+    scoring: {
+      passScore: 1,
+      stars: [],
+      terms: [
+        {
+          id: "silhouette",
+          kind: "band",
+          quantity: "mesh.profile",
+          object: "cylinder",
+          profile,
+          target: 0,
+          tol: 0.01,
+          zero: 0.04,
+          weight: 1,
+        },
+      ],
+    },
+  };
+  const evidence = scoreLevel(level, current);
+  const worst = evidence.terms[0].profile;
+  assert.equal(worst.heightFraction, 0.5);
+  near(worst.delta, 0.03);
+  assert.equal(evidence.passed, false);
+});

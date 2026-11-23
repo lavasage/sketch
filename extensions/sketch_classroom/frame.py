@@ -123,7 +123,7 @@ def _render_gray(scene, path, width, aspect, view_context=False):
             pass
 
 
-def capture(path, width=TARGET_WIDTH):
+def capture(path, width=TARGET_WIDTH, preview_only=False):
     """从场景相机出一张灰度图（「检查」用），画幅取当前渲染设置。"""
     if not isinstance(path, str) or not path:
         return None
@@ -133,7 +133,7 @@ def capture(path, width=TARGET_WIDTH):
     saved = _settings(scene)
     try:
         aspect = saved["resolution_y"] / max(1, saved["resolution_x"])
-        if scene.get(UNIT_ATTR) in ("studio", "composition"):
+        if preview_only or scene.get(UNIT_ATTR) in ("studio", "composition"):
             return _render_gray(scene, path, width, aspect)
         return _capture_lit_camera(scene, path, width, aspect)
     except Exception:

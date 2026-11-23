@@ -15,8 +15,24 @@ import {
   type ShadowGrade,
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
+import {
+  markShadowResultRevealed,
+  readShadowPrediction,
+  saveShadowPrediction,
+  shadowPredictionSentence,
+  shadowResultRevealed,
+} from "./course/shadow-prediction";
 import { attachHomeworkToEvidence, recordScoreEvidence } from "./course/knowledge";
 import { LocalImage } from "./course/local-image";
+import {
+  anyRendering,
+  imageDetail,
+  imageLabel,
+  imageStateOf,
+  imageUrlOf,
+  savedNote,
+} from "./homework-image";
+import { useRenderWatch } from "./render-watch";
 import {
   blockingDiagnosis,
   diagnose,
@@ -24,6 +40,7 @@ import {
   type Diagnosis,
 } from "./connection-diagnosis";
 import { statusAfterLaunch, windowSelected } from "./prepare-launch";
+import { openLessonIds } from "./course/course-data";
 import { CourseTopbarUnit } from "./course/topbar";
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import "./sketch-paper.css";
@@ -186,6 +203,15 @@ function PrepareTools({
   const extensionReady = selection ? selectionReady : status?.extension.state === "online";
   /** 连接配对这一步按「选定了窗口」算完成，插件装好但还没选窗口不算。 */
   const pairingDone = extensionReady;
+  /**
+   * 非 §9 路径（老连接器）的启动入口：连接器还没回报，或 Blender 已就绪但窗口未选定，
+   * 都得把「启动并连接 Blender」留在页面上——否则连接器一断，页面上没有任何可点的下一步。
+   */
+  const offerLaunch =
+    !selection &&
+    !extensionReady &&
+    !autoPairUntil &&
+    (status == null || status.blender.state === "ready");
 
   // 短码有效期按秒走；到期就把码收起，明确告诉学生要重新取，而不是留一个点不动的旧码。
   useEffect(() => {
@@ -311,7 +337,9 @@ function PrepareTools({
     } catch {
       onStatus(undefined);
       setPair(undefined);
-      setNotice("本机连接器暂未连上。请双击离线课堂包里的「启动课堂」，再在准备工具页检测连接。");
+      setNotice(
+        "本机连接器暂未连上。点「启动并连接 Blender」再试一次；若仍失败，请双击离线课堂包里的「启动课堂」，再检测连接。",
+      );
     } finally {
       setChecking(false);
     }
@@ -551,18 +579,15 @@ function PrepareTools({
             <p className="game-annotation game-error">请更新课程插件，然后重新配对。</p>
           )}
           <div className="game-actions">
-            {!selection &&
-              status?.blender.state === "ready" &&
-              !extensionReady &&
-              !autoPairUntil && (
-                <button
-                  className="game-primary"
-                  disabled={checking}
-                  onClick={() => void launchFromClassroom()}
-                >
-                  启动并连接 Blender
-                </button>
-              )}
+            {offerLaunch && (
+              <button
+                className="game-primary"
+                disabled={checking}
+                onClick={() => void launchFromClassroom()}
+              >
+                启动并连接 Blender
+              </button>
+            )}
             {!selection &&
               status?.blender.state === "running" &&
               unpaired &&
@@ -768,37 +793,39 @@ function LevelMap({ status, savedStars }: { status: Connection | undefined; save
           <path d="M16 45C124 22 303 78 298 170S26 214 30 333 308 346 306 477 42 524 41 655 141 722 260 799" />
         </svg>
         <ol className="game-nodes">
-          {levels.map((level, index) => {
-            const stars = index === 0 ? savedStars : 0;
-            const state = stars > 0 ? "done" : current === index ? "current" : "locked";
-            return (
-              <li className="game-node" key={level.id} data-state={state}>
-                <div className="game-node-picture">
-                  <Thumbnail level={level} state={state} />
-                </div>
-                <div className="game-node-meta">
-                  <span className="game-index">{String(level.index).padStart(2, "0")}</span>
-                  <div>
-                    <h2>{level.title}</h2>
-                    <p>亲手操作</p>
+          {levels
+            .filter((level) => openLessonIds.includes(level.id))
+            .map((level, index) => {
+              const stars = index === 0 ? savedStars : 0;
+              const state = stars > 0 ? "done" : current === index ? "current" : "locked";
+              return (
+                <li className="game-node" key={level.id} data-state={state}>
+                  <div className="game-node-picture">
+                    <Thumbnail level={level} state={state} />
                   </div>
-                </div>
-                {state === "current" && <p className="game-annotation">从这里开始</p>}
-                {state === "current" && index === 0 && (
-                  <a className="game-primary" href="#level/1">
-                    进入实练
-                  </a>
-                )}
-                {state === "locked" && <p className="game-annotation game-locked">未开放</p>}
-                {state === "done" && (
-                  <div className="game-node-complete">
-                    <Stamp count={stars} />
-                    {index === 0 && <a href="#level/1">打开已保存练习</a>}
+                  <div className="game-node-meta">
+                    <span className="game-index">{String(level.index).padStart(2, "0")}</span>
+                    <div>
+                      <h2>{level.title}</h2>
+                      <p>亲手操作</p>
+                    </div>
                   </div>
-                )}
-              </li>
-            );
-          })}
+                  {state === "current" && <p className="game-annotation">从这里开始</p>}
+                  {state === "current" && index === 0 && (
+                    <a className="game-primary" href="#level/1">
+                      进入实练
+                    </a>
+                  )}
+                  {state === "locked" && <p className="game-annotation game-locked">未开放</p>}
+                  {state === "done" && (
+                    <div className="game-node-complete">
+                      <Stamp count={stars} />
+                      {index === 0 && <a href="#level/1">打开已保存练习</a>}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
         </ol>
       </section>
     </>
@@ -821,7 +848,8 @@ export function LiveShadowLevel({
   const [error, setError] = useState("");
   const [hint, setHint] = useState(false);
   const [explanation, setExplanation] = useState("");
-  const [prediction, setPrediction] = useState<"front" | "back">();
+  const [prediction, setPrediction] = useState<"front" | "back" | undefined>(readShadowPrediction);
+  const [shadowTold, setShadowTold] = useState(() => shadowResultRevealed());
   const [homework, setHomework] = useState<HomeworkEntry[]>([]);
   const [homeworkNote, setHomeworkNote] = useState("");
   const homeworkIds = useRef(new Map<string, string>());
@@ -841,6 +869,19 @@ export function LiveShadowLevel({
       active = false;
     };
   }, []);
+
+  // P0-51：图异步渲染。列表里还有「正在渲染」就每隔两秒重取，渲完自动换成正式图或预览图。
+  useRenderWatch(anyRendering(homework), () => {
+    void listHomework(shadowLessonId).then(setHomework);
+  });
+
+  useEffect(() => {
+    if (!prediction) return;
+    if (grade?.passed || homework.some((entry) => entry.passed)) {
+      markShadowResultRevealed();
+      setShadowTold(true);
+    }
+  }, [prediction, grade?.passed, homework]);
 
   async function work(action: () => Promise<void>) {
     setError("");
@@ -879,10 +920,7 @@ export function LiveShadowLevel({
       }
       setSubmissionId(undefined);
       setGrade(undefined);
-      if (restart) {
-        setExplanation("");
-        setPrediction(undefined);
-      }
+      if (restart) setExplanation("");
       const selection = state.extension.selection;
       if (
         current.state === "connected" &&
@@ -944,11 +982,8 @@ export function LiveShadowLevel({
         });
         attachHomeworkToEvidence(attempt.attemptId, result.commandId, homeworkId);
         setHomework(await listHomework(shadowLessonId));
-        setHomeworkNote(
-          saved?.imageState === "missing"
-            ? "本次成绩已存为作业；画面没取到，成绩仍然有效。"
-            : "本次成绩已存为作业，可在下面「我的作业」查看。",
-        );
+        // 渲染中／预览／缺图各说各的：别把「稍后出现」说成「已可查看」。
+        setHomeworkNote(savedNote(imageStateOf(saved)));
       } catch {
         // 出图或保存失败不影响分数显示，只说明这次作业的保存状态。
         setHomeworkNote("分数已算出，这次作业未存下。可更新课堂插件后再检查一次。");
@@ -1016,7 +1051,8 @@ export function LiveShadowLevel({
                   type="radio"
                   name="shadow-direction"
                   checked={prediction === "front"}
-                  onChange={() => setPrediction("front")}
+                  disabled={prediction !== undefined}
+                  onChange={() => setPrediction(saveShadowPrediction("front"))}
                 />
                 往画面前方
               </label>
@@ -1025,11 +1061,17 @@ export function LiveShadowLevel({
                   type="radio"
                   name="shadow-direction"
                   checked={prediction === "back"}
-                  onChange={() => setPrediction("back")}
+                  disabled={prediction !== undefined}
+                  onChange={() => setPrediction(saveShadowPrediction("back"))}
                 />
                 往画面深处
               </label>
             </fieldset>
+            {prediction && (grade?.passed || shadowTold) && (
+              <p className="game-annotation" role="status">
+                {shadowPredictionSentence(prediction)}
+              </p>
+            )}
             <ol className="game-live-steps">
               <li>打开个人练习，定位主光。</li>
               <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
@@ -1162,13 +1204,6 @@ export function LiveShadowLevel({
             <section className="game-reward game-sheet" aria-labelledby="game-reward-title">
               <h3 id="game-reward-title">过关</h3>
               <Stamp count={grade.stars} />
-              {prediction && (
-                <p className="game-annotation">
-                  {prediction === "front"
-                    ? "你的预测和实练结果一致：主光往后，影子伸向画面前方。"
-                    : "回看刚才的变化：主光往后，影子却伸向画面前方。投影朝远离光源的方向延伸。"}
-                </p>
-              )}
               <figure>
                 <img src={`${assets}/${level.reveal.image}`} alt={level.reveal.work} />
                 <figcaption>{level.reveal.work}</figcaption>
@@ -1209,37 +1244,44 @@ export function LiveShadowLevel({
               </p>
             ) : (
               <ol>
-                {homework.map((entry) => (
-                  <li key={entry.homeworkId}>
-                    {entry.imageState === "ready" && entry.image ? (
-                      <a
-                        href={entry.image.url}
-                        target="_blank"
-                        rel="noopener"
-                        aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
-                      >
-                        <LocalImage
-                          src={entry.image.url}
-                          alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
-                        />
-                      </a>
-                    ) : (
-                      <div className="game-homework-missing">
-                        <span>画面缺失</span>
-                        <p>成绩仍然有效。</p>
-                      </div>
-                    )}
-                    <p>
-                      <strong>
-                        {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
-                      </strong>
-                      {entry.stars > 0 && <span> · {entry.stars} 星</span>}
-                    </p>
-                    <time dateTime={entry.savedAt}>
-                      {new Date(entry.savedAt).toLocaleString("zh-CN")}
-                    </time>
-                  </li>
-                ))}
+                {homework.map((entry) => {
+                  const state = imageStateOf(entry);
+                  const src = imageUrlOf(entry);
+                  return (
+                    <li key={entry.homeworkId}>
+                      {src ? (
+                        <a
+                          href={src}
+                          target="_blank"
+                          rel="noopener"
+                          aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
+                        >
+                          <LocalImage
+                            src={src}
+                            alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
+                          />
+                          {state === "preview" && (
+                            <span className="game-homework-badge">预览图</span>
+                          )}
+                        </a>
+                      ) : (
+                        <div className="game-homework-missing">
+                          <span>{imageLabel(state)}</span>
+                          <p>{imageDetail(state)}</p>
+                        </div>
+                      )}
+                      <p>
+                        <strong>
+                          {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
+                        </strong>
+                        {entry.stars > 0 && <span> · {entry.stars} 星</span>}
+                      </p>
+                      <time dateTime={entry.savedAt}>
+                        {new Date(entry.savedAt).toLocaleString("zh-CN")}
+                      </time>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </section>
@@ -1299,7 +1341,15 @@ export function BlenderClassroom() {
   }, [checkNonce]);
 
   useEffect(() => {
-    document.title = "光影 · 素描场景";
+    document.title =
+      view.page === "prepare"
+        ? "准备工具 · 素描场景"
+        : view.page === "map"
+          ? "关卡地图 · 素描场景"
+          : "光影 · 素描场景";
+  }, [view.page]);
+
+  useEffect(() => {
     function updateView() {
       setView(readView());
       window.scrollTo(0, 0);

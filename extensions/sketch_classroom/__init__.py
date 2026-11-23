@@ -15,7 +15,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, roles, runner, updates
+from . import api, goal_ghost, render_queue, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -514,6 +514,48 @@ class SKETCH_OT_locate_key(bpy.types.Operator):
 # --------------------------------------------------------------------- 面板
 
 
+class SKETCH_OT_add_still_life(bpy.types.Operator):
+    bl_idname = "sketch.add_still_life"
+    bl_label = "添加静物素材"
+    bl_options = {"REGISTER", "UNDO"}
+
+    asset: bpy.props.EnumProperty(
+        name="素材", items=[(key, label, "") for key, label in still_life.ASSETS.items()],
+    )
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == "OBJECT" and bool(context.scene.get("sketch_asset_library"))
+
+    def invoke(self, context, _event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        try:
+            still_life.insert(self.asset, context)
+        except (OSError, ValueError, RuntimeError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        return {"FINISHED"}
+
+
+class SKETCH_OT_still_life_material(bpy.types.Operator):
+    bl_idname = "sketch.still_life_material"
+    bl_label = "切换静物材质"
+    bl_options = {"REGISTER", "UNDO"}
+
+    real: bpy.props.BoolProperty(name="真实材质")
+
+    @classmethod
+    def poll(cls, context):
+        return (context.mode == "OBJECT" and context.object is not None
+                and context.object.get(still_life.ASSET_ATTR) in still_life.ASSETS)
+
+    def execute(self, context):
+        still_life.set_real_material(context.object, self.real)
+        return {"FINISHED"}
+
+
 class SKETCH_PT_classroom(bpy.types.Panel):
     bl_label = "Sketch 课堂"
     bl_space_type = "VIEW_3D"
@@ -540,6 +582,13 @@ class SKETCH_PT_classroom(bpy.types.Panel):
             row.operator("sketch.install_update", icon="IMPORT")
         if _update_message:
             layout.label(text=_update_message)
+        if context.scene.get("sketch_asset_library"):
+            box = layout.box()
+            box.operator("sketch.add_still_life", icon="MESH_UVSPHERE")
+            if SKETCH_OT_still_life_material.poll(context):
+                row = box.row(align=True)
+                row.operator("sketch.still_life_material", text="石膏").real = False
+                row.operator("sketch.still_life_material", text="真实材质").real = True
 
         if not prefs.access_token:
             box = layout.box()
@@ -644,6 +693,8 @@ CLASSES = (
     SKETCH_OT_unpair,
     SKETCH_OT_sync,
     SKETCH_OT_locate_key,
+    SKETCH_OT_add_still_life,
+    SKETCH_OT_still_life_material,
     SKETCH_PT_classroom,
     SKETCH_MT_classroom,
 )
@@ -686,8 +737,10 @@ def _guard_after_load(_dummy):
     判分就失去了参照。handler 用 @persistent 才能在换文件后保留下来。
     """
     try:
+        goal_ghost.clear()
         if roles.template_identity():
             roles.ensure_level_guards()
+            goal_ghost.show_volume(bpy.context.scene)
     except Exception:  # noqa: BLE001 - 加载期不能抛，宁可这次少锁一次
         traceback.print_exc()
 
@@ -724,6 +777,8 @@ def register():
 def unregister():
     _stop_timer()
     _runner.stop()
+    goal_ghost.clear()
+    render_queue.stop()
     try:
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:

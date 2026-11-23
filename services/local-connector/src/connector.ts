@@ -12,7 +12,7 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -30,6 +30,7 @@ import {
   type BlenderState,
   type BrowserCommandType,
   type CommandType,
+  type CompositionSource,
   type ErrorCode,
   type ExtensionCommandView,
   type ExtensionDocument,
@@ -68,6 +69,12 @@ import {
   attemptCapabilityView as viewAttemptCapabilities,
   summarize as summarizeCapabilities,
 } from "./capability-ledger.ts";
+import {
+  COMPOSITION_ROOM,
+  PLACE,
+  isCompositionLesson,
+  parseCompositionCommand,
+} from "./composition.ts";
 import { serveStatic } from "./static.ts";
 import { removeOwnRegistry, writeRegistry } from "./registry.ts";
 import {
@@ -93,6 +100,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_CAPABILITY_EVENT_IDS = 4000;
 /** 一份练习最多留 12 张检查画面，多的按时间从旧到新删，别把状态目录堆满。 */
 const MAX_FRAMES = 12;
+const RENDER_WAIT_MS = 20_000;
 /**
  * 一份练习最多留这么多次「拍一张」。走进画室只要三个位置，多出来的按顺序丢掉最旧的，
  * 免得学生一直按把状态文件撑大。
@@ -109,7 +117,15 @@ const LEGACY_SESSION_KEY = "legacy";
 const knownLessons = new Set(["volume", "perspective", "light", "material"]);
 const shadowTileTemplate = "light-01-shadow-tile";
 const roomShadowTileTemplate = "studio-room-shadow-tile";
+const shadowWorkSlot = "studio-room-shadow-tile-composition";
 const roomWalkTemplate = "studio-room-walk-around";
+// 结构单元的静物台：与画室同一套场景，只差台面上的东西。
+const structureRoomTemplate = "studio-room-structure";
+// 结构单元按顺序练：第 2 关接第 1 关的副本，第 3 关接第 2 关；副本里的东西原样带下去。
+const structureChain: Record<string, string> = {
+  "structure-02-jar": "structure-01-lamp-frame",
+  "structure-03-book": "structure-02-jar",
+};
 const studioRoomSample = "p048-composition-sample";
 
 type UnitName = "light" | "studio" | "composition";
@@ -124,7 +140,13 @@ type UnitName = "light" | "studio" | "composition";
  *
  * 明暗三关仍共用第一关的副本与槽：省略 `lessonId` 的 v0.1 老入口行为一字不差。
  */
-const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: string }> = {
+const lessonTemplates: Record<
+  string,
+  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[] } }
+> = {
+  // 结构单元：第 2、3 关接着上一关的副本练，别每次从空台面重来。
+
+  [PLACE]: { template: COMPOSITION_ROOM, unit: "composition", slot: COMPOSITION_ROOM },
   "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light", slot: shadowTileTemplate },
   "light-02-rembrandt-key": {
     template: shadowTileTemplate,
@@ -155,6 +177,31 @@ const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: 
     template: "studio-room-composition-sample",
     unit: "composition",
     slot: studioRoomSample,
+  },
+  // 结构三关共用画室静物台。角色表由每关的 setup 在开练时重写，不另做三份空台面。
+  // 第 2、3 关从上一关已归档的副本接续（见 structureChain）。
+  "structure-01-lamp-frame": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-01-lamp-frame",
+    setup: {
+      objects: [
+        { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
+        { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
+      ],
+    },
+  },
+  "structure-02-jar": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-02-jar",
+    setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0, -0.12, 0.1] }] },
+  },
+  "structure-03-book": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-03-book",
+    setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
   },
 };
 
@@ -307,7 +354,12 @@ export class Connector {
         })
       )?.isFile() === true;
     const roomTemplates = new Set<string>();
-    for (const key of [roomShadowTileTemplate, roomWalkTemplate]) {
+    for (const key of [
+      roomShadowTileTemplate,
+      roomWalkTemplate,
+      COMPOSITION_ROOM,
+      structureRoomTemplate,
+    ]) {
       if (await hasTemplate(key)) roomTemplates.add(key);
     }
     const coursePath = templatePath(shadowTileTemplate);
@@ -700,7 +752,11 @@ export class Connector {
       if (!attempt) fail(404, "attempt_not_found", "没有这份练习。");
 
       if (segments.length === 2 && method === "GET") {
-        this.sendJson(response, 200, this.attemptView(attempt, sessionId));
+        this.sendJson(
+          response,
+          200,
+          this.attemptView(attempt, sessionId, url.searchParams.get("lessonId")),
+        );
         await this.touchSession(sessionId);
         return;
       }
@@ -728,7 +784,9 @@ export class Connector {
       if (segments.length === 3 && segments[2] === "frames" && method === "GET") {
         this.sendJson(response, 200, {
           attemptId: attempt.attemptId,
-          frames: attempt.frames.map((frame) => this.frameView(attempt.attemptId, frame)),
+          frames: await Promise.all(
+            attempt.frames.map((frame) => this.frameView(attempt.attemptId, frame)),
+          ),
         });
         await this.touchSession(sessionId);
         return;
@@ -739,7 +797,9 @@ export class Connector {
         const commandId = fileName.endsWith(".png") ? fileName.slice(0, -4) : "";
         const frame = attempt.frames.find((item) => item.commandId === commandId);
         if (!frame) fail(404, "frame_not_found", "没有这张画面。");
-        await this.sendFrameFile(response, frame.filePath);
+        const picture = await this.picture(attemptId, commandId, frame.filePath, frame.render);
+        if (!picture.path) fail(404, "frame_not_found", "这张画面仍在生成或已不在本机。");
+        await this.sendFrameFile(response, picture.path);
         return;
       }
 
@@ -1116,18 +1176,24 @@ export class Connector {
     return opening ? "opening" : attempt.state;
   }
 
-  private attemptView(attempt: AttemptRecord, sessionId: string): AttemptView {
+  private attemptView(
+    attempt: AttemptRecord,
+    sessionId: string,
+    requested?: string | null,
+  ): AttemptView {
     // 网页要知道这份实练开的是哪个单元的副本：三份副本的 `templateId` 都是 `light`
     // （扩展只认这一个身份），只靠模板 ID 分不出来。
-    const lesson =
-      attempt.lessonId === undefined ? null : (lessonTemplates[attempt.lessonId] ?? null);
+    const lessonId =
+      attempt.sharedComposition && isCompositionLesson(requested) ? requested : attempt.lessonId;
+    const lesson = lessonId === undefined ? null : (lessonTemplates[lessonId] ?? null);
     return {
       sessionId,
       attemptId: attempt.attemptId,
       templateId: attempt.templateId,
       templateVersion: attempt.templateVersion,
-      ...(attempt.lessonId === undefined ? {} : { lessonId: attempt.lessonId }),
+      ...(lessonId === undefined ? {} : { lessonId }),
       ...(lesson === null ? {} : { unit: lesson.unit }),
+      ...(attempt.practiceSource === undefined ? {} : { practiceSource: attempt.practiceSource }),
       state: this.attemptState(attempt),
       initialSnapshot: attempt.initialSnapshot,
       submissionId: attempt.submissionId,
@@ -1149,14 +1215,7 @@ export class Connector {
    * "当前"）；带上学区就按关卡找它自己那一槽，两关并用时才分得清。
    */
   private currentAttempt(lessonId?: string | null): AttemptRecord | null {
-    const slot =
-      lessonId === undefined || lessonId === null
-        ? this.exerciseTemplateKey
-        : this.resolveLesson(lessonId).slot;
-    const state = this.store.read();
-    const attemptId = state.attemptBySlot[slot];
-    if (!attemptId) return null;
-    return state.attempts[attemptId] ?? null;
+    return this.attemptForSlot(this.resolveLesson(lessonId).slot);
   }
 
   private statusView(sessionId: string, lessonId?: string | null): object {
@@ -1205,7 +1264,7 @@ export class Connector {
         selection: this.selectionView(attempt),
         candidates: this.candidateViews(),
       },
-      attempt: attempt ? this.attemptView(attempt, sessionId) : null,
+      attempt: attempt ? this.attemptView(attempt, sessionId, lessonId) : null,
     };
   }
 
@@ -1298,6 +1357,10 @@ export class Connector {
       commandId: command.commandId,
       type: command.type,
       state: command.state,
+      ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
+      ...(command.composition?.intentId === undefined
+        ? {}
+        : { intentId: command.composition.intentId }),
     };
     if (command.state === "succeeded") return { ...base, result: command.result ?? {} };
     if (command.state === "failed") {
@@ -1787,10 +1850,17 @@ export class Connector {
         fail(409, "request_conflict", "同一 requestId 已用于另一项练习操作。");
       }
       const previousAttempt = state.attempts[previousRequest.attemptId];
-      if (previousAttempt) return this.attemptView(previousAttempt, sessionId);
+      if (previousAttempt) return this.attemptView(previousAttempt, sessionId, lesson.lessonId);
     }
     const existing = this.attemptForSlot(lesson.slot);
-    if (restartFromAttemptId !== undefined && existing?.attemptId !== restartFromAttemptId) {
+    const replacedPreset =
+      !existing && lesson.slot === shadowWorkSlot
+        ? this.attemptForSlot(roomShadowTileTemplate)
+        : null;
+    if (
+      restartFromAttemptId !== undefined &&
+      (existing ?? replacedPreset)?.attemptId !== restartFromAttemptId
+    ) {
       fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
     }
     if (existing && restartFromAttemptId === undefined) {
@@ -1801,17 +1871,52 @@ export class Connector {
           ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
         };
       });
-      return this.attemptView(existing, sessionId);
+      return this.attemptView(existing, sessionId, lesson.lessonId);
     }
 
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
-    const exercise = await this.copyTemplate(attemptId, lesson.templateKey);
+    const carryLesson = lesson.lessonId === null ? undefined : structureChain[lesson.lessonId];
+    const carryAttempt = carryLesson === undefined ? null : this.attemptForSlot(carryLesson);
+    const carryPath =
+      carryAttempt !== null && existsSync(carryAttempt.exercisePath)
+        ? carryAttempt.exercisePath
+        : null;
+    const compositionStart =
+      lesson.lessonId === "structure-01-lamp-frame" && carryPath === null
+        ? this.compositionSeed()
+        : null;
+    const sourcePath = carryPath ?? compositionStart?.path ?? null;
+    const practiceSource = lesson.lessonId?.startsWith("structure-")
+      ? carryPath !== null
+        ? "previous-lesson"
+        : compositionStart
+          ? "composition"
+          : "preset"
+      : undefined;
+    const exercise =
+      sourcePath === null
+        ? await this.copyTemplate(attemptId, lesson.templateKey)
+        : await this.copyExercise(attemptId, sourcePath);
+    if (lesson.setup !== undefined && practiceSource !== undefined) {
+      // 预置模板、构图作业和上一关副本的角色表都不同，开练时按本关重写。
+      await writeFile(join(dirname(exercise.path), "setup.json"), JSON.stringify(lesson.setup));
+    }
+    const seed = lesson.slot === shadowWorkSlot ? this.compositionSeed() : null;
+    let compositionSource: CompositionSource | undefined;
+    if (seed) {
+      const path = join(dirname(exercise.path), "composition-source.blend");
+      await copyFile(seed.path, path);
+      compositionSource = { ...seed, path };
+    }
     const record: AttemptRecord = {
       attemptId,
       ownerSessionId: sessionId,
       templateId: TEMPLATE_ID,
       templateVersion: TEMPLATE_VERSION,
+      ...(lesson.templateKey === COMPOSITION_ROOM ? { sharedComposition: true } : {}),
+      ...(compositionSource ? { compositionSource } : {}),
+      ...(practiceSource === undefined ? {} : { practiceSource }),
       ...(lesson.lessonId === null
         ? lesson.templateKey === shadowTileTemplate || lesson.templateKey === roomShadowTileTemplate
           ? { lessonId: shadowTileTemplate }
@@ -1846,7 +1951,7 @@ export class Connector {
         ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
       };
     });
-    return this.attemptView(record, sessionId);
+    return this.attemptView(record, sessionId, lesson.lessonId);
   }
 
   /**
@@ -1857,11 +1962,15 @@ export class Connector {
     templateKey: string;
     slot: string;
     lessonId: string | null;
+    setup?: { objects: unknown[] };
   } {
     if (raw === undefined || raw === null) {
       return {
         templateKey: this.exerciseTemplateKey,
-        slot: this.exerciseTemplateKey,
+        slot:
+          this.exerciseTemplateKey === roomShadowTileTemplate
+            ? this.shadowSlot()
+            : this.exerciseTemplateKey,
         lessonId: null,
       };
     }
@@ -1873,11 +1982,67 @@ export class Connector {
         ? roomWalkTemplate
         : raw === shadowTileTemplate
           ? roomShadowTileTemplate
-          : null;
+          : isCompositionLesson(raw)
+            ? COMPOSITION_ROOM
+            : // 结构三关各用一份带 sketch_setup 的模板，不走共用画室副本。
+              null;
     if (roomTemplate && this.roomTemplates.has(roomTemplate)) {
-      return { templateKey: roomTemplate, slot: roomTemplate, lessonId: raw };
+      return {
+        templateKey: roomTemplate,
+        slot: roomTemplate === roomShadowTileTemplate ? this.shadowSlot() : roomTemplate,
+        lessonId: raw,
+      };
     }
-    return { templateKey: entry.template, slot: entry.slot, lessonId: raw };
+    return {
+      templateKey: entry.template,
+      slot: entry.slot,
+      lessonId: raw,
+      ...(entry.setup === undefined ? {} : { setup: entry.setup }),
+    };
+  }
+
+  private shadowSlot(): string {
+    return this.attemptForSlot(shadowWorkSlot) || this.compositionSeed()
+      ? shadowWorkSlot
+      : roomShadowTileTemplate;
+  }
+
+  private compositionCheckpoint(attempt: AttemptRecord, commandId: string): string {
+    return join(dirname(attempt.exercisePath), "composition-checks", `${commandId}.blend`);
+  }
+
+  private compositionSeed(): CompositionSource | null {
+    const state = this.store.read();
+    const homework = Object.values(state.homework)
+      .filter(
+        (item) => item.passed && item.stepId === undefined && isCompositionLesson(item.lessonId),
+      )
+      .reverse()
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    let legacy: CompositionSource | null = null;
+    for (const item of homework) {
+      const attempt = state.attempts[item.attemptId];
+      const checked = state.commands[item.commandId]?.result?.["snapshot"] as Snapshot | undefined;
+      if (!attempt?.sharedComposition || !checked?.added) continue;
+      const objects = checked.added.map(({ name, role, location, dimensions }) => ({
+        name,
+        role,
+        location,
+        dimensions,
+      }));
+      if (
+        !objects.some(({ role }) => role === "subject-cube") ||
+        !objects.some(({ role }) => role === "subject-sphere")
+      )
+        continue;
+      const path = this.compositionCheckpoint(attempt, item.commandId);
+      if (existsSync(path)) return { path, objects, sourceId: item.commandId };
+      if (!legacy && existsSync(attempt.exercisePath)) {
+        // 旧课堂包只留个人副本。插件会核对物体，未保存到该副本时保留预置静物。
+        legacy = { path: attempt.exercisePath, objects, sourceId: item.commandId };
+      }
+    }
+    return legacy;
   }
 
   /** 个人副本放在连接器数据目录里，模板保持只读；摘要用于证明副本来源。 */
@@ -1890,6 +2055,21 @@ export class Connector {
     if (info === null || !info.isFile()) {
       fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");
     }
+    const domain = join(this.options.dataDir, "attempts", attemptId);
+    await mkdir(domain, { recursive: true });
+    const target = join(domain, "exercise.blend");
+    await copyFile(source, target);
+    const digest = createHash("sha256")
+      .update(await readFile(target))
+      .digest("hex");
+    return { path: target, digest };
+  }
+
+  /** 从上一关的副本开练：拷一份，摘要照算，模板目录保持只读。 */
+  private async copyExercise(
+    attemptId: string,
+    source: string,
+  ): Promise<{ path: string; digest: string }> {
     const domain = join(this.options.dataDir, "attempts", attemptId);
     await mkdir(domain, { recursive: true });
     const target = join(domain, "exercise.blend");
@@ -1943,20 +2123,35 @@ export class Connector {
       fail(400, "unsupported_command", "该指令不在本地课堂白名单。");
     }
 
+    const composition = attempt.sharedComposition ? parseCompositionCommand(type, body) : undefined;
     const duplicate = this.findDuplicateCommand(commandId, attempt.attemptId, type, null);
-    if (duplicate) return duplicate;
+    if (duplicate) {
+      if (JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
+        fail(409, "request_conflict", "同一 commandId 已用于不同的构图检查。");
+      }
+      return duplicate;
+    }
 
     // 先问「有没有选定窗口」：没选就说不出该发给谁，这时回「请先打开练习」
     // 会把学生支到错的方向（练习其实已经开着，只是没选窗口）。
     // 开练也走这里：待选、掉线直接拒绝，不排队、不拉起另一扇窗口。
     this.assertDispatchTarget(type);
-    if (attempt.lessonId === studioRoomSample) {
+    if (
+      attempt.lessonId === studioRoomSample ||
+      attempt.sharedComposition ||
+      attempt.compositionSource
+    ) {
       const addonVersion = this.targetAddonVersion();
-      if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, "0.2.8") < 0) {
+      const required = attempt.compositionSource
+        ? "0.2.12"
+        : attempt.sharedComposition
+          ? "0.2.9"
+          : "0.2.8";
+      if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, required) < 0) {
         fail(
           409,
           "extension_outdated",
-          "这份画室样例需要插件 0.2.8 或更新版本。请升级后重新接入。",
+          `这份画室练习需要插件 ${required} 或更新版本。请升级后重新接入。`,
         );
       }
     }
@@ -1972,6 +2167,7 @@ export class Connector {
       commandId,
       attemptId: attempt.attemptId,
       type,
+      ...(composition ? { composition } : {}),
       explanation: null,
       state: "queued",
       queuedAt: iso(now),
@@ -2094,6 +2290,9 @@ export class Connector {
     attempt: AttemptRecord,
     body: Record<string, unknown>,
   ): Promise<CommandRecord> {
+    if (attempt.sharedComposition) {
+      fail(400, "invalid_request", "构图三关共用文件，请归档本关检查，不要结束整份练习。");
+    }
     const commandId = body["commandId"];
     if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
     const explanation = typeof body["explanation"] === "string" ? body["explanation"].trim() : "";
@@ -2383,6 +2582,10 @@ export class Connector {
       const leaseId = this.hooks.newId();
       const now = this.hooks.now();
       const addonVersion = this.targetAddonVersion();
+      const renderRequested =
+        (command.type === "read_scene" || command.type === "capture_view") &&
+        isSemanticVersion(addonVersion) &&
+        compareVersions(addonVersion, "0.2.11") >= 0;
       const litFrame =
         command.type === "read_scene" &&
         this.attemptUnit(attempt) === "light" &&
@@ -2399,6 +2602,7 @@ export class Connector {
         record.dispatchedAt = iso(now);
         record.leaseId = leaseId;
         record.leaseExpiresAt = leaseExpiresAt;
+        if (renderRequested) record.renderRequested = true;
       });
       this.extension.inFlight = { commandId: command.commandId, leaseId, leaseExpiresAt };
 
@@ -2421,10 +2625,30 @@ export class Connector {
         leaseExpiresAt,
         type: command.type,
         exercisePath: attempt.exercisePath,
+        ...(command.type === "open_exercise" && attempt.compositionSource
+          ? { compositionSource: attempt.compositionSource }
+          : {}),
+        ...(command.type === "open_exercise" && attempt.practiceSource
+          ? { practiceSource: attempt.practiceSource }
+          : {}),
+        ...(command.type === "read_scene" &&
+        attempt.sharedComposition &&
+        isSemanticVersion(addonVersion) &&
+        compareVersions(addonVersion, "0.2.12") >= 0
+          ? { checkpointPath: this.compositionCheckpoint(attempt, command.commandId) }
+          : {}),
         ...(artifactPath ? { artifactPath } : {}),
+        ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
+        ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),
+        ...(command.composition?.intentId === undefined
+          ? {}
+          : { intentId: command.composition.intentId }),
         // 检查与「拍一张」都要从练习里回一张画面：路径由连接器指定，扩展只管往这里写。
         ...(command.type === "read_scene" || command.type === "capture_view"
           ? { framePath: this.framePath(attempt.attemptId, command.commandId) }
+          : {}),
+        ...(renderRequested
+          ? { renderPath: this.renderPath(attempt.attemptId, command.commandId) }
           : {}),
       };
     }
@@ -2565,11 +2789,16 @@ export class Connector {
         ].slice(-MAX_VIEWS);
         current.updatedAt = iso(this.hooks.now());
       });
-      if (frame) {
-        const stored = await this.recordFrame(attempt, commandId, frame);
+      if (frame || command.renderRequested) {
+        const stored = await this.recordFrame(
+          attempt,
+          commandId,
+          frame,
+          command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
+        );
         await this.finishCommand(commandId, {
           view: record,
-          ...(stored === null ? {} : { frame: this.frameView(attempt.attemptId, stored) }),
+          ...(stored === null ? {} : { frame: await this.frameView(attempt.attemptId, stored) }),
         });
         return;
       }
@@ -2620,7 +2849,14 @@ export class Connector {
         record.lastSnapshot = snapshot;
         record.updatedAt = iso(this.hooks.now());
       });
-      if (frame) await this.recordFrame(attempt, commandId, frame);
+      if (frame || command.renderRequested) {
+        await this.recordFrame(
+          attempt,
+          commandId,
+          frame,
+          command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
+        );
+      }
       await this.finishCommand(commandId, { snapshot });
       return;
     }
@@ -2705,13 +2941,19 @@ export class Connector {
   }
 
   /** 一张画面的对外视图：只给回执 ID 与可取回的地址，不暴露本机落盘路径。 */
-  private frameView(attemptId: string, frame: FrameRecord): Record<string, unknown> {
+  private async frameView(attemptId: string, frame: FrameRecord): Promise<Record<string, unknown>> {
+    const picture = frame.render
+      ? await this.picture(attemptId, frame.commandId, frame.filePath, frame.render)
+      : null;
     return {
       commandId: frame.commandId,
-      url: `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png`,
-      width: frame.width,
-      height: frame.height,
-      bytes: frame.bytes,
+      url:
+        `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png` +
+        (picture ? `?image=${picture.state}` : ""),
+      ...(picture ? { imageState: picture.state } : {}),
+      width: picture?.width ?? frame.width,
+      height: picture?.height ?? frame.height,
+      bytes: picture?.bytes ?? frame.bytes,
       captureMs: frame.captureMs,
       capturedAt: frame.capturedAt,
     };
@@ -2722,12 +2964,54 @@ export class Connector {
     return join(this.options.dataDir, "frames", attemptId, `${commandId}.png`);
   }
 
+  private renderPath(attemptId: string, commandId: string): string {
+    return join(this.options.dataDir, "renders", attemptId, `${commandId}.png`);
+  }
+
+  private async picture(
+    attemptId: string,
+    commandId: string,
+    preview: string | null,
+    render: FrameRecord["render"],
+  ): Promise<{
+    state: "ready" | "preview" | "rendering" | "missing";
+    path: string | null;
+    bytes?: number;
+    width?: number;
+    height?: number;
+  }> {
+    const read = async (path: string) => {
+      const info = await stat(path).catch(() => null);
+      if (!info?.isFile() || info.size === 0) return null;
+      const size = await this.readPngSize(path);
+      return size ? { ...size, bytes: info.size, path } : null;
+    };
+    if (render?.until) {
+      const path = this.renderPath(attemptId, commandId);
+      const finished = await read(path);
+      if (finished) return { state: "ready", ...finished };
+      if (Date.parse(render.until) > this.hooks.now().getTime() && !existsSync(path + ".failed")) {
+        return { state: "rendering", path: null };
+      }
+    }
+    const fallback = preview ? await read(preview) : null;
+    return fallback
+      ? { state: render ? "preview" : "ready", ...fallback }
+      : { state: "missing", path: null };
+  }
+
   /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
   private async readPngSize(filePath: string): Promise<{ width: number; height: number } | null> {
-    const head = await readFile(filePath)
-      .then((buffer) => buffer.subarray(0, 24))
-      .catch(() => null);
-    if (head === null || head.length < 24) return null;
+    const file = await open(filePath, "r").catch(() => null);
+    if (!file) return null;
+    const head = Buffer.alloc(24);
+    try {
+      if ((await file.read(head, 0, head.length, 0)).bytesRead !== head.length) return null;
+    } catch {
+      return null;
+    } finally {
+      await file.close();
+    }
     const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     if (!head.subarray(0, 8).equals(signature)) return null;
     return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
@@ -2742,29 +3026,39 @@ export class Connector {
   private async recordFrame(
     attempt: AttemptRecord,
     commandId: string,
-    report: ReturnType<typeof parseFrameReport>,
+    report: ReturnType<typeof parseFrameReport> | null,
+    renderRequested?: boolean,
   ): Promise<FrameRecord | null> {
     const expected = this.framePath(attempt.attemptId, commandId);
-    if (!samePath(report.path, expected)) {
+    if (report && !samePath(report.path, expected)) {
       fail(400, "invalid_request", "视口图不在本次检查给定的路径上。");
     }
     const info = await stat(expected).catch(() => null);
     const size = info && info.isFile() ? await this.readPngSize(expected) : null;
-    if (info === null || !info.isFile() || info.size === 0 || size === null) {
+    if ((!info?.isFile() || info.size === 0 || size === null) && renderRequested === undefined) {
       await this.markAttemptProblem(attempt.attemptId, {
         code: "storage_failed",
         message: "检查画面没能落盘，判分照常，但这张「我的画面」缺了。",
       });
       return null;
     }
-    const frame = {
+    const frame: FrameRecord = {
       commandId,
       filePath: expected,
-      width: size.width,
-      height: size.height,
-      bytes: info.size,
-      captureMs: Math.round(report.captureMs),
+      width: size?.width ?? 1200,
+      height: size?.height ?? 900,
+      bytes: info?.size ?? 0,
+      captureMs: Math.round(report?.captureMs ?? 0),
       capturedAt: iso(this.hooks.now()),
+      ...(renderRequested === undefined
+        ? {}
+        : {
+            render: {
+              until: renderRequested
+                ? iso(new Date(this.hooks.now().getTime() + RENDER_WAIT_MS))
+                : null,
+            },
+          }),
     };
     const dropped: string[] = [];
     await this.store.mutate((next) => {
@@ -2846,12 +3140,20 @@ export class Connector {
       if (existing.attemptId !== attempt.attemptId) {
         fail(409, "request_conflict", "这个作业号已经用在别的练习上。");
       }
+      if (
+        attempt.sharedComposition &&
+        (existing.commandId !== request.commandId ||
+          (request.lessonId !== undefined && existing.lessonId !== request.lessonId))
+      ) {
+        fail(409, "request_conflict", "这个作业号已经用在另一条构图检查上。");
+      }
       // 同一 ID 重试：原样回同一条，不再复制第二张图。
       return { status: 201, view: await this.homeworkView(existing) };
     }
 
-    const lessonId = this.homeworkLesson(attempt, request.lessonId);
-
+    const fixedLessonId = attempt.sharedComposition
+      ? null
+      : this.homeworkLesson(attempt, request.lessonId);
     const command = state.commands[request.commandId];
     if (!command) fail(404, "command_not_found", "没有这次检查。");
     if (command.attemptId !== attempt.attemptId) {
@@ -2862,6 +3164,17 @@ export class Connector {
     }
     if (command.state !== "succeeded") {
       fail(409, "receipt_conflict", "这次检查还没有成功回执，等结果出来再存。");
+    }
+    const lessonId = fixedLessonId ?? command.composition?.lessonId;
+    if (
+      !lessonId ||
+      (attempt.sharedComposition && request.lessonId !== undefined && request.lessonId !== lessonId)
+    ) {
+      fail(409, "receipt_conflict", "这条检查回执不属于指定的构图关卡。");
+    }
+    const intentId = command.composition?.intentId;
+    if (attempt.sharedComposition && lessonId !== PLACE && intentId === undefined) {
+      fail(400, "invalid_request", "先选择构图意图并重新检查，再保存作业。");
     }
 
     // 一次检查只归档一次：换一个 homeworkId 再来，就是重复归档。
@@ -2895,7 +3208,9 @@ export class Connector {
       homeworkId: request.homeworkId,
       attemptId: attempt.attemptId,
       lessonId,
+      ...(intentId === undefined ? {} : { intentId }),
       commandId: request.commandId,
+      ...(request.stepId === undefined ? {} : { stepId: request.stepId }),
       score: request.score,
       stars: request.stars ?? null,
       passed: request.passed,
@@ -2905,6 +3220,7 @@ export class Connector {
       imageWidth: image?.width ?? null,
       imageHeight: image?.height ?? null,
       imageBytes: image?.bytes ?? null,
+      ...(frame?.render ? { render: frame.render } : {}),
     };
     await this.store.mutate((next) => {
       next.homework[record.homeworkId] = record;
@@ -2922,19 +3238,18 @@ export class Connector {
 
   /** 一条作业的对外视图。图在不在每次都看盘：学生手工清掉后要显示 `missing`，不能报 ready。 */
   private async homeworkView(record: HomeworkRecord): Promise<Record<string, unknown>> {
-    const info = record.imagePath === null ? null : await stat(record.imagePath).catch(() => null);
-    const ready = info !== null && info.isFile() && info.size > 0;
-    let width = record.imageWidth;
-    let height = record.imageHeight;
-    if (ready && (width === null || height === null) && record.imagePath !== null) {
-      const size = await this.readPngSize(record.imagePath);
-      width = size?.width ?? null;
-      height = size?.height ?? null;
-    }
+    const picture = await this.picture(
+      record.attemptId,
+      record.commandId,
+      record.imagePath,
+      record.render,
+    );
     return {
       homeworkId: record.homeworkId,
       attemptId: record.attemptId,
       lessonId: record.lessonId,
+      ...(record.intentId === undefined ? {} : { intentId: record.intentId }),
+      ...(record.stepId === undefined ? {} : { stepId: record.stepId }),
       commandId: record.commandId,
       score: record.score,
       ...(record.stars === null ? {} : { stars: record.stars }),
@@ -2942,13 +3257,15 @@ export class Connector {
       savedAt: record.savedAt,
       // 旧作业没有明细：回 null，让网页明确区分「没有证据」与「证据为空」。
       terms: record.terms ?? null,
-      imageState: ready ? "ready" : "missing",
-      image: ready
+      imageState: picture.state,
+      image: picture.path
         ? {
-            url: `/local-blender/v1/homework/${record.homeworkId}/image.png`,
-            width: width ?? 0,
-            height: height ?? 0,
-            bytes: info.size,
+            url:
+              `/local-blender/v1/homework/${record.homeworkId}/image.png` +
+              (record.render ? `?image=${picture.state}` : ""),
+            width: picture.width ?? 0,
+            height: picture.height ?? 0,
+            bytes: picture.bytes ?? 0,
           }
         : null,
     };
@@ -2968,7 +3285,9 @@ export class Connector {
   }
 
   private async sendHomeworkFile(response: ServerResponse, record: HomeworkRecord): Promise<void> {
-    const filePath = record.imagePath;
+    const filePath = (
+      await this.picture(record.attemptId, record.commandId, record.imagePath, record.render)
+    ).path;
     const info = filePath === null ? null : await stat(filePath).catch(() => null);
     if (filePath === null || info === null || !info.isFile() || info.size === 0) {
       fail(404, "homework_image_not_found", "这条作业的画面已不在本机。");

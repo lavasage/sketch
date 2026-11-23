@@ -34,6 +34,18 @@ export function openDoLevels(unit: Unit): string[] {
 
 export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLevels(unit));
 
+/**
+ * 单元能不能进：A 期单元与结构已开放；有课程内容（steps）的 B 期单元先「建设中」开放，
+ * 课件和观察能读，练习按通用练习页显示、未接入的检查会明确提示；其余未开放。
+ */
+export function unitAvailability(unit: Unit): "open" | "building" | "locked" {
+  if (unit.phase === "A" || unit.id === "structure") return "open";
+  return unit.steps ? "building" : "locked";
+}
+
+/** 顶部进度条与首页目录列出的单元：01–07（赏析与创作暂不进进度条）。 */
+export const progressUnits = units.filter((unit) => unit.id !== "creation");
+
 const unitIndex = new Map(units.map((unit) => [unit.id, unit]));
 const skillIndex = new Map(skills.map((skill) => [skill.id, skill]));
 
