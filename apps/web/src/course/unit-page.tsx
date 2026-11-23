@@ -15,10 +15,16 @@ import {
   findUnit,
   imageForCourseImage,
   imageForSlide,
+  progressUnits,
   stageOrder,
+  unitAvailability,
   units,
   type Unit,
 } from "./course-data";
+import { createLiveBackend } from "../exercises/backend";
+import { ExercisePage } from "../exercises/exercise-page";
+import { plannedDoLessons } from "./unit-sequence";
+import { findPlan } from "../exercises/plan";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
 import { markShadowResultRevealed, shadowCompareLine } from "./shadow-prediction";
 import { labelForIntent, readUnitIntent } from "./practice-score";
@@ -803,6 +809,7 @@ export function UnitPage({
   const [step, setStep] = useState<StepId>(initialStep);
   const [page, setPage] = useState(0);
   const [progress, setProgress] = useState<Progress | undefined>();
+  const [liveBackend] = useState(createLiveBackend);
   // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
   const usesLessonSlot = unit?.id === "studio" || unit?.id === "composition";
@@ -859,6 +866,9 @@ export function UnitPage({
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
   const studioLevel = unit.id === "studio" || unit.id === "composition" || unit.id === "structure";
+  // 还没有正式练习组件的单元：每个计划练习占「做」的一页，用通用练习页；未接入的检查会如实提示。
+  const plannedId = step === "do" ? plannedDoLessons(unit)[page] : undefined;
+  const plannedPlan = plannedId ? findPlan(plannedId) : undefined;
 
   return (
     <main className="blender-course unit-page unit-slides">
@@ -867,25 +877,43 @@ export function UnitPage({
       {/* 单元目录仍提供学习位置，日常翻页使用底部导航。 */}
       <nav className="unit-directory-tabs" aria-label="课程单元进度">
         <ol>
-          {units
-            .filter((item) => item.phase === "A")
-            .map((item) => {
-              const done = (progress?.completedUnits ?? []).includes(item.id);
-              const current = item.id === unit.id;
-              return (
-                <li
-                  key={item.id}
-                  data-state={done ? "done" : current ? "current" : "upcoming"}
-                  aria-current={current ? "step" : undefined}
-                >
-                  <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
-                  <span className="unit-tab-name">{item.title}</span>
-                  <span className="unit-tab-status">
-                    {done ? "已学" : current ? "正在学" : "未学"}
-                  </span>
-                </li>
-              );
-            })}
+          {progressUnits.map((item) => {
+            const done = (progress?.completedUnits ?? []).includes(item.id);
+            const current = item.id === unit.id;
+            const availability = unitAvailability(item);
+            const state = done
+              ? "done"
+              : current
+                ? "current"
+                : availability === "open"
+                  ? "upcoming"
+                  : availability;
+            const status = done
+              ? "已学"
+              : current
+                ? "正在学"
+                : availability === "building"
+                  ? "建设中"
+                  : availability === "open"
+                    ? "未学"
+                    : "未开放";
+            const label = (
+              <>
+                <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
+                <span className="unit-tab-name">{item.title}</span>
+                <span className="unit-tab-status">{status}</span>
+              </>
+            );
+            return (
+              <li key={item.id} data-state={state} aria-current={current ? "step" : undefined}>
+                {availability === "locked" || current ? (
+                  label
+                ) : (
+                  <a href={`#/unit/${item.id}`}>{label}</a>
+                )}
+              </li>
+            );
+          })}
         </ol>
       </nav>
 
@@ -905,6 +933,8 @@ export function UnitPage({
                 <LiveShadowLevel sound={false} onSaved={() => undefined} />
               ) : studioLevel ? (
                 <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
+              ) : plannedPlan ? (
+                <ExercisePage key={plannedPlan.lessonId} plan={plannedPlan} backend={liveBackend} />
               ) : (
                 <Slide label="Blender 实练" images={[]}>
                   <p className="slide-lead">

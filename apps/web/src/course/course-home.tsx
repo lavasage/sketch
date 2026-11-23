@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { courseTitle, nextUnit, openDoLevels, units } from "./course-data";
+import { courseTitle, nextUnit, openDoLevels, unitAvailability, units } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
 import { StillLife } from "./still-life";
 import { CourseTopbarHome } from "./topbar";
@@ -56,11 +56,20 @@ export function CourseHome() {
             {units.map((unit) => {
               const done = completed.includes(unit.id);
               const current = resume?.id === unit.id;
-              const open = unit.phase === "A" || unit.id === "structure";
+              const availability = unitAvailability(unit);
+              const open = availability !== "locked";
               const doLevels = openDoLevels(unit);
               const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
               const state = done ? "done" : current ? "current" : open ? "open" : "locked";
-              const status = done ? "已学" : current ? "正在学" : open ? "未学" : "未开放";
+              const status = done
+                ? "已学"
+                : current
+                  ? "正在学"
+                  : availability === "building"
+                    ? "建设中"
+                    : open
+                      ? "未学"
+                      : "未开放";
               const entry = (
                 <>
                   <span className="course-unit-index">

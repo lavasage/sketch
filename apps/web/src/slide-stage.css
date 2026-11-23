@@ -64,25 +64,65 @@ body {
   z-index: 1;
   justify-self: center;
   align-self: stretch;
-  width: 840px;
+  width: 1440px;
   max-width: none;
   margin: 0;
   padding: 0;
 }
 .slide-stage .unit-directory-tabs ol {
   height: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
 }
 .slide-stage .unit-directory-tabs li {
   box-sizing: border-box;
   align-items: center;
   height: 100%;
-  padding: 0 14px;
+  padding: 0 10px;
   border-bottom-width: 2px;
 }
+.slide-stage .unit-directory-tabs li,
+.slide-stage .unit-directory-tabs li > a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  column-gap: 8px;
+  row-gap: 0;
+}
+.slide-stage .unit-directory-tabs li > a {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.slide-stage .unit-tab-index {
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.slide-stage .unit-directory-tabs .unit-tab-status {
+  grid-column: 2;
+  margin-left: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+.slide-stage .unit-directory-tabs li > a:hover .unit-tab-name {
+  color: var(--blue-pencil);
+}
 .slide-stage .unit-tab-name {
-  font-size: 17px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.slide-stage .unit-tab-status {
+  white-space: nowrap;
+}
+.slide-stage .unit-directory-tabs li[data-state="building"] .unit-tab-status {
+  color: var(--pencil-hb);
+}
+.slide-stage .unit-directory-tabs li[data-state="locked"] {
+  color: var(--pencil-hb);
+  opacity: 0.6;
 }
 
 /* ---------- 单元页骨架 ---------- */

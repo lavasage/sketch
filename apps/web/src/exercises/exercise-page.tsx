@@ -8,6 +8,7 @@ import type {
   ImageMark,
 } from "./contracts";
 import type { ExercisePlan } from "./plan";
+import "./exercise-page.css";
 
 export const kindLabels: Record<ExerciseKind, string> = {
   "view-capture": "换视角拍摄",
