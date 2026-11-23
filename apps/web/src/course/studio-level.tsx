@@ -24,7 +24,7 @@ import {
   type FrameSnapshot,
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
-import { PracticeGuide } from "./practice-guide";
+import { PracticeGuide, type StepCheckInput } from "./practice-guide";
 import {
   readLevelIntent,
   scorePractice,
@@ -509,6 +509,38 @@ export function StudioLevel({
     patch({ homeworkNote, homework });
   }
 
+  /**
+   * 步骤卡每查一步就归档一份作业：回执 ID 同时做作业 ID，同一步重查覆盖同一份。
+   * 带判分项的步骤顺带记知识证据；只核对摆放的步骤不带 terms，不污染知识点。
+   */
+  async function saveStepHomework(input: StepCheckInput) {
+    if (!level || !attempt) return;
+    const terms = input.terms ?? [];
+    if (terms.length > 0) {
+      recordScoreEvidence({
+        lessonId: level.id,
+        attemptId: attempt.attemptId,
+        commandId: input.commandId,
+        passed: input.passed,
+        terms,
+      });
+    }
+    try {
+      await archiveHomework(attempt.attemptId, {
+        homeworkId: input.commandId,
+        commandId: input.commandId,
+        lessonId: level.id,
+        score: input.score ?? (input.passed ? 1 : 0),
+        stars: input.stars ?? 0,
+        passed: input.passed,
+        ...(terms.length > 0 ? { terms } : {}),
+      });
+      patch({ homework: await listHomework(level.id) });
+    } catch {
+      patch({ homeworkNote: "这一步的结果算出来了，作业没存下。可更新课堂插件后再查一次。" });
+    }
+  }
+
   // 「我的作业」按关卡读取：换练习、刷新后仍能看到本关旧作业（P0-37）。
   useEffect(() => {
     if (!level) return;
@@ -590,7 +622,10 @@ export function StudioLevel({
   const issue = block ?? gate;
 
   return (
-    <section className="studio-level" aria-labelledby="studio-level-title">
+    <section
+      className={`studio-level${guided ? " studio-level-guided" : ""}`}
+      aria-labelledby="studio-level-title"
+    >
       {levels.length > 1 && (
         <nav className="studio-level-levels" aria-label="选择练习">
           {levels.map((item, index) => (
@@ -619,7 +654,8 @@ export function StudioLevel({
             alt={walkAround ? "从斜侧面观察静物台" : "Blender 静物取景示范"}
           />
         </figure>
-        {hasToolSkill && <ToolHintList skills={level.skills ?? []} />}
+        {/* 步骤卡里已经按步列了工具卡；有 steps 时不再在题目下重复一遍。 */}
+        {hasToolSkill && !guided && <ToolHintList skills={level.skills ?? []} />}
         <p className="studio-limit">只动允许的视角或相机</p>
       </article>
 
@@ -739,14 +775,17 @@ export function StudioLevel({
 
         {guided && (
           <PracticeGuide
+            key={level.id}
             unitId={unit.id}
             level={guided}
             busy={pending !== undefined}
             ready={attemptReady && gate === undefined}
             initialSnapshot={attempt?.initialSnapshot ?? undefined}
             catalog={level.id === "composition-00-place" ? placeDoc : studioDoc}
+            homework={state.homework ?? []}
             onRead={readScene}
             onScored={keepScore}
+            onStepChecked={saveStepHomework}
           />
         )}
 

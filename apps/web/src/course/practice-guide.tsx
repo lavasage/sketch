@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { HomeworkEntry } from "../blender-classroom-live";
+import { imageDetail, imageLabel, imageStateOf, imageUrlOf } from "../homework-image";
 import { findSkill } from "./course-data";
 import {
   inspectSetup,
@@ -17,11 +19,34 @@ import {
   type ScoreReport,
   type SetupReport,
 } from "./practice-score";
+import {
+  goToStep,
+  markStep,
+  readStepProgress,
+  stepUnlocked,
+  writeStepProgress,
+  type StepCheck,
+  type StepProgress,
+} from "./step-progress";
 
 type ReadResult = { snapshot: unknown; commandId: string };
 
+/** 一步的检查结果。作业与知识证据由外层按它归档，面板只负责显示。 */
+export type StepCheckInput = {
+  stepId: string;
+  passed: boolean;
+  commandId: string;
+  gaps: string[];
+  terms?: Array<{ id: string; hit: number }>;
+  score?: number;
+  stars?: number;
+};
+
 /**
  * 摆放清单、目标轮廓开关、意图、分项建议，以及关卡自带 steps 时的步骤卡。
+ *
+ * 步骤卡是通用面板：左边是当前步骤和工具卡，右边是这一步的检查结果和「下一步」。
+ * 做完一步才解锁下一步；已完成的步骤可以点回去看当时的偏差和那一步的图。
  * 关卡没有这些字段时不挂上，原来的取景和三拍检查照旧。
  */
 export function PracticeGuide({
@@ -31,8 +56,10 @@ export function PracticeGuide({
   ready,
   initialSnapshot,
   catalog,
+  homework,
   onRead,
   onScored,
+  onStepChecked,
 }: {
   unitId: string;
   level: GuideLevel;
@@ -40,11 +67,15 @@ export function PracticeGuide({
   ready: boolean;
   initialSnapshot?: unknown;
   catalog?: unknown;
+  /** 本关已归档的作业，用来给每一步配「这一步的图」。 */
+  homework?: readonly HomeworkEntry[];
   onRead: (request: { intentIds: string[]; ghostRoles?: string[] }) => Promise<ReadResult>;
   onScored: (result: ScoreReport, commandId: string) => void;
+  onStepChecked?: (input: StepCheckInput) => Promise<void> | void;
 }) {
   const steps = level.steps ?? [];
-  const [stepIndex, setStepIndex] = useState(0);
+  const stepIds = steps.map((step) => step.id);
+  const [progress, setProgress] = useState<StepProgress>(() => readStepProgress(level.id, stepIds));
   const [setupReport, setSetupReport] = useState<SetupReport>();
   const [score, setScore] = useState<ScoreReport>();
   const groups = intentOptions(level.intents);
@@ -60,6 +91,7 @@ export function PracticeGuide({
   });
   const [ghost, setGhost] = useState(() => readGhost(level.id));
   const [error, setError] = useState("");
+  const stepIndex = steps.length ? Math.min(progress.current, steps.length - 1) : 0;
   const step = steps[stepIndex];
   const roles = step?.setupRoles;
   const selectedIds = groups
@@ -72,7 +104,105 @@ export function PracticeGuide({
     return text ? [text] : [];
   });
   const setupPassed = setupReport ? gaps.length === 0 && setupItems.length > 0 : false;
-  const showSetup = Boolean(level.setup) && (!level.adjust || !setupPassed || steps.length > 0);
+  const showSetup = Boolean(level.setup) && steps.length === 0 && (!level.adjust || !setupPassed);
+  const allStepsPassed =
+    steps.length > 0 && steps.every((item) => progress.checks[item.id]?.passed === true);
+  /** 有 steps 时不走旧摆放段：每一步各自核对，最后一步过了再开放整套判分。 */
+  const legacySetupPassed = steps.length > 0 ? allStepsPassed : setupPassed;
+
+  function keep(next: StepProgress) {
+    setProgress(next);
+    writeStepProgress(level.id, next);
+  }
+
+  async function readForStep(target: (typeof steps)[number]) {
+    const ghostRoles = ghost
+      ? (target.setupRoles ?? level.setup?.objects?.map((item) => item.role) ?? [])
+      : [];
+    return onRead({
+      intentIds: selectedIds,
+      ...(level.setup || target.ghost ? { ghostRoles } : {}),
+    });
+  }
+
+  /** 一步一项地核对：有摆放参数的按参数，没有的按这一关的判分项。 */
+  function evaluateStep(
+    target: (typeof steps)[number],
+    snapshot: unknown,
+  ): {
+    passed: boolean;
+    gaps: string[];
+    terms?: Array<{ id: string; hit: number }>;
+    score?: number;
+    stars?: number;
+  } {
+    const hasSetup = Boolean(
+      level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
+    );
+    if (hasSetup) {
+      const report = inspectSetup(level.setup, snapshot, {
+        ...(target.setupRoles ? { roles: target.setupRoles } : {}),
+        ...(target.setupFields ? { fields: target.setupFields } : {}),
+      });
+      const items = stepItems(report.items, target.setupRoles, target.setupFields);
+      const misses = items.flatMap((item) => {
+        const text = setupGap(item, roleLabel(level, item.role));
+        return text ? [text] : [];
+      });
+      setSetupReport(report);
+      return { passed: items.length > 0 && misses.length === 0, gaps: misses };
+    }
+    if (level.scoring?.terms?.length) {
+      const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
+      // 关卡若给这一步限定判分项，就只报这一项的偏差；没有限定就报整关。
+      const terms = target.terms?.length
+        ? result.terms.filter((term) => target.terms?.includes(term.id))
+        : result.terms;
+      const misses = terms.flatMap((term) => {
+        if (term.hit >= 1) return [];
+        const label = level.scoring?.terms?.find((item) => item.id === term.id)?.label ?? term.id;
+        return [
+          `${label} · 命中度 ${Math.round(term.hit * 100)}%${term.advice ? ` · ${term.advice}` : ""}`,
+        ];
+      });
+      setScore(result);
+      return {
+        passed: target.terms?.length ? misses.length === 0 : result.passed,
+        gaps: misses,
+        terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
+        score: result.score,
+        stars: result.stars,
+      };
+    }
+    return { passed: false, gaps: ["这一关还没有可核对的判分项。"] };
+  }
+
+  async function checkStep() {
+    if (!step) return;
+    setError("");
+    try {
+      const read = await readForStep(step);
+      const result = evaluateStep(step, read.snapshot);
+      const check: StepCheck = {
+        passed: result.passed,
+        commandId: read.commandId,
+        at: new Date().toISOString(),
+        gaps: result.gaps,
+      };
+      keep(markStep(progress, step.id, check));
+      await onStepChecked?.({
+        stepId: step.id,
+        passed: result.passed,
+        commandId: read.commandId,
+        gaps: result.gaps,
+        ...(result.terms ? { terms: result.terms } : {}),
+        ...(result.score === undefined ? {} : { score: result.score }),
+        ...(result.stars === undefined ? {} : { stars: result.stars }),
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "没有读到场景。");
+    }
+  }
 
   async function check(kind: "setup" | "score") {
     setError("");
@@ -101,42 +231,150 @@ export function PracticeGuide({
     }
   }
 
+  const stepCheck = step ? progress.checks[step.id] : undefined;
+  const stepImage = stepCheck
+    ? homework?.find((entry) => entry.commandId === stepCheck.commandId)
+    : undefined;
+  const stepImageUrl = imageUrlOf(stepImage);
+  const nextIndex = stepIndex + 1;
+  const canNext = stepCheck?.passed === true && nextIndex < steps.length;
+
   return (
     <div className="practice-guide">
       {steps.length > 0 && step && (
-        <div className="practice-step">
-          <p className="practice-kicker">
-            步骤 {stepIndex + 1} / {steps.length}
-          </p>
-          <h2>{step.title}</h2>
-          {step.goal && <p>{step.goal}</p>}
-          {step.hint && <p className="course-note">{step.hint}</p>}
-          <ul className="practice-tools">
-            {(step.skills ?? []).map((id) => {
-              const skill = findSkill(id);
-              return skill ? (
-                <li key={id}>
-                  <strong>{skill.name}</strong>
-                  <span>{skill.keys}</span>
-                </li>
-              ) : null;
-            })}
-          </ul>
-        </div>
-      )}
+        <div className="practice-step-panel">
+          <div className="practice-step-left">
+            <ol className="practice-step-rail" aria-label="步骤">
+              {steps.map((item, index) => {
+                const done = progress.checks[item.id]?.passed === true;
+                const open = stepUnlocked(progress, stepIds, index);
+                const current = index === stepIndex;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-current={current ? "step" : undefined}
+                      data-state={done ? "done" : current ? "current" : open ? "open" : "locked"}
+                      disabled={!open}
+                      onClick={() => keep(goToStep(progress, stepIds, index))}
+                    >
+                      <span className="practice-step-no">{done ? "✓" : index + 1}</span>
+                      <span className="practice-step-name">{item.title}</span>
+                      <span className="practice-step-state">
+                        {done ? "已完成" : current ? "当前" : open ? "可回看" : "未解锁"}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
 
-      {(level.setup || step?.ghost) && (
-        <label className="practice-ghost">
-          <input
-            type="checkbox"
-            checked={ghost}
-            onChange={(event) => {
-              setGhost(event.currentTarget.checked);
-              writeGhost(level.id, event.currentTarget.checked);
-            }}
-          />
-          显示目标轮廓
-        </label>
+            <div className="practice-step-body">
+              <p className="practice-kicker">
+                步骤 {stepIndex + 1} / {steps.length}
+              </p>
+              <h2>{step.title}</h2>
+              {step.goal && <p>{step.goal}</p>}
+              <ul className="practice-tools">
+                {(step.skills ?? []).map((id) => {
+                  const skill = findSkill(id);
+                  return skill ? (
+                    <li key={id}>
+                      <strong>{skill.name}</strong>
+                      <span>{skill.keys}</span>
+                      {skill.menu && <span className="practice-tool-menu">{skill.menu}</span>}
+                    </li>
+                  ) : null;
+                })}
+              </ul>
+              {step.hint && <p className="course-note">{step.hint}</p>}
+            </div>
+          </div>
+
+          <div className="practice-step-right">
+            {(level.setup || step.ghost) && (
+              <label className="practice-ghost">
+                <input
+                  type="checkbox"
+                  checked={ghost}
+                  onChange={(event) => {
+                    setGhost(event.currentTarget.checked);
+                    writeGhost(level.id, event.currentTarget.checked);
+                  }}
+                />
+                显示目标轮廓
+              </label>
+            )}
+            {ghost && (
+              <ul className="practice-targets">
+                {(roles
+                  ? (level.setup?.objects ?? []).filter((item) => roles.includes(item.role))
+                  : (level.setup?.objects ?? [])
+                ).map((item) => (
+                  <li key={item.role}>
+                    {item.label ?? item.role}
+                    {item.location ? ` · 位置 ${item.location.join(", ")}` : ""}
+                    {item.dimensions ? ` · 尺寸 ${item.dimensions.join(", ")}` : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              className="course-primary"
+              disabled={!ready || busy || !intentsReady}
+              onClick={() => void checkStep()}
+            >
+              检查这一步
+            </button>
+            {stepCheck && (
+              <div className="practice-step-result" role="status" data-passed={stepCheck.passed}>
+                <p>
+                  {stepCheck.passed ? "这一步到位了。" : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
+                </p>
+                {stepCheck.gaps && stepCheck.gaps.length > 0 && (
+                  <ul className="practice-gaps">
+                    {stepCheck.gaps.map((gap) => (
+                      <li key={gap}>{gap}</li>
+                    ))}
+                  </ul>
+                )}
+                {stepImageUrl ? (
+                  <a href={stepImageUrl} target="_blank" rel="noopener">
+                    {imageStateOf(stepImage) === "preview" ? "看这一步的预览图" : "看这一步的图"}
+                  </a>
+                ) : stepImage && imageLabel(imageStateOf(stepImage)) ? (
+                  <p className="course-note">
+                    {imageLabel(imageStateOf(stepImage))} {imageDetail(imageStateOf(stepImage))}
+                  </p>
+                ) : null}
+              </div>
+            )}
+            <div className="practice-step-nav">
+              <button
+                type="button"
+                className="course-secondary"
+                disabled={stepIndex === 0}
+                onClick={() => keep(goToStep(progress, stepIds, stepIndex - 1))}
+              >
+                上一步
+              </button>
+              <button
+                type="button"
+                className="course-primary"
+                disabled={!canNext}
+                title={
+                  stepCheck?.passed === false ? "这一步还没到位，先按上面的偏差调好" : undefined
+                }
+                onClick={() => keep(goToStep(progress, stepIds, nextIndex))}
+              >
+                {nextIndex >= steps.length ? "这是最后一步" : "下一步"}
+              </button>
+            </div>
+            {allStepsPassed && <p className="course-note">三个步骤都到位了，可以检查整组。</p>}
+            {step.done && stepCheck?.passed && <p>{step.done}</p>}
+          </div>
+        </div>
       )}
 
       {showSetup && level.setup && (
@@ -144,10 +382,7 @@ export function PracticeGuide({
           <h3>按参数摆放</h3>
           {ghost && (
             <ul className="practice-targets">
-              {(roles
-                ? (level.setup.objects ?? []).filter((item) => roles.includes(item.role))
-                : (level.setup.objects ?? [])
-              ).map((item) => (
+              {(level.setup.objects ?? []).map((item) => (
                 <li key={item.role}>
                   {item.label ?? item.role}
                   {item.location ? ` · 位置 ${item.location.join(", ")}` : ""}
@@ -176,31 +411,10 @@ export function PracticeGuide({
               )}
             </div>
           )}
-          {steps.length > 0 && (
-            <div className="practice-step-nav">
-              <button
-                type="button"
-                className="course-secondary"
-                disabled={stepIndex === 0}
-                onClick={() => setStepIndex((index) => index - 1)}
-              >
-                上一步
-              </button>
-              <button
-                type="button"
-                className="course-primary"
-                disabled={!setupPassed || stepIndex >= steps.length - 1}
-                onClick={() => setStepIndex((index) => index + 1)}
-              >
-                下一步
-              </button>
-            </div>
-          )}
-          {step?.done && setupPassed && <p>{step.done}</p>}
         </section>
       )}
 
-      {(!steps.length || setupPassed) && intentOptions(level.intents).length > 0 && (
+      {(!steps.length || legacySetupPassed) && intentOptions(level.intents).length > 0 && (
         <div className="practice-intents">
           {groups.map((group, index) => (
             <fieldset key={group.prompt ?? group.group ?? index}>
@@ -234,7 +448,7 @@ export function PracticeGuide({
         </div>
       )}
 
-      {level.adjust && (setupPassed || !level.setup) && (
+      {level.adjust && (legacySetupPassed || !level.setup) && (
         <section aria-label="微调">
           <h3>微调</h3>
           {level.goal && <p>{level.goal}</p>}
@@ -255,7 +469,7 @@ export function PracticeGuide({
               !ready ||
               busy ||
               !intentsReady ||
-              (Boolean(level.setup) && !setupPassed && steps.length === 0)
+              (Boolean(level.setup) && !legacySetupPassed && steps.length === 0)
             }
             onClick={() => void check("score")}
           >

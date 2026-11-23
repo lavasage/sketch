@@ -86,6 +86,8 @@ export type GuideLevel = {
     skills?: string[];
     setupRoles?: string[];
     setupFields?: string[];
+    /** 这一步只核对这些判分项（结构单元等无摆放参数的关）；缺省核对整关。 */
+    terms?: string[];
     ghost?: boolean;
     hint?: string;
     done?: string;
