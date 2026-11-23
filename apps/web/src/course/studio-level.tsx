@@ -408,10 +408,12 @@ export function StudioLevel({
       passed: result.passed,
       terms,
     });
+    const advice = result.terms
+      .map((term) => term.advice)
+      .filter((line): line is string => Boolean(line));
+    const line = advice.length > 0 ? advice.join(" ") : feedbackFor(level, result.score);
     patch({
-      notice: result.passed
-        ? `过关：${feedbackFor(level, result.score)}`
-        : feedbackFor(level, result.score),
+      notice: result.passed ? `过关：${line}` : line,
     });
     void saveCheckedHomework(attempt.attemptId, commandId, {
       score: result.score,
@@ -537,7 +539,7 @@ export function StudioLevel({
         lessonId: level.id,
         score: input.score ?? (input.passed ? 1 : 0),
         stars: input.stars ?? 0,
-        passed: input.passed,
+        passed: input.passed && input.levelPassed === true,
         // 单步取证标上步骤：连接器据此只让「整关通过」的作品成为下一单元来源。
         stepId: input.stepId,
         ...(terms.length > 0 ? { terms } : {}),
@@ -657,7 +659,7 @@ export function StudioLevel({
       <article className="studio-task game-sheet">
         <header>
           <h1 id="studio-level-title">{level.title}</h1>
-          <p className="studio-goal">{level.goal}</p>
+          {!level.intents && <p className="studio-goal">{level.goal}</p>}
         </header>
         <figure className="studio-task-example">
           <img
@@ -832,7 +834,13 @@ export function StudioLevel({
                   {stepTitles[item.commandId] && (
                     <span className="studio-homework-step">{stepTitles[item.commandId]}</span>
                   )}
-                  命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
+                  命中度 {Math.round(item.score * 100)}% ·{" "}
+                  {stepTitles[item.commandId] && !item.passed && item.score >= 1
+                    ? "这一步到位"
+                    : item.passed
+                      ? "过关"
+                      : "未过关"}{" "}
+                  ·{" "}
                   {new Date(item.savedAt).toLocaleString("zh-CN", {
                     month: "numeric",
                     day: "numeric",

@@ -582,7 +582,9 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           把画摆在一起
         </h1>
         <p className="slide-lead">
-          {(archivedIntent ?? localIntent) && <>你选的是：{archivedIntent ?? localIntent}。 </>}
+          {(archivedIntent ?? (frames.length > 0 ? localIntent : undefined)) && (
+            <>你选的是：{archivedIntent ?? localIntent}。 </>
+          )}
           {compare.prompt}
           {remembered && (
             <>

@@ -41,6 +41,8 @@ export type StepCheckInput = {
   terms?: Array<{ id: string; hit: number }>;
   score?: number;
   stars?: number;
+  /** 本关每一步都过了。只有这时作业才记成整关通过，避免新的单步盖过较早的完整作品。 */
+  levelPassed?: boolean;
 };
 
 /**
@@ -119,14 +121,16 @@ export function PracticeGuide({
   /**
    * 目标轮廓只有摆静物关支持：连接器按关卡白名单校验，别的关附带 `goalGhost`
    * 会被整条拒绝（「目标轮廓只能用于摆静物关卡的指定物体」）。
-   * 所以按「有摆放步骤 + 有参考物体 + 学生打开轮廓」决定是否发送，关掉就完全不发。
+   * 摆静物关关掉轮廓时必须显式发空 roles 让插件清掉，省略参数会保留上一张幽灵。
    */
   const ghostCapable = Boolean(steps.length > 0 && level.setup?.objects?.length);
 
   function ghostRequest(target?: (typeof steps)[number]): { ghostRoles?: string[] } {
-    if (!ghost || !ghostCapable) return {};
-    const ghostRoles = target?.setupRoles ?? level.setup?.objects?.map((item) => item.role) ?? [];
-    return ghostRoles.length > 0 ? { ghostRoles } : {};
+    if (!ghostCapable) return {};
+    if (!ghost) return { ghostRoles: [] };
+    return {
+      ghostRoles: target?.setupRoles ?? level.setup?.objects?.map((item) => item.role) ?? [],
+    };
   }
 
   async function readForStep(target: (typeof steps)[number]) {
@@ -205,10 +209,13 @@ export function PracticeGuide({
         gaps: result.gaps,
         ...(result.pending.length > 0 ? { pending: result.pending } : {}),
       };
-      keep(markStep(progress, step.id, check));
+      const nextProgress = markStep(progress, step.id, check);
+      keep(nextProgress);
+      const levelPassed = steps.every((item) => nextProgress.checks[item.id]?.passed === true);
       await onStepChecked?.({
         stepId: step.id,
         passed: result.passed,
+        levelPassed,
         commandId: read.commandId,
         gaps: result.gaps,
         ...(result.pending.length > 0 ? { pending: result.pending } : {}),
