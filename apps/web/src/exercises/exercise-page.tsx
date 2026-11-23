@@ -313,7 +313,12 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
       </div>
 
       <div className="slide-sheet ex-sheet">
-        <p className="ex-kind">{kindLabels[plan.kind]}</p>
+        <div className="ex-head-bar">
+          <p className="ex-kind">{kindLabels[plan.kind]}</p>
+          <a className="ex-prepare-link" href="#prepare">
+            连接与准备工具
+          </a>
+        </div>
         <h1 className="slide-title">{plan.title}</h1>
         <p className="ex-goal">{plan.goal}</p>
 

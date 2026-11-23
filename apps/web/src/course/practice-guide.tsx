@@ -298,158 +298,166 @@ export function PracticeGuide({
   const stepImageUrl = imageUrlOf(stepImage);
   const nextIndex = stepIndex + 1;
   const canNext = stepCheck?.passed === true && nextIndex < steps.length;
+  const targetObjects = roles
+    ? (level.setup?.objects ?? []).filter((item) => roles.includes(item.role))
+    : (level.setup?.objects ?? []);
+  const showTargetList =
+    (ghostCapable ? ghost : Boolean(step?.setupFields?.length)) && targetObjects.length > 0;
 
   return (
     <div className="practice-guide">
       {steps.length > 0 && step && (
         <div className="practice-step-panel">
-          <div className="practice-step-left">
-            <ol className="practice-step-rail" aria-label="步骤">
-              {steps.map((item, index) => {
-                const done = progress.checks[item.id]?.passed === true;
-                const open = stepUnlocked(progress, stepIds, index);
-                const current = index === stepIndex;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      aria-current={current ? "step" : undefined}
-                      data-state={done ? "done" : current ? "current" : open ? "open" : "locked"}
-                      disabled={!open}
-                      onClick={() => keep(goToStep(progress, stepIds, index))}
-                    >
-                      <span className="practice-step-no">{done ? "✓" : index + 1}</span>
-                      <span className="practice-step-name">{item.title}</span>
-                      <span className="practice-step-state">
-                        {done ? "已完成" : current ? "当前" : open ? "可回看" : "未解锁"}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
+          <ol className="practice-step-rail" aria-label="步骤">
+            {steps.map((item, index) => {
+              const done = progress.checks[item.id]?.passed === true;
+              const open = stepUnlocked(progress, stepIds, index);
+              const current = index === stepIndex;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-current={current ? "step" : undefined}
+                    data-state={done ? "done" : current ? "current" : open ? "open" : "locked"}
+                    disabled={!open}
+                    onClick={() => keep(goToStep(progress, stepIds, index))}
+                  >
+                    <span className="practice-step-no">{done ? "✓" : index + 1}</span>
+                    <span className="practice-step-name">{item.title}</span>
+                    <span className="practice-step-state">
+                      {done ? "完成" : current ? "当前" : open ? "可回看" : "待解锁"}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
 
-            <div className="practice-step-body">
-              <p className="practice-kicker">
-                步骤 {stepIndex + 1} / {steps.length}
-              </p>
-              <h2>{step.title}</h2>
-              {step.goal && <p>{step.goal}</p>}
-              <ul className="practice-tools">
-                {(step.skills ?? []).map((id) => {
-                  const skill = findSkill(id);
-                  return skill ? (
-                    <li key={id}>
-                      <strong>{skill.name}</strong>
-                      <span>{skill.keys}</span>
-                      {skill.menu && <span className="practice-tool-menu">{skill.menu}</span>}
-                    </li>
-                  ) : null;
-                })}
-              </ul>
-              {step.hint && <p className="course-note">{step.hint}</p>}
-              {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}
-            </div>
-          </div>
-
-          <div className="practice-step-right">
-            {ghostCapable && (
-              <label className="practice-ghost">
-                <input
-                  type="checkbox"
-                  checked={ghost}
-                  onChange={(event) => {
-                    setGhost(event.currentTarget.checked);
-                    writeGhost(level.id, event.currentTarget.checked);
-                  }}
-                />
-                显示目标轮廓
-              </label>
-            )}
-            {(ghostCapable ? ghost : Boolean(step.setupFields?.length)) && (
-              <ul className="practice-targets">
-                {(roles
-                  ? (level.setup?.objects ?? []).filter((item) => roles.includes(item.role))
-                  : (level.setup?.objects ?? [])
-                ).map((item) => (
-                  <li key={item.role}>
-                    {item.label ?? item.role}
-                    {item.location ? ` · 位置 ${item.location.join(", ")}` : ""}
-                    {item.dimensions ? ` · 尺寸 ${item.dimensions.join(", ")}` : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button
-              type="button"
-              className="course-primary"
-              disabled={!ready || busy || !intentsReady}
-              title={!ready ? "先到准备工具页把 Blender 连上，再查这一步。" : undefined}
-              onClick={() => void checkStep()}
-            >
-              检查这一步
-            </button>
-            {stepCheck && (
-              <div className="practice-step-result" role="status" data-passed={stepCheck.passed}>
-                <p>
-                  {step?.imageCheck && stepCheck.pending?.[0]
-                    ? stepCheck.pending[0]
-                    : stepCheck.passed
-                      ? "这一步到位了。"
-                      : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
+          <div className="practice-step-columns">
+            <div className="practice-step-left">
+              <div className="practice-step-body">
+                <p className="practice-kicker">
+                  步骤 {stepIndex + 1} / {steps.length}
                 </p>
-                {stepCheck.gaps && stepCheck.gaps.length > 0 && (
-                  <ul className="practice-gaps">
-                    {stepCheck.gaps.map((gap) => (
-                      <li key={gap}>{gap}</li>
-                    ))}
+                <h2>{step.title}</h2>
+                {step.goal && <p className="practice-step-goal">{step.goal}</p>}
+                {(step.skills ?? []).length > 0 && (
+                  <ul className="practice-tools">
+                    {(step.skills ?? []).map((id) => {
+                      const skill = findSkill(id);
+                      return skill ? (
+                        <li key={id}>
+                          <div className="practice-tool-head">
+                            <strong>{skill.name}</strong>
+                            <kbd className="practice-tool-keys">{skill.keys}</kbd>
+                          </div>
+                          {skill.menu && <span className="practice-tool-menu">{skill.menu}</span>}
+                        </li>
+                      ) : null;
+                    })}
                   </ul>
                 )}
-                {stepCheck.pending && stepCheck.pending.length > 0 && (
-                  <ul className="practice-pending">
-                    {stepCheck.pending.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                )}
-                {stepImageUrl ? (
-                  <a href={stepImageUrl} target="_blank" rel="noopener">
-                    {imageStateOf(stepImage) === "preview" ? "看这一步的预览图" : "看这一步的图"}
-                  </a>
-                ) : stepImage && imageLabel(imageStateOf(stepImage)) ? (
-                  <p className="course-note">
-                    {imageLabel(imageStateOf(stepImage))} {imageDetail(imageStateOf(stepImage))}
-                  </p>
-                ) : null}
+                {step.hint && <p className="course-note practice-step-hint">{step.hint}</p>}
+                {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}
               </div>
-            )}
-            <div className="practice-step-nav">
-              <button
-                type="button"
-                className="course-secondary"
-                disabled={stepIndex === 0}
-                onClick={() => keep(goToStep(progress, stepIds, stepIndex - 1))}
-              >
-                上一步
-              </button>
+            </div>
+
+            <div className="practice-step-right">
+              {ghostCapable && (
+                <label className="practice-ghost">
+                  <input
+                    type="checkbox"
+                    checked={ghost}
+                    onChange={(event) => {
+                      setGhost(event.currentTarget.checked);
+                      writeGhost(level.id, event.currentTarget.checked);
+                    }}
+                  />
+                  显示目标轮廓
+                </label>
+              )}
+              {showTargetList && (
+                <ul className="practice-targets">
+                  {targetObjects.map((item) => (
+                    <li key={item.role}>
+                      <strong>{item.label ?? item.role}</strong>
+                      {item.location ? ` · 位置 ${item.location.join(", ")}` : ""}
+                      {item.dimensions ? ` · 尺寸 ${item.dimensions.join(", ")}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
               <button
                 type="button"
                 className="course-primary"
-                disabled={!canNext}
-                title={
-                  canNext
-                    ? undefined
-                    : stepCheck
-                      ? "这一步还没到位，先按上面的偏差调好"
-                      : "先检查这一步，到位后才能进下一步"
-                }
-                onClick={() => keep(goToStep(progress, stepIds, nextIndex))}
+                disabled={!ready || busy || !intentsReady}
+                title={!ready ? "先到准备工具页把 Blender 连上，再查这一步。" : undefined}
+                onClick={() => void checkStep()}
               >
-                {nextIndex >= steps.length ? "这是最后一步" : "下一步"}
+                检查这一步
               </button>
+              {stepCheck && (
+                <div className="practice-step-result" role="status" data-passed={stepCheck.passed}>
+                  <p>
+                    {step?.imageCheck && stepCheck.pending?.[0]
+                      ? stepCheck.pending[0]
+                      : stepCheck.passed
+                        ? "这一步到位了。"
+                        : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
+                  </p>
+                  {stepCheck.gaps && stepCheck.gaps.length > 0 && (
+                    <ul className="practice-gaps">
+                      {stepCheck.gaps.map((gap) => (
+                        <li key={gap}>{gap}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {stepCheck.pending && stepCheck.pending.length > 0 && (
+                    <ul className="practice-pending">
+                      {stepCheck.pending.map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {stepImageUrl ? (
+                    <a href={stepImageUrl} target="_blank" rel="noopener">
+                      {imageStateOf(stepImage) === "preview" ? "看这一步的预览图" : "看这一步的图"}
+                    </a>
+                  ) : stepImage && imageLabel(imageStateOf(stepImage)) ? (
+                    <p className="course-note">
+                      {imageLabel(imageStateOf(stepImage))} {imageDetail(imageStateOf(stepImage))}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+              <div className="practice-step-nav">
+                <button
+                  type="button"
+                  className="course-secondary"
+                  disabled={stepIndex === 0}
+                  onClick={() => keep(goToStep(progress, stepIds, stepIndex - 1))}
+                >
+                  上一步
+                </button>
+                <button
+                  type="button"
+                  className="course-primary"
+                  disabled={!canNext}
+                  title={
+                    canNext
+                      ? undefined
+                      : stepCheck
+                        ? "这一步还没到位，先按上面的偏差调好"
+                        : "先检查这一步，到位后才能进下一步"
+                  }
+                  onClick={() => keep(goToStep(progress, stepIds, nextIndex))}
+                >
+                  {nextIndex >= steps.length ? "这是最后一步" : "下一步"}
+                </button>
+              </div>
+              {allStepsPassed && <p className="course-note">每一步都到位了，可以检查整组。</p>}
+              {step.done && stepCheck?.passed && <p>{step.done}</p>}
             </div>
-            {allStepsPassed && <p className="course-note">每一步都到位了，可以检查整组。</p>}
-            {step.done && stepCheck?.passed && <p>{step.done}</p>}
           </div>
         </div>
       )}

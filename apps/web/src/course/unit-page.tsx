@@ -16,6 +16,7 @@ import {
   imageForCourseImage,
   imageForSlide,
   stageOrder,
+  unitAvailability,
   units,
   type Unit,
 } from "./course-data";
@@ -129,7 +130,7 @@ function ReadStep({ unit, page }: { unit: Unit; page: number }) {
       },
     ];
   });
-  const pageImage = references.length === 0 ? imageForSlide(item.image) : undefined;
+  const pageImage = references.length === 0 ? imageForCourseImage(item.image) : undefined;
   const images = references.length
     ? references
     : pageImage
@@ -567,7 +568,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               ) : (
                 <>
                   <div className="unit-frame-empty">
-                    <span>{mineLabel}</span>
+                    <span>尚无检查画面</span>
                     <p>{emptyHint}</p>
                   </div>
                   <figcaption>{mineLabel}</figcaption>
@@ -722,8 +723,10 @@ function gainPageCount(unitId: string) {
 }
 
 function GainNext({ unit }: { unit: Unit }) {
-  // 首页不再放目录：读完这一单元从「得」进下一已开放的 A 期单元。
-  const following = units.find((item) => item.phase === "A" && item.index > unit.index);
+  // 按单元顺接进入下一个可访问单元（含开放与建设中），不再跨单元跳关。
+  const following = units.find(
+    (item) => item.index > unit.index && unitAvailability(item) !== "locked",
+  );
   return (
     <div className="unit-gain-next slide-sheet-foot">
       {following ? (
@@ -871,13 +874,14 @@ export function UnitPage({
 
   return (
     <main className="blender-course unit-page unit-slides">
-      <CourseTopbarUnit />
-
-      <UnitProgressBar
-        unit={unit}
-        slideLabel={`${steps[stepIndex]?.label ?? ""} · ${slideNumber} / ${totalSlides}`}
-        completedUnits={progress?.completedUnits ?? []}
-        passedLessons={progress?.passedLessons ?? []}
+      <CourseTopbarUnit
+        center={
+          <UnitProgressBar
+            unit={unit}
+            completedUnits={progress?.completedUnits ?? []}
+            passedLessons={progress?.passedLessons ?? []}
+          />
+        }
       />
 
       <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
