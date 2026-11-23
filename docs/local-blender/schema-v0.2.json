@@ -2009,6 +2009,10 @@
         "passed": {
           "type": "boolean"
         },
+        "stepId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
         "terms": {
           "anyOf": [
             {
@@ -2178,6 +2182,10 @@
         "commandId": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "stepId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
         "score": {
           "type": "number",

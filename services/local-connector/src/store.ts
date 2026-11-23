@@ -108,6 +108,11 @@ export interface HomeworkRecord {
   intentId?: IntentId;
   /** 这次检查的指令 ID，兼作「一次检查只归档一次」的去重键。 */
   commandId: string;
+  /**
+   * 单步作业的步骤 ID。有它就只是这一步的回看，不能当下一单元的作品来源。
+   * 旧的整关作业没有这个字段。
+   */
+  stepId?: string;
   score: number;
   stars: number | null;
   passed: boolean;
@@ -399,9 +404,16 @@ export class StateStore {
    * 落盘排队串行，调用方 await 后状态一定已经写入成功。
    */
   async mutate<T>(change: (state: ConnectorState) => T): Promise<T> {
-    const result = change(this.current);
-    await this.flush();
-    return result;
+    const before = structuredClone(this.current);
+    try {
+      const result = change(this.current);
+      await this.flush();
+      return result;
+    } catch (error) {
+      // 落盘失败的改动留在内存里，会被下一次无关写入顺带写进磁盘。
+      this.current = before;
+      throw error;
+    }
   }
 
   /** 不做修改地把当前状态写下去，用于定时维护（过期租约、失联降级）。 */

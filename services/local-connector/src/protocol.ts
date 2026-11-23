@@ -802,6 +802,8 @@ export interface HomeworkBody {
   stars?: number;
   passed: boolean;
   terms?: HomeworkTerm[];
+  /** 单步检查的步骤。省略表示整关作业，才能成为下一单元的来源。 */
+  stepId?: string;
 }
 
 /**
@@ -916,6 +918,13 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     fail(400, "invalid_request", "字段 lessonId 必须是非空字符串。");
   }
   const terms = parseHomeworkTerms(body["terms"]);
+  const stepId = body["stepId"];
+  if (
+    stepId !== undefined &&
+    (typeof stepId !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(stepId))
+  ) {
+    fail(400, "invalid_request", "字段 stepId 必须是步骤 ID。");
+  }
   return {
     homeworkId,
     commandId,
@@ -924,6 +933,7 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     ...(lessonId === undefined ? {} : { lessonId }),
     ...(stars === undefined ? {} : { stars }),
     ...(terms === undefined ? {} : { terms }),
+    ...(stepId === undefined ? {} : { stepId }),
   };
 }
 

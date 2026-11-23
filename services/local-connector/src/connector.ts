@@ -2001,7 +2001,9 @@ export class Connector {
   private compositionSeed(): CompositionSource | null {
     const state = this.store.read();
     const homework = Object.values(state.homework)
-      .filter((item) => item.passed && isCompositionLesson(item.lessonId))
+      .filter(
+        (item) => item.passed && item.stepId === undefined && isCompositionLesson(item.lessonId),
+      )
       .reverse()
       .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     let legacy: CompositionSource | null = null;
@@ -3192,6 +3194,7 @@ export class Connector {
       lessonId,
       ...(intentId === undefined ? {} : { intentId }),
       commandId: request.commandId,
+      ...(request.stepId === undefined ? {} : { stepId: request.stepId }),
       score: request.score,
       stars: request.stars ?? null,
       passed: request.passed,
@@ -3230,6 +3233,7 @@ export class Connector {
       attemptId: record.attemptId,
       lessonId: record.lessonId,
       ...(record.intentId === undefined ? {} : { intentId: record.intentId }),
+      ...(record.stepId === undefined ? {} : { stepId: record.stepId }),
       commandId: record.commandId,
       score: record.score,
       ...(record.stars === null ? {} : { stars: record.stars }),

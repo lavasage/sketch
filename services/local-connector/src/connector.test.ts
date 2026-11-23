@@ -8,6 +8,8 @@
  * 真实 Blender 与真实课程构建产物不在单测里跑，见 docs/local-blender/README.md 的实测命令。
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { request as httpRequest } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -16,6 +18,7 @@ import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ClassroomStartup, LaunchedProcess } from "./blender.ts";
 import { Connector } from "./connector.ts";
+import { StateStore } from "./store.ts";
 import { registryPath, removeOwnRegistry, writeRegistry } from "./registry.ts";
 
 const templateBytes = Buffer.from("BLENDER-v405-STUB-template-for-protocol-tests");
@@ -3102,6 +3105,59 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       })),
     );
     expect(await readFile(String(source["path"]), "utf8")).toBe(commandId);
+    await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      attemptId: shadowId,
+      sessionId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: carryCommand["commandId"],
+      leaseId: carryCommand["leaseId"],
+      type: "open_exercise",
+      document,
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, shadowId) },
+    });
+
+    // 后到的单步通过不能顶掉已经完整通过的作业。
+    const stepCommand = await run("read_scene", "composition-02-where", {
+      intentId: ["left", "top-loose"],
+    });
+    const stepSaved = await test.browser.call("POST", `${url}/homework`, {
+      homeworkId: nextId(),
+      commandId: stepCommand,
+      score: 1,
+      passed: true,
+      stepId: "framing",
+    });
+    expect(stepSaved.status).toBe(201);
+    expect(stepSaved.body["stepId"]).toBe("framing");
+    await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const afterStep = await createShadow();
+    const afterId = String(afterStep.body["attemptId"]);
+    const afterOpen = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${afterId}/commands`,
+      {
+        commandId: nextId(),
+        type: "open_exercise",
+      },
+    );
+    expect(afterOpen.status).toBe(202);
+    const afterPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const afterSource = (afterPoll.body["command"] as Record<string, unknown>)[
+      "compositionSource"
+    ] as Record<string, unknown>;
+    expect(afterSource["sourceId"]).toBe(commandId);
   });
 
   it("结构单元第 2 关接着第 1 关的副本练，角色表换成本关的", async () => {
@@ -3628,5 +3684,67 @@ describe("本机登记文件 v0.2 第 9.1 节", () => {
     expect(await stat(devFile).catch(() => null)).toBeNull();
     await removeOwnRegistry(dir, "student");
     expect(await stat(student).catch(() => null)).not.toBeNull();
+  });
+});
+
+describe("状态写入失败后回滚", () => {
+  it("失败的改动不留在内存，后续无关写入也不会把它带进磁盘", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sketch-store-"));
+    const store = await StateStore.open(dir);
+    const file = join(dir, "state.json");
+    await store.mutate((state) => {
+      state.attempts["qa-prior"] = { attemptId: "qa-prior" } as never;
+    });
+    const lock = [
+      "$ErrorActionPreference='Stop'",
+      "$f=[IO.File]::Open($env:SKETCH_QA_LOCK,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)",
+      "try { [Console]::WriteLine('LOCKED'); $null=[Console]::ReadLine() } finally { $f.Dispose() }",
+    ].join("\n");
+    const reader = spawn(
+      "powershell.exe",
+      ["-NoLogo", "-NoProfile", "-EncodedCommand", Buffer.from(lock, "utf16le").toString("base64")],
+      {
+        windowsHide: true,
+        env: { ...process.env, SKETCH_QA_LOCK: file },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    const exited = once(reader, "exit");
+    const ready = await Promise.race([
+      once(reader.stdout, "data").then(([text]) => String(text)),
+      exited.then(() => {
+        throw new Error("锁文件的进程提前退出了。");
+      }),
+    ]);
+    expect(ready).toMatch(/LOCKED/);
+    const commandId = "qa-retry-one-check";
+    await expect(
+      store.mutate((state) => {
+        state.commands[commandId] = { commandId, state: "queued", type: "read_scene" } as never;
+      }),
+    ).rejects.toMatchObject({ code: "EPERM" });
+    expect(store.read().commands[commandId]).toBeUndefined();
+    const during = JSON.parse(await readFile(file, "utf8")) as {
+      commands?: Record<string, unknown>;
+    };
+    expect(during.commands?.[commandId]).toBeUndefined();
+    reader.stdin?.end("\n");
+    await exited;
+    await store.mutate((state) => {
+      state.attempts["qa-unrelated"] = { attemptId: "qa-unrelated" } as never;
+    });
+    const afterUnrelated = JSON.parse(await readFile(file, "utf8")) as {
+      commands?: Record<string, unknown>;
+    };
+    expect(afterUnrelated.commands?.[commandId]).toBeUndefined();
+    await store.mutate((state) => {
+      state.commands[commandId] = { commandId, state: "queued", type: "read_scene" } as never;
+    });
+    const retried = JSON.parse(await readFile(file, "utf8")) as {
+      commands?: Record<string, unknown>;
+    };
+    expect(retried.commands?.[commandId]).toMatchObject({ commandId });
+    await store.release();
+    await rm(dir, { recursive: true, force: true });
   });
 });

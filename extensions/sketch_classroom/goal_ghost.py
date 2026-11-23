@@ -140,11 +140,12 @@ def refresh(scene, snapshot, request=None):
     if bpy.app.background:
         return
     if request is not None:
-        _guides = ()
-        _roles = tuple(request["roles"])
+        _roles = tuple(request.get("roles") or ())
         _scene = scene.as_pointer()
+        # 显式空列表是「关掉轮廓」。只清空角色、留下旧的绘制回调，取消勾选后轮廓还在。
         if not _roles:
-            redraw()
+            clear()
+            return
     if _scene != scene.as_pointer() or not _roles:
         return
     targets = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
