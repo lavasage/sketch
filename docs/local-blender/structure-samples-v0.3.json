@@ -1,72 +1,77 @@
 {
   "version": "0.3",
   "task": "SKETCH-P0-55",
-  "about": "结构单元三练（台灯骨架、陶罐、一本书）的网格与判分正反样例。每条给一份快照和临时的判分项（正式字段以 Leader 的关卡配置为准），check-structure-samples.mjs 用参考判分逐条跑，pass 必须通过、fail 必须不通过并指出最差项。",
+  "about": "结构三练的网格与判分正反样例，尺寸取标定文档的正式起点（台灯底座 0.14×0.14×0.03、杆 Ø0.03×0.20；陶罐成品 Ø0.18×0.20；书 0.16×0.22×0.03）。check-structure-samples.mjs 用参考判分逐条跑：pass 必须通过，fail 必须不通过并指出最差项。公差与配分是回归起点，正式值待真实样件核定。",
   "note": "尺寸单位米；profile 是沿高度取的 17 个半径（自下而上），与协议 v0.3 的 mesh 读回一致。",
+  "imageOnly": [
+    "台灯的穿插：pair.contact 没有有符号距离，杆穿进底座时读到 0 间隙，得靠顶视／侧视图证（标定文档已列此限制）。",
+    "陶罐的口腔：外形读数合格也看不出内腔凹入，需 three-quarter 视角图确认口沿内插与凹入深度。",
+    "书的错边倒角：mesh.bevelled 只判有无倒角，判不出倒在哪条边，书脊要靠斜侧近图确认。"
+  ],
   "cases": [
     {
       "id": "lamp-pass",
       "exercise": "台灯的骨架",
       "variant": "pass",
-      "why": "灯杆坐在底座正中、底面相接，杆高与直径比接近参考。",
+      "why": "杆底坐在座顶、轴心对齐，杆高与直径比接近 6.67。",
       "bounds": {
         "base": {
           "bounds": {
-            "halfExtents": [0.06, 0.06, 0.01]
+            "halfExtents": [0.07, 0.07, 0.015]
           }
         },
         "rod": {
           "bounds": {
-            "halfExtents": [0.012, 0.012, 0.15]
+            "halfExtents": [0.015, 0.015, 0.1]
           }
         }
       },
       "snapshot": {
         "objects": {
           "base": {
-            "location": [0, 0, 0.01],
+            "location": [0, 0, 0.015],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.12, 0.12, 0.02]
+            "dimensions": [0.14, 0.14, 0.03]
           },
           "rod": {
-            "location": [0, 0, 0.17],
+            "location": [0, 0, 0.13],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.024, 0.024, 0.3]
+            "dimensions": [0.03, 0.03, 0.2]
           }
         }
       },
       "terms": [
         {
           "id": "contact",
+          "kind": "atLeast",
           "quantity": "pair.contact",
           "of": ["rod", "base"],
-          "weight": 0.4,
+          "max": 0.002,
           "zero": 0.05,
-          "kind": "atLeast",
-          "max": 0.002
+          "weight": 0.4,
+          "hard": true
         },
         {
           "id": "axis",
+          "kind": "atLeast",
           "quantity": "pair.axisAligned",
           "of": ["rod", "base"],
-          "weight": 0.3,
+          "max": 0.002,
           "zero": 0.06,
-          "kind": "atLeast",
-          "max": 0.002
+          "weight": 0.3,
+          "hard": true
         },
         {
           "id": "proportion",
+          "kind": "band",
           "quantity": "object.proportion",
           "object": "rod",
           "axes": ["z", "x"],
-          "target": 12.5,
-          "tol": 1.5,
-          "weight": 0.3,
-          "full": 0.5,
-          "zero": 6,
-          "kind": "band"
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.3
         }
       ],
       "expect": {
@@ -74,68 +79,138 @@
       }
     },
     {
-      "id": "lamp-fail-offset",
+      "id": "lamp-fail-hover",
       "exercise": "台灯的骨架",
       "variant": "fail",
-      "why": "灯杆偏出底座中心、也没有接实：对轴偏 0.049 米是主导错误，接触与比例跟着掉。",
+      "why": "杆悬空 0.03 米没接实；对轴与比例都对，接缝错开是主导错误。",
       "bounds": {
         "base": {
           "bounds": {
-            "halfExtents": [0.06, 0.06, 0.01]
+            "halfExtents": [0.07, 0.07, 0.015]
           }
         },
         "rod": {
           "bounds": {
-            "halfExtents": [0.012, 0.012, 0.15]
+            "halfExtents": [0.015, 0.015, 0.1]
           }
         }
       },
       "snapshot": {
         "objects": {
           "base": {
-            "location": [0, 0, 0.01],
+            "location": [0, 0, 0.015],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.12, 0.12, 0.02]
+            "dimensions": [0.14, 0.14, 0.03]
           },
           "rod": {
-            "location": [0.045, 0.02, 0.2],
+            "location": [0, 0, 0.16],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.024, 0.024, 0.3]
+            "dimensions": [0.03, 0.03, 0.2]
           }
         }
       },
       "terms": [
         {
           "id": "contact",
+          "kind": "atLeast",
           "quantity": "pair.contact",
           "of": ["rod", "base"],
-          "weight": 0.4,
+          "max": 0.002,
           "zero": 0.05,
-          "kind": "atLeast",
-          "max": 0.002
+          "weight": 0.4,
+          "hard": true
         },
         {
           "id": "axis",
+          "kind": "atLeast",
           "quantity": "pair.axisAligned",
           "of": ["rod", "base"],
-          "weight": 0.3,
+          "max": 0.002,
           "zero": 0.06,
-          "kind": "atLeast",
-          "max": 0.002
+          "weight": 0.3,
+          "hard": true
         },
         {
           "id": "proportion",
+          "kind": "band",
           "quantity": "object.proportion",
           "object": "rod",
           "axes": ["z", "x"],
-          "target": 12.5,
-          "tol": 1.5,
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.3
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "contact"
+      }
+    },
+    {
+      "id": "lamp-fail-offset",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "杆偏出 0.05 米：接实了但不共轴。",
+      "bounds": {
+        "base": {
+          "bounds": {
+            "halfExtents": [0.07, 0.07, 0.015]
+          }
+        },
+        "rod": {
+          "bounds": {
+            "halfExtents": [0.015, 0.015, 0.1]
+          }
+        }
+      },
+      "snapshot": {
+        "objects": {
+          "base": {
+            "location": [0, 0, 0.015],
+            "rotationQuaternion": [1, 0, 0, 0],
+            "scale": [1, 1, 1],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          "rod": {
+            "location": [0.05, 0, 0.13],
+            "rotationQuaternion": [1, 0, 0, 0],
+            "scale": [1, 1, 1],
+            "dimensions": [0.03, 0.03, 0.2]
+          }
+        }
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["rod", "base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.4,
+          "hard": true
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["rod", "base"],
+          "max": 0.002,
+          "zero": 0.06,
           "weight": 0.3,
-          "full": 0.5,
-          "zero": 6,
-          "kind": "band"
+          "hard": true
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.3
         }
       ],
       "expect": {
@@ -144,31 +219,101 @@
       }
     },
     {
+      "id": "lamp-fail-proportion",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "杆做成 0.32 米长：接实也共轴，但比例 10.7 与参考 6.67 差太远。",
+      "bounds": {
+        "base": {
+          "bounds": {
+            "halfExtents": [0.07, 0.07, 0.015]
+          }
+        },
+        "rod": {
+          "bounds": {
+            "halfExtents": [0.015, 0.015, 0.16]
+          }
+        }
+      },
+      "snapshot": {
+        "objects": {
+          "base": {
+            "location": [0, 0, 0.015],
+            "rotationQuaternion": [1, 0, 0, 0],
+            "scale": [1, 1, 1],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          "rod": {
+            "location": [0, 0, 0.19],
+            "rotationQuaternion": [1, 0, 0, 0],
+            "scale": [1, 1, 1],
+            "dimensions": [0.03, 0.03, 0.32]
+          }
+        }
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["rod", "base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.4,
+          "hard": true
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["rod", "base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.3,
+          "hard": true
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.3
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "proportion"
+      }
+    },
+    {
       "id": "jar-pass",
       "exercise": "陶罐",
       "variant": "pass",
-      "why": "罐肚最宽、口部收拢，剖面与参考罐的偏差在 0.005 米内，外形尺寸对得上。",
+      "why": "成品最大外径 0.18、总高 0.20，剖面与参考罐一致（罐肚最宽偏下、口部收拢）。",
       "bounds": {
         "jar": {
           "bounds": {
-            "halfExtents": [0.075, 0.075, 0.09]
+            "halfExtents": [0.09, 0.09, 0.1]
           }
         }
       },
       "snapshot": {
         "objects": {
           "jar": {
-            "location": [0, 0, 0.09],
+            "location": [0, 0, 0.1],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.15, 0.15, 0.18],
+            "dimensions": [0.18, 0.18, 0.2],
             "mesh": {
-              "vertexCount": 360,
-              "faceCount": 704,
+              "vertexCount": 402,
+              "faceCount": 800,
               "bevelled": true,
               "profile": [
-                0.05, 0.062, 0.072, 0.0755, 0.0762, 0.0745, 0.0695, 0.0625, 0.055, 0.048, 0.042,
-                0.038, 0.0355, 0.0345, 0.0345, 0.0348, 0.035
+                0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038,
+                0.035, 0.034, 0.034, 0.036, 0.045
               ]
             }
           }
@@ -177,27 +322,27 @@
       "terms": [
         {
           "id": "profile",
+          "kind": "atLeast",
           "quantity": "mesh.profile",
           "object": "jar",
           "profile": [
-            0.05, 0.062, 0.072, 0.0755, 0.0762, 0.0745, 0.0695, 0.0625, 0.055, 0.048, 0.042, 0.038,
-            0.0355, 0.0345, 0.0345, 0.0348, 0.035
+            0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038, 0.035,
+            0.034, 0.034, 0.036, 0.045
           ],
-          "weight": 0.7,
+          "max": 0.004,
           "zero": 0.03,
-          "hard": true,
-          "kind": "atLeast",
-          "max": 0.004
+          "weight": 0.7,
+          "hard": true
         },
         {
           "id": "dimensions",
+          "kind": "atLeast",
           "quantity": "mesh.dimensions",
           "object": "jar",
-          "dimensions": [0.15, 0.15, 0.18],
-          "weight": 0.3,
+          "dimensions": [0.18, 0.18, 0.2],
+          "max": 0.005,
           "zero": 0.02,
-          "kind": "atLeast",
-          "max": 0.005
+          "weight": 0.3
         }
       ],
       "expect": {
@@ -205,31 +350,31 @@
       }
     },
     {
-      "id": "jar-fail-flat",
+      "id": "jar-fail-straight",
       "exercise": "陶罐",
       "variant": "fail",
-      "why": "只把圆柱缩放了一下，没有环切收腰：整段半径都偏大，剖面最差点在罐肚下方。",
+      "why": "只把起始圆柱缩放到外径，没有环切收腰：整段半径偏大、罐肚位置也不对。",
       "bounds": {
         "jar": {
           "bounds": {
-            "halfExtents": [0.075, 0.075, 0.09]
+            "halfExtents": [0.09, 0.09, 0.1]
           }
         }
       },
       "snapshot": {
         "objects": {
           "jar": {
-            "location": [0, 0, 0.09],
+            "location": [0, 0, 0.1],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.15, 0.15, 0.18],
+            "dimensions": [0.18, 0.18, 0.2],
             "mesh": {
-              "vertexCount": 64,
-              "faceCount": 126,
+              "vertexCount": 66,
+              "faceCount": 128,
               "bevelled": false,
               "profile": [
-                0.074, 0.074, 0.074, 0.074, 0.074, 0.074, 0.074, 0.074, 0.074, 0.074, 0.074, 0.074,
-                0.074, 0.074, 0.074, 0.074, 0.074
+                0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09,
+                0.09, 0.09, 0.09
               ]
             }
           }
@@ -238,27 +383,27 @@
       "terms": [
         {
           "id": "profile",
+          "kind": "atLeast",
           "quantity": "mesh.profile",
           "object": "jar",
           "profile": [
-            0.05, 0.062, 0.072, 0.0755, 0.0762, 0.0745, 0.0695, 0.0625, 0.055, 0.048, 0.042, 0.038,
-            0.0355, 0.0345, 0.0345, 0.0348, 0.035
+            0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038, 0.035,
+            0.034, 0.034, 0.036, 0.045
           ],
-          "weight": 0.7,
+          "max": 0.004,
           "zero": 0.03,
-          "hard": true,
-          "kind": "atLeast",
-          "max": 0.004
+          "weight": 0.7,
+          "hard": true
         },
         {
           "id": "dimensions",
+          "kind": "atLeast",
           "quantity": "mesh.dimensions",
           "object": "jar",
-          "dimensions": [0.15, 0.15, 0.18],
-          "weight": 0.3,
+          "dimensions": [0.18, 0.18, 0.2],
+          "max": 0.005,
           "zero": 0.02,
-          "kind": "atLeast",
-          "max": 0.005
+          "weight": 0.3
         }
       ],
       "expect": {
@@ -270,11 +415,11 @@
       "id": "book-pass",
       "exercise": "一本书",
       "variant": "pass",
-      "why": "比例对（0.22 × 0.16 × 0.03），书脊一侧倒过角。",
+      "why": "宽 0.16、长 0.22、厚 0.03；倒角只表示有倒角，书脊由视角图确认。",
       "bounds": {
         "book": {
           "bounds": {
-            "halfExtents": [0.11, 0.08, 0.015]
+            "halfExtents": [0.08, 0.11, 0.015]
           }
         }
       },
@@ -284,14 +429,14 @@
             "location": [0, 0, 0.015],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.22, 0.16, 0.03],
+            "dimensions": [0.16, 0.22, 0.03],
             "mesh": {
               "vertexCount": 26,
               "faceCount": 24,
               "bevelled": true,
               "profile": [
-                0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11,
-                0.11, 0.11, 0.11
+                0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08,
+                0.08, 0.08, 0.08
               ]
             }
           }
@@ -300,23 +445,23 @@
       "terms": [
         {
           "id": "dimensions",
+          "kind": "atLeast",
           "quantity": "mesh.dimensions",
           "object": "book",
-          "dimensions": [0.22, 0.16, 0.03],
-          "weight": 0.6,
+          "dimensions": [0.16, 0.22, 0.03],
+          "max": 0.005,
           "zero": 0.02,
-          "hard": true,
-          "kind": "atLeast",
-          "max": 0.005
+          "weight": 0.6,
+          "hard": true
         },
         {
           "id": "bevelled",
+          "kind": "atLeast",
           "quantity": "mesh.bevelled",
           "object": "book",
-          "weight": 0.4,
+          "min": 1,
           "zero": 0.5,
-          "kind": "atLeast",
-          "min": 1
+          "weight": 0.4
         }
       ],
       "expect": {
@@ -327,11 +472,11 @@
       "id": "book-fail-thick",
       "exercise": "一本书",
       "variant": "fail",
-      "why": "厚度没压到位、也没倒角：倒角项直接归零是主导错误，尺寸项偏 0.02 米跟着掉。",
+      "why": "厚度 0.05 没压到 0.03，也没倒角：倒角项归零是主导错误，尺寸项跟着掉。",
       "bounds": {
         "book": {
           "bounds": {
-            "halfExtents": [0.11, 0.08, 0.025]
+            "halfExtents": [0.08, 0.11, 0.025]
           }
         }
       },
@@ -341,14 +486,14 @@
             "location": [0, 0, 0.025],
             "rotationQuaternion": [1, 0, 0, 0],
             "scale": [1, 1, 1],
-            "dimensions": [0.22, 0.16, 0.05],
+            "dimensions": [0.16, 0.22, 0.05],
             "mesh": {
               "vertexCount": 8,
               "faceCount": 6,
               "bevelled": false,
               "profile": [
-                0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11, 0.11,
-                0.11, 0.11, 0.11
+                0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08,
+                0.08, 0.08, 0.08
               ]
             }
           }
@@ -357,23 +502,23 @@
       "terms": [
         {
           "id": "dimensions",
+          "kind": "atLeast",
           "quantity": "mesh.dimensions",
           "object": "book",
-          "dimensions": [0.22, 0.16, 0.03],
-          "weight": 0.6,
+          "dimensions": [0.16, 0.22, 0.03],
+          "max": 0.005,
           "zero": 0.02,
-          "hard": true,
-          "kind": "atLeast",
-          "max": 0.005
+          "weight": 0.6,
+          "hard": true
         },
         {
           "id": "bevelled",
+          "kind": "atLeast",
           "quantity": "mesh.bevelled",
           "object": "book",
-          "weight": 0.4,
+          "min": 1,
           "zero": 0.5,
-          "kind": "atLeast",
-          "min": 1
+          "weight": 0.4
         }
       ],
       "expect": {

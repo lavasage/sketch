@@ -1,0 +1,254 @@
+{
+  "version": "0.3",
+  "task": "SKETCH-P0-55",
+  "status": "proposal",
+  "about": "结构三关的正式配置字段与配分建议，交 Leader 审定后进课程。判分项与容差已用 structure-samples-v0.3.json 的八条正反样例回归（verdict ok），尺寸取 structure-calibration.md 的起点。模板 id、角色命名与关卡入口由 Leader 定，这里只给可测数据与步骤口径。",
+  "unit": "structure",
+  "upstream": {
+    "source": "最近一份通过并归档的构图作业，独立副本，保留原静物与原作业",
+    "carry": "从上一关已归档的结构状态接续；重做一关从该关起点建立副本",
+    "missing": "没有可用作品时提示先完成构图，或由教师启用明确标注的预置演练入口；预置不伪装成学生作品"
+  },
+  "constraints": {
+    "units": "场景长度用米，面向学生显示厘米",
+    "frame": "台面内缩 0.02 m、台面高 0.8 m，新增件整物入框",
+    "newRoles": "当关新增角色以稳定标识从起点区分，原有方体、圆柱或书不得代替本关新建件",
+    "ledger": "能力账本只记录实际读到的操作，缺少可区分读数时保留观察证据"
+  },
+  "levels": [
+    {
+      "id": "structure-01-lamp-frame",
+      "index": 1,
+      "title": "台灯的骨架",
+      "goal": "用立方体底座加圆柱灯杆，杆底坐在座顶正中，比例接近参考图。",
+      "start": {
+        "newRoles": ["base", "rod"],
+        "sizes": {
+          "base": { "dimensions": [0.14, 0.14, 0.03] },
+          "rod": { "dimensions": [0.03, 0.03, 0.2] }
+        },
+        "placement": "台面空区，整物入框；世界坐标按当次台面相对位置换算"
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["rod", "base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.4,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["rod", "base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.3,
+          "label": "杆高与直径比"
+        }
+      ],
+      "steps": [
+        {
+          "object": "base",
+          "action": "加立方体并缩放到 0.14 × 0.14 × 0.03",
+          "evidence": "read_scene 的 dimensions",
+          "hint": "底座要平放，厚度 3 厘米。"
+        },
+        {
+          "object": "rod",
+          "action": "加圆柱，直径 0.03、高 0.20",
+          "evidence": "dimensions + object.proportion",
+          "hint": "杆太粗会让比例跑偏，先量直径再定高度。"
+        },
+        {
+          "object": "rod",
+          "action": "把杆底移到座顶、水平对齐",
+          "evidence": "pair.contact + pair.axisAligned",
+          "hint": "接缝错开或偏离中心都过不了，先用顶视图对中心。"
+        }
+      ],
+      "views": ["top", "side"],
+      "imageOnly": ["穿插：判分读不到有符号距离，穿进底座时只提示接缝错开，需顶视／侧视图证"],
+      "failures": {
+        "contact": "杆和底座之间有缝，先接实。",
+        "axis": "杆偏出了底座中心，从顶视图把它对回中间。",
+        "proportion": "杆的高度和直径比不对，参照参考图改长度或直径。"
+      },
+      "hints": [
+        {
+          "afterSec": 30,
+          "text": "先把底座放平，再把杆的底面贴到座顶：底部对齐后水平位置才好调。"
+        },
+        { "afterSec": 60, "text": "顶视图最能看出偏心：从正上方看，杆应落在底座正中央。" }
+      ]
+    },
+    {
+      "id": "structure-02-jar",
+      "index": 2,
+      "title": "陶罐",
+      "goal": "从圆柱开始，用环切加两圈边，缩放出罐肚和收口，顶面内插再向下挤出成罐口。",
+      "start": {
+        "newRoles": ["jar"],
+        "sizes": {
+          "jar": { "start": [0.12, 0.12, 0.2], "target": [0.18, 0.18, 0.2] }
+        },
+        "placement": "台面空区，整物入框"
+      },
+      "terms": [
+        {
+          "id": "profile",
+          "kind": "atLeast",
+          "quantity": "mesh.profile",
+          "object": "jar",
+          "profile": [
+            0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038, 0.035,
+            0.034, 0.034, 0.036, 0.045
+          ],
+          "max": 0.004,
+          "zero": 0.03,
+          "weight": 0.7,
+          "hard": true,
+          "label": "剖面与参考罐一致"
+        },
+        {
+          "id": "dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "jar",
+          "dimensions": [0.18, 0.18, 0.2],
+          "max": 0.005,
+          "zero": 0.02,
+          "weight": 0.3,
+          "label": "最大外径与总高"
+        }
+      ],
+      "steps": [
+        {
+          "object": "jar",
+          "action": "从直径 0.12、高 0.20 的圆柱起步",
+          "evidence": "dimensions",
+          "hint": "起始件已经是圆柱，只改形状，不要换对象。"
+        },
+        {
+          "object": "jar",
+          "action": "环切两圈边，缩放做出罐肚与收口",
+          "evidence": "mesh.profile 的 17 个半径",
+          "hint": "罐肚最宽处靠下，口部要收，别做成直筒。"
+        },
+        {
+          "object": "jar",
+          "action": "顶面内插约 0.01，再向下挤出约 0.04 成罐口",
+          "evidence": "three-quarter 视角图",
+          "hint": "口腔凹入看不出来，内插后往罐内挤。"
+        }
+      ],
+      "views": ["three-quarter", "front"],
+      "imageOnly": [
+        "口腔凹入与口沿内插深度读不到，需 three-quarter 视角图；外形合格的实心罐要显示「口腔尚待查看」"
+      ],
+      "failures": {
+        "profile": "罐肚位置或收口不是参考的曲线，按剖面幽灵对齐最宽处与口部半径。",
+        "dimensions": "最大外径或总高不对，先定最宽处再收口。"
+      },
+      "hints": [
+        { "afterSec": 40, "text": "先加两圈环切：一圈决定罐肚最宽处，一圈决定收口。" },
+        { "afterSec": 80, "text": "顶面内插后要向罐内挤出，口沿才有一圈厚度。" }
+      ]
+    },
+    {
+      "id": "structure-03-book",
+      "index": 3,
+      "title": "一本书",
+      "goal": "立方体缩放成书的比例，书脊一侧倒角，封面内插再挤出一点做出封皮厚度。",
+      "start": {
+        "newRoles": ["book"],
+        "sizes": {
+          "book": { "dimensions": [0.16, 0.22, 0.03] }
+        },
+        "placement": "台面空区，整物入框"
+      },
+      "terms": [
+        {
+          "id": "dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "book",
+          "dimensions": [0.16, 0.22, 0.03],
+          "max": 0.005,
+          "zero": 0.02,
+          "weight": 0.6,
+          "hard": true,
+          "label": "宽、长、厚逐轴对上"
+        },
+        {
+          "id": "bevelled",
+          "kind": "atLeast",
+          "quantity": "mesh.bevelled",
+          "object": "book",
+          "min": 1,
+          "zero": 0.5,
+          "weight": 0.4,
+          "label": "有倒角（仅初筛）"
+        }
+      ],
+      "steps": [
+        {
+          "object": "book",
+          "action": "立方体缩放到 0.16 × 0.22 × 0.03",
+          "evidence": "dimensions 逐轴",
+          "hint": "厚度 3 厘米，先压薄再改宽长。"
+        },
+        {
+          "object": "book",
+          "action": "书脊一侧倒角",
+          "evidence": "mesh.bevelled + side 视角图",
+          "hint": "倒角要倒在书脊那条边上，不是随便一条。"
+        },
+        {
+          "object": "book",
+          "action": "封面内插再挤出一点，做出封皮阶差",
+          "evidence": "three-quarter 视角图",
+          "hint": "封皮比书芯略大，阶差才看得出来。"
+        }
+      ],
+      "views": ["side", "three-quarter"],
+      "imageOnly": [
+        "mesh.bevelled 判不出倒在哪条边：错边倒角不得给出「书脊正确」，需 side 视角图；封面阶差同样靠图证"
+      ],
+      "failures": {
+        "dimensions": "宽、长或厚有一轴不对，按厘米逐个核。",
+        "bevelled": "还没有倒角，先把书脊那条边倒出来；倒角是否在书脊上要看侧视图。"
+      },
+      "hints": [
+        { "afterSec": 35, "text": "先把厚度压到 3 厘米，再调宽长，比例容易对。" },
+        { "afterSec": 75, "text": "倒角用 Ctrl+B，只选书脊那条边，别一次倒整圈。" }
+      ]
+    }
+  ],
+  "evidence": {
+    "views": "render_asset_views.py 的 front／side／three-quarter 口径复用，渲素材与渲样件同一套相机方向",
+    "compare": "练习前后各存一份快照与视角图；作业重开、关间接续、上游作业摘要一并比对"
+  },
+  "openQuestions": [
+    "三关的模板 id、关卡入口与关卡在 courseSource 中的位置（Leader 定）",
+    "台灯底座与杆是否合并成一个对象提交（影响 pair.* 的 of 取值）",
+    "封皮阶差是否需要新的读回字段；现有 mesh 读回只有计数、17 个半径与倒角布尔"
+  ]
+}
