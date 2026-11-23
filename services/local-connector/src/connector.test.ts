@@ -141,6 +141,7 @@ async function harness(options?: {
   withCompositionTemplate?: boolean;
   /** 画室副本：连接器启动时扫模板目录，临时写的文件不算，必须在 open 之前就位。 */
   withRoomTemplates?: boolean;
+  withStructureTemplates?: boolean;
   /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
   profile?: string;
   withUpdates?: boolean;
@@ -162,6 +163,11 @@ async function harness(options?: {
   }
   if (options?.withCompositionTemplate === true) {
     await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
+  }
+  if (options?.withStructureTemplates === true) {
+    for (const key of ["structure-01-lamp-frame", "structure-02-jar", "structure-03-book"]) {
+      await writeFile(join(templatesDir, `${key}.blend`), `模板 ${key}`, "utf8");
+    }
   }
   if (options?.withRoomTemplates === true) {
     await writeFile(join(templatesDir, "studio-room-shadow-tile.blend"), "画室光影台", "utf8");
@@ -3096,6 +3102,48 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       })),
     );
     expect(await readFile(String(source["path"]), "utf8")).toBe(commandId);
+  });
+
+  it("结构单元第 2 关接着第 1 关的副本练，角色表换成本关的", async () => {
+    const test = await harness({ withStructureTemplates: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.12");
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }),
+    );
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const first = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "structure-01-lamp-frame",
+    });
+    expect(first.status).toBe(200);
+    const firstId = String(first.body["attemptId"]);
+    // 第一关学生做出来的东西：直接写进副本，模拟他保存过的状态。
+    await writeFile(join(test.dataDir, "attempts", firstId, "exercise.blend"), "学生做好的台灯");
+
+    const second = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "structure-02-jar",
+    });
+    expect(second.status).toBe(200);
+    const secondId = String(second.body["attemptId"]);
+    expect(secondId).not.toBe(firstId);
+
+    const carried = await readFile(
+      join(test.dataDir, "attempts", secondId, "exercise.blend"),
+      "utf8",
+    );
+    expect(carried).toBe("学生做好的台灯");
+    const setup = JSON.parse(
+      await readFile(join(test.dataDir, "attempts", secondId, "setup.json"), "utf8"),
+    ) as { objects: { role: string }[] };
+    expect(setup.objects.map((item) => item.role)).toEqual(["jar"]);
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {

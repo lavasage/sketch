@@ -6,6 +6,7 @@ Blender 的 `bpy` 只能在主线程碰，所以线程只负责搬数据：
 """
 
 import datetime
+import os
 import queue
 import threading
 import time
@@ -129,6 +130,11 @@ def _open_exercise(command):
                 message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
             )
         bpy.ops.wm.open_mainfile(filepath=target)
+    # 结构单元第 2、3 关从上关副本接续：角色表随练习附一份 setup.json，读到就换上。
+    setup_file = os.path.join(os.path.dirname(target), "setup.json")
+    if os.path.isfile(setup_file):
+        with open(setup_file, encoding="utf-8") as handle:
+            bpy.context.scene["sketch_setup"] = handle.read()
     goal_ghost.clear()
     if command.get("lessonId"):
         roles.activate_composition_lesson(command["lessonId"])

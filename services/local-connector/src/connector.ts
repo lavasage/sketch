@@ -121,6 +121,11 @@ const shadowWorkSlot = "studio-room-shadow-tile-composition";
 const roomWalkTemplate = "studio-room-walk-around";
 // 结构单元的静物台：与画室同一套场景，只差台面上的东西。
 const structureRoomTemplate = "studio-room-structure";
+// 结构单元按顺序练：第 2 关接第 1 关的副本，第 3 关接第 2 关；副本里的东西原样带下去。
+const structureChain: Record<string, string> = {
+  "structure-02-jar": "structure-01-lamp-frame",
+  "structure-03-book": "structure-02-jar",
+};
 const studioRoomSample = "p048-composition-sample";
 
 type UnitName = "light" | "studio" | "composition";
@@ -135,7 +140,12 @@ type UnitName = "light" | "studio" | "composition";
  *
  * 明暗三关仍共用第一关的副本与槽：省略 `lessonId` 的 v0.1 老入口行为一字不差。
  */
-const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: string }> = {
+const lessonTemplates: Record<
+  string,
+  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[] } }
+> = {
+  // 结构单元：第 2、3 关接着上一关的副本练，别每次从空台面重来。
+
   [PLACE]: { template: COMPOSITION_ROOM, unit: "composition", slot: COMPOSITION_ROOM },
   "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light", slot: shadowTileTemplate },
   "light-02-rembrandt-key": {
@@ -170,13 +180,30 @@ const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: 
   },
   // 结构三关（P0-55 标定）。单元字段暂按 studio 记，等课程配置落 structure 单元再改。
   // 每关一份模板：sketch_setup 要写本关的角色与目标位置，插件按它给新增件分配角色。
+  // 第 2、3 关从上一关已归档的副本接续（见 structureChain），setup 由 setup 字段重写。
   "structure-01-lamp-frame": {
     template: "structure-01-lamp-frame",
     unit: "studio",
     slot: "structure-01-lamp-frame",
+    setup: {
+      objects: [
+        { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
+        { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
+      ],
+    },
   },
-  "structure-02-jar": { template: "structure-02-jar", unit: "studio", slot: "structure-02-jar" },
-  "structure-03-book": { template: "structure-03-book", unit: "studio", slot: "structure-03-book" },
+  "structure-02-jar": {
+    template: "structure-02-jar",
+    unit: "studio",
+    slot: "structure-02-jar",
+    setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0, -0.12, 0.1] }] },
+  },
+  "structure-03-book": {
+    template: "structure-03-book",
+    unit: "studio",
+    slot: "structure-03-book",
+    setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
+  },
 };
 
 export interface ConnectorHooks {
@@ -1849,7 +1876,20 @@ export class Connector {
 
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
-    const exercise = await this.copyTemplate(attemptId, lesson.templateKey);
+    const carryLesson = lesson.lessonId === null ? undefined : structureChain[lesson.lessonId];
+    const carryAttempt = carryLesson === undefined ? null : this.attemptForSlot(carryLesson);
+    const carryPath =
+      carryAttempt !== null && existsSync(carryAttempt.exercisePath)
+        ? carryAttempt.exercisePath
+        : null;
+    const exercise =
+      carryPath === null
+        ? await this.copyTemplate(attemptId, lesson.templateKey)
+        : await this.copyExercise(attemptId, carryPath);
+    if (carryPath !== null && lesson.setup !== undefined) {
+      // 副本是上一关的，角色表要换成本关的：插件开练时读这份 sidecar。
+      await writeFile(join(dirname(exercise.path), "setup.json"), JSON.stringify(lesson.setup));
+    }
     const seed = lesson.slot === shadowWorkSlot ? this.compositionSeed() : null;
     let compositionSource: CompositionSource | undefined;
     if (seed) {
@@ -1909,6 +1949,7 @@ export class Connector {
     templateKey: string;
     slot: string;
     lessonId: string | null;
+    setup?: { objects: unknown[] };
   } {
     if (raw === undefined || raw === null) {
       return {
@@ -1939,7 +1980,12 @@ export class Connector {
         lessonId: raw,
       };
     }
-    return { templateKey: entry.template, slot: entry.slot, lessonId: raw };
+    return {
+      templateKey: entry.template,
+      slot: entry.slot,
+      lessonId: raw,
+      ...(entry.setup === undefined ? {} : { setup: entry.setup }),
+    };
   }
 
   private shadowSlot(): string {
@@ -1994,6 +2040,21 @@ export class Connector {
     if (info === null || !info.isFile()) {
       fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");
     }
+    const domain = join(this.options.dataDir, "attempts", attemptId);
+    await mkdir(domain, { recursive: true });
+    const target = join(domain, "exercise.blend");
+    await copyFile(source, target);
+    const digest = createHash("sha256")
+      .update(await readFile(target))
+      .digest("hex");
+    return { path: target, digest };
+  }
+
+  /** 从上一关的副本开练：拷一份，摘要照算，模板目录保持只读。 */
+  private async copyExercise(
+    attemptId: string,
+    source: string,
+  ): Promise<{ path: string; digest: string }> {
     const domain = join(this.options.dataDir, "attempts", attemptId);
     await mkdir(domain, { recursive: true });
     const target = join(domain, "exercise.blend");
