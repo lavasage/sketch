@@ -197,9 +197,9 @@
           "slide": 10,
           "images": ["composition-small.jpg", "composition-fit.jpg", "composition-full.jpg"],
           "prompt": "同一组静物取了三次景。三张里，哪一张主体四周留下的空白最多？",
-          "options": ["主体很小", "主体约占一半", "主体顶到纸边"],
+          "options": ["主体很小", "主体约占四成", "主体顶到纸边"],
           "answer": 0,
-          "explain": "主体越小，四周的空白越多，画面越显得空旷；主体越大，越显得饱满。三种取法没有对错，各自给人不同的感觉。接下来看两幅名作怎样处理留白，再到 Blender 里按你自己的意图取景。",
+          "explain": "第一张主体最小，四周的空白最多，画面显得空旷；第三张主体最大，显得饱满。三种取法没有对错，各自给人不同的感觉。接下来看两幅名作怎样处理留白，再到 Blender 里按你自己的意图取景。",
           "assets": "三张图由 P0-33 用统一静物渲染。"
         },
         "do": [
@@ -218,7 +218,7 @@
         ],
         "compare": {
           "mine": "camera-frame",
-          "prompt": "你的画面与课件第 10 页并排：你想要的是哪种感觉？主体大小、位置和四周留白，有没有做到你想要的那样？",
+          "prompt": "你的画面与右侧参考画作并排：你想要的是哪种感觉？主体大小、位置和四周留白，有没有做到你想要的那样？",
           "references": [
             {
               "slide": 10,
@@ -241,7 +241,65 @@
       "minutes": 20,
       "question": "一点、两点、三点透视从何而来？",
       "advancesTo": null,
-      "plannedSkills": ["transform.rotate", "transform.move.axisY", "view.perspective"]
+      "plannedSkills": ["transform.rotate", "transform.move.axisY", "view.perspective"],
+      "steps": {
+        "read": [
+          {
+            "slide": 8,
+            "image": "image21.png",
+            "title": "一点透视",
+            "points": [
+              "正对着一个方盒看，沿纵深方向伸出去的一组平行边，在画面里朝同一个点收拢，这个点叫消失点。",
+              "消失点落在和眼睛一样高的那条水平线上，这条线叫视平线。"
+            ],
+            "review": "课程补写，待授课教师确认。"
+          },
+          {
+            "slide": 8,
+            "image": "image22.png",
+            "title": "两点透视",
+            "points": [
+              "从方盒的一个角看过去，左右两组水平边分别朝两个消失点收拢。",
+              "两个消失点都在视平线上，竖直的边仍然保持竖直。"
+            ],
+            "review": "课程补写，待授课教师确认。"
+          },
+          {
+            "slide": 9,
+            "image": "image23.png",
+            "title": "三点透视",
+            "points": ["抬头或低头看高大的物体时，竖直的边也开始收拢，出现第三个消失点。"],
+            "review": "课程补写，待授课教师确认。"
+          }
+        ],
+        "look": {
+          "slide": 8,
+          "image": "image21.png",
+          "prompt": "这张图里，沿纵深方向伸出去的那组边，在画面里是什么样？",
+          "options": ["保持互相平行", "朝同一个点收拢", "向外散开"],
+          "answer": 1,
+          "explain": "现实中平行的这组边，在画面里朝同一个点收拢，这个点就是消失点。接下来在 Blender 里自己摆一个方盒，转一转看三种透视。"
+        },
+        "do": [],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "把你的几张画面并排：哪一张只有一组边收拢，哪一张有两组，哪一张竖直的边也收拢了？",
+          "references": [
+            {
+              "slide": 8,
+              "image": "image21.png"
+            },
+            {
+              "slide": 9,
+              "image": "image23.png"
+            }
+          ]
+        },
+        "gain": {
+          "skills": ["transform.rotate", "view.perspective"],
+          "optionalSkills": ["transform.move.axisY"]
+        }
+      }
     },
     {
       "id": "structure",
@@ -328,7 +386,7 @@
         ],
         "compare": {
           "mine": "camera-frame",
-          "prompt": "你的画面摆在伦勃朗与丢勒之间：在你的画面里，亮面、暗面、明暗交界与投影各在哪里？",
+          "prompt": "把你的画面与右侧伦勃朗、丢勒画作并排对照：在你的画面里，亮面、暗面、明暗交界与投影各在哪里？",
           "references": [
             {
               "slide": 11,
@@ -360,7 +418,7 @@
       "phase": "B",
       "slides": [14],
       "minutes": 25,
-      "question": "同一束光下，石膏、陶瓷、金属、玻璃、布为什么看起来不一样？",
+      "question": "同一束光下，不同材质为什么看起来不一样？",
       "advancesTo": null,
       "plannedSkills": [
         "shading.material",
@@ -375,7 +433,45 @@
         "金属与非金属：金属反射环境，暗部里也会出现亮的倒影",
         "透明与半透明：玻璃、水的轮廓和透出的背景",
         "在素描里怎样用明暗区分质感，Blender 里怎样只改一个材质参数做对照"
-      ]
+      ],
+      "steps": {
+        "read": [
+          {
+            "slide": 14,
+            "image": "image32.jpeg",
+            "title": "从反射观察材质",
+            "points": [
+              "同一束光照在不同表面上，高光的大小和边缘软硬不同：光滑的表面高光小而清楚，粗糙的表面高光大而柔和。",
+              "看维梅尔画里的耳环和衣料：耳环的亮点集中、边缘清楚，衣料的亮部宽而柔和。",
+              "素描里区分质感，靠的是这些明暗差别，而不是颜色。"
+            ],
+            "review": "课程补写，待授课教师确认。"
+          }
+        ],
+        "look": {
+          "slide": 14,
+          "image": "image32.jpeg",
+          "prompt": "画里耳环和衣料上的亮部，哪一个更小、边缘更清楚？",
+          "options": ["耳环", "衣料", "差不多"],
+          "answer": 0,
+          "explain": "耳环表面光滑，亮点集中、边缘清楚；衣料表面粗糙，亮部宽而柔和。接下来在 Blender 里只改一个材质参数，亲手对照这种差别。"
+        },
+        "do": [],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "把对照前后的两张并排：只改了一个参数，高光、暗部和轮廓哪里变了？",
+          "references": [
+            {
+              "slide": 14,
+              "image": "image32.jpeg"
+            }
+          ]
+        },
+        "gain": {
+          "skills": ["shading.material", "material.assign", "material.roughness"],
+          "optionalSkills": ["material.metallic", "material.value"]
+        }
+      }
     },
     {
       "id": "space",
@@ -386,7 +482,52 @@
       "minutes": 20,
       "question": "前后关系与近实远虚怎样画出来？",
       "advancesTo": "space",
-      "plannedSkills": ["camera.dof"]
+      "plannedSkills": ["camera.dof"],
+      "steps": {
+        "read": [
+          {
+            "slide": 6,
+            "image": "still-life-space.jpg",
+            "title": "素描的三要素",
+            "points": [
+              "课件把素描的要素归成空间、结构、明暗：空间交代远近，结构说明形体怎样组成，明暗揭示受光和体积。"
+            ]
+          },
+          {
+            "slide": 7,
+            "image": "image18.jpeg",
+            "title": "画面里的空间",
+            "points": [
+              "一个形体挡住另一个形体的一段轮廓，前后关系就清楚了，这叫遮挡。",
+              "离得近的物体轮廓更清楚、明暗对比更强，远的物体更弱，这叫近实远虚。"
+            ],
+            "review": "课程补写，待授课教师确认。"
+          }
+        ],
+        "look": {
+          "slide": 7,
+          "image": "image18.jpeg",
+          "prompt": "画面里离我们近的形体和远的形体，哪一个的轮廓更清楚？",
+          "options": ["近处的更清楚", "远处的更清楚", "一样清楚"],
+          "answer": 0,
+          "explain": "近处的轮廓更清楚、对比更强，远处的更弱，这就是近实远虚。接下来在静物台上摆出前、中、后三层，再用遮挡和景深去做。"
+        },
+        "do": [],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "把你的画面并排：前中后三层，哪一处边线最能让人读出前后？",
+          "references": [
+            {
+              "slide": 7,
+              "image": "image18.jpeg"
+            }
+          ]
+        },
+        "gain": {
+          "skills": ["object.duplicate", "transform.move.axisY", "camera.dof"],
+          "optionalSkills": []
+        }
+      }
     },
     {
       "id": "creation",

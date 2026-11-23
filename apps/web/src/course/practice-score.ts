@@ -15,6 +15,8 @@ export type SetupItem = {
   target?: number | string;
   delta?: number | null;
   ok: boolean;
+  /** 快照里有同名物体，但没有按基本体绑上这个角色。 */
+  standIn?: boolean;
 };
 
 export type SetupReport = { passed: boolean; items: SetupItem[] };
@@ -31,6 +33,8 @@ export type ScoredTerm = {
   advice?: string;
   label?: string;
   reasons?: AdjustIssue[];
+  /** 距离类判分：超出及格带的厘米数。 */
+  deltaCm?: number;
 };
 
 export type ScoreReport = {
@@ -86,12 +90,28 @@ export type GuideLevel = {
     skills?: string[];
     setupRoles?: string[];
     setupFields?: string[];
+    /** 这一步只核对这些判分项（结构单元等无摆放参数的关）；缺省核对整关。 */
+    terms?: string[];
     ghost?: boolean;
     hint?: string;
     done?: string;
+    /** 看图核对的一步：不记通过，也不挡住其余步骤的整关结果。 */
+    imageCheck?: boolean;
+    /** 这一步另外要学生看见的一句，例如书脊不在这里判。 */
+    pendingNote?: string;
   }>;
+  /** 整关判分之外、必须留在页面上的看图句。 */
+  imageNotes?: string[];
+  /** 没有关卡模板时，给相对坐标判分一个空场景，避免读包围盒抛错。 */
+  scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
   scoring?: {
-    terms?: Array<{ id: string; label?: string; advice?: { low?: string; high?: string } }>;
+    terms?: Array<{
+      id: string;
+      label?: string;
+      advice?: { low?: string; high?: string };
+      /** 只能看图核验的项（如陶罐口腔、书脊倒角）：网页标「待图证」，不当作通过。 */
+      imageOnly?: boolean;
+    }>;
   };
 };
 
@@ -197,6 +217,9 @@ export function setupGap(item: SetupItem, label: string): string | undefined {
   if (item.ok) return undefined;
   const name = label || item.role;
   if (item.field === "primitive") {
+    if (item.standIn || item.value === "unknown") {
+      return `看到了${name}，但网格不是基本${name}`;
+    }
     return item.value == null ? `还没有${name}` : `${name}的类型不对`;
   }
   const field = FIELD_NAME[item.field] ?? item.field;
@@ -260,6 +283,41 @@ function readSaved(key: string): SavedIntent | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** 过关句跟着所选意图，不用关卡里那句固定反馈。 */
+export function intentResultLine(
+  level: GuideLevel,
+  passed: boolean,
+  intentIds: readonly string[],
+): string | undefined {
+  const chosen = intentIds
+    .map((id) => findIntent(level.intents, id))
+    .filter((option): option is IntentOption => Boolean(option));
+  if (chosen.length === 0) return undefined;
+  const names = chosen.map((option) => option.label).join("、");
+  const detail = chosen
+    .map((option) => option.description)
+    .filter((line): line is string => Boolean(line))
+    .join("；");
+  if (passed)
+    return detail ? `按你选的「${names}」过了：${detail}。` : `按你选的「${names}」过了。`;
+  return detail
+    ? `你选的是「${names}」，还没做到：${detail}。`
+    : `你选的是「${names}」，还没做到。`;
+}
+
+/** 这一项被所选意图改过目标时，用那个选项的说明，不用关卡上的固定标签。 */
+export function intentTermLabel(
+  level: GuideLevel,
+  termId: string,
+  intentIds: readonly string[],
+): string | undefined {
+  for (const id of intentIds) {
+    const option = findIntent(level.intents, id);
+    if (option?.overrides?.[termId] && option.description) return option.description;
+  }
+  return undefined;
 }
 
 export function readLevelIntent(levelId: string): SavedIntent | undefined {

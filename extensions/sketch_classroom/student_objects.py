@@ -18,6 +18,24 @@ PRIMITIVE_TOPOLOGY = {
     33: ("cone", {3: 32, 32: 1}),
 }
 
+# 名字和标准拓扑都算数。默认中文名优先，英文名作补充。
+NAME_HINTS = (
+    ("立方体", "cube"),
+    ("cube", "cube"),
+    ("球体", "uv_sphere"),
+    ("sphere", "uv_sphere"),
+    ("圆柱", "cylinder"),
+    ("cylinder", "cylinder"),
+    ("圆锥", "cone"),
+    ("cone", "cone"),
+)
+def primitive_from_name(name):
+    lowered = str(name).casefold()
+    for hint, primitive in NAME_HINTS:
+        if hint.casefold() in lowered:
+            return primitive
+    return None
+
 
 def template_objects(scene):
     members = scene.get(ROOM_OBJECTS_ATTR)
@@ -178,15 +196,26 @@ def added_objects(scene, included, excluded):
             continue
         compatible = [
             obj for obj, primitive in candidates.items()
-            if obj in remaining and primitive == requirement["primitive"] and primitive != "unknown"
+            if obj in remaining and (
+                primitive == requirement["primitive"]
+                or (
+                    primitive == "unknown"
+                    and primitive_from_name(obj.name) == requirement["primitive"]
+                )
+            )
         ]
         if not compatible:
             continue
         tagged = [obj for obj in compatible if obj.get(ROLE_ATTR) == role]
         target = requirement["location"]
-        bound = min(tagged or compatible, key=lambda obj: (
-            math.dist(obj.matrix_world.translation, target), obj.name
-        ))
+        wanted = requirement["primitive"]
+
+        def rank(obj):
+            # 名字对上的优先于只是拓扑碰巧相同的方盒。
+            named = 0 if primitive_from_name(obj.name) == wanted else 1
+            return (named, math.dist(obj.matrix_world.translation, target), obj.name)
+
+        bound = min(tagged or compatible, key=rank)
         assigned[bound] = role
         remaining.remove(bound)
 

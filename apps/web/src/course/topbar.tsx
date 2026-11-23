@@ -1,42 +1,120 @@
+import { useEffect, useState, type ReactNode } from "react";
 import { courseTitle } from "./course-data";
 
 const topbarRoot = "/blender-lessons/topbar";
 
+type TopbarConnectionState = "checking" | "connected" | "disconnected";
+
 /**
- * 顶栏图标入口：设计预览的画架+立方体＝回工作室，视口+红插头＝准备 Blender。
- * 视觉图形 28px，点击区至少 44×44px；读屏名固定，hover 与键盘 focus 都出提示。
- * 链接沿用现有 #/ 与 #prepare，不做新的路由。
+ * 顶栏轻量连接探测：读取本机连接器状态，只用于展示「已连接／未连接」小点，
+ * 失败静默降级为未连接，绝不阻断页面渲染或弹出报错。
+ */
+function useTopbarConnection(): TopbarConnectionState {
+  const [state, setState] = useState<TopbarConnectionState>("checking");
+
+  useEffect(() => {
+    let active = true;
+
+    async function probe() {
+      try {
+        const response = await fetch("/local-blender/v1/status", {
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: AbortSignal.timeout(2500),
+        });
+        if (!response.ok) {
+          if (active) setState("disconnected");
+          return;
+        }
+        const data = (await response.json()) as {
+          extension?: { connected?: boolean; selectedWindow?: unknown };
+          connected?: boolean;
+        };
+        const connected = Boolean(data.extension?.connected ?? data.connected);
+        if (active) setState(connected ? "connected" : "disconnected");
+      } catch {
+        if (active) setState("disconnected");
+      }
+    }
+
+    void probe();
+    const onFocus = () => void probe();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
+  return state;
+}
+
+/** 线稿左箭头：1.5px 圆头笔触，替代字符箭头。 */
+function BackArrowIcon() {
+  return (
+    <svg
+      className="topbar-arrow-svg"
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M10.5 3.2L5.5 8L10.5 12.8"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * 左侧「返回画室」入口：细线稿左箭头 + 画架图标 + 简明文字，点击区高度不小于 44px。
  */
 function StudioLink() {
   return (
-    <a
-      className="topbar-icon-link topbar-studio"
-      href="#/"
-      aria-label="返回素描工作室"
-      data-tip="返回素描工作室"
-    >
-      <span className="topbar-back-arrow" aria-hidden="true">
-        ←
-      </span>
-      <img src={`${topbarRoot}/studio.png`} alt="" aria-hidden="true" width={28} height={28} />
+    <a className="topbar-action-link topbar-studio" href="#/" aria-label="返回素描工作室">
+      <BackArrowIcon />
+      <img src={`${topbarRoot}/studio.png`} alt="" aria-hidden="true" width={24} height={24} />
+      <span className="topbar-action-label">画室</span>
     </a>
   );
 }
 
+/**
+ * 右侧「准备 Blender」入口：线稿图标 + 素描圆点状态 + 简明状态词，一眼辨别连接情况。
+ */
 function SetupLink() {
+  const connection = useTopbarConnection();
+  const label =
+    connection === "connected"
+      ? "已连接"
+      : connection === "disconnected"
+        ? "未连接"
+        : "准备工具";
+  const tip =
+    connection === "connected"
+      ? "Blender 已连接 · 点击查看或切换窗口"
+      : "未连上本机 Blender · 点击进入准备工具";
   return (
     <a
-      className="topbar-icon-link topbar-setup"
+      className="topbar-action-link topbar-setup"
       href="#prepare"
-      aria-label="准备 Blender"
-      data-tip="准备 Blender"
+      data-conn={connection}
+      aria-label={`准备 Blender（${label}）`}
+      data-tip={tip}
     >
-      <img src={`${topbarRoot}/setup.png`} alt="" aria-hidden="true" width={28} height={28} />
+      <img src={`${topbarRoot}/setup.png`} alt="" aria-hidden="true" width={24} height={24} />
+      <span className="topbar-conn-dot" aria-hidden="true" />
+      <span className="topbar-action-label">{label}</span>
     </a>
   );
 }
 
-/** 首页：标题留在原位，右侧只放准备入口（首页本身就是工作室，无需回工作室）。 */
+/** 首页：标题留在原位，右侧放带状态文字的准备入口。 */
 export function CourseTopbarHome() {
   return (
     <header className="course-header">
@@ -48,14 +126,17 @@ export function CourseTopbarHome() {
   );
 }
 
-/** 课堂：左箭头+画架共用一个回工作室链接，视口+插头共用准备入口，分列两端。 */
-export function CourseTopbarUnit() {
+/** 课堂：三段式顶栏，左回画室、中平铺章节目录、右准备入口，对齐下方 1600px 版心。 */
+export function CourseTopbarUnit({ center }: { center?: ReactNode }) {
   return (
-    <header className="course-header">
-      <nav aria-label="课程导航" className="course-header-links">
+    <header className="course-header course-header-unit">
+      <div className="course-header-left">
         <StudioLink />
+      </div>
+      <div className="course-header-center">{center}</div>
+      <div className="course-header-right">
         <SetupLink />
-      </nav>
+      </div>
     </header>
   );
 }

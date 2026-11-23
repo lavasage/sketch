@@ -150,6 +150,8 @@ export type HomeworkEntry = {
   terms?: HomeworkTerm[] | null;
   /** 这次检查所选意图。一组是字符串，两组是左右、上下。旧作业没有。 */
   intentId?: string | string[];
+  /** P0-51 B：步骤卡的单步取证；连接器据此把它排除在「下一单元作品来源」之外。 */
+  stepId?: string;
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */
@@ -165,6 +167,8 @@ export function archiveHomework(
     stars: number;
     passed: boolean;
     terms?: HomeworkTerm[];
+    /** 单步检查带上步骤 ID；整关检查不带，用作承接来源。 */
+    stepId?: string;
   },
 ) {
   return requestLocal<HomeworkEntry>(`/attempts/${encodeURIComponent(attemptId)}/homework`, entry);

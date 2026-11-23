@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { scorePractice } from "./practice-score";
+import { structureLevels } from "./structure-levels";
+
+function added(role: string, tableLocation: number[], dimensions: number[]) {
+  return {
+    role,
+    name: role,
+    primitive: "cube",
+    location: [1, 1, 1],
+    tableLocation,
+    rotationDeg: [0, 0, 0],
+    dimensions,
+  };
+}
+
+describe("结构三关步骤卡", () => {
+  const levels = structureLevels();
+
+  it("台灯、陶罐、书按标定顺序出现，判分项来自正式配置", () => {
+    expect(levels.map((level) => level.id)).toEqual([
+      "structure-01-lamp-frame",
+      "structure-02-jar",
+      "structure-03-book",
+    ]);
+    expect(levels[0]?.scoring?.terms?.map((term) => term.id)).toEqual([
+      "contact",
+      "axis",
+      "proportion",
+      "base-dimensions",
+      "rod-dimensions",
+    ]);
+  });
+
+  it("台灯按接实、居中和尺寸判，陶罐口腔与书的阶差只看图", () => {
+    expect(levels[0]?.steps?.[0]?.terms).toEqual(["base-dimensions"]);
+    expect(levels[0]?.steps?.[2]?.terms).toEqual(["contact", "axis"]);
+    expect(levels[1]?.steps?.[3]?.imageCheck).toBe(true);
+    expect(levels[1]?.steps?.[3]?.pendingNote).toContain("口腔待看图确认");
+    expect(levels[2]?.steps?.[1]?.pendingNote).toContain("不判书脊正确");
+    expect(levels[2]?.steps?.[2]?.pendingNote).toContain("封皮阶差待看图确认");
+  });
+
+  it("台灯尺寸和接实用台面相对坐标判分，差多少写厘米", () => {
+    const lamp = levels[0];
+    if (!lamp) throw new Error("缺少台灯关");
+    const passed = scorePractice(
+      lamp,
+      {
+        added: [
+          added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+        ],
+      },
+      undefined,
+      [],
+    );
+    expect(passed.passed).toBe(true);
+
+    const missed = scorePractice(
+      lamp,
+      {
+        added: [
+          added("lamp-base", [0, -0.12, 0.015], [0.2, 0.2, 0.06]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+        ],
+      },
+      undefined,
+      [],
+    );
+    const base = missed.terms.find((term) => term.id === "base-dimensions");
+    expect(base?.hit).toBeLessThan(1);
+    expect(base?.deltaCm).toBeGreaterThan(0);
+  });
+});

@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom"))
 
 from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
-from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp
+from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
 from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
 TABLE_WIDTH = 1.65
@@ -109,8 +109,7 @@ def cloth_mesh():
             hem = s ** 2 * (0.018 * math.sin(13 * phase + 0.6) + 0.007 * fine)
             z = max(-TABLE_HEIGHT + 0.008, -drop * s + hem + wrinkle)
             vertices.append((x + normal.x * offset, y + normal.y * offset, z))
-    # 台面不要用一整张 288 边的大面。那张面三角化后会拱进方体，并留下一块黑三角。
-    # 中心点连到布边，每张都是贴在 z=0 上的三角形。
+    # 台面不要用一整张 288 边的大面。中心点连到布边，每张都贴在 z=0 上。
     center = len(vertices)
     vertices.append((0.0, 0.0, 0.0))
     faces = [(center, index, (index + 1) % ring_size) for index in range(ring_size)]
@@ -142,7 +141,7 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     scene.render.resolution_y = 900
     scene.tool_settings.use_snap = False
     scene.unit_settings.system = "METRIC"
-    background = next(node for node in scene.world.node_tree.nodes if node.type == "BACKGROUND")
+    background = world_background(scene.world)
     background.inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
     background.inputs[1].default_value = 0.12
 
@@ -229,7 +228,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     half_width = TABLE_WIDTH / 2 - TABLE_INSET
     half_depth = TABLE_DEPTH / 2 - TABLE_INSET
     scene["sketch_work_volume"] = json.dumps({
-        "min": [round(-half_width, 6), round(-half_depth, 6), 0],
+        # 底面略低于台面，底边正好贴在 z=0 的方体仍算在练习区内。
+        "min": [round(-half_width, 6), round(-half_depth, 6), -0.02],
         "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
         "showBounds": True,
     })

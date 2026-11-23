@@ -6,6 +6,8 @@
 import { classroomReferenceGroups } from "./classroom-references";
 import type { Unit } from "./course-data";
 import { pointsForUnit } from "./knowledge-tree";
+import { plansForUnit } from "../exercises/plan";
+import type { UnitId } from "../exercises/contracts";
 
 export type StepId = "read" | "look" | "do" | "compare" | "gain";
 
@@ -15,6 +17,7 @@ export type StepId = "read" | "look" | "do" | "compare" | "gain";
  */
 const observationIds: Partial<Record<string, readonly string[]>> = {
   perspective: ["perspective"],
+  material: ["material"],
 };
 
 export type PredictCopy = {
@@ -51,7 +54,17 @@ export type ComparePage =
 
 export type GainPage = { step: "gain"; kind: "tools" | "knowledge" };
 
-export type UnitPage = ReadPage | LookPage | { step: "do" } | ComparePage | GainPage;
+export type DoPage = { step: "do"; lessonId?: string };
+export type UnitPage = ReadPage | LookPage | DoPage | ComparePage | GainPage;
+
+/** 已有正式练习组件的单元，「做」是一页，由组件自己切关。 */
+const liveDoUnits = new Set(["studio", "composition", "structure", "light"]);
+
+/** 没有正式练习组件的单元：按练习规划逐页列出计划练习。 */
+export function plannedDoLessons(unit: Unit): string[] {
+  if (liveDoUnits.has(unit.id)) return [];
+  return plansForUnit(unit.id as UnitId).map((plan) => plan.lessonId);
+}
 
 function stepsOf(unit: Unit) {
   return "steps" in unit ? unit.steps : undefined;
@@ -140,6 +153,13 @@ export function gainPages(unit: Unit): GainPage[] {
   return pages;
 }
 
+export function doPages(unit: Unit): DoPage[] {
+  const planned = plannedDoLessons(unit);
+  return planned.length > 0
+    ? planned.map((lessonId) => ({ step: "do" as const, lessonId }))
+    : [{ step: "do" }];
+}
+
 export function pagesForUnit(unit: Unit): UnitPage[] {
   const read = readPages(unit);
   const look = lookPages(unit);
@@ -148,7 +168,7 @@ export function pagesForUnit(unit: Unit): UnitPage[] {
       ? read
       : [{ step: "read" as const, title: "", references: [], hasSlideImage: false }]),
     ...(look.length > 0 ? look : [{ step: "look" as const, kind: "question" as const }]),
-    { step: "do" },
+    ...doPages(unit),
     ...comparePages(unit),
     ...gainPages(unit),
   ];
