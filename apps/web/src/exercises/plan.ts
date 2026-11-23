@@ -141,7 +141,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "modeling-steps",
     title: "摆一个方盒",
     goal: "添加一个立方体，按参数缩放成木箱的比例，放到台面上。",
-    status: "blueprint",
+    status: "live",
     steps: [
       {
         id: "add",
@@ -280,14 +280,14 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "annotate",
     title: "三大面",
     goal: "主光放到侧面，在你的画面上点出亮面、灰面、暗面和投影。",
-    status: "blueprint",
+    status: "live",
     marks: [
       { label: "亮面", kind: "point" },
       { label: "灰面", kind: "point" },
       { label: "暗面", kind: "point" },
       { label: "投影", kind: "rect" },
     ],
-    needs: ["answer.marks"],
+    needs: [],
     sample: `${refs}lgt-04.png`,
   },
   {
@@ -320,7 +320,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "preset-match",
     title: "模拟真实光源",
     goal: "选一种真实光源，按参考照片调灯光的种类、方向、高度、强度和色温，做到相同的明暗关系。",
-    status: "blueprint",
+    status: "live",
     presets: [
       { id: "window", label: "窗光", description: "侧面来的大片柔光，明暗过渡平缓" },
       { id: "overcast", label: "阴天天光", description: "从上方均匀照下，几乎没有硬投影" },
@@ -335,7 +335,7 @@ export const exercisePlans: ExercisePlan[] = [
       { id: "direction", label: "方向与高度" },
       { id: "energy", label: "强度与色温" },
     ],
-    needs: ["snapshot.lights", "command.applyLightPreset"],
+    needs: [],
     sample: `${refs}lgt-08.png`,
   },
   {
@@ -344,7 +344,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "强度与对比",
     goal: "只改主光和辅光的强度比，对照柔和与强烈两种明暗。",
-    status: "blueprint",
+    status: "live",
     intents: [
       {
         group: "对比",
@@ -357,7 +357,7 @@ export const exercisePlans: ExercisePlan[] = [
     ],
     compare: { param: "主辅光强度比", before: "约 2 : 1", after: "约 10 : 1" },
     terms: [{ id: "ratio", label: "主辅光强度比达到所选意图" }],
-    needs: ["snapshot.lights", "image.pairs"],
+    needs: [],
     sample: `${refs}lgt-10.png`,
   },
 
@@ -420,14 +420,14 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "reflect",
     title: "给静物配材质",
     goal: "按参考照片，给台上三件静物分别配石膏、陶、金属或玻璃。",
-    status: "blueprint",
+    status: "live",
     terms: [{ id: "assigned", label: "三件静物都配了材质" }],
     reflect: {
       prompt: "你怎样从明暗看出它是什么材质？",
       template: "____ 的高光 ____、暗部 ____，所以我配了 ____。",
       selfCheck: ["我说了是哪件静物", "我说了高光或暗部的样子", "我说了配的材质"],
     },
-    needs: ["snapshot.materials"],
+    needs: [],
     sample: `${levels}still-life-finish.jpg`,
   },
 

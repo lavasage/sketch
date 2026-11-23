@@ -128,6 +128,7 @@ const structureChain: Record<string, string> = {
   "structure-04-bull": "structure-03-book",
 };
 const perspectiveChain: Record<string, string> = {
+  "perspective-01-face": "perspective-00-box",
   "perspective-02-corner": "perspective-01-face",
   "perspective-03-pitch": "perspective-02-corner",
   "perspective-04-ortho": "perspective-03-pitch",
@@ -136,13 +137,25 @@ const lessonCarry: Record<string, string> = {
   ...structureChain,
   ...perspectiveChain,
   "material-01-value": "structure-03-book",
+  "material-02-roughness": "structure-03-book",
+  "material-03-metal": "structure-03-book",
+  "material-04-glass": "structure-03-book",
+  "material-05-assign": "structure-03-book",
 };
 /** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
 const forksComposition = new Set([
   "structure-01-lamp-frame",
+  "perspective-00-box",
   "perspective-01-face",
+  "light-04-three-planes",
   "light-04-kinds",
+  "light-06-real-source",
+  "light-07-contrast",
   "material-01-value",
+  "material-02-roughness",
+  "material-03-metal",
+  "material-04-glass",
+  "material-05-assign",
 ]);
 const studioRoomSample = "p048-composition-sample";
 
@@ -227,6 +240,12 @@ const lessonTemplates: Record<
     slot: "structure-04-bull",
     setup: { objects: [] },
   },
+  "perspective-00-box": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-00-box",
+    setup: { objects: [] },
+  },
   "perspective-01-face": {
     template: "studio-room-composition",
     unit: "perspective",
@@ -251,6 +270,12 @@ const lessonTemplates: Record<
     slot: "perspective-04-ortho",
     setup: { objects: [] },
   },
+  "light-04-three-planes": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-04-three-planes",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
   "light-04-kinds": {
     template: "studio-room-shadow-tile",
     unit: "light",
@@ -262,6 +287,42 @@ const lessonTemplates: Record<
     unit: "material",
     slot: "material-01-value",
     setup: { objects: [], isolate: ["jar"] },
+  },
+  "light-06-real-source": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-06-real-source",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "light-07-contrast": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-07-contrast",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "material-02-roughness": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-02-roughness",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "material-03-metal": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-03-metal",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "material-04-glass": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-04-glass",
+    setup: { objects: [], isolate: ["jar", "cup"] },
+  },
+  "material-05-assign": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-05-assign",
+    setup: { objects: [] },
   },
 };
 
@@ -1953,8 +2014,11 @@ export class Connector {
       lesson.lessonId !== null &&
       (lesson.lessonId.startsWith("structure-") ||
         lesson.lessonId.startsWith("perspective-") ||
+        lesson.lessonId.startsWith("material-") ||
+        lesson.lessonId === "light-04-three-planes" ||
         lesson.lessonId === "light-04-kinds" ||
-        lesson.lessonId === "material-01-value");
+        lesson.lessonId === "light-06-real-source" ||
+        lesson.lessonId === "light-07-contrast");
     const practiceSource = tracksSource
       ? carryPath !== null
         ? "previous-lesson"

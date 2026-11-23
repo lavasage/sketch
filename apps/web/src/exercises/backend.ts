@@ -250,7 +250,14 @@ export function createLiveBackend(): ExerciseBackend {
       };
     },
     async saveAnswer(questionId: string, payload: AnswerPayload) {
-      if (payload.kind === "marks") throw new PendingCapability(capabilityLabels["answer.marks"]);
+      if (payload.kind === "marks") {
+        try {
+          window.localStorage.setItem(`sketch.marks.${questionId}`, JSON.stringify(payload));
+        } catch {
+          // 写不进本机时，这一次的标记仍留在页面上。
+        }
+        return;
+      }
       await requestLocal("/answers", { questionId, ...payload });
     },
   };

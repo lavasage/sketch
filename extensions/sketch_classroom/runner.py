@@ -117,7 +117,49 @@ def run_command(command):
         return Outcome(False, code="execution_failed", message=str(exc))
 
 
+def _raise_host_window():
+    """把正在执行指令的这扇 Blender 拉到前面。网页点「打开练习」时学生不用自己去找窗口。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        pid = os.getpid()
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid:
+                found.append(hwnd)
+            return True
+
+        user32.EnumWindows(visit, 0)
+        if not found:
+            return
+        hwnd = found[0]
+        user32.ShowWindow(hwnd, 9)
+        foreground = user32.GetForegroundWindow()
+        window_thread = user32.GetWindowThreadProcessId(hwnd, None)
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
+        attached = False
+        if foreground_thread and window_thread and foreground_thread != window_thread:
+            attached = bool(user32.AttachThreadInput(foreground_thread, window_thread, True))
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        if attached:
+            user32.AttachThreadInput(foreground_thread, window_thread, False)
+    except Exception:
+        traceback.print_exc()
+
+
 def _open_exercise(command):
+    _raise_host_window()
     target = command.get("exercisePath")
     if not isinstance(target, str) or not target:
         return Outcome(False, code="invalid_request", message="打开指令缺少练习路径。")

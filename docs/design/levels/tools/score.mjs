@@ -478,22 +478,9 @@ export function quantity(name, term, ctx) {
     }
     case "view.orthographic":
       return snapshot.viewport === "ORTHO" ? 1 : 0;
-    case "pair.parented": {
-      const [a, b] = term.of;
-      const left = snapshotObject(snapshot, a);
-      const right = snapshotObject(snapshot, b);
-      if (left && right) return left.parent === b || right.parent === a ? 1 : 0;
-      const only = left || right;
-      const merged = term.merged;
-      if (!only?.dimensions || !merged) return 0;
-      const footprint = Math.max(only.dimensions[0], only.dimensions[1]);
-      const height = only.dimensions[2];
-      return footprint >= merged.minFootprint &&
-        footprint <= merged.maxFootprint &&
-        height >= merged.minHeight &&
-        height <= merged.maxHeight
-        ? 1
-        : 0;
+    case "object.parent": {
+      const child = need(snapshot, term.object);
+      return child.parent === term.parent ? 1 : 0;
     }
     case "group.count": {
       const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);
@@ -547,9 +534,19 @@ export function quantity(name, term, ctx) {
     case "material.metallic":
     case "material.transmission": {
       const key = name.slice("material.".length);
-      const value = need(snapshot, term.object).material?.[key];
+      const named = snapshotObject(snapshot, term.object);
+      const host =
+        named ??
+        (term.object === "cup"
+          ? (snapshot.added ?? []).find(
+              (object) => object.primitive === "asset-glass" || object.role === "cup",
+            )
+          : null);
+      const value = host?.material?.[key];
       return typeof value === "number" ? value : NaN;
     }
+    case "material.assigned":
+      return (snapshot.added ?? []).filter((object) => object.material).length;
     case "pair.contact": {
       const [upper, lower] = term.of;
       const [a, b] = [upper, lower].map((role) => {
@@ -565,10 +562,6 @@ export function quantity(name, term, ctx) {
     case "pair.axisAligned": {
       const [a, b] = term.of.map((role) => need(snapshot, role).location);
       return Math.hypot(a[0] - b[0], a[1] - b[1]);
-    }
-    case "object.parent": {
-      const child = need(snapshot, term.object);
-      return child.parent === term.parent ? 1 : 0;
     }
     case "object.proportion": {
       const obj = need(snapshot, term.object);

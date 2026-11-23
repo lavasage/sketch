@@ -197,12 +197,14 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const check = (side?: "before" | "after") =>
     run("checking", async () => {
       if (!attempt) return;
-      const intentId = intentGroups.map((group) => intents[group.group] ?? "");
+      const chosen = intentGroups.map((group) => intents[group.group] ?? "");
+      const intentId = matching && preset ? preset : chosen;
       const next = await backend.check({
         attemptId: attempt.attemptId,
         lessonId: plan.lessonId,
-        ...(intentGroups.length === 1 ? { intentId: intentId[0] } : {}),
-        ...(intentGroups.length > 1 ? { intentId } : {}),
+        ...(matching && preset ? { intentId: preset } : {}),
+        ...(!matching && intentGroups.length === 1 ? { intentId: intentId[0] } : {}),
+        ...(!matching && intentGroups.length > 1 ? { intentId } : {}),
         ...(step ? { stepId: step.id } : {}),
         ...(side ? { side } : {}),
       });
