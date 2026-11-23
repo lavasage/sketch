@@ -3247,6 +3247,22 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       await readFile(join(test.dataDir, "attempts", kindsId, "setup.json"), "utf8"),
     ) as { isolate: string[] };
     expect(isolate.isolate).toEqual(["subject-cube"]);
+
+    const glass = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "material-04-glass",
+    });
+    expect(glass.status).toBe(200);
+    expect(glass.body["unit"]).toBe("material");
+    expect(glass.body["practiceSource"]).toBe("preset");
+    const glassSetup = JSON.parse(
+      await readFile(
+        join(test.dataDir, "attempts", String(glass.body["attemptId"]), "setup.json"),
+        "utf8",
+      ),
+    ) as { isolate: string[] };
+    expect(glassSetup.isolate).toEqual(["jar", "cup"]);
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {

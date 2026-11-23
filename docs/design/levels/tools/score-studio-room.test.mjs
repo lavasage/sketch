@@ -308,4 +308,8 @@ test("灯光种类、正交和材质旋钮按快照读数", () => {
   assert.equal(read("view.orthographic", {}, current), 1);
   assert.equal(read("material.value", { object: "jar" }, current), 0.2);
   assert.equal(read("mesh.smooth", { object: "jar" }, current), 1);
+  assert.equal(read("material.assigned", {}, current), 1);
+  current.lights["辅光"] = { type: "AREA", energy: 20, color: [1, 1, 1], size: 1 };
+  current.lights["fill-light"] = current.lights["辅光"];
+  assert.equal(read("keyFillRatio", { key: "key-light", fill: "fill-light" }, current), 2);
 });

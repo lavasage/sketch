@@ -226,6 +226,10 @@ def snapshot(session_id, attempt_id):
             "color": [round(float(color[channel]), 4) for channel in range(3)],
             "size": round(float(getattr(obj.data, "shadow_soft_size", getattr(obj.data, "size", 0.0))), 4),
         }
+    if "key-light" in lights and "fill-light" not in lights:
+        extras = [name for name in lights if name != "key-light"]
+        if len(extras) == 1:
+            lights["fill-light"] = dict(lights[extras[0]])
     if lights:
         result["lights"] = lights
     try:

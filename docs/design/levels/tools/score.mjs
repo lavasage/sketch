@@ -534,9 +534,19 @@ export function quantity(name, term, ctx) {
     case "material.metallic":
     case "material.transmission": {
       const key = name.slice("material.".length);
-      const value = need(snapshot, term.object).material?.[key];
+      const named = snapshotObject(snapshot, term.object);
+      const host =
+        named ??
+        (term.object === "cup"
+          ? (snapshot.added ?? []).find(
+              (object) => object.primitive === "asset-glass" || object.role === "cup",
+            )
+          : null);
+      const value = host?.material?.[key];
       return typeof value === "number" ? value : NaN;
     }
+    case "material.assigned":
+      return (snapshot.added ?? []).filter((object) => object.material).length;
     case "pair.contact": {
       const [upper, lower] = term.of;
       const [a, b] = [upper, lower].map((role) => {

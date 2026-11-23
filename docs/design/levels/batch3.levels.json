@@ -152,7 +152,202 @@
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "调深了" }]
       },
-      "note": "material.value 是基础色 RGB 平均。粗糙度、金属度、透射用 material.roughness / material.metallic / material.transmission，读的是同一件物体的原理化节点。开练从结构第 3 关副本另存，没有就用构图副本；isolate 只留 jar。"
+      "note": "material.value 是基础色 RGB 平均。粗糙度、金属度、透射用 material.roughness / material.metallic / material.transmission。开练从结构第 3 关副本另存，没有就用构图副本；isolate 只留 jar。"
+    },
+    {
+      "id": "perspective-00-box",
+      "title": "摆一个方盒",
+      "scoring": {
+        "terms": [
+          {
+            "id": "size",
+            "kind": "atLeast",
+            "quantity": "mesh.dimensions",
+            "object": "subject-cube",
+            "dimensions": [0.24, 0.16, 0.14],
+            "max": 0.02,
+            "zero": 0.08,
+            "weight": 1,
+            "label": "木箱约 24×16×14 厘米"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "方盒摆好了" }]
+      }
+    },
+    {
+      "id": "light-04-three-planes",
+      "title": "三大面",
+      "scoring": {
+        "terms": [
+          {
+            "id": "side",
+            "kind": "atLeast",
+            "quantity": "key.elevation",
+            "light": "key-light",
+            "subject": "subject-cube",
+            "camera": "camera-main",
+            "min": 10,
+            "max": 55,
+            "zero": 40,
+            "weight": 1,
+            "label": "主光在侧面"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "光在侧面" }]
+      },
+      "note": "亮面、灰面、暗面和投影的点选由网页收。这一关只确认主光高度在侧面范围内。"
+    },
+    {
+      "id": "light-06-real-source",
+      "title": "模拟真实光源",
+      "intents": [
+        {
+          "id": "source",
+          "options": [
+            { "id": "window", "overrides": { "type": { "target": 3 }, "direction": { "target": 30, "tol": 20 }, "energy": { "target": 40, "tol": 30 }, "warmth": { "target": -0.05, "tol": 0.25 } } },
+            { "id": "overcast", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 8, "tol": 6 }, "warmth": { "target": 0, "tol": 0.15 } } },
+            { "id": "desk-lamp", "overrides": { "type": { "target": 0 }, "direction": { "target": 35, "tol": 20 }, "energy": { "target": 80, "tol": 50 }, "warmth": { "target": 0.25, "tol": 0.25 } } },
+            { "id": "candle", "overrides": { "type": { "target": 0 }, "direction": { "target": 12, "tol": 12 }, "energy": { "target": 5, "tol": 4 }, "warmth": { "target": 0.55, "tol": 0.25 } } },
+            { "id": "noon", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 20, "tol": 15 }, "warmth": { "target": 0.05, "tol": 0.2 } } },
+            { "id": "dusk", "overrides": { "type": { "target": 1 }, "direction": { "target": 15, "tol": 12 }, "energy": { "target": 12, "tol": 8 }, "warmth": { "target": 0.45, "tol": 0.25 } } },
+            { "id": "stage", "overrides": { "type": { "target": 2 }, "direction": { "target": 40, "tol": 20 }, "energy": { "target": 120, "tol": 80 }, "warmth": { "target": 0, "tol": 0.2 } } }
+          ]
+        }
+      ],
+      "scoring": {
+        "terms": [
+          { "id": "type", "kind": "band", "quantity": "light.type", "light": "key-light", "target": 3, "tol": 0, "zero": 1, "weight": 0.25, "label": "灯光种类" },
+          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "key-light", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.25, "label": "方向与高度" },
+          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "key-light", "target": 40, "tol": 30, "zero": 80, "weight": 0.25, "label": "强度" },
+          { "id": "warmth", "kind": "band", "quantity": "light.warmth", "light": "key-light", "target": -0.05, "tol": 0.25, "zero": 0.6, "weight": 0.25, "label": "色温" }
+        ],
+        "passScore": 0.75,
+        "hardFloor": 0.6,
+        "stars": [{ "stars": 1, "minScore": 0.75, "title": "这盏光对上了" }]
+      },
+      "note": "检查要带意图 id：window、overcast、desk-lamp、candle、noon、dusk、stage。light.type 点光 0、日光 1、聚光 2、面光 3。light.warmth 是红减蓝。数值是起步标定，等参考照片再收紧。开练 isolate 只留 subject-cube。"
+    },
+    {
+      "id": "light-07-contrast",
+      "title": "强度与对比",
+      "intents": [
+        {
+          "id": "contrast",
+          "options": [
+            { "id": "soft", "overrides": { "ratio": { "target": 2, "tol": 1 } } },
+            { "id": "strong", "overrides": { "ratio": { "target": 8, "tol": 3 } } }
+          ]
+        }
+      ],
+      "scoring": {
+        "terms": [
+          {
+            "id": "ratio",
+            "kind": "band",
+            "quantity": "keyFillRatio",
+            "key": "key-light",
+            "fill": "fill-light",
+            "target": 2,
+            "tol": 1,
+            "zero": 8,
+            "weight": 1,
+            "label": "主辅光强度比"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "对比对上了" }]
+      },
+      "note": "柔和约 2:1，强烈约 8:1。除主光外只有一盏灯时，快照会把它同时记成 fill-light。"
+    },
+    {
+      "id": "material-02-roughness",
+      "title": "粗糙与光滑",
+      "scoring": {
+        "terms": [
+          {
+            "id": "roughness",
+            "kind": "atLeast",
+            "quantity": "material.roughness",
+            "object": "jar",
+            "min": 0.6,
+            "zero": 0.4,
+            "weight": 1,
+            "label": "粗糙度调高"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "变粗糙了" }]
+      }
+    },
+    {
+      "id": "material-03-metal",
+      "title": "金属",
+      "scoring": {
+        "terms": [
+          {
+            "id": "metallic",
+            "kind": "atLeast",
+            "quantity": "material.metallic",
+            "object": "jar",
+            "min": 0.8,
+            "zero": 0.5,
+            "weight": 1,
+            "label": "金属度拉高"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "变成金属了" }]
+      }
+    },
+    {
+      "id": "material-04-glass",
+      "title": "玻璃",
+      "scoring": {
+        "terms": [
+          {
+            "id": "transmission",
+            "kind": "atLeast",
+            "quantity": "material.transmission",
+            "object": "cup",
+            "min": 0.5,
+            "zero": 0.4,
+            "weight": 1,
+            "label": "杯子透射打开"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "透出来了" }]
+      },
+      "note": "优先读角色 cup。没有这个角色时，读素材 id 为 asset-glass 的那一件。"
+    },
+    {
+      "id": "material-05-assign",
+      "title": "给静物配材质",
+      "scoring": {
+        "terms": [
+          {
+            "id": "assigned",
+            "kind": "atLeast",
+            "quantity": "material.assigned",
+            "min": 3,
+            "zero": 2,
+            "weight": 1,
+            "label": "至少三件静物有材质"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "配上了" }]
+      },
+      "note": "只数带原理化材质读数的学生物体。石膏、陶、金属、玻璃各是什么，由网页收那一句。"
     }
   ]
 }
