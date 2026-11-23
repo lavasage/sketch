@@ -204,6 +204,10 @@
         },
         "do": [
           {
+            "levels": "../levels/modeling.levels.json",
+            "level": "composition-00-place"
+          },
+          {
             "levels": "../levels/studio-frame.levels.json",
             "level": "composition-01-how-big"
           },

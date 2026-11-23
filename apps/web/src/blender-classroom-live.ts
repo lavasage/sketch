@@ -145,6 +145,8 @@ export type HomeworkEntry = {
   image: { url: string; width: number; height: number; bytes: number } | null;
   /** 判分项明细（P0-25 接口变更）；旧作业没有，为 null 或省略。 */
   terms?: HomeworkTerm[] | null;
+  /** 这次检查所选意图。一组是字符串，两组是左右、上下。旧作业没有。 */
+  intentId?: string | string[];
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */

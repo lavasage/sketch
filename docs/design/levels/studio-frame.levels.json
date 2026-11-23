@@ -322,6 +322,10 @@
       },
       "promptCard": null,
       "start": {
+        "camera-main": {
+          "location": [0.03, -1.55, 0.51],
+          "rotationQuaternion": [0.79029222, 0.612371733, 0.012834412, 0.016563365]
+        },
         "cameras": {
           "camera-main": {
             "lens": 24,
@@ -331,18 +335,26 @@
         }
       },
       "solution": {
+        "camera-main": {
+          "location": [0.03, -1.55, 0.51],
+          "rotationQuaternion": [0.79029222, 0.612371733, 0.012834412, 0.016563365]
+        },
         "cameras": {
           "camera-main": {
-            "lens": 57,
+            "lens": 76.4,
             "sensorWidth": 36,
             "aspect": 1.3333333333
           }
         }
       },
       "nudged": {
+        "camera-main": {
+          "location": [0.03, -1.55, 0.51],
+          "rotationQuaternion": [0.79029222, 0.612371733, 0.012834412, 0.016563365]
+        },
         "cameras": {
           "camera-main": {
-            "lens": 66,
+            "lens": 90,
             "sensorWidth": 36,
             "aspect": 1.3333333333
           }
@@ -388,6 +400,44 @@
             }
           }
         ]
+      },
+      "setup": {
+        "objects": [
+          {
+            "role": "subject-cube",
+            "label": "立方体",
+            "primitive": "cube",
+            "location": [-0.1625, 0, 0.125],
+            "dimensions": [0.25, 0.25, 0.25],
+            "tolerance": {
+              "location": 0.0125,
+              "dimensions": 0.0125
+            },
+            "rotationDeg": [0, 0, 0]
+          },
+          {
+            "role": "subject-sphere",
+            "label": "球",
+            "primitive": "uv_sphere",
+            "location": [0.0875, -0.0625, 0.1],
+            "dimensions": [0.2, 0.2, 0.2],
+            "tolerance": {
+              "location": 0.0125,
+              "dimensions": 0.0125
+            },
+            "rotationDeg": [0, 0, 0]
+          }
+        ]
+      },
+      "adjust": {
+        "operable": ["camera-main"],
+        "limits": {
+          "camera-main": {
+            "maxOffset": 0.001,
+            "rotateDeg": 0.1,
+            "lens": [24, 99]
+          }
+        }
       }
     },
     {
@@ -506,12 +556,12 @@
       "promptCard": null,
       "start": {
         "camera-main": {
-          "location": [0.4, -9.6, 4.3],
-          "rotationQuaternion": [0.8107, 0.58243, -0.03473, -0.04835]
+          "location": [0.03, -1.55, 0.51],
+          "rotationQuaternion": [0.806613716, 0.581126475, 0.063137307, 0.087635687]
         },
         "cameras": {
           "camera-main": {
-            "lens": 55,
+            "lens": 46,
             "sensorWidth": 36,
             "aspect": 1.3333333333
           }
@@ -519,12 +569,12 @@
       },
       "solution": {
         "camera-main": {
-          "location": [0.4, -9.6, 4.3],
-          "rotationQuaternion": [0.81858, 0.57167, 0.03198, 0.04579]
+          "location": [0.03, -1.55, 0.51],
+          "rotationQuaternion": [0.800859215, 0.598485965, 0.012543387, 0.016784833]
         },
         "cameras": {
           "camera-main": {
-            "lens": 58,
+            "lens": 46,
             "sensorWidth": 36,
             "aspect": 1.3333333333
           }
@@ -532,12 +582,12 @@
       },
       "nudged": {
         "camera-main": {
-          "location": [0.4, -9.6, 4.3],
-          "rotationQuaternion": [0.80032, 0.59696, 0.03339, 0.04477]
+          "location": [0.03, -1.55, 0.51],
+          "rotationQuaternion": [0.773991383, 0.632849327, 0.013263593, 0.016221723]
         },
         "cameras": {
           "camera-main": {
-            "lens": 58,
+            "lens": 46,
             "sensorWidth": 36,
             "aspect": 1.3333333333
           }
@@ -620,7 +670,45 @@
             }
           ]
         }
-      ]
+      ],
+      "setup": {
+        "objects": [
+          {
+            "role": "subject-cube",
+            "label": "立方体",
+            "primitive": "cube",
+            "location": [-0.1625, 0, 0.125],
+            "dimensions": [0.25, 0.25, 0.25],
+            "tolerance": {
+              "location": 0.0125,
+              "dimensions": 0.0125
+            },
+            "rotationDeg": [0, 0, 0]
+          },
+          {
+            "role": "subject-sphere",
+            "label": "球",
+            "primitive": "uv_sphere",
+            "location": [0.0875, -0.0625, 0.1],
+            "dimensions": [0.2, 0.2, 0.2],
+            "tolerance": {
+              "location": 0.0125,
+              "dimensions": 0.0125
+            },
+            "rotationDeg": [0, 0, 0]
+          }
+        ]
+      },
+      "adjust": {
+        "operable": ["camera-main"],
+        "limits": {
+          "camera-main": {
+            "maxOffset": 0.001,
+            "rotateDeg": 24,
+            "lens": [46, 46]
+          }
+        }
+      }
     }
   ]
 }

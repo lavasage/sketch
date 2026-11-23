@@ -76,6 +76,7 @@ describe("开放名单", () => {
   it("只从 steps.do 派生，doLater 的两关不算", () => {
     expect([...openLessonIds]).toEqual([
       "studio-01-walk-around",
+      "composition-00-place",
       "composition-01-how-big",
       "composition-02-where",
       "light-01-shadow-tile",

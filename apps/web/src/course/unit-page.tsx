@@ -20,6 +20,8 @@ import {
   type Unit,
 } from "./course-data";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
+import { labelForIntent, readUnitIntent } from "./practice-score";
+import { listHomework } from "../blender-classroom-live";
 import { loadProgress, skillStatus, type Progress } from "./progress";
 import { Observation } from "./observation";
 import {
@@ -360,6 +362,25 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   }));
 
   const remembered = recallLine(recallOf(unit), readPredict(unit.id));
+  const localIntent = readUnitIntent(unit.id)?.label;
+  const [archivedIntent, setArchivedIntent] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    const lessonIds = (unit.steps?.do ?? []).map((entry) => entry.level);
+    void Promise.all(lessonIds.map((lessonId) => listHomework(lessonId).catch(() => []))).then(
+      (lists) => {
+        if (!active) return;
+        const newest = lists
+          .flat()
+          .filter((entry) => entry.intentId !== undefined)
+          .sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))[0];
+        setArchivedIntent(newest ? labelForIntent(newest.intentId) : undefined);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [unit.id, unit.steps]);
   return (
     <section
       className={`slide-band slide-compare${remembered ? " slide-compare-recall" : ""}`}
@@ -530,6 +551,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           把画摆在一起
         </h1>
         <p className="slide-lead">
+          {(archivedIntent ?? localIntent) && <>你选的是：{archivedIntent ?? localIntent}。 </>}
           {compare.prompt}
           {remembered && (
             <>
