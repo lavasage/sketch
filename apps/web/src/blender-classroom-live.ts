@@ -7,6 +7,7 @@ import type {
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
 import type { HomeworkImageState } from "./homework-image";
+import { unshiftCarried } from "./shadow-carry";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 
 const api = "/local-blender/v1";
@@ -254,7 +255,8 @@ export function gradeShadow(initial: Snapshot | null, actual: Snapshot | undefin
       throw new Error("机位或参考形体发生了变化。请在 Blender 撤销这些改动，再检查。");
     }
   }
-  return scoreLevel(level, actual);
+  // P0-56：承接构图作品时红格与主光起点一起平移过，判分前减回原坐标再算覆盖。
+  return scoreLevel(level, unshiftCarried(actual));
 }
 
 export type ShadowGrade = ReturnType<typeof gradeShadow>;
