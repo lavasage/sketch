@@ -15,7 +15,7 @@ def material(name, rgb, roughness, metallic=0, transmission=0):
     value = bpy.data.materials.new(name)
     value.diffuse_color = (*rgb, 1)
     value.use_nodes = True
-    shader = value.node_tree.nodes["Principled BSDF"]
+    shader = next(node for node in value.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
     shader.inputs["Base Color"].default_value = (*rgb, 1)
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic

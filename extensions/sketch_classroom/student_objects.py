@@ -131,10 +131,12 @@ def added_objects(scene, included, excluded):
     result = []
     for obj, primitive in candidates.items():
         location, rotation, scale = obj.matrix_world.decompose()
+        parent = obj.parent
         result.append({
             "name": obj.name,
             "primitive": primitive,
             "role": assigned.get(obj),
+            "parent": assigned.get(parent) if parent is not None else None,
             "location": [round(float(value), 9) for value in location],
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
