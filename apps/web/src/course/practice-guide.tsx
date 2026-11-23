@@ -37,6 +37,7 @@ export type StepCheckInput = {
   passed: boolean;
   commandId: string;
   gaps: string[];
+  pending?: string[];
   terms?: Array<{ id: string; hit: number }>;
   score?: number;
   stars?: number;
@@ -115,14 +116,21 @@ export function PracticeGuide({
     writeStepProgress(level.id, next);
   }
 
+  /**
+   * 目标轮廓只有摆静物关支持：连接器按关卡白名单校验，别的关附带 `goalGhost`
+   * 会被整条拒绝（「目标轮廓只能用于摆静物关卡的指定物体」）。
+   * 所以按「有摆放步骤 + 有参考物体 + 学生打开轮廓」决定是否发送，关掉就完全不发。
+   */
+  const ghostCapable = Boolean(steps.length > 0 && level.setup?.objects?.length);
+
+  function ghostRequest(target?: (typeof steps)[number]): { ghostRoles?: string[] } {
+    if (!ghost || !ghostCapable) return {};
+    const ghostRoles = target?.setupRoles ?? level.setup?.objects?.map((item) => item.role) ?? [];
+    return ghostRoles.length > 0 ? { ghostRoles } : {};
+  }
+
   async function readForStep(target: (typeof steps)[number]) {
-    const ghostRoles = ghost
-      ? (target.setupRoles ?? level.setup?.objects?.map((item) => item.role) ?? [])
-      : [];
-    return onRead({
-      intentIds: selectedIds,
-      ...(level.setup || target.ghost ? { ghostRoles } : {}),
-    });
+    return onRead({ intentIds: selectedIds, ...ghostRequest(target) });
   }
 
   /** 一步一项地核对：有摆放参数的按参数，没有的按这一关的判分项。 */
@@ -132,6 +140,7 @@ export function PracticeGuide({
   ): {
     passed: boolean;
     gaps: string[];
+    pending: string[];
     terms?: Array<{ id: string; hit: number }>;
     score?: number;
     stars?: number;
@@ -150,31 +159,37 @@ export function PracticeGuide({
         return text ? [text] : [];
       });
       setSetupReport(report);
-      return { passed: items.length > 0 && misses.length === 0, gaps: misses };
+      return { passed: items.length > 0 && misses.length === 0, gaps: misses, pending: [] };
     }
     if (level.scoring?.terms?.length) {
       const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
       // 关卡若给这一步限定判分项，就只报这一项的偏差；没有限定就报整关。
-      const terms = target.terms?.length
+      const scoped = target.terms?.length
         ? result.terms.filter((term) => target.terms?.includes(term.id))
         : result.terms;
-      const misses = terms.flatMap((term) => {
-        if (term.hit >= 1) return [];
-        const label = level.scoring?.terms?.find((item) => item.id === term.id)?.label ?? term.id;
+      const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
+      const label = (id: string) => meta(id)?.label ?? id;
+      // 只能看图的项单独列「待图证」：不冒充通过，也不当成偏差把这一步卡住。
+      const pending = scoped
+        .filter((term) => meta(term.id)?.imageOnly)
+        .map((term) => `${label(term.id)} · 待图证`);
+      const misses = scoped.flatMap((term) => {
+        if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
         return [
-          `${label} · 命中度 ${Math.round(term.hit * 100)}%${term.advice ? ` · ${term.advice}` : ""}`,
+          `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${term.advice ? ` · ${term.advice}` : ""}`,
         ];
       });
       setScore(result);
       return {
         passed: target.terms?.length ? misses.length === 0 : result.passed,
         gaps: misses,
+        pending,
         terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
         score: result.score,
         stars: result.stars,
       };
     }
-    return { passed: false, gaps: ["这一关还没有可核对的判分项。"] };
+    return { passed: false, gaps: ["这一关还没有可核对的判分项。"], pending: [] };
   }
 
   async function checkStep() {
@@ -188,6 +203,7 @@ export function PracticeGuide({
         commandId: read.commandId,
         at: new Date().toISOString(),
         gaps: result.gaps,
+        ...(result.pending.length > 0 ? { pending: result.pending } : {}),
       };
       keep(markStep(progress, step.id, check));
       await onStepChecked?.({
@@ -195,6 +211,7 @@ export function PracticeGuide({
         passed: result.passed,
         commandId: read.commandId,
         gaps: result.gaps,
+        ...(result.pending.length > 0 ? { pending: result.pending } : {}),
         ...(result.terms ? { terms: result.terms } : {}),
         ...(result.score === undefined ? {} : { score: result.score }),
         ...(result.stars === undefined ? {} : { stars: result.stars }),
@@ -207,13 +224,7 @@ export function PracticeGuide({
   async function check(kind: "setup" | "score") {
     setError("");
     try {
-      const ghostRoles = ghost
-        ? (roles ?? level.setup?.objects?.map((item) => item.role) ?? [])
-        : [];
-      const read = await onRead({
-        intentIds: selectedIds,
-        ...(level.setup || step?.ghost ? { ghostRoles } : {}),
-      });
+      const read = await onRead({ intentIds: selectedIds, ...ghostRequest() });
       if (kind === "setup" || steps.length > 0) {
         const report = inspectSetup(level.setup, read.snapshot, {
           ...(roles ? { roles } : {}),
@@ -337,6 +348,13 @@ export function PracticeGuide({
                   <ul className="practice-gaps">
                     {stepCheck.gaps.map((gap) => (
                       <li key={gap}>{gap}</li>
+                    ))}
+                  </ul>
+                )}
+                {stepCheck.pending && stepCheck.pending.length > 0 && (
+                  <ul className="practice-pending">
+                    {stepCheck.pending.map((item) => (
+                      <li key={item}>{item}</li>
                     ))}
                   </ul>
                 )}
@@ -490,8 +508,10 @@ export function PracticeGuide({
                   </li>
                 ))}
                 {score.terms.map((term) => {
-                  const label =
-                    level.scoring?.terms?.find((item) => item.id === term.id)?.label ?? term.id;
+                  const meta = level.scoring?.terms?.find((item) => item.id === term.id);
+                  const label = meta?.label ?? term.id;
+                  // 只能看图的项不按命中度报成通过，明确写「待图证」。
+                  if (meta?.imageOnly) return <li key={term.id}>{label} · 待图证</li>;
                   return (
                     <li key={term.id}>
                       {label} · {Math.round(term.hit * 100)}%

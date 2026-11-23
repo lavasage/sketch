@@ -93,7 +93,13 @@ export type GuideLevel = {
     done?: string;
   }>;
   scoring?: {
-    terms?: Array<{ id: string; label?: string; advice?: { low?: string; high?: string } }>;
+    terms?: Array<{
+      id: string;
+      label?: string;
+      advice?: { low?: string; high?: string };
+      /** 只能看图核验的项（如陶罐口腔、书脊倒角）：网页标「待图证」，不当作通过。 */
+      imageOnly?: boolean;
+    }>;
   };
 };
 

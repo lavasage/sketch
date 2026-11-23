@@ -429,9 +429,13 @@ export function StudioLevel({
     if (!level || !attempt) return;
     try {
       const intentIds = readLevelIntent(level.id)?.ids ?? [];
-      const roles = (
-        level.setup as { objects?: Array<{ role: string }> } | undefined
-      )?.objects?.map((item) => item.role);
+      // 目标轮廓只对摆静物这类带步骤的关卡有效；取景关附带会被连接器整条拒绝。
+      const hasGhost = Array.isArray(level.steps) && level.steps.length > 0;
+      const roles = hasGhost
+        ? (level.setup as { objects?: Array<{ role: string }> } | undefined)?.objects?.map(
+            (item) => item.role,
+          )
+        : undefined;
       const { snapshot, commandId } = await readScene({
         intentIds,
         ...(roles ? { ghostRoles: roles } : {}),
@@ -534,6 +538,8 @@ export function StudioLevel({
         score: input.score ?? (input.passed ? 1 : 0),
         stars: input.stars ?? 0,
         passed: input.passed,
+        // 单步取证标上步骤：连接器据此只让「整关通过」的作品成为下一单元来源。
+        stepId: input.stepId,
         ...(terms.length > 0 ? { terms } : {}),
       });
       // 契约里没有步骤字段：本机记一份回执→步骤标题，给「我的作业」补一句说明。

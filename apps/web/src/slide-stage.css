@@ -715,6 +715,11 @@ body {
 .practice-step-result[data-passed="false"] {
   border-inline-start-color: var(--vermilion);
 }
+/* 只能看图核验的项（陶罐口腔、书脊倒角等）：不写成通过，单独一条待办。 */
+.practice-pending {
+  padding-left: 1.1em;
+  color: var(--pencil-2b);
+}
 
 /* 「我的作业」里给步骤检查归档的那几条补一句是哪一步。 */
 .studio-homework-step {

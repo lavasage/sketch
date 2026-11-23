@@ -13,6 +13,8 @@ export type StepCheck = {
   at: string;
   /** 没过时的偏差句子；刷新后仍能回看这一步差在哪。 */
   gaps?: string[];
+  /** 只能看图核验的项：单独显示「待图证」，不当成通过也不当成失败。 */
+  pending?: string[];
 };
 
 export type StepProgress = {
