@@ -22,7 +22,9 @@ import {
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
 import { labelForIntent, readUnitIntent } from "./practice-score";
 import { listHomework } from "../blender-classroom-live";
-import { loadProgress, skillStatus, type Progress } from "./progress";
+import { imageDetail, imageLabel, type HomeworkImageState } from "../homework-image";
+import { useRenderWatch } from "../render-watch";
+import { loadProgress, skillStatus, type FrameView, type Progress } from "./progress";
 import { Observation } from "./observation";
 import {
   lookPages,
@@ -294,6 +296,14 @@ const comparisonTitles: Record<string, string> = {
   "image28.webp": "丢勒《枕头习作》",
 };
 
+/**
+ * 检查图的状态：老连接器与 11-20 之前的检查图没有 `imageState`，有地址就当正式图；
+ * 渲染中的条目地址还不能取，页面先占位，等轮询到正式图或预览图再换。
+ */
+function frameImageState(frame: FrameView): HomeworkImageState {
+  return frame.imageState ?? "ready";
+}
+
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
   const frames = progress.frames;
@@ -400,10 +410,15 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                     key={frame?.commandId ?? `mine-slot-${position}`}
                   >
                     {frame ? (
-                      frameUnavailable(frame.url) ? (
+                      frameImageState(frame) === "rendering" ? (
                         <div className="unit-frame-window unit-frame-empty">
-                          <span>画面缺失</span>
-                          <p>这张画面已不在本机。分数仍然有效。</p>
+                          <span>{imageLabel("rendering")}</span>
+                          <p>{imageDetail("rendering")}</p>
+                        </div>
+                      ) : frameUnavailable(frame.url) || frameImageState(frame) === "missing" ? (
+                        <div className="unit-frame-window unit-frame-empty">
+                          <span>{imageLabel("missing")}</span>
+                          <p>{imageDetail("missing")}</p>
                         </div>
                       ) : (
                         <button
@@ -423,6 +438,9 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                             }
                           />
                           <span className="unit-frame-zoomhint">点图放大</span>
+                          {frameImageState(frame) === "preview" && (
+                            <span className="unit-frame-badge">预览图</span>
+                          )}
                         </button>
                       )
                     ) : (
@@ -462,10 +480,15 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             <figure className="unit-frame course-sheet">
               {current ? (
                 <>
-                  {frameUnavailable(current.url) ? (
+                  {frameImageState(current) === "rendering" ? (
                     <div className="unit-frame-empty">
-                      <span>画面缺失</span>
-                      <p>这张画面已不在本机。分数仍然有效。</p>
+                      <span>{imageLabel("rendering")}</span>
+                      <p>{imageDetail("rendering")}</p>
+                    </div>
+                  ) : frameUnavailable(current.url) || frameImageState(current) === "missing" ? (
+                    <div className="unit-frame-empty">
+                      <span>{imageLabel("missing")}</span>
+                      <p>{imageDetail("missing")}</p>
                     </div>
                   ) : (
                     <button
@@ -482,6 +505,9 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                         }
                       />
                       <span className="unit-frame-zoomhint">点图放大</span>
+                      {frameImageState(current) === "preview" && (
+                        <span className="unit-frame-badge">预览图</span>
+                      )}
                     </button>
                   )}
                   {frames.length > 1 && (
@@ -499,7 +525,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                           aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
                           onClick={() => setActive(index)}
                         >
-                          {frameUnavailable(frame.url) ? (
+                          {frameImageState(frame) === "rendering" ? (
+                            <span className="unit-frame-thumb-missing" aria-hidden="true">
+                              …
+                            </span>
+                          ) : frameUnavailable(frame.url) ||
+                            frameImageState(frame) === "missing" ? (
                             <span className="unit-frame-thumb-missing" aria-hidden="true">
                               ×
                             </span>
@@ -519,7 +550,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                   )}
                   <figcaption>
                     {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
-                    {currentIndex + 1} 张
+                    {currentIndex + 1} 张{frameImageState(current) === "preview" && " · 预览图"}
                   </figcaption>
                 </>
               ) : (
@@ -776,6 +807,12 @@ export function UnitPage({
       active = false;
     };
   }, [step === "compare", activeLessonId, usesLessonSlot, frameSource]);
+
+  // P0-51：检查图异步渲染。分数已在「做」步给出，这里等到正式图或预览图再换，不让学生手动刷。
+  const renderPending = progress?.frames.some((frame) => frame.imageState === "rendering") ?? false;
+  useRenderWatch(renderPending, () => {
+    void loadProgress(usesLessonSlot ? activeLessonId : undefined, frameSource).then(setProgress);
+  });
 
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";

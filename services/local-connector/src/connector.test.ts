@@ -139,6 +139,8 @@ async function harness(options?: {
   withBlender?: boolean;
   withCourseTemplate?: boolean;
   withCompositionTemplate?: boolean;
+  /** 画室副本：连接器启动时扫模板目录，临时写的文件不算，必须在 open 之前就位。 */
+  withRoomTemplates?: boolean;
   /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
   profile?: string;
   withUpdates?: boolean;
@@ -160,6 +162,10 @@ async function harness(options?: {
   }
   if (options?.withCompositionTemplate === true) {
     await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
+  }
+  if (options?.withRoomTemplates === true) {
+    await writeFile(join(templatesDir, "studio-room-shadow-tile.blend"), "画室光影台", "utf8");
+    await writeFile(join(templatesDir, "studio-room-walk-around.blend"), "画室环绕", "utf8");
   }
   if (options?.withUpdates === true) {
     await mkdir(updatesDir, { recursive: true });
@@ -2900,8 +2906,8 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
   });
 
   it("构图共享副本，意图和成图能归档，光影沿用过关作品", async () => {
-    const test = await harness({ withCompositionTemplate: true });
-    await writeFile(join(test.templatesDir, "studio-room-shadow-tile.blend"), "留有预置静物的画室");
+    // 画室副本要在连接器启动前就位（它扫一次模板目录），事后补写不算。
+    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
     await test.browser.bootstrap();
     const desktop = windowClient(test, DESKTOP, "0.2.12");
     const attached = await desktop.call(
@@ -3054,6 +3060,12 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
         score: 1,
       },
     ]);
+    // 真实窗口每秒轮询一次；这里为了看渲染状态把时钟推快过，先补一次心跳再开练。
+    await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
     const carried = await createShadow();
     expect(carried.status).toBe(200);
     expect(carried.body["attemptId"]).not.toBe(preset.body["attemptId"]);
