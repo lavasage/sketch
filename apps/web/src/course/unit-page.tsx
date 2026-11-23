@@ -20,6 +20,7 @@ import {
   type Unit,
 } from "./course-data";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
+import { markShadowResultRevealed, shadowCompareLine } from "./shadow-prediction";
 import { labelForIntent, readUnitIntent } from "./practice-score";
 import { listHomework } from "../blender-classroom-live";
 import { imageDetail, imageLabel, type HomeworkImageState } from "../homework-image";
@@ -374,14 +375,18 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const remembered = recallLine(recallOf(unit), readPredict(unit.id));
   const localIntent = readUnitIntent(unit.id)?.label;
   const [archivedIntent, setArchivedIntent] = useState<string>();
+  const [lightPassed, setLightPassed] = useState(false);
   useEffect(() => {
     let active = true;
     const lessonIds = (unit.steps?.do ?? []).map((entry) => entry.level);
     void Promise.all(lessonIds.map((lessonId) => listHomework(lessonId).catch(() => []))).then(
       (lists) => {
         if (!active) return;
-        const newest = lists
-          .flat()
+        const entries = lists.flat();
+        const passed = entries.some((entry) => entry.passed);
+        if (unit.id === "light" && passed) markShadowResultRevealed();
+        setLightPassed(unit.id === "light" && passed);
+        const newest = entries
           .filter((entry) => entry.intentId !== undefined)
           .sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))[0];
         setArchivedIntent(newest ? labelForIntent(newest.intentId) : undefined);
@@ -391,6 +396,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
       active = false;
     };
   }, [unit.id, unit.steps]);
+  const shadowRecall = unit.id === "light" ? shadowCompareLine(lightPassed) : undefined;
   return (
     <section
       className={`slide-band slide-compare${remembered ? " slide-compare-recall" : ""}`}
@@ -590,6 +596,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             <>
               <br />
               <span className="slide-recall">{remembered}</span>
+            </>
+          )}
+          {shadowRecall && (
+            <>
+              <br />
+              <span className="slide-recall">{shadowRecall}</span>
             </>
           )}
         </p>

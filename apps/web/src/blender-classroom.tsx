@@ -15,6 +15,13 @@ import {
   type ShadowGrade,
 } from "./blender-classroom-live";
 import { setCheckAnchor } from "./course/check-anchor";
+import {
+  markShadowResultRevealed,
+  readShadowPrediction,
+  saveShadowPrediction,
+  shadowPredictionSentence,
+  shadowResultRevealed,
+} from "./course/shadow-prediction";
 import { attachHomeworkToEvidence, recordScoreEvidence } from "./course/knowledge";
 import { LocalImage } from "./course/local-image";
 import {
@@ -841,7 +848,8 @@ export function LiveShadowLevel({
   const [error, setError] = useState("");
   const [hint, setHint] = useState(false);
   const [explanation, setExplanation] = useState("");
-  const [prediction, setPrediction] = useState<"front" | "back">();
+  const [prediction, setPrediction] = useState<"front" | "back" | undefined>(readShadowPrediction);
+  const [shadowTold, setShadowTold] = useState(() => shadowResultRevealed());
   const [homework, setHomework] = useState<HomeworkEntry[]>([]);
   const [homeworkNote, setHomeworkNote] = useState("");
   const homeworkIds = useRef(new Map<string, string>());
@@ -866,6 +874,14 @@ export function LiveShadowLevel({
   useRenderWatch(anyRendering(homework), () => {
     void listHomework(shadowLessonId).then(setHomework);
   });
+
+  useEffect(() => {
+    if (!prediction) return;
+    if (grade?.passed || homework.some((entry) => entry.passed)) {
+      markShadowResultRevealed();
+      setShadowTold(true);
+    }
+  }, [prediction, grade?.passed, homework]);
 
   async function work(action: () => Promise<void>) {
     setError("");
@@ -904,10 +920,7 @@ export function LiveShadowLevel({
       }
       setSubmissionId(undefined);
       setGrade(undefined);
-      if (restart) {
-        setExplanation("");
-        setPrediction(undefined);
-      }
+      if (restart) setExplanation("");
       const selection = state.extension.selection;
       if (
         current.state === "connected" &&
@@ -1038,7 +1051,8 @@ export function LiveShadowLevel({
                   type="radio"
                   name="shadow-direction"
                   checked={prediction === "front"}
-                  onChange={() => setPrediction("front")}
+                  disabled={prediction !== undefined}
+                  onChange={() => setPrediction(saveShadowPrediction("front"))}
                 />
                 往画面前方
               </label>
@@ -1047,11 +1061,17 @@ export function LiveShadowLevel({
                   type="radio"
                   name="shadow-direction"
                   checked={prediction === "back"}
-                  onChange={() => setPrediction("back")}
+                  disabled={prediction !== undefined}
+                  onChange={() => setPrediction(saveShadowPrediction("back"))}
                 />
                 往画面深处
               </label>
             </fieldset>
+            {prediction && (grade?.passed || shadowTold) && (
+              <p className="game-annotation" role="status">
+                {shadowPredictionSentence(prediction)}
+              </p>
+            )}
             <ol className="game-live-steps">
               <li>打开个人练习，定位主光。</li>
               <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
@@ -1184,13 +1204,6 @@ export function LiveShadowLevel({
             <section className="game-reward game-sheet" aria-labelledby="game-reward-title">
               <h3 id="game-reward-title">过关</h3>
               <Stamp count={grade.stars} />
-              {prediction && (
-                <p className="game-annotation">
-                  {prediction === "front"
-                    ? "你的预测和实练结果一致：主光往后，影子伸向画面前方。"
-                    : "回看刚才的变化：主光往后，影子却伸向画面前方。投影朝远离光源的方向延伸。"}
-                </p>
-              )}
               <figure>
                 <img src={`${assets}/${level.reveal.image}`} alt={level.reveal.work} />
                 <figcaption>{level.reveal.work}</figcaption>
