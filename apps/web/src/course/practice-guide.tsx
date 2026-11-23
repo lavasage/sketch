@@ -323,6 +323,7 @@ export function PracticeGuide({
               type="button"
               className="course-primary"
               disabled={!ready || busy || !intentsReady}
+              title={!ready ? "先到准备工具页把 Blender 连上，再查这一步。" : undefined}
               onClick={() => void checkStep()}
             >
               检查这一步
@@ -364,7 +365,11 @@ export function PracticeGuide({
                 className="course-primary"
                 disabled={!canNext}
                 title={
-                  stepCheck?.passed === false ? "这一步还没到位，先按上面的偏差调好" : undefined
+                  canNext
+                    ? undefined
+                    : stepCheck
+                      ? "这一步还没到位，先按上面的偏差调好"
+                      : "先检查这一步，到位后才能进下一步"
                 }
                 onClick={() => keep(goToStep(progress, stepIds, nextIndex))}
               >
