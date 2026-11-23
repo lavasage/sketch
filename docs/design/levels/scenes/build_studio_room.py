@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom"))
 
 from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
-from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp
+from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
 from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
 TABLE_WIDTH = 1.65
@@ -109,7 +109,10 @@ def cloth_mesh():
             hem = s ** 2 * (0.018 * math.sin(13 * phase + 0.6) + 0.007 * fine)
             z = max(-TABLE_HEIGHT + 0.008, -drop * s + hem + wrinkle)
             vertices.append((x + normal.x * offset, y + normal.y * offset, z))
-    faces = [tuple(range(ring_size))]
+    # 台面不用一整张 288 边的大面。大面三角化后会拱进方体，看起来像黑三角。
+    vertices.append((0.0, 0.0, 0.0))
+    center = len(vertices) - 1
+    faces = [(i, (i + 1) % ring_size, center) for i in range(ring_size)]
     for row in range(rings):
         for i in range(ring_size):
             a = row * ring_size + i
@@ -128,8 +131,9 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     scene.render.resolution_y = 900
     scene.tool_settings.use_snap = False
     scene.unit_settings.system = "METRIC"
-    scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
-    scene.world.node_tree.nodes["Background"].inputs[1].default_value = 0.12
+    background = world_background(scene.world)
+    background.inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
+    background.inputs[1].default_value = 0.12
 
     wall = principled("暖灰墙面", neutral(BACKDROP, 0.58), 0.9)
     floor = principled("温灰地面", neutral(FABRIC, 0.70), 0.85)
@@ -137,9 +141,10 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     wood = principled("旧木台座", neutral(WOOD, 0.48), 0.79)
     fabric = principled("深灰衬布", neutral(FABRIC, 0.70), 0.92)
     for material in (wall, floor, wood, fabric):
-        material.diffuse_color = material.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value
+        surface = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+        material.diffuse_color = surface.inputs["Base Color"].default_value
     nodes = fabric.node_tree.nodes
-    surface = nodes["Principled BSDF"]
+    surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     surface.inputs["Sheen Weight"].default_value = 0.12
     texture = nodes.new("ShaderNodeTexNoise")
     texture.inputs["Scale"].default_value = 150
@@ -160,6 +165,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     cloth.data.polygons[0].use_smooth = False
     thickness = cloth.modifiers.new("布边厚度", "SOLIDIFY")
     thickness.thickness = 0.0015
+    # 只往台面下面加厚，避免布面拱进放在 z=0 上的方体。
+    thickness.offset = -1.0
 
     for role, name, position, energy, size, color in [
         ("key-light", "主光", (-1.85, -2.0, 1.60), 265, 0.58, (1.0, 1.0, 1.0)),
@@ -209,7 +216,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     half_width = TABLE_WIDTH / 2 - TABLE_INSET
     half_depth = TABLE_DEPTH / 2 - TABLE_INSET
     scene["sketch_work_volume"] = json.dumps({
-        "min": [round(-half_width, 6), round(-half_depth, 6), 0],
+        # 底面略低于台面，底边正好贴在 z=0 的方体仍算在练习区内。
+        "min": [round(-half_width, 6), round(-half_depth, 6), -0.02],
         "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
         "showBounds": True,
     })

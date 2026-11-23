@@ -15,6 +15,8 @@ export type SetupItem = {
   target?: number | string;
   delta?: number | null;
   ok: boolean;
+  /** 快照里有同名物体，但没有按基本体绑上这个角色。 */
+  standIn?: boolean;
 };
 
 export type SetupReport = { passed: boolean; items: SetupItem[] };
@@ -215,6 +217,9 @@ export function setupGap(item: SetupItem, label: string): string | undefined {
   if (item.ok) return undefined;
   const name = label || item.role;
   if (item.field === "primitive") {
+    if (item.standIn || item.value === "unknown") {
+      return `看到了${name}，但网格不是基本${name}`;
+    }
     return item.value == null ? `还没有${name}` : `${name}的类型不对`;
   }
   const field = FIELD_NAME[item.field] ?? item.field;

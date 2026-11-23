@@ -18,6 +18,33 @@ PRIMITIVE_TOPOLOGY = {
     33: ("cone", {3: 32, 32: 1}),
 }
 
+# 名字和标准拓扑都算数。默认中文名优先，英文名作补充。
+NAME_HINTS = (
+    ("立方体", "cube"),
+    ("cube", "cube"),
+    ("球体", "uv_sphere"),
+    ("sphere", "uv_sphere"),
+    ("圆柱", "cylinder"),
+    ("cylinder", "cylinder"),
+    ("圆锥", "cone"),
+    ("cone", "cone"),
+)
+# 房间里的方盒不能来抢学生的立方体。
+ROOM_NAME_PARTS = ("静物台", "衬布", "灯座", "地面", "墙", "木底座", "台座")
+
+
+def primitive_from_name(name):
+    lowered = str(name).casefold()
+    for hint, primitive in NAME_HINTS:
+        if hint.casefold() in lowered:
+            return primitive
+    return None
+
+
+def is_room_fixture(name):
+    text = str(name)
+    return any(part in text for part in ROOM_NAME_PARTS)
+
 
 def template_objects(scene):
     members = scene.get(ROOM_OBJECTS_ATTR)
@@ -53,7 +80,11 @@ def object_dimensions(obj, scale):
 def added_objects(scene, included, excluded):
     from .mesh_analysis import mesh_readback
 
-    candidates = {obj: primitive_type(obj) for obj in included}
+    candidates = {
+        obj: primitive_type(obj)
+        for obj in included
+        if not is_room_fixture(obj.name)
+    }
     bindings = scene.get(BINDINGS_ATTR, {})
     requirements = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
     remaining = set(candidates)
@@ -76,15 +107,26 @@ def added_objects(scene, included, excluded):
             continue
         compatible = [
             obj for obj, primitive in candidates.items()
-            if obj in remaining and primitive == requirement["primitive"] and primitive != "unknown"
+            if obj in remaining and (
+                primitive == requirement["primitive"]
+                or (
+                    primitive == "unknown"
+                    and primitive_from_name(obj.name) == requirement["primitive"]
+                )
+            )
         ]
         if not compatible:
             continue
         tagged = [obj for obj in compatible if obj.get(ROLE_ATTR) == role]
         target = requirement["location"]
-        bound = min(tagged or compatible, key=lambda obj: (
-            math.dist(obj.matrix_world.translation, target), obj.name
-        ))
+        wanted = requirement["primitive"]
+
+        def rank(obj):
+            # 名字对上的优先于只是拓扑碰巧相同的方盒。
+            named = 0 if primitive_from_name(obj.name) == wanted else 1
+            return (named, math.dist(obj.matrix_world.translation, target), obj.name)
+
+        bound = min(tagged or compatible, key=rank)
         assigned[bound] = role
         remaining.remove(bound)
 

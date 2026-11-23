@@ -252,6 +252,20 @@ def args():
 # ---------------------------------------------------------------- 场景骨架
 
 
+def world_background(world):
+    """按节点类型找环境光，不依赖 Blender 版本里的默认节点名。"""
+    world.use_nodes = True
+    nodes = world.node_tree.nodes
+    background = next((node for node in nodes if node.type == "BACKGROUND"), None)
+    if background is None:
+        background = nodes.new("ShaderNodeBackground")
+        output = next((node for node in nodes if node.type == "OUTPUT_WORLD"), None)
+        if output is None:
+            output = nodes.new("ShaderNodeOutputWorld")
+        world.node_tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    return background
+
+
 def reset_scene():
     """空场景起步。用空模板而不是删对象，避免 6.9 万面默认立方体混进统计。"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -265,8 +279,7 @@ def reset_scene():
     scene.render.image_settings.color_mode = "RGB"
     scene.render.resolution_percentage = 100
     world = bpy.data.worlds.new("World")
-    world.use_nodes = True
-    background = world.node_tree.nodes["Background"]
+    background = world_background(world)
     # 环境光也按纸色走：深色渐变底会在成图里留下灰幕，P0-39 起统一取消。
     background.inputs[0].default_value = (0.78, 0.76, 0.70, 1.0)
     background.inputs[1].default_value = 0.22
@@ -278,7 +291,13 @@ def principled(name, rgba, roughness, gradient=None):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes = material.node_tree.nodes
-    bsdf = nodes["Principled BSDF"]
+    bsdf = next((node for node in nodes if node.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+        output = next((node for node in nodes if node.type == "OUTPUT_MATERIAL"), None)
+        if output is None:
+            output = nodes.new("ShaderNodeOutputMaterial")
+        material.node_tree.links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
