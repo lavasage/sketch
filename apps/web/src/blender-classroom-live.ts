@@ -6,6 +6,7 @@ import type {
 } from "../../../services/local-connector/src/protocol";
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
+import type { HomeworkImageState } from "./homework-image";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 
 const api = "/local-blender/v1";
@@ -141,7 +142,8 @@ export type HomeworkEntry = {
   stars: number;
   passed: boolean;
   savedAt: string;
-  imageState: "ready" | "missing";
+  /** P0-51：图异步渲染，先回分数；旧连接器只会给 ready／missing。 */
+  imageState: HomeworkImageState;
   image: { url: string; width: number; height: number; bytes: number } | null;
   /** 判分项明细（P0-25 接口变更）；旧作业没有，为 null 或省略。 */
   terms?: HomeworkTerm[] | null;

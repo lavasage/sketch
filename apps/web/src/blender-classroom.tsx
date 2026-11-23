@@ -18,6 +18,15 @@ import { setCheckAnchor } from "./course/check-anchor";
 import { attachHomeworkToEvidence, recordScoreEvidence } from "./course/knowledge";
 import { LocalImage } from "./course/local-image";
 import {
+  anyRendering,
+  imageDetail,
+  imageLabel,
+  imageStateOf,
+  imageUrlOf,
+  savedNote,
+} from "./homework-image";
+import { useRenderWatch } from "./render-watch";
+import {
   blockingDiagnosis,
   diagnose,
   type ConnectionStatus,
@@ -187,6 +196,15 @@ function PrepareTools({
   const extensionReady = selection ? selectionReady : status?.extension.state === "online";
   /** 连接配对这一步按「选定了窗口」算完成，插件装好但还没选窗口不算。 */
   const pairingDone = extensionReady;
+  /**
+   * 非 §9 路径（老连接器）的启动入口：连接器还没回报，或 Blender 已就绪但窗口未选定，
+   * 都得把「启动并连接 Blender」留在页面上——否则连接器一断，页面上没有任何可点的下一步。
+   */
+  const offerLaunch =
+    !selection &&
+    !extensionReady &&
+    !autoPairUntil &&
+    (status == null || status.blender.state === "ready");
 
   // 短码有效期按秒走；到期就把码收起，明确告诉学生要重新取，而不是留一个点不动的旧码。
   useEffect(() => {
@@ -312,7 +330,9 @@ function PrepareTools({
     } catch {
       onStatus(undefined);
       setPair(undefined);
-      setNotice("本机连接器暂未连上。请双击离线课堂包里的「启动课堂」，再在准备工具页检测连接。");
+      setNotice(
+        "本机连接器暂未连上。点「启动并连接 Blender」再试一次；若仍失败，请双击离线课堂包里的「启动课堂」，再检测连接。",
+      );
     } finally {
       setChecking(false);
     }
@@ -552,18 +572,15 @@ function PrepareTools({
             <p className="game-annotation game-error">请更新课程插件，然后重新配对。</p>
           )}
           <div className="game-actions">
-            {!selection &&
-              status?.blender.state === "ready" &&
-              !extensionReady &&
-              !autoPairUntil && (
-                <button
-                  className="game-primary"
-                  disabled={checking}
-                  onClick={() => void launchFromClassroom()}
-                >
-                  启动并连接 Blender
-                </button>
-              )}
+            {offerLaunch && (
+              <button
+                className="game-primary"
+                disabled={checking}
+                onClick={() => void launchFromClassroom()}
+              >
+                启动并连接 Blender
+              </button>
+            )}
             {!selection &&
               status?.blender.state === "running" &&
               unpaired &&
@@ -845,6 +862,11 @@ export function LiveShadowLevel({
     };
   }, []);
 
+  // P0-51：图异步渲染。列表里还有「正在渲染」就每隔两秒重取，渲完自动换成正式图或预览图。
+  useRenderWatch(anyRendering(homework), () => {
+    void listHomework(shadowLessonId).then(setHomework);
+  });
+
   async function work(action: () => Promise<void>) {
     setError("");
     setNotice("");
@@ -947,11 +969,8 @@ export function LiveShadowLevel({
         });
         attachHomeworkToEvidence(attempt.attemptId, result.commandId, homeworkId);
         setHomework(await listHomework(shadowLessonId));
-        setHomeworkNote(
-          saved?.imageState === "missing"
-            ? "本次成绩已存为作业；画面没取到，成绩仍然有效。"
-            : "本次成绩已存为作业，可在下面「我的作业」查看。",
-        );
+        // 渲染中／预览／缺图各说各的：别把「稍后出现」说成「已可查看」。
+        setHomeworkNote(savedNote(imageStateOf(saved)));
       } catch {
         // 出图或保存失败不影响分数显示，只说明这次作业的保存状态。
         setHomeworkNote("分数已算出，这次作业未存下。可更新课堂插件后再检查一次。");
@@ -1212,37 +1231,44 @@ export function LiveShadowLevel({
               </p>
             ) : (
               <ol>
-                {homework.map((entry) => (
-                  <li key={entry.homeworkId}>
-                    {entry.imageState === "ready" && entry.image ? (
-                      <a
-                        href={entry.image.url}
-                        target="_blank"
-                        rel="noopener"
-                        aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
-                      >
-                        <LocalImage
-                          src={entry.image.url}
-                          alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
-                        />
-                      </a>
-                    ) : (
-                      <div className="game-homework-missing">
-                        <span>画面缺失</span>
-                        <p>成绩仍然有效。</p>
-                      </div>
-                    )}
-                    <p>
-                      <strong>
-                        {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
-                      </strong>
-                      {entry.stars > 0 && <span> · {entry.stars} 星</span>}
-                    </p>
-                    <time dateTime={entry.savedAt}>
-                      {new Date(entry.savedAt).toLocaleString("zh-CN")}
-                    </time>
-                  </li>
-                ))}
+                {homework.map((entry) => {
+                  const state = imageStateOf(entry);
+                  const src = imageUrlOf(entry);
+                  return (
+                    <li key={entry.homeworkId}>
+                      {src ? (
+                        <a
+                          href={src}
+                          target="_blank"
+                          rel="noopener"
+                          aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
+                        >
+                          <LocalImage
+                            src={src}
+                            alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
+                          />
+                          {state === "preview" && (
+                            <span className="game-homework-badge">预览图</span>
+                          )}
+                        </a>
+                      ) : (
+                        <div className="game-homework-missing">
+                          <span>{imageLabel(state)}</span>
+                          <p>{imageDetail(state)}</p>
+                        </div>
+                      )}
+                      <p>
+                        <strong>
+                          {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
+                        </strong>
+                        {entry.stars > 0 && <span> · {entry.stars} 星</span>}
+                      </p>
+                      <time dateTime={entry.savedAt}>
+                        {new Date(entry.savedAt).toLocaleString("zh-CN")}
+                      </time>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </section>

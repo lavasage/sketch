@@ -6,6 +6,8 @@ import {
   submitOutcome,
   type HomeworkEntry,
 } from "../blender-classroom-live";
+import { anyRendering, imageStateOf, imageUrlOf, savedNote } from "../homework-image";
+import { useRenderWatch } from "../render-watch";
 import {
   blockingDiagnosis,
   receiptError,
@@ -503,11 +505,7 @@ export function StudioLevel({
     saved ??= homework.find(
       (entry) => entry.commandId === commandId && entry.attemptId === attemptId,
     );
-    const homeworkNote = !saved
-      ? failure
-      : saved.imageState === "missing"
-        ? "本次评分已存为作业。画面没取到，成绩仍然有效。"
-        : "本次评分已存为作业，下方「我的作业」可查看。";
+    const homeworkNote = !saved ? failure : savedNote(imageStateOf(saved));
     patch({ homeworkNote, homework });
   }
 
@@ -522,6 +520,12 @@ export function StudioLevel({
       active = false;
     };
   }, [level?.id]);
+
+  // P0-51：这一关还有图在渲，就定时重取本关作业；渲完换成正式图或预览图，不再显示「正在渲染」。
+  useRenderWatch(anyRendering(state.homework), () => {
+    if (!level) return;
+    void listHomework(level.id).then((homework) => patch({ homework }));
+  });
 
   async function check() {
     if (!level) return;
@@ -781,12 +785,14 @@ export function StudioLevel({
                     minute: "2-digit",
                   })}{" "}
                   ·{" "}
-                  {item.imageState === "ready" && item.image ? (
-                    <a href={item.image.url} target="_blank" rel="noopener">
-                      查看作业图
+                  {imageUrlOf(item) ? (
+                    <a href={imageUrlOf(item)} target="_blank" rel="noopener">
+                      {imageStateOf(item) === "preview" ? "查看预览图" : "查看作业图"}
                     </a>
+                  ) : imageStateOf(item) === "rendering" ? (
+                    "正在渲染，稍后自动出现"
                   ) : (
-                    "画面缺失"
+                    "画面缺失，成绩仍然有效"
                   )}
                 </li>
               ))}

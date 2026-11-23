@@ -766,6 +766,17 @@ body:has(.course-home) {
   color: var(--pencil-4b);
   font: 400 13px / 22px var(--font-note);
 }
+/* P0-51 预览图角标：正式渲染没完成时用视口图顶上，标清来源，不和「点图放大」抢位置。 */
+.unit-frame-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border: var(--line) solid var(--vermilion);
+  background: var(--paper);
+  color: var(--vermilion);
+  font: 400 13px / 22px var(--font-note);
+}
 .unit-frame-strip {
   display: flex;
   flex-wrap: wrap;
