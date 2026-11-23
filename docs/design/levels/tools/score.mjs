@@ -478,22 +478,9 @@ export function quantity(name, term, ctx) {
     }
     case "view.orthographic":
       return snapshot.viewport === "ORTHO" ? 1 : 0;
-    case "pair.parented": {
-      const [a, b] = term.of;
-      const left = snapshotObject(snapshot, a);
-      const right = snapshotObject(snapshot, b);
-      if (left && right) return left.parent === b || right.parent === a ? 1 : 0;
-      const only = left || right;
-      const merged = term.merged;
-      if (!only?.dimensions || !merged) return 0;
-      const footprint = Math.max(only.dimensions[0], only.dimensions[1]);
-      const height = only.dimensions[2];
-      return footprint >= merged.minFootprint &&
-        footprint <= merged.maxFootprint &&
-        height >= merged.minHeight &&
-        height <= merged.maxHeight
-        ? 1
-        : 0;
+    case "object.parent": {
+      const child = need(snapshot, term.object);
+      return child.parent === term.parent ? 1 : 0;
     }
     case "group.count": {
       const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);

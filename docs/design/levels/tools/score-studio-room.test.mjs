@@ -261,36 +261,14 @@ test("网格判分保留陶罐差异位置，尺寸、顶点数和倒角各自�
   assert.equal(evidence.passed, false);
 });
 
-test("父子级只在收尾步骤里判，整关通过不受影响", () => {
+test("灯杆必须是底座的子级，合并不算通过", () => {
   const current = snapshot();
   current.added[0].role = "lamp-base";
   current.added[2].role = "lamp-rod";
   current.added[2].parent = "lamp-base";
-  const level = {
-    id: "lamp",
-    scene,
-    steps: [{ id: "assemble", terms: ["parented"] }],
-    scoring: {
-      passScore: 1,
-      stars: [],
-      terms: [
-        {
-          id: "parented",
-          kind: "atLeast",
-          quantity: "pair.parented",
-          of: ["lamp-rod", "lamp-base"],
-          min: 1,
-          zero: 1,
-          weight: 1,
-          stepOnly: true,
-        },
-      ],
-    },
-  };
-  assert.equal(scoreLevel(level, current).passed, true);
-  assert.equal(scoreLevel(level, current, { stepId: "assemble" }).passed, true);
+  assert.equal(read("object.parent", { object: "lamp-rod", parent: "lamp-base" }, current), 1);
   current.added[2].parent = null;
-  assert.equal(scoreLevel(level, current, { stepId: "assemble" }).passed, false);
+  assert.equal(read("object.parent", { object: "lamp-rod", parent: "lamp-base" }, current), 0);
 });
 
 test("公牛图只数没有角色的基本体，外框贴着素材", () => {

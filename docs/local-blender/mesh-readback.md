@@ -14,9 +14,9 @@
 
 `profile` 是按物体局部 Z 轴从底到顶，在 17 个等间距高度上读取到的最大外轮廓半径，单位米。修改拓扑后仍保留先前认定的角色。书脊倒角可由顶点拓扑的斜面带或已启用且宽度大于零的倒角修改器识别。`smooth` 为真表示每个面都已平滑着色。
 
-`added[]` 另有可选的 `parent`。学生把灯杆设为底座的子级时，灯杆这项的 `parent` 是 `lamp-base`。没有父子关系，或父级不是另一件学生物体时，这个字段为 `null`。合并成一个网格后只剩一件，台灯收尾用外框判断：宽 10–20 厘米、高 18–28 厘米也算通过。
+`added[]` 另有可选的 `parent`。灯杆设成底座的子级时，灯杆的 `parent` 是 `lamp-base`。判分量是 `object.parent`：只认这个父子关系。合并成一个网格后角色没了，不算通过。
 
-`mesh.smooth` 为真表示每个面都已平滑着色。它和 `pair.parented` 在关卡里标 `stepOnly`，整关判分跳过，只有步骤 `assemble` / `smooth` 才查。
+`mesh.smooth` 为真表示每个面都已平滑着色，否则为 0。台灯的 `parented` 和陶罐的 `smooth` 都是整关的硬性项。
 
 立方体（棱不超过 24 条）另带 `edges`：每条棱两个世界坐标点，给网页叠消失线。原理化材质另带 `material.value` / `roughness` / `metallic` / `transmission`。快照另有 `lights`（点光 0、日光 1、聚光 2、面光 3，色温看红减蓝）和 `viewport`（`PERSP` / `ORTHO` / `CAMERA`）。
 

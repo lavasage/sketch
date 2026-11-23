@@ -210,19 +210,14 @@
           {
             "id": "parented",
             "kind": "atLeast",
-            "quantity": "pair.parented",
-            "of": ["lamp-rod", "lamp-base"],
+            "quantity": "object.parent",
+            "object": "lamp-rod",
+            "parent": "lamp-base",
             "min": 1,
-            "zero": 1,
-            "weight": 1,
-            "stepOnly": true,
-            "merged": {
-              "minFootprint": 0.1,
-              "maxFootprint": 0.2,
-              "minHeight": 0.18,
-              "maxHeight": 0.28
-            },
-            "label": "底座和灯杆已组成一个整体"
+            "zero": 0.5,
+            "weight": 0.15,
+            "hard": true,
+            "label": "灯杆是底座的子级"
           }
         ],
         "passScore": 0.75,
@@ -248,7 +243,7 @@
           "title": "收尾 · 设为父子级",
           "goal": "让底座和灯杆能一起移动。",
           "terms": ["parented"],
-          "hint": "先选灯杆，再加选底座，Ctrl+P 设为父子级，底座当父级。合并成一个网格后，只要外框仍是底座宽、杆加座的高度，也算通过；合并会失去两个角色，前面的接实检查要在合并前做完。",
+          "hint": "先选灯杆，再加选底座，Ctrl+P，底座当父级。灯杆的 parent 必须是 lamp-base。合并成一个网格后两个角色没了，这一步不算通过。",
           "done": "台灯可以整组搬走了。"
         }
       ],
@@ -297,10 +292,10 @@
             "quantity": "mesh.smooth",
             "object": "jar",
             "min": 1,
-            "zero": 1,
-            "weight": 1,
-            "stepOnly": true,
-            "label": "已经平滑着色"
+            "zero": 0.5,
+            "weight": 0.15,
+            "hard": true,
+            "label": "陶罐已平滑着色"
           }
         ],
         "passScore": 0.75,
