@@ -266,7 +266,7 @@ def reset_scene():
     scene.render.resolution_percentage = 100
     world = bpy.data.worlds.new("World")
     world.use_nodes = True
-    background = world.node_tree.nodes["Background"]
+    background = next(node for node in world.node_tree.nodes if node.type == "BACKGROUND")
     # 环境光也按纸色走：深色渐变底会在成图里留下灰幕，P0-39 起统一取消。
     background.inputs[0].default_value = (0.78, 0.76, 0.70, 1.0)
     background.inputs[1].default_value = 0.22
@@ -278,7 +278,7 @@ def principled(name, rgba, roughness, gradient=None):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes = material.node_tree.nodes
-    bsdf = nodes["Principled BSDF"]
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
@@ -291,7 +291,7 @@ def _vertical_gradient(material, top_rgba):
     """背景板的竖向渐变：物体空间 z 越低越暗，纸面感来自这道弱渐变而不是贴图。"""
     nodes = material.node_tree.nodes
     links = material.node_tree.links
-    bsdf = nodes["Principled BSDF"]
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     coords = nodes.new("ShaderNodeTexCoord")
     split = nodes.new("ShaderNodeSeparateXYZ")
     ramp = nodes.new("ShaderNodeValToRGB")
