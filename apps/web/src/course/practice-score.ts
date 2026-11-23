@@ -91,6 +91,8 @@ export type GuideLevel = {
     ghost?: boolean;
     hint?: string;
     done?: string;
+    /** 快照读不到的步骤（环切、倒角、内插）：展示要求，不能判通过。 */
+    pendingNote?: string;
   }>;
   scoring?: {
     terms?: Array<{

@@ -123,7 +123,7 @@ export function PracticeGuide({
    * 会被整条拒绝（「目标轮廓只能用于摆静物关卡的指定物体」）。
    * 摆静物关关掉轮廓时必须显式发空 roles 让插件清掉，省略参数会保留上一张幽灵。
    */
-  const ghostCapable = Boolean(steps.length > 0 && level.setup?.objects?.length);
+  const ghostCapable = level.id === "composition-00-place";
 
   function ghostRequest(target?: (typeof steps)[number]): { ghostRoles?: string[] } {
     if (!ghostCapable) return {};
@@ -152,7 +152,8 @@ export function PracticeGuide({
     const hasSetup = Boolean(
       level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
     );
-    if (hasSetup) {
+    // 只核有摆放字段的步骤。环切、倒角这类步骤不拿整关摆放冒充通过。
+    if (hasSetup && target.setupFields?.length) {
       const report = inspectSetup(level.setup, snapshot, {
         ...(target.setupRoles ? { roles: target.setupRoles } : {}),
         ...(target.setupFields ? { fields: target.setupFields } : {}),
@@ -164,6 +165,9 @@ export function PracticeGuide({
       });
       setSetupReport(report);
       return { passed: items.length > 0 && misses.length === 0, gaps: misses, pending: [] };
+    }
+    if (target.pendingNote) {
+      return { passed: false, gaps: [], pending: [target.pendingNote] };
     }
     if (level.scoring?.terms?.length) {
       const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
@@ -310,7 +314,7 @@ export function PracticeGuide({
           </div>
 
           <div className="practice-step-right">
-            {(level.setup || step.ghost) && (
+            {ghostCapable && (
               <label className="practice-ghost">
                 <input
                   type="checkbox"
@@ -323,7 +327,7 @@ export function PracticeGuide({
                 显示目标轮廓
               </label>
             )}
-            {ghost && (
+            {(ghostCapable ? ghost : Boolean(step.setupFields?.length)) && (
               <ul className="practice-targets">
                 {(roles
                   ? (level.setup?.objects ?? []).filter((item) => roles.includes(item.role))
@@ -349,7 +353,11 @@ export function PracticeGuide({
             {stepCheck && (
               <div className="practice-step-result" role="status" data-passed={stepCheck.passed}>
                 <p>
-                  {stepCheck.passed ? "这一步到位了。" : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
+                  {stepCheck.passed
+                    ? "这一步到位了。"
+                    : stepCheck.pending?.length && !stepCheck.gaps?.length
+                      ? "这一步先记下，还不能判通过。"
+                      : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
                 </p>
                 {stepCheck.gaps && stepCheck.gaps.length > 0 && (
                   <ul className="practice-gaps">

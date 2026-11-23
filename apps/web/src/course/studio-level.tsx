@@ -25,6 +25,7 @@ import {
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
 import { PracticeGuide, type StepCheckInput } from "./practice-guide";
+import { structureLevels } from "./structure-levels";
 import {
   readLevelIntent,
   scorePractice,
@@ -153,6 +154,7 @@ export function StudioLevel({
   onLessonChange?: (lessonId: string) => void;
 }) {
   const levels = useMemo(() => {
+    if (unit.id === "structure") return structureLevels() as unknown as LevelConfig[];
     const owned = [
       ...placeDoc.levels.filter((level) => level.courseUnit === unit.id),
       ...studioDoc.levels.filter((level) => level.courseUnit === unit.id),
@@ -169,6 +171,7 @@ export function StudioLevel({
   const [attempts, setAttempts] = useState<Record<string, LessonAttempt>>({});
   const [pending, setPending] = useState<"opening" | "capturing" | undefined>();
   const [hintIndex, setHintIndex] = useState(0);
+  const [structureNote, setStructureNote] = useState("");
   /** P0-38：/status 的连接增量（commands／target／legacy／conflict），用来在发指令前诊断。 */
   const [connection, setConnection] = useState<ConnectionStatus>();
   const [block, setBlock] = useState<Diagnosis>();
@@ -215,12 +218,16 @@ export function StudioLevel({
         const found = status.attempt;
         if (!found) return;
         // 老连接器忽略 lessonId 会回默认槽；不把别的单元当成这一关。
-        if (found.lessonId && found.lessonId !== level.id && !compositionLessons.has(level.id)) {
+        const structureLesson = level.id.startsWith("structure-");
+        const sameFamily =
+          compositionLessons.has(level.id) ||
+          (structureLesson && found.lessonId?.startsWith("structure-"));
+        if (found.lessonId && found.lessonId !== level.id && !sameFamily) {
           return;
         }
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
-        // 构图三关共用一份副本。进另一关时也要再开一次，插件才换这一关的镜头。
-        if (compositionLessons.has(level.id) && found.attemptId) {
+        // 构图三关共用一份副本；结构后一关从上一关的副本打开。进关时都要带 lessonId。
+        if ((compositionLessons.has(level.id) || structureLesson) && found.attemptId) {
           void bindLesson(found.attemptId, level.id);
         }
         // 连接器留了 views：刷新或重进后直接恢复「已拍 n/3」，不用重拍。
@@ -237,6 +244,25 @@ export function StudioLevel({
       active = false;
     };
   }, [level?.id]);
+
+  useEffect(() => {
+    if (unit.id !== "structure") return;
+    let active = true;
+    void Promise.all(
+      ["composition-00-place", "composition-01-how-big", "composition-02-where"].map((id) =>
+        listHomework(id).catch(() => []),
+      ),
+    ).then((lists) => {
+      if (!active) return;
+      const ready = lists.flat().some((item) => item.passed);
+      setStructureNote(
+        ready ? "" : "还没有一份整关通过的构图作业。可以先用预置台面练；正式课请先回构图交作业。",
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [unit.id]);
 
   async function bindLesson(attemptId: string, lessonId: string) {
     setPending("opening");
@@ -660,18 +686,21 @@ export function StudioLevel({
         <header>
           <h1 id="studio-level-title">{level.title}</h1>
           {!level.intents && <p className="studio-goal">{level.goal}</p>}
+          {structureNote && <p className="course-note">{structureNote}</p>}
         </header>
-        <figure className="studio-task-example">
-          <img
-            src={imageForCourseImage(
-              walkAround ? "studio-view-oblique.jpg" : "composition-fit.jpg",
-            )}
-            alt={walkAround ? "从斜侧面观察静物台" : "Blender 静物取景示范"}
-          />
-        </figure>
+        {unit.id !== "structure" && (
+          <figure className="studio-task-example">
+            <img
+              src={imageForCourseImage(
+                walkAround ? "studio-view-oblique.jpg" : "composition-fit.jpg",
+              )}
+              alt={walkAround ? "从斜侧面观察静物台" : "Blender 静物取景示范"}
+            />
+          </figure>
+        )}
         {/* 步骤卡里已经按步列了工具卡；有 steps 时不再在题目下重复一遍。 */}
         {hasToolSkill && !guided && <ToolHintList skills={level.skills ?? []} />}
-        <p className="studio-limit">只动允许的视角或相机</p>
+        {unit.id !== "structure" && <p className="studio-limit">只动允许的视角或相机</p>}
       </article>
 
       <aside className="studio-workbench game-sheet" aria-label="练习操作">
@@ -796,7 +825,13 @@ export function StudioLevel({
             busy={pending !== undefined}
             ready={attemptReady && gate === undefined}
             initialSnapshot={attempt?.initialSnapshot ?? undefined}
-            catalog={level.id === "composition-00-place" ? placeDoc : studioDoc}
+            catalog={
+              unit.id === "structure"
+                ? undefined
+                : level.id === "composition-00-place"
+                  ? placeDoc
+                  : studioDoc
+            }
             homework={state.homework ?? []}
             onRead={readScene}
             onScored={keepScore}

@@ -846,7 +846,7 @@ export function UnitPage({
 
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
-  const studioLevel = unit.id === "studio" || unit.id === "composition";
+  const studioLevel = unit.id === "studio" || unit.id === "composition" || unit.id === "structure";
 
   return (
     <main className="blender-course unit-page unit-slides">
