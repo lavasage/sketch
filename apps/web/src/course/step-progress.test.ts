@@ -6,6 +6,8 @@ import {
   markStep,
   passedCount,
   readStepProgress,
+  rememberStepHomework,
+  stepHomeworkTitles,
   stepUnlocked,
   writeStepProgress,
 } from "./step-progress";
@@ -100,5 +102,25 @@ describe("P0-51 B 步骤卡进度", () => {
   it("不能跳到锁着的步骤", () => {
     expect(goToStep(emptyStepProgress, ids, 2)).toBe(emptyStepProgress);
     expect(goToStep(emptyStepProgress, ids, 9)).toBe(emptyStepProgress);
+  });
+
+  it("记住每条作业是哪一步查的，重查覆盖同一条", () => {
+    rememberStepHomework("composition-00-place", "c1", "第 1 步 · 添加一个立方体");
+    rememberStepHomework("composition-00-place", "c1", "第 1 步 · 添加一个立方体（重查）");
+    rememberStepHomework("composition-00-place", "c2", "第 2 步 · 改尺寸");
+    expect(stepHomeworkTitles("composition-00-place")).toEqual({
+      c1: "第 1 步 · 添加一个立方体（重查）",
+      c2: "第 2 步 · 改尺寸",
+    });
+  });
+
+  it("步骤作业说明最多留 20 条，旧缓存坏了按空处理", () => {
+    for (let index = 0; index < 25; index += 1) {
+      rememberStepHomework("level-y", `c${index}`, `第 ${index} 步`);
+    }
+    expect(Object.keys(stepHomeworkTitles("level-y"))).toHaveLength(20);
+    expect(stepHomeworkTitles("level-y")["c0"]).toBeUndefined();
+    store.set("sketch.stepHomework.level-y", "{坏的");
+    expect(stepHomeworkTitles("level-y")).toEqual({});
   });
 });

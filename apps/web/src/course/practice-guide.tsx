@@ -371,7 +371,7 @@ export function PracticeGuide({
                 {nextIndex >= steps.length ? "这是最后一步" : "下一步"}
               </button>
             </div>
-            {allStepsPassed && <p className="course-note">三个步骤都到位了，可以检查整组。</p>}
+            {allStepsPassed && <p className="course-note">每一步都到位了，可以检查整组。</p>}
             {step.done && stepCheck?.passed && <p>{step.done}</p>}
           </div>
         </div>

@@ -120,3 +120,38 @@ export function goToStep(
   if (!stepUnlocked(progress, stepIds, index)) return progress;
   return { ...progress, current: index };
 }
+
+const homeworkKey = (levelId: string) => `sketch.stepHomework.${levelId}`;
+
+/**
+ * 作业条目不记步骤字段（契约里没有），网页在本机记一份「回执 → 步骤标题」，
+ * 让「我的作业」能说清这条是哪一步查的。只做展示，不影响判分与归档。
+ */
+export function rememberStepHomework(levelId: string, commandId: string, title: string): void {
+  try {
+    const raw = storage().getItem(homeworkKey(levelId));
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const entries = Object.entries(parsed).filter(([key]) => key !== commandId);
+    // 只留最近 20 条，避免长期使用把本机存储撑满。
+    const next = Object.fromEntries([...entries.slice(-19), [commandId, title]]);
+    storage().setItem(homeworkKey(levelId), JSON.stringify(next));
+  } catch {
+    // 记不住只是少一行说明，不影响作业本身。
+  }
+}
+
+export function stepHomeworkTitles(levelId: string): Record<string, string> {
+  try {
+    const raw = storage().getItem(homeworkKey(levelId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).flatMap(([key, value]) =>
+        typeof value === "string" ? [[key, value]] : [],
+      ),
+    );
+  } catch {
+    return {};
+  }
+}

@@ -716,6 +716,13 @@ body {
   border-inline-start-color: var(--vermilion);
 }
 
+/* 「我的作业」里给步骤检查归档的那几条补一句是哪一步。 */
+.studio-homework-step {
+  display: block;
+  color: var(--pencil-2b);
+  font: 400 12px / 18px var(--font-note);
+}
+
 @media (max-width: 900px) {
   .practice-step-panel {
     grid-template-columns: minmax(0, 1fr);

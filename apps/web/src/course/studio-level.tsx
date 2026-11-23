@@ -32,6 +32,7 @@ import {
   type ScoreReport,
 } from "./practice-score";
 import { recordScoreEvidence } from "./knowledge";
+import { rememberStepHomework, stepHomeworkTitles } from "./step-progress";
 import { ToolHintList } from "./tool-tray";
 
 /**
@@ -535,6 +536,10 @@ export function StudioLevel({
         passed: input.passed,
         ...(terms.length > 0 ? { terms } : {}),
       });
+      // 契约里没有步骤字段：本机记一份回执→步骤标题，给「我的作业」补一句说明。
+      const stepList = level.steps as Array<{ id: string; title: string }> | undefined;
+      const title = stepList?.find((item) => item.id === input.stepId)?.title ?? input.stepId;
+      rememberStepHomework(level.id, input.commandId, title);
       patch({ homework: await listHomework(level.id) });
     } catch {
       patch({ homeworkNote: "这一步的结果算出来了，作业没存下。可更新课堂插件后再查一次。" });
@@ -620,6 +625,8 @@ export function StudioLevel({
   /** §9 起开练也要求先选定窗口；掉线时不排队、不拉新进程。 */
   const openGate = blockingDiagnosis(connection, "open_exercise");
   const issue = block ?? gate;
+  /** 步骤检查归档的作业在本机有「回执 → 步骤」说明；没有的（整组检查）不显示。 */
+  const stepTitles = stepHomeworkTitles(level.id);
 
   return (
     <section
@@ -816,6 +823,9 @@ export function StudioLevel({
             <ul>
               {state.homework.slice(0, 3).map((item) => (
                 <li key={item.homeworkId}>
+                  {stepTitles[item.commandId] && (
+                    <span className="studio-homework-step">{stepTitles[item.commandId]}</span>
+                  )}
                   命中度 {Math.round(item.score * 100)}% · {item.passed ? "过关" : "未过关"} ·{" "}
                   {new Date(item.savedAt).toLocaleString("zh-CN", {
                     month: "numeric",
