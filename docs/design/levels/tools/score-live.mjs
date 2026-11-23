@@ -49,6 +49,87 @@ for (const term of level.terms) {
   }
 }
 
+/** 把「差多少」算成能照着做的一句话：厘米为单位，带方向。 */
+function actionsFor(level, added, rows) {
+  const byRole = new Map(added.map((item) => [item.role, item]));
+  const cm = (value) => (Math.round(value * 1000) / 10).toFixed(1);
+  const out = [];
+  for (const row of rows) {
+    if (row.hit >= 0.999) continue;
+    const spec = level.terms.find((item) => item.id === row.id);
+    if (!spec) continue;
+    if (spec.quantity === "pair.contact" && spec.of?.length === 2) {
+      const [upper, lower] = spec.of.map((role) => byRole.get(role));
+      if (upper && lower) {
+        const bottom = upper.location[2] - upper.dimensions[2] / 2;
+        const top = lower.location[2] + lower.dimensions[2] / 2;
+        const gap = bottom - top;
+        out.push({
+          term: row.id,
+          text:
+            gap > 0
+              ? `${upper.role} 底部离 ${lower.role} 顶面 ${cm(gap)} 厘米：把它往下移 ${cm(gap)} 厘米（G Z -${cm(gap)}）。`
+              : `${upper.role} 插进 ${lower.role} ${cm(-gap)} 厘米：往上抬 ${cm(-gap)} 厘米。`,
+        });
+        continue;
+      }
+    }
+    if (spec.quantity === "pair.axisAligned" && spec.of?.length === 2) {
+      const [a, b] = spec.of.map((role) => byRole.get(role));
+      if (a && b) {
+        const dx = a.location[0] - b.location[0];
+        const dy = a.location[1] - b.location[1];
+        out.push({
+          term: row.id,
+          text: `${a.role} 偏离 ${b.role} 中心 X ${cm(dx)}、Y ${cm(dy)} 厘米：把 ${a.role} 移到 X=${b.location[0].toFixed(3)}、Y=${b.location[1].toFixed(3)}。`,
+        });
+        continue;
+      }
+    }
+    if (spec.quantity === "mesh.dimensions" && spec.dimensions) {
+      const object = byRole.get(spec.object);
+      if (object) {
+        const parts = ["x", "y", "z"].map((axis, index) => {
+          const delta = object.dimensions[index] - spec.dimensions[index];
+          return `${axis.toUpperCase()} ${cm(object.dimensions[index])}（目标 ${cm(spec.dimensions[index])}，差 ${cm(delta)}）`;
+        });
+        out.push({ term: row.id, text: `${spec.object} 尺寸 ${parts.join("、")} 厘米。` });
+        continue;
+      }
+    }
+    if (spec.quantity === "mesh.profile" && Array.isArray(spec.profile)) {
+      const object = byRole.get(spec.object);
+      const profile = object?.mesh?.profile;
+      if (Array.isArray(profile) && profile.length === spec.profile.length) {
+        let worst = 0;
+        for (let index = 0; index < profile.length; index += 1) {
+          const delta = Math.abs(profile[index] - spec.profile[index]);
+          if (delta > Math.abs(profile[worst] - spec.profile[worst])) worst = index;
+        }
+        const height = Math.round((worst / (spec.profile.length - 1)) * 100);
+        out.push({
+          term: row.id,
+          text: `剖面最差在 ${height}% 高度：半径 ${cm(profile[worst])} 厘米，参考 ${cm(spec.profile[worst])} 厘米。`,
+        });
+        continue;
+      }
+    }
+    if (spec.quantity === "object.proportion") {
+      out.push({
+        term: row.id,
+        text: `高/直径比 ${Number(row.value).toFixed(2)}，目标是 ${spec.target}：按比例改高度或直径。`,
+      });
+      continue;
+    }
+    if (spec.quantity === "mesh.bevelled") {
+      out.push({ term: row.id, text: "还没有倒角：选中书脊那条边，Ctrl+B 输入 0.004。" });
+      continue;
+    }
+    if (row.hint) out.push({ term: row.id, text: row.hint });
+  }
+  return out;
+}
+
 let score;
 try {
   score = scoreLevel(
@@ -107,6 +188,7 @@ console.log(
       passed: score.passed,
       hardOk: score.hardOk,
       terms: rows,
+      actions: actionsFor(level, added, rows),
     },
     null,
     1,
