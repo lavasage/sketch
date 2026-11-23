@@ -1,0 +1,779 @@
+{
+  "version": "0.3",
+  "task": "SKETCH-P0-55",
+  "about": "结构三练的网格与判分正反样例，尺寸取标定文档的正式起点（台灯底座 0.14×0.14×0.03、杆 Ø0.03×0.20；陶罐成品 Ø0.18×0.20；书 0.16×0.22×0.03）。check-structure-samples.mjs 用参考判分逐条跑：pass 必须通过，fail 必须不通过并指出最差项。公差与配分是回归起点；11-23 真人验收发现台灯关原口径拦不住「整体放大一倍」，已补两条 mesh.dimensions 绝对尺寸项。",
+  "note": "尺寸单位米；profile 是沿高度取的 17 个半径（自下而上），与协议 v0.3 的 mesh 读回一致。",
+  "imageOnly": [
+    "台灯的穿插：pair.contact 没有有符号距离，杆穿进底座时读到 0 间隙，得靠顶视／侧视图证（标定文档已列此限制）。",
+    "陶罐的口腔：外形读数合格也看不出内腔凹入，需 three-quarter 视角图确认口沿内插与凹入深度。",
+    "书的错边倒角：mesh.bevelled 只判有无倒角，判不出倒在哪条边，书脊要靠斜侧近图确认。"
+  ],
+  "cases": [
+    {
+      "id": "lamp-pass",
+      "exercise": "台灯的骨架",
+      "variant": "pass",
+      "why": "杆底坐在座顶、轴心对齐，杆高与直径比接近 6.67。",
+      "bounds": {
+        "lamp-base": {
+          "bounds": {
+            "halfExtents": [0.07, 0.07, 0.015]
+          }
+        },
+        "lamp-rod": {
+          "bounds": {
+            "halfExtents": [0.015, 0.015, 0.1]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, 0, 0.015],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0, 0, 0.13],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.03, 0.03, 0.2]
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "lamp-rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
+        }
+      ],
+      "expect": {
+        "passed": true
+      }
+    },
+    {
+      "id": "lamp-fail-hover",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "杆悬空 0.03 米没接实；对轴与比例都对，接缝错开是主导错误。",
+      "bounds": {
+        "lamp-base": {
+          "bounds": {
+            "halfExtents": [0.07, 0.07, 0.015]
+          }
+        },
+        "lamp-rod": {
+          "bounds": {
+            "halfExtents": [0.015, 0.015, 0.1]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, 0, 0.015],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0, 0, 0.16],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.03, 0.03, 0.2]
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "lamp-rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "contact"
+      }
+    },
+    {
+      "id": "lamp-fail-offset",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "杆偏出 0.05 米：接实了但不共轴。",
+      "bounds": {
+        "lamp-base": {
+          "bounds": {
+            "halfExtents": [0.07, 0.07, 0.015]
+          }
+        },
+        "lamp-rod": {
+          "bounds": {
+            "halfExtents": [0.015, 0.015, 0.1]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, 0, 0.015],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0.05, 0, 0.13],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.03, 0.03, 0.2]
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "lamp-rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "axis"
+      }
+    },
+    {
+      "id": "lamp-fail-proportion",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "杆做成 0.32 米长：接实也共轴，但比例 10.7 与参考 6.67 差太远。",
+      "bounds": {
+        "lamp-base": {
+          "bounds": {
+            "halfExtents": [0.07, 0.07, 0.015]
+          }
+        },
+        "lamp-rod": {
+          "bounds": {
+            "halfExtents": [0.015, 0.015, 0.16]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, 0, 0.015],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0, 0, 0.19],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.03, 0.03, 0.32]
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "lamp-rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "proportion"
+      }
+    },
+    {
+      "id": "lamp-fail-doubled",
+      "exercise": "台灯的骨架",
+      "variant": "fail",
+      "why": "底座做成 28×28×6、杆 Ø6×40（标定的两倍）：接实、共轴、比例全对，但绝对尺寸错一倍，旧口径给 0.983 通过。",
+      "bounds": {
+        "lamp-base": {
+          "bounds": {
+            "halfExtents": [0.14, 0.14, 0.03]
+          }
+        },
+        "lamp-rod": {
+          "bounds": {
+            "halfExtents": [0.03, 0.03, 0.2]
+          }
+        }
+      },
+      "snapshot": {
+        "objects": {},
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, -0.326, 0.057],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.279, 0.279, 0.06],
+            "mesh": {
+              "vertexCount": 8,
+              "faceCount": 6,
+              "bevelled": false,
+              "profile": [
+                0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395,
+                0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395, 0.1395
+              ]
+            }
+          },
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0, -0.331, 0.287],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.06, 0.06, 0.4],
+            "mesh": {
+              "vertexCount": 98,
+              "faceCount": 96,
+              "bevelled": false,
+              "profile": [
+                0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03,
+                0.03, 0.03, 0.03
+              ]
+            }
+          }
+        ]
+      },
+      "terms": [
+        {
+          "id": "contact",
+          "kind": "atLeast",
+          "quantity": "pair.contact",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.05,
+          "weight": 0.3,
+          "hard": true,
+          "label": "杆底和座顶接实"
+        },
+        {
+          "id": "axis",
+          "kind": "atLeast",
+          "quantity": "pair.axisAligned",
+          "of": ["lamp-rod", "lamp-base"],
+          "max": 0.002,
+          "zero": 0.06,
+          "weight": 0.2,
+          "hard": true,
+          "label": "杆在底座水平中心"
+        },
+        {
+          "id": "proportion",
+          "kind": "band",
+          "quantity": "object.proportion",
+          "object": "lamp-rod",
+          "axes": ["z", "x"],
+          "target": 6.667,
+          "tol": 0.5,
+          "weight": 0.2,
+          "label": "杆高与直径比"
+        },
+        {
+          "id": "base-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-base",
+          "dimensions": [0.14, 0.14, 0.03],
+          "max": 0.008,
+          "zero": 0.06,
+          "weight": 0.15,
+          "label": "底座 14×14×3 厘米"
+        },
+        {
+          "id": "rod-dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "lamp-rod",
+          "dimensions": [0.03, 0.03, 0.2],
+          "max": 0.006,
+          "zero": 0.04,
+          "weight": 0.15,
+          "label": "杆 Ø3×20 厘米"
+        }
+      ],
+      "expect": {
+        "passed": false
+      }
+    },
+    {
+      "id": "jar-pass",
+      "exercise": "陶罐",
+      "variant": "pass",
+      "why": "成品最大外径 0.18、总高 0.20，剖面与参考罐一致（罐肚最宽偏下、口部收拢）。",
+      "bounds": {
+        "jar": {
+          "bounds": {
+            "halfExtents": [0.09, 0.09, 0.1]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生陶罐",
+            "role": "jar",
+            "primitive": "cylinder",
+            "location": [0, 0, 0.1],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.18, 0.18, 0.2],
+            "mesh": {
+              "vertexCount": 402,
+              "faceCount": 800,
+              "bevelled": true,
+              "profile": [
+                0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038,
+                0.035, 0.034, 0.034, 0.036, 0.045
+              ]
+            }
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "profile",
+          "kind": "atLeast",
+          "quantity": "mesh.profile",
+          "object": "jar",
+          "profile": [
+            0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038, 0.035,
+            0.034, 0.034, 0.036, 0.045
+          ],
+          "max": 0.004,
+          "zero": 0.03,
+          "weight": 0.7,
+          "hard": true
+        },
+        {
+          "id": "dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "jar",
+          "dimensions": [0.18, 0.18, 0.2],
+          "max": 0.005,
+          "zero": 0.02,
+          "weight": 0.3
+        }
+      ],
+      "expect": {
+        "passed": true
+      }
+    },
+    {
+      "id": "jar-fail-straight",
+      "exercise": "陶罐",
+      "variant": "fail",
+      "why": "只把起始圆柱缩放到外径，没有环切收腰：整段半径偏大、罐肚位置也不对。",
+      "bounds": {
+        "jar": {
+          "bounds": {
+            "halfExtents": [0.09, 0.09, 0.1]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生陶罐",
+            "role": "jar",
+            "primitive": "cylinder",
+            "location": [0, 0, 0.1],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.18, 0.18, 0.2],
+            "mesh": {
+              "vertexCount": 66,
+              "faceCount": 128,
+              "bevelled": false,
+              "profile": [
+                0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09,
+                0.09, 0.09, 0.09
+              ]
+            }
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "profile",
+          "kind": "atLeast",
+          "quantity": "mesh.profile",
+          "object": "jar",
+          "profile": [
+            0.06, 0.075, 0.085, 0.09, 0.09, 0.088, 0.082, 0.072, 0.06, 0.05, 0.043, 0.038, 0.035,
+            0.034, 0.034, 0.036, 0.045
+          ],
+          "max": 0.004,
+          "zero": 0.03,
+          "weight": 0.7,
+          "hard": true
+        },
+        {
+          "id": "dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "jar",
+          "dimensions": [0.18, 0.18, 0.2],
+          "max": 0.005,
+          "zero": 0.02,
+          "weight": 0.3
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "profile"
+      }
+    },
+    {
+      "id": "book-pass",
+      "exercise": "一本书",
+      "variant": "pass",
+      "why": "宽 0.16、长 0.22、厚 0.03；倒角只表示有倒角，书脊由视角图确认。",
+      "bounds": {
+        "book": {
+          "bounds": {
+            "halfExtents": [0.08, 0.11, 0.015]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生书",
+            "role": "book",
+            "primitive": "cube",
+            "location": [0, 0, 0.015],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.16, 0.22, 0.03],
+            "mesh": {
+              "vertexCount": 26,
+              "faceCount": 24,
+              "bevelled": true,
+              "profile": [
+                0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08,
+                0.08, 0.08, 0.08
+              ]
+            }
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "book",
+          "dimensions": [0.16, 0.22, 0.03],
+          "max": 0.005,
+          "zero": 0.02,
+          "weight": 0.6,
+          "hard": true
+        },
+        {
+          "id": "bevelled",
+          "kind": "atLeast",
+          "quantity": "mesh.bevelled",
+          "object": "book",
+          "min": 1,
+          "zero": 0.5,
+          "weight": 0.4
+        }
+      ],
+      "expect": {
+        "passed": true
+      }
+    },
+    {
+      "id": "book-fail-thick",
+      "exercise": "一本书",
+      "variant": "fail",
+      "why": "厚度 0.05 没压到 0.03，也没倒角：倒角项归零是主导错误，尺寸项跟着掉。",
+      "bounds": {
+        "book": {
+          "bounds": {
+            "halfExtents": [0.08, 0.11, 0.025]
+          }
+        }
+      },
+      "snapshot": {
+        "added": [
+          {
+            "name": "学生书",
+            "role": "book",
+            "primitive": "cube",
+            "location": [0, 0, 0.025],
+            "rotationDeg": [0, 0, 0],
+            "dimensions": [0.16, 0.22, 0.05],
+            "mesh": {
+              "vertexCount": 8,
+              "faceCount": 6,
+              "bevelled": false,
+              "profile": [
+                0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08,
+                0.08, 0.08, 0.08
+              ]
+            }
+          }
+        ],
+        "objects": {}
+      },
+      "terms": [
+        {
+          "id": "dimensions",
+          "kind": "atLeast",
+          "quantity": "mesh.dimensions",
+          "object": "book",
+          "dimensions": [0.16, 0.22, 0.03],
+          "max": 0.005,
+          "zero": 0.02,
+          "weight": 0.6,
+          "hard": true
+        },
+        {
+          "id": "bevelled",
+          "kind": "atLeast",
+          "quantity": "mesh.bevelled",
+          "object": "book",
+          "min": 1,
+          "zero": 0.5,
+          "weight": 0.4
+        }
+      ],
+      "expect": {
+        "passed": false,
+        "worstTerm": "bevelled"
+      }
+    }
+  ]
+}

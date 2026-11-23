@@ -20,6 +20,8 @@ from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 TABLE_WIDTH = 1.65
 TABLE_DEPTH = 1.18
 TABLE_HEIGHT = 1.06
+TABLE_INSET = 0.02
+WORK_HEIGHT = 0.8
 CAMERA_LOCATION = (0.0, -2.25, 0.525)
 CAMERA_TARGET = (0.0, 0.0, 0.2125)
 STUDIO_CAMERA_LOCATION = (2.05, -3.0, 1.35)
@@ -43,6 +45,7 @@ VARIANTS = {
         "composition", [{"role": "camera-main", "rotate": True}], False, SETUP,
     ),
     "studio-room-light.blend": ("light", [{"role": "key-light", "translate": True}], False, {}),
+    "studio-room-structure.blend": ("structure", [], False, {}),
 }
 
 
@@ -203,6 +206,17 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
 
     stamp(scene, "light")
     scene["sketch_unit"] = unit
+    half_width = TABLE_WIDTH / 2 - TABLE_INSET
+    half_depth = TABLE_DEPTH / 2 - TABLE_INSET
+    scene["sketch_work_volume"] = json.dumps({
+        "min": [round(-half_width, 6), round(-half_depth, 6), 0],
+        "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
+        "showBounds": True,
+    })
+    if unit in ("composition", "structure", "material", "space"):
+        scene.cursor.location.z = WORK_HEIGHT / 2
+    if unit in ("structure", "material", "space"):
+        scene["sketch_asset_library"] = True
     scene["sketch_guard"] = json.dumps({"unit": unit, "operable": operable})
     scene[SETUP_ATTR] = json.dumps(setup)
     scene[ROOM_OBJECTS_ATTR] = {obj[ROLE_ATTR]: obj for obj in scene.objects}

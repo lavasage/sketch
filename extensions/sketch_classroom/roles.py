@@ -13,6 +13,7 @@ import uuid
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 
+from . import work_volume
 from .student_objects import RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, template_objects
 
 TEMPLATE_ID_ATTR = "sketch_template_id"
@@ -25,6 +26,7 @@ COMPOSITION_LESSON_ATTR = "sketch_composition_lesson"
 COMPOSITION_PLACE = "composition-00-place"
 COMPOSITION_SIZE = "composition-01-how-big"
 COMPOSITION_POSITION = "composition-02-where"
+SHADOW_OFFSET_ATTR = "sketch_shadow_offset"
 
 TEMPLATE_ID = "light"
 TEMPLATE_VERSION = 1
@@ -168,6 +170,9 @@ def snapshot(session_id, attempt_id):
     members = template_objects(scene)
     index = role_index()
     if members is not None:
+        for obj in scene.objects:
+            if obj.type == "MESH" and obj.mode == "EDIT":
+                obj.update_from_editmode()
         bpy.context.view_layer.update()
     objects = {}
     for role in ROLE_KEYS:
@@ -185,8 +190,29 @@ def snapshot(session_id, attempt_id):
         "objects": objects,
         "cameras": _camera_intrinsics(),
     }
+    if SHADOW_OFFSET_ATTR in scene:
+        result["shadowOffset"] = _vec(scene[SHADOW_OFFSET_ATTR])
     if members is not None:
-        result["added"] = added_objects(scene, members)
+        inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
+        result["added"] = added_objects(scene, inside, outside)
+        volume = work_volume.read(scene)
+        if volume is not None:
+            low, high = volume["min"], volume["max"]
+            # 台面中心在工作区底面。学生物体的世界坐标减去它，才对得上标定里的相对位置。
+            result["tableOrigin"] = [
+                round((low[0] + high[0]) / 2, 6),
+                round((low[1] + high[1]) / 2, 6),
+                round(low[2], 6),
+            ]
+            origin = result["tableOrigin"]
+            for item in result["added"]:
+                item["tableLocation"] = [
+                    round(item["location"][axis] - origin[axis], 9) for axis in range(3)
+                ]
+            result["outside"] = [
+                {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
+                for obj in outside
+            ]
     return result
 
 

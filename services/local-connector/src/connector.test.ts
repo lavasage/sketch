@@ -8,6 +8,8 @@
  * 真实 Blender 与真实课程构建产物不在单测里跑，见 docs/local-blender/README.md 的实测命令。
  */
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { request as httpRequest } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -16,6 +18,7 @@ import { join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ClassroomStartup, LaunchedProcess } from "./blender.ts";
 import { Connector } from "./connector.ts";
+import { StateStore } from "./store.ts";
 import { registryPath, removeOwnRegistry, writeRegistry } from "./registry.ts";
 
 const templateBytes = Buffer.from("BLENDER-v405-STUB-template-for-protocol-tests");
@@ -139,6 +142,9 @@ async function harness(options?: {
   withBlender?: boolean;
   withCourseTemplate?: boolean;
   withCompositionTemplate?: boolean;
+  /** 画室副本：连接器启动时扫模板目录，临时写的文件不算，必须在 open 之前就位。 */
+  withRoomTemplates?: boolean;
+  withStructureTemplates?: boolean;
   /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
   profile?: string;
   withUpdates?: boolean;
@@ -160,6 +166,13 @@ async function harness(options?: {
   }
   if (options?.withCompositionTemplate === true) {
     await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
+  }
+  if (options?.withStructureTemplates === true) {
+    await writeFile(join(templatesDir, "studio-room-structure.blend"), "预置结构台面", "utf8");
+  }
+  if (options?.withRoomTemplates === true) {
+    await writeFile(join(templatesDir, "studio-room-shadow-tile.blend"), "画室光影台", "utf8");
+    await writeFile(join(templatesDir, "studio-room-walk-around.blend"), "画室环绕", "utf8");
   }
   if (options?.withUpdates === true) {
     await mkdir(updatesDir, { recursive: true });
@@ -2899,17 +2912,27 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(receipt.status).toBe(200);
   });
 
-  it("构图三关共享副本，同关卡回执的意图跨浏览器保留", async () => {
-    const test = await harness({ withCompositionTemplate: true });
+  it("构图共享副本，意图和成图能归档，光影沿用过关作品", async () => {
+    // 画室副本要在连接器启动前就位（它扫一次模板目录），事后补写不算。
+    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
     await test.browser.bootstrap();
-    const desktop = windowClient(test, DESKTOP, "0.2.9");
+    const desktop = windowClient(test, DESKTOP, "0.2.12");
     const attached = await desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.9" }),
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }),
     );
     expect(attached.status).toBe(200);
     desktop.bearer = String(attached.body["accessToken"]);
+
+    const createShadow = () =>
+      test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(),
+        templateId: "light",
+        lessonId: "light-01-shadow-tile",
+      });
+    const preset = await createShadow();
+    expect(preset.status).toBe(200);
 
     const lessons = ["composition-00-place", "composition-01-how-big", "composition-02-where"];
     const attempts = [];
@@ -2928,6 +2951,25 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const sessionId = String(attempts[0]?.["sessionId"]);
     const url = `/local-blender/v1/attempts/${attemptId}`;
     let document = blankDocument as unknown;
+    const renderPaths = new Map<string, string>();
+    const stillLife = [
+      {
+        name: "学生方体",
+        role: "subject-cube",
+        primitive: "cube",
+        location: [-0.1625, 0, 0.125],
+        dimensions: [0.25, 0.25, 0.25],
+        rotationDeg: [0, 0, 0],
+      },
+      {
+        name: "学生球体",
+        role: "subject-sphere",
+        primitive: "uv_sphere",
+        location: [0.0875, -0.0625, 0.1],
+        dimensions: [0.2, 0.2, 0.2],
+        rotationDeg: [0, 0, 0],
+      },
+    ];
     async function run(type: string, lessonId: string, options: Record<string, unknown> = {}) {
       const commandId = nextId();
       const queued = await test.browser.call("POST", `${url}/commands`, {
@@ -2946,6 +2988,22 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       expect(command["lessonId"]).toBe(lessonId);
       if (options["goalGhost"]) expect(command["goalGhost"]).toEqual(options["goalGhost"]);
       document = exerciseDocument(String(command["exercisePath"]));
+      const result: Record<string, unknown> = { snapshot: snapshotFor(sessionId, attemptId) };
+      if (type === "read_scene") {
+        result["snapshot"] = { ...snapshotFor(sessionId, attemptId), added: stillLife };
+        const checkpointPath = String(command["checkpointPath"]);
+        await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), {
+          recursive: true,
+        });
+        await writeFile(checkpointPath, commandId);
+        const path = String(command["framePath"]);
+        const preview = grayPng(1200, 900);
+        await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+        await writeFile(path, preview);
+        renderPaths.set(commandId, String(command["renderPath"]));
+        result["renderState"] = "rendering";
+        result["frame"] = { path, width: 1200, height: 900, bytes: preview.length, captureMs: 100 };
+      }
       const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
         protocolVersion: "0.2",
         instanceId: test.instanceId,
@@ -2958,13 +3016,15 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
         type,
         document,
         outcome: "succeeded",
-        result: { snapshot: snapshotFor(sessionId, attemptId) },
+        result,
       });
       expect(receipt.status).toBe(200);
       return commandId;
     }
     await run("open_exercise", "composition-00-place");
-    await run("read_scene", "composition-00-place", { goalGhost: { roles: ["subject-cube"] } });
+    const previewId = await run("read_scene", "composition-00-place", {
+      goalGhost: { roles: ["subject-cube"] },
+    });
     await run("open_exercise", "composition-02-where");
     const commandId = await run("read_scene", "composition-02-where", {
       intentId: ["left", "top-loose"],
@@ -2981,6 +3041,17 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(saved.status).toBe(201);
     expect(saved.body["lessonId"]).toBe("composition-02-where");
     expect(saved.body["intentId"]).toEqual(["left", "top-loose"]);
+    expect(saved.body["imageState"]).toBe("rendering");
+    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    await writeFile(renderPaths.get(commandId) ?? "", grayPng(1200, 900));
+    test.clock.advance(20_001);
+    const frames = await test.browser.call("GET", `${url}/frames`);
+    expect(frames.body["frames"]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ commandId: previewId, imageState: "preview" }),
+        expect.objectContaining({ commandId, imageState: "ready" }),
+      ]),
+    );
 
     const another = new HttpClient(test.base);
     await another.bootstrap();
@@ -2989,8 +3060,146 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       "/local-blender/v1/homework?lessonId=composition-02-where",
     );
     expect(list.body["homework"]).toMatchObject([
-      { homeworkId: homework.homeworkId, intentId: ["left", "top-loose"] },
+      {
+        homeworkId: homework.homeworkId,
+        intentId: ["left", "top-loose"],
+        imageState: "ready",
+        score: 1,
+      },
     ]);
+    // 真实窗口每秒轮询一次；这里为了看渲染状态把时钟推快过，先补一次心跳再开练。
+    await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const carried = await createShadow();
+    expect(carried.status).toBe(200);
+    expect(carried.body["attemptId"]).not.toBe(preset.body["attemptId"]);
+    const shadowId = String(carried.body["attemptId"]);
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${shadowId}/commands`,
+      {
+        commandId: nextId(),
+        type: "open_exercise",
+      },
+    );
+    expect(opened.status).toBe(202);
+    const carryPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const carryCommand = carryPoll.body["command"] as Record<string, unknown>;
+    const source = carryCommand["compositionSource"] as Record<string, unknown>;
+    expect(source["sourceId"]).toBe(commandId);
+    expect(source["objects"]).toEqual(
+      stillLife.map(({ name, role, location, dimensions }) => ({
+        name,
+        role,
+        location,
+        dimensions,
+      })),
+    );
+    expect(await readFile(String(source["path"]), "utf8")).toBe(commandId);
+    await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      attemptId: shadowId,
+      sessionId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: carryCommand["commandId"],
+      leaseId: carryCommand["leaseId"],
+      type: "open_exercise",
+      document,
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, shadowId) },
+    });
+
+    // 后到的单步通过不能顶掉已经完整通过的作业。
+    const stepCommand = await run("read_scene", "composition-02-where", {
+      intentId: ["left", "top-loose"],
+    });
+    const stepSaved = await test.browser.call("POST", `${url}/homework`, {
+      homeworkId: nextId(),
+      commandId: stepCommand,
+      score: 1,
+      passed: true,
+      stepId: "framing",
+    });
+    expect(stepSaved.status).toBe(201);
+    expect(stepSaved.body["stepId"]).toBe("framing");
+    await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const afterStep = await createShadow();
+    const afterId = String(afterStep.body["attemptId"]);
+    const afterOpen = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${afterId}/commands`,
+      {
+        commandId: nextId(),
+        type: "open_exercise",
+      },
+    );
+    expect(afterOpen.status).toBe(202);
+    const afterPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const afterSource = (afterPoll.body["command"] as Record<string, unknown>)[
+      "compositionSource"
+    ] as Record<string, unknown>;
+    expect(afterSource["sourceId"]).toBe(commandId);
+  });
+
+  it("结构单元第 2 关接着第 1 关的副本练，角色表换成本关的", async () => {
+    const test = await harness({ withStructureTemplates: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.12");
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }),
+    );
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const first = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "structure-01-lamp-frame",
+    });
+    expect(first.status).toBe(200);
+    expect(first.body["practiceSource"]).toBe("preset");
+    const firstId = String(first.body["attemptId"]);
+    // 第一关学生做出来的东西：直接写进副本，模拟他保存过的状态。
+    await writeFile(join(test.dataDir, "attempts", firstId, "exercise.blend"), "学生做好的台灯");
+
+    const second = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "structure-02-jar",
+    });
+    expect(second.status).toBe(200);
+    expect(second.body["practiceSource"]).toBe("previous-lesson");
+    const secondId = String(second.body["attemptId"]);
+    expect(secondId).not.toBe(firstId);
+
+    const carried = await readFile(
+      join(test.dataDir, "attempts", secondId, "exercise.blend"),
+      "utf8",
+    );
+    expect(carried).toBe("学生做好的台灯");
+    const setup = JSON.parse(
+      await readFile(join(test.dataDir, "attempts", secondId, "setup.json"), "utf8"),
+    ) as { objects: { role: string }[] };
+    expect(setup.objects.map((item) => item.role)).toEqual(["jar"]);
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {
@@ -3475,5 +3684,67 @@ describe("本机登记文件 v0.2 第 9.1 节", () => {
     expect(await stat(devFile).catch(() => null)).toBeNull();
     await removeOwnRegistry(dir, "student");
     expect(await stat(student).catch(() => null)).not.toBeNull();
+  });
+});
+
+describe("状态写入失败后回滚", () => {
+  it("失败的改动不留在内存，后续无关写入也不会把它带进磁盘", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sketch-store-"));
+    const store = await StateStore.open(dir);
+    const file = join(dir, "state.json");
+    await store.mutate((state) => {
+      state.attempts["qa-prior"] = { attemptId: "qa-prior" } as never;
+    });
+    const lock = [
+      "$ErrorActionPreference='Stop'",
+      "$f=[IO.File]::Open($env:SKETCH_QA_LOCK,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)",
+      "try { [Console]::WriteLine('LOCKED'); $null=[Console]::ReadLine() } finally { $f.Dispose() }",
+    ].join("\n");
+    const reader = spawn(
+      "powershell.exe",
+      ["-NoLogo", "-NoProfile", "-EncodedCommand", Buffer.from(lock, "utf16le").toString("base64")],
+      {
+        windowsHide: true,
+        env: { ...process.env, SKETCH_QA_LOCK: file },
+        stdio: ["pipe", "pipe", "pipe"],
+      },
+    );
+    const exited = once(reader, "exit");
+    const ready = await Promise.race([
+      once(reader.stdout, "data").then(([text]) => String(text)),
+      exited.then(() => {
+        throw new Error("锁文件的进程提前退出了。");
+      }),
+    ]);
+    expect(ready).toMatch(/LOCKED/);
+    const commandId = "qa-retry-one-check";
+    await expect(
+      store.mutate((state) => {
+        state.commands[commandId] = { commandId, state: "queued", type: "read_scene" } as never;
+      }),
+    ).rejects.toMatchObject({ code: "EPERM" });
+    expect(store.read().commands[commandId]).toBeUndefined();
+    const during = JSON.parse(await readFile(file, "utf8")) as {
+      commands?: Record<string, unknown>;
+    };
+    expect(during.commands?.[commandId]).toBeUndefined();
+    reader.stdin?.end("\n");
+    await exited;
+    await store.mutate((state) => {
+      state.attempts["qa-unrelated"] = { attemptId: "qa-unrelated" } as never;
+    });
+    const afterUnrelated = JSON.parse(await readFile(file, "utf8")) as {
+      commands?: Record<string, unknown>;
+    };
+    expect(afterUnrelated.commands?.[commandId]).toBeUndefined();
+    await store.mutate((state) => {
+      state.commands[commandId] = { commandId, state: "queued", type: "read_scene" } as never;
+    });
+    const retried = JSON.parse(await readFile(file, "utf8")) as {
+      commands?: Record<string, unknown>;
+    };
+    expect(retried.commands?.[commandId]).toMatchObject({ commandId });
+    await store.release();
+    await rm(dir, { recursive: true, force: true });
   });
 });
