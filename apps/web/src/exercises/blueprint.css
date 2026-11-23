@@ -1,0 +1,390 @@
+/* 前端蓝图与通用练习页。版式沿用固定画布的「对开」：左图版 1.55、右文页 1；页内不滚动。 */
+
+.slide-stage > .blender-course.bp-index,
+.slide-stage > .blender-course.bp-page {
+  box-sizing: border-box;
+  display: grid;
+  width: 1920px;
+  height: 1080px;
+  padding: 0 160px;
+  background: var(--paper);
+  color: var(--pencil-8b);
+}
+.slide-stage > .blender-course.bp-index {
+  grid-template-rows: 200px minmax(0, 1fr);
+  padding-bottom: 80px;
+}
+.slide-stage > .blender-course.bp-page {
+  grid-template-rows: 112px minmax(0, 1fr) 96px;
+}
+
+.bp-header {
+  align-self: end;
+  padding-bottom: 28px;
+}
+.bp-header h1 {
+  margin: 8px 0 6px;
+  font: 700 40px / 1.2 var(--font-display);
+}
+.bp-header p {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 16px / 26px var(--font-body);
+}
+.bp-header-page {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: end;
+  gap: 32px;
+  padding-bottom: 20px;
+}
+.bp-back {
+  color: var(--pencil-2b);
+  font: 500 16px / 28px var(--font-body);
+  text-decoration: none;
+}
+.bp-mode {
+  justify-self: end;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px !important;
+}
+
+.bp-columns {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 20px;
+  min-height: 0;
+}
+.bp-unit h2 {
+  margin: 0 0 16px;
+  padding-bottom: 10px;
+  border-bottom: var(--line) solid var(--pencil-2h);
+  font: 700 22px / 1.3 var(--font-display);
+}
+.bp-unit h2 span {
+  color: var(--pencil-hb);
+  font: 400 16px / 1 var(--font-body);
+}
+.bp-unit ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bp-unit a {
+  display: grid;
+  gap: 4px;
+  min-height: 108px;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+  color: inherit;
+  text-decoration: none;
+}
+.bp-unit li[data-status="live"] a {
+  border-left: 4px solid var(--blue-pencil);
+}
+.bp-unit li[data-status="blueprint"] a {
+  border-left: 4px dashed var(--pencil-hb);
+}
+.bp-unit strong {
+  font: 600 17px / 1.4 var(--font-body);
+}
+.bp-unit small {
+  color: var(--pencil-2b);
+  font: 400 13px / 1.5 var(--font-body);
+}
+.bp-unit em {
+  color: var(--pencil-hb);
+  font: normal 400 13px / 1.5 var(--font-note);
+}
+.bp-unit li[data-status="live"] em {
+  color: var(--blue-pencil);
+}
+
+.bp-body {
+  display: grid;
+  min-height: 0;
+}
+.bp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.bp-footer a {
+  text-decoration: none;
+}
+
+/* ---------- 通用练习页 ---------- */
+
+.ex-page {
+  min-height: 0;
+}
+.ex-plate-area {
+  display: grid;
+}
+.ex-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  min-height: 0;
+}
+.ex-plate {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  margin: 0;
+}
+.ex-plate-empty {
+  place-items: center;
+  border: var(--line) dashed var(--pencil-2h);
+  background: var(--paper-shade);
+}
+.ex-plate-empty p {
+  max-width: 420px;
+  color: var(--pencil-2b);
+  font: 400 18px / 30px var(--font-body);
+  text-align: center;
+}
+.ex-plate-canvas {
+  position: relative;
+  display: block;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper-shade);
+}
+.ex-plate-canvas[data-markable] {
+  cursor: crosshair;
+}
+.ex-plate-canvas img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ex-plate-canvas svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ex-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border: var(--line) solid var(--vermilion);
+  background: var(--paper);
+  color: var(--vermilion);
+  font: 500 14px / 1.4 var(--font-body);
+}
+.ex-mark {
+  position: absolute;
+  padding: 2px 8px;
+  border: 2px solid var(--vermilion);
+  color: var(--vermilion);
+  font: 600 14px / 1.4 var(--font-body);
+  background: rgb(244 239 230 / 0.85);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.ex-mark[data-kind="rect"] {
+  box-sizing: border-box;
+  background: transparent;
+  transform: none;
+}
+.ex-plate figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--pencil-2b);
+  font: 400 15px / 24px var(--font-note);
+}
+.ex-legend {
+  display: flex;
+  gap: 16px;
+}
+
+.ex-sheet {
+  gap: 14px;
+  overflow: hidden;
+  padding: 36px 40px 28px;
+}
+.ex-kind {
+  margin: 0;
+  color: var(--blue-pencil);
+  font: 500 14px / 1.4 var(--font-body);
+}
+.ex-sheet .slide-title {
+  margin: 0;
+  font: 700 36px / 1.25 var(--font-display);
+}
+.ex-goal {
+  margin: 0;
+  color: var(--pencil-4b);
+  font: 400 17px / 28px var(--font-body);
+}
+.ex-block {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ex-block legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font: 600 15px / 1.5 var(--font-body);
+}
+.ex-block p {
+  margin: 0 0 8px;
+  color: var(--pencil-2b);
+  font: 400 15px / 24px var(--font-body);
+}
+.ex-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ex-options button,
+.ex-presets button {
+  padding: 8px 16px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 500 15px / 1.4 var(--font-body);
+  cursor: pointer;
+}
+.ex-options button[data-selected="true"],
+.ex-presets button[data-selected="true"] {
+  border-color: var(--blue-pencil);
+  background: var(--paper-shade);
+  color: var(--blue-pencil);
+}
+.ex-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ex-presets button {
+  display: grid;
+  gap: 0;
+  padding: 5px 10px;
+  text-align: left;
+}
+.ex-presets strong {
+  font: 600 14px / 1.4 var(--font-body);
+}
+.ex-presets small {
+  overflow: hidden;
+  color: var(--pencil-2b);
+  font: 400 12px / 1.4 var(--font-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ex-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.ex-steps li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px 8px 14px;
+  border-left: 3px solid var(--pencil-2h);
+  color: var(--pencil-hb);
+  font: 400 15px / 1.5 var(--font-body);
+}
+.ex-steps li[data-state="current"] {
+  border-left-color: var(--blue-pencil);
+  background: var(--paper-shade);
+  color: var(--pencil-8b);
+}
+.ex-steps li[data-state="done"] {
+  border-left-color: var(--pencil-4b);
+  color: var(--pencil-2b);
+}
+.ex-steps small {
+  color: var(--pencil-2b);
+  font: 400 13px / 1.5 var(--font-note);
+}
+.ex-note,
+.ex-status {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 15px / 24px var(--font-note);
+}
+.ex-status:empty {
+  display: none;
+}
+.ex-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ex-results {
+  display: grid;
+  gap: 8px;
+}
+.ex-score {
+  margin: 0;
+  font: 600 17px / 1.4 var(--font-body);
+}
+.ex-score[data-passed="true"] {
+  color: var(--blue-pencil);
+}
+.ex-results ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ex-results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--vermilion);
+  background: var(--paper-shade);
+  font: 400 14px / 1.5 var(--font-body);
+}
+.ex-results li[data-hit="true"] {
+  border-left-color: var(--blue-pencil);
+}
+.ex-results li[data-hit="pending"] {
+  border-left-color: var(--pencil-hb);
+}
+.ex-results small {
+  grid-column: 1 / -1;
+  color: var(--pencil-2b);
+  font: 400 13px / 1.5 var(--font-note);
+}
+.ex-reflect textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 400 15px / 24px var(--font-body);
+  resize: none;
+}
+.ex-checks {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 10px;
+  color: var(--pencil-2b);
+  font: 400 14px / 1.6 var(--font-body);
+}

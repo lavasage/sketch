@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BlenderClassroom } from "./blender-classroom";
 import { CourseHome } from "./course/course-home";
 import { UnitPage } from "./course/unit-page";
+import { Blueprint } from "./exercises/blueprint";
 import "./slide-stage.css";
 
 /**
@@ -20,7 +21,10 @@ const unitStepIds = ["read", "look", "do", "compare", "gain"] as const;
 type UnitStepId = (typeof unitStepIds)[number];
 
 type Route =
-  { kind: "home" } | { kind: "classroom" } | { kind: "unit"; unitId: string; step: UnitStepId };
+  | { kind: "home" }
+  | { kind: "classroom" }
+  | { kind: "unit"; unitId: string; step: UnitStepId }
+  | { kind: "blueprint"; lessonId?: string };
 
 /** 旧资料库章节 → 现在所在的单元。 */
 const libraryUnit: Record<string, string> = {
@@ -57,6 +61,11 @@ function readRoute(): Route {
 
   // 准备工具页保留教室自己的 #map / #level/n 内部路由。
   if (/^#(prepare|map|level\/[1-3])$/.test(hash)) return { kind: "classroom" };
+
+  // 前端蓝图：单元 01–07 全部计划练习页，用样例数据演示，正式课程入口不受影响。
+  const blueprint = /^#\/blueprint(?:\/([a-z0-9-]+))?$/.exec(hash);
+  if (blueprint)
+    return blueprint[1] ? { kind: "blueprint", lessonId: blueprint[1] } : { kind: "blueprint" };
 
   const unit = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?$/.exec(hash);
   if (unit)
@@ -109,6 +118,8 @@ function App() {
   switch (route.kind) {
     case "classroom":
       return <BlenderClassroom />;
+    case "blueprint":
+      return <Blueprint key={route.lessonId ?? "index"} lessonId={route.lessonId} />;
     case "unit":
       // 地址栏步骤变化时重新挂载，让 initialStep 生效。
       return (
