@@ -4,7 +4,11 @@
  * - `createLiveBackend`：真机。已有协议能直接对上的方法在这里实现；其余标「待接入」，
  *   由开发按 `BackendCapability` 逐项补齐后把能力加进 `LIVE_CAPABILITIES`。
  */
-import { requestLocal } from "../blender-classroom-live";
+import { archiveHomework, listHomework, requestLocal } from "../blender-classroom-live";
+import { scoreLevel } from "../course/score-reference.js";
+import { imageStateOf, imageUrlOf } from "../homework-image";
+import batch3 from "../../../../docs/design/levels/batch3.levels.json";
+import { vanishingOverlay } from "./vanishing-lines";
 import type {
   AnswerPayload,
   AttemptRef,
@@ -139,6 +143,23 @@ export function createMockBackend(): ExerciseBackend {
   };
 }
 
+async function waitForSnapshot(attemptId: string, commandId: string): Promise<unknown> {
+  const deadline = Date.now() + 20_000;
+  let receipt = await requestLocal<{
+    state: string;
+    error?: { message?: string };
+    result?: { snapshot?: unknown };
+  }>(`/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`);
+  while (receipt.state === "queued" || receipt.state === "running") {
+    if (Date.now() >= deadline) throw new Error("仍在等待 Blender。请查看 Blender 窗口后重试。");
+    await wait(400);
+    receipt = await requestLocal(`/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`);
+  }
+  if (receipt.state !== "succeeded") throw new Error(receipt.error?.message ?? "没有读到场景。");
+  if (!receipt.result?.snapshot) throw new Error("回执里没有场景快照。");
+  return receipt.result.snapshot;
+}
+
 // ---------- 真机后端 ----------
 
 class PendingCapability extends Error {
@@ -153,6 +174,8 @@ class PendingCapability extends Error {
  * 迁移到这里时按 CheckRequest/CheckResult 返回），以及 BackendCapability 里的新能力。
  */
 export function createLiveBackend(): ExerciseBackend {
+  const overlays = new Map<string, ExerciseImage["overlay"]>();
+  const lessons = new Map<string, string>();
   return {
     mode: "live",
     capabilities: LIVE_CAPABILITIES,
@@ -169,14 +192,72 @@ export function createLiveBackend(): ExerciseBackend {
         source: attempt.source === "student-work" ? "student-work" : "preset",
       };
     },
-    async check(): Promise<CheckResult> {
-      throw new PendingCapability("统一检查接口");
+    async check(request: CheckRequest): Promise<CheckResult> {
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(request.attemptId)}/commands`, {
+        type: "read_scene",
+        commandId,
+        lessonId: request.lessonId,
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(request.stepId ? { stepId: request.stepId } : {}),
+      });
+      const snapshot = await waitForSnapshot(request.attemptId, commandId);
+      const level = (batch3.levels as Array<{ id: string }>).find(
+        (item) => item.id === request.lessonId,
+      );
+      if (!level) throw new Error("这一关还没有判分配置。");
+      const score = scoreLevel(level, snapshot, {
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(request.stepId ? { stepId: request.stepId } : {}),
+      });
+      const overlay = vanishingOverlay(snapshot);
+      if (overlay.length > 0) overlays.set(commandId, overlay);
+      lessons.set(commandId, request.lessonId);
+      const saved = await archiveHomework(request.attemptId, {
+        homeworkId: commandId,
+        commandId,
+        lessonId: request.lessonId,
+        score: score.score,
+        stars: score.stars,
+        passed: score.passed,
+        terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
+        ...(request.stepId ? { stepId: request.stepId } : {}),
+      }).catch(() => undefined);
+      return {
+        homeworkId: commandId,
+        checkedAt: new Date().toISOString(),
+        score,
+        image: {
+          state: saved ? "rendering" : "missing",
+          ...(overlays.get(commandId) ? { overlay: overlays.get(commandId)! } : {}),
+        },
+      };
     },
-    async refreshImage(): Promise<ExerciseImage> {
-      throw new PendingCapability("作业图轮询");
+    async refreshImage(homeworkId: string): Promise<ExerciseImage> {
+      const lessonId = lessons.get(homeworkId);
+      const overlay = overlays.get(homeworkId);
+      if (!lessonId) return { state: "missing", ...(overlay ? { overlay } : {}) };
+      const list = await listHomework(lessonId).catch(() => []);
+      const found = list.find(
+        (entry) => entry.homeworkId === homeworkId || entry.commandId === homeworkId,
+      );
+      const state = imageStateOf(found);
+      const url = imageUrlOf(found);
+      return {
+        state,
+        ...(url ? { url } : {}),
+        ...(overlay ? { overlay } : {}),
+      };
     },
     async saveAnswer(questionId: string, payload: AnswerPayload) {
-      if (payload.kind === "marks") throw new PendingCapability(capabilityLabels["answer.marks"]);
+      if (payload.kind === "marks") {
+        try {
+          window.localStorage.setItem(`sketch.marks.${questionId}`, JSON.stringify(payload));
+        } catch {
+          // 写不进本机时，这一次的标记仍留在页面上。
+        }
+        return;
+      }
       await requestLocal("/answers", { questionId, ...payload });
     },
   };
