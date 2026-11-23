@@ -168,9 +168,7 @@ async function harness(options?: {
     await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
   }
   if (options?.withStructureTemplates === true) {
-    for (const key of ["structure-01-lamp-frame", "structure-02-jar", "structure-03-book"]) {
-      await writeFile(join(templatesDir, `${key}.blend`), `模板 ${key}`, "utf8");
-    }
+    await writeFile(join(templatesDir, "studio-room-structure.blend"), "预置结构台面", "utf8");
   }
   if (options?.withRoomTemplates === true) {
     await writeFile(join(templatesDir, "studio-room-shadow-tile.blend"), "画室光影台", "utf8");

@@ -178,11 +178,10 @@ const lessonTemplates: Record<
     unit: "composition",
     slot: studioRoomSample,
   },
-  // 结构三关（P0-55 标定）。单元字段暂按 studio 记，等课程配置落 structure 单元再改。
-  // 每关一份模板：sketch_setup 要写本关的角色与目标位置，插件按它给新增件分配角色。
-  // 第 2、3 关从上一关已归档的副本接续（见 structureChain），setup 由 setup 字段重写。
+  // 结构三关共用画室静物台。角色表由每关的 setup 在开练时重写，不另做三份空台面。
+  // 第 2、3 关从上一关已归档的副本接续（见 structureChain）。
   "structure-01-lamp-frame": {
-    template: "structure-01-lamp-frame",
+    template: "studio-room-structure",
     unit: "studio",
     slot: "structure-01-lamp-frame",
     setup: {
@@ -193,13 +192,13 @@ const lessonTemplates: Record<
     },
   },
   "structure-02-jar": {
-    template: "structure-02-jar",
+    template: "studio-room-structure",
     unit: "studio",
     slot: "structure-02-jar",
     setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0, -0.12, 0.1] }] },
   },
   "structure-03-book": {
-    template: "structure-03-book",
+    template: "studio-room-structure",
     unit: "studio",
     slot: "structure-03-book",
     setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
