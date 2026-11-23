@@ -24,10 +24,10 @@
       "start": {
         "newRoles": ["lamp-base", "lamp-rod"],
         "sizes": {
-          "base": {
+          "lamp-base": {
             "dimensions": [0.14, 0.14, 0.03]
           },
-          "rod": {
+          "lamp-rod": {
             "dimensions": [0.03, 0.03, 0.2]
           }
         },
@@ -38,7 +38,7 @@
           "id": "contact",
           "kind": "atLeast",
           "quantity": "pair.contact",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
           "weight": 0.4,
@@ -49,7 +49,7 @@
           "id": "axis",
           "kind": "atLeast",
           "quantity": "pair.axisAligned",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
           "weight": 0.3,
@@ -60,7 +60,7 @@
           "id": "proportion",
           "kind": "band",
           "quantity": "object.proportion",
-          "object": "rod",
+          "object": "lamp-rod",
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
@@ -70,19 +70,19 @@
       ],
       "steps": [
         {
-          "object": "base",
+          "object": "lamp-base",
           "action": "加立方体并缩放到 0.14 × 0.14 × 0.03",
           "evidence": "read_scene 的 dimensions",
           "hint": "底座要平放，厚度 3 厘米。"
         },
         {
-          "object": "rod",
+          "object": "lamp-rod",
           "action": "加圆柱，直径 0.03、高 0.20",
           "evidence": "dimensions + object.proportion",
           "hint": "杆太粗会让比例跑偏，先量直径再定高度。"
         },
         {
-          "object": "rod",
+          "object": "lamp-rod",
           "action": "把杆底移到座顶、水平对齐",
           "evidence": "pair.contact + pair.axisAligned",
           "hint": "接缝错开或偏离中心都过不了，先用顶视图对中心。"

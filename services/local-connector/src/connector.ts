@@ -119,6 +119,8 @@ const shadowTileTemplate = "light-01-shadow-tile";
 const roomShadowTileTemplate = "studio-room-shadow-tile";
 const shadowWorkSlot = "studio-room-shadow-tile-composition";
 const roomWalkTemplate = "studio-room-walk-around";
+// 结构单元的静物台：与画室同一套场景，只差台面上的东西。
+const structureRoomTemplate = "studio-room-structure";
 const studioRoomSample = "p048-composition-sample";
 
 type UnitName = "light" | "studio" | "composition";
@@ -166,6 +168,15 @@ const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: 
     unit: "composition",
     slot: studioRoomSample,
   },
+  // 结构三关（P0-55 标定）。单元字段暂按 studio 记，等课程配置落 structure 单元再改。
+  // 每关一份模板：sketch_setup 要写本关的角色与目标位置，插件按它给新增件分配角色。
+  "structure-01-lamp-frame": {
+    template: "structure-01-lamp-frame",
+    unit: "studio",
+    slot: "structure-01-lamp-frame",
+  },
+  "structure-02-jar": { template: "structure-02-jar", unit: "studio", slot: "structure-02-jar" },
+  "structure-03-book": { template: "structure-03-book", unit: "studio", slot: "structure-03-book" },
 };
 
 export interface ConnectorHooks {
@@ -317,7 +328,12 @@ export class Connector {
         })
       )?.isFile() === true;
     const roomTemplates = new Set<string>();
-    for (const key of [roomShadowTileTemplate, roomWalkTemplate, COMPOSITION_ROOM]) {
+    for (const key of [
+      roomShadowTileTemplate,
+      roomWalkTemplate,
+      COMPOSITION_ROOM,
+      structureRoomTemplate,
+    ]) {
       if (await hasTemplate(key)) roomTemplates.add(key);
     }
     const coursePath = templatePath(shadowTileTemplate);
@@ -1914,7 +1930,8 @@ export class Connector {
           ? roomShadowTileTemplate
           : isCompositionLesson(raw)
             ? COMPOSITION_ROOM
-            : null;
+            : // 结构三关各用一份带 sketch_setup 的模板，不走共用画室副本。
+              null;
     if (roomTemplate && this.roomTemplates.has(roomTemplate)) {
       return {
         templateKey: roomTemplate,
