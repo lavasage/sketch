@@ -1,0 +1,136 @@
+"""用当前画室的默认 EEVEE 渲染，替换网页上的旧灰棚示范图。
+
+打开的是已经建好的 studio-room*.blend，不改材质节点，只摆示范要用的物体和机位。
+"""
+
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+ARGS = sys.argv[sys.argv.index("--") + 1 :]
+parsed = {}
+index = 0
+while index < len(ARGS):
+    parsed[ARGS[index].lstrip("-")] = ARGS[index + 1]
+    index += 2
+BLENDS = Path(parsed["blends"]).resolve()
+OUT = Path(parsed["out"]).resolve()
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def setup(scene):
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 900
+    scene.render.resolution_percentage = 100
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.film_transparent = False
+    scene.render.use_freestyle = False
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 92
+    scene.render.image_settings.color_mode = "RGB"
+    try:
+        scene.eevee.taa_render_samples = 32
+    except Exception:
+        pass
+
+
+def render_to(scene, path):
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+    print("WROTE", path)
+
+
+def load(name):
+    bpy.ops.wm.open_mainfile(filepath=str(BLENDS / name))
+    scene = bpy.context.scene
+    setup(scene)
+    return scene
+
+
+def by_role(role):
+    for obj in bpy.context.scene.objects:
+        if obj.get("sketch_role") == role:
+            return obj
+    return None
+
+
+def plaster(name):
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    node = next(item for item in material.node_tree.nodes if item.type == "BSDF_PRINCIPLED")
+    node.inputs["Base Color"].default_value = (0.78, 0.76, 0.72, 1)
+    node.inputs["Roughness"].default_value = 0.62
+    return material
+
+
+def orbit(camera, target, azimuth):
+    offset = camera.location - Vector(target)
+    flat = Vector((offset.x, offset.y, 0))
+    radius = flat.length or 1.0
+    height = offset.z
+    base = math.atan2(flat.x, flat.y)
+    angle = base + math.radians(azimuth)
+    camera.location = Vector(target) + Vector((math.sin(angle) * radius, math.cos(angle) * radius, height))
+    camera.rotation_mode = "XYZ"
+    direction = Vector(target) - camera.location
+    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler("XYZ")
+
+
+def views():
+    scene = load("studio-room-walk-around.blend")
+    camera = scene.camera
+    shapes = [obj for obj in scene.objects if str(obj.get("sketch_role") or "").startswith("shape-")]
+    if not shapes or camera is None:
+        raise SystemExit("环绕画室缺少静物或相机")
+    center = sum((obj.matrix_world.translation for obj in shapes), Vector()) / len(shapes)
+    center.z = sum(obj.matrix_world.translation.z for obj in shapes) / len(shapes)
+    home = camera.location.copy()
+    home_rot = camera.rotation_euler.copy()
+    camera.rotation_mode = "XYZ"
+    shots = (("oblique", None), ("front", 0), ("side", 70))
+    for name, azimuth in shots:
+        if azimuth is None:
+            camera.location = home
+            camera.rotation_euler = home_rot
+        else:
+            orbit(camera, center, azimuth)
+        render_to(scene, OUT / f"studio-view-{name}.jpg")
+
+
+def composition():
+    scene = load("studio-room-composition.blend")
+    material = plaster("示范石膏")
+    cube = bpy.data.meshes.new("示范方体")
+    bpy.ops.mesh.primitive_cube_add(size=0.25, location=(-0.1625, 0, 0.125))
+    cube_obj = bpy.context.active_object
+    cube_obj.data.materials.append(material)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(0.0875, -0.0625, 0.1))
+    sphere = bpy.context.active_object
+    sphere.data.materials.append(material)
+    for polygon in sphere.data.polygons:
+        polygon.use_smooth = True
+    camera = scene.camera
+    origin = camera.data.lens
+    for name, scale in (("small", 0.62), ("fit", 1.0), ("full", 1.55)):
+        camera.data.lens = origin * scale
+        render_to(scene, OUT / f"composition-{name}.jpg")
+    del cube
+
+
+def shadow():
+    scene = load("studio-room-shadow-tile.blend")
+    key = by_role("key-light")
+    if key is None:
+        raise SystemExit("影子进格缺少主光")
+    render_to(scene, OUT / "light-01-shadow-tile-start.jpg")
+    key.location = (-0.45, 0.495, 0.735)
+    render_to(scene, OUT / "light-01-shadow-tile-solved.jpg")
+
+
+if __name__ == "__main__":
+    views()
+    composition()
+    shadow()

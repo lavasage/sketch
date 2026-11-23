@@ -476,6 +476,95 @@ export function quantity(name, term, ctx) {
       } = cameraBasis(need(snapshot, term.camera ?? "camera-main"));
       return Math.atan2(Math.abs(z), Math.hypot(x, y)) * DEGREES;
     }
+    case "view.orthographic":
+      return snapshot.viewport === "ORTHO" ? 1 : 0;
+    case "view.cardinal":
+      return snapshot.viewportCardinal === (term.cardinal ?? "front") ? 1 : 0;
+    case "camera.aspect": {
+      const aspect = snapshot.cameras?.[term.camera ?? "camera-main"]?.aspect;
+      return typeof aspect === "number" ? aspect : NaN;
+    }
+    case "camera.align":
+      return typeof snapshot.cameraAlignDeg === "number" ? snapshot.cameraAlignDeg : NaN;
+    case "camera.dofEnabled":
+      return snapshot.cameras?.[term.camera ?? "camera-main"]?.dof?.enabled ? 1 : 0;
+    case "camera.aperture": {
+      const aperture = snapshot.cameras?.[term.camera ?? "camera-main"]?.dof?.aperture;
+      return typeof aperture === "number" ? aperture : NaN;
+    }
+    case "camera.focus": {
+      const focus = snapshot.cameras?.[term.camera ?? "camera-main"]?.dof?.focus;
+      return focus === term.focus ? 1 : 0;
+    }
+    case "object.parent": {
+      const child = need(snapshot, term.object);
+      return child.parent === term.parent ? 1 : 0;
+    }
+    case "group.count": {
+      const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);
+      return (snapshot.added ?? []).filter(
+        (object) => kinds.has(object.primitive) && object.role == null,
+      ).length;
+    }
+    case "group.fit": {
+      const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);
+      const parts = (snapshot.added ?? []).filter(
+        (object) => kinds.has(object.primitive) && object.role == null,
+      );
+      const asset = (snapshot.added ?? []).find(
+        (object) => object.role === term.object || String(object.primitive).startsWith("asset-"),
+      );
+      if (!parts.length || !asset?.dimensions || !(asset.tableLocation ?? asset.location)) return NaN;
+      const box = (object) => {
+        const center = object.tableLocation ?? object.location;
+        return [0, 1, 2].map((axis) => [
+          center[axis] - object.dimensions[axis] / 2,
+          center[axis] + object.dimensions[axis] / 2,
+        ]);
+      };
+      const boxes = parts.map(box);
+      const target = box(asset);
+      return Math.max(
+        ...[0, 1, 2].map((axis) =>
+          Math.max(
+            Math.abs(Math.min(...boxes.map((item) => item[axis][0])) - target[axis][0]),
+            Math.abs(Math.max(...boxes.map((item) => item[axis][1])) - target[axis][1]),
+          ),
+        ),
+      );
+    }
+    case "light.type": {
+      const record = snapshot.lights?.[term.light ?? term.object];
+      return { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 }[record?.type] ?? NaN;
+    }
+    case "light.energy":
+      return lightEnergy(snapshot, term.light ?? term.object);
+    case "light.size": {
+      const size = snapshot.lights?.[term.light ?? term.object]?.size;
+      return typeof size === "number" ? size : NaN;
+    }
+    case "light.warmth": {
+      const color = snapshot.lights?.[term.light ?? term.object]?.color;
+      return Array.isArray(color) ? color[0] - color[2] : NaN;
+    }
+    case "material.value":
+    case "material.roughness":
+    case "material.metallic":
+    case "material.transmission": {
+      const key = name.slice("material.".length);
+      const named = snapshotObject(snapshot, term.object);
+      const host =
+        named ??
+        (term.object === "cup"
+          ? (snapshot.added ?? []).find(
+              (object) => object.primitive === "asset-glass" || object.role === "cup",
+            )
+          : null);
+      const value = host?.material?.[key];
+      return typeof value === "number" ? value : NaN;
+    }
+    case "material.assigned":
+      return (snapshot.added ?? []).filter((object) => object.material).length;
     case "pair.contact": {
       const [upper, lower] = term.of;
       const [a, b] = [upper, lower].map((role) => {
@@ -657,7 +746,7 @@ function termsForIntent(level, intentId) {
 }
 
 /** 单关判分。 */
-export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) {
+export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId } = {}) {
   if (level.id === "light-01-shadow-tile" && snapshot.shadowOffset) {
     // 承接作品时，台面标记与光位平移同一距离。用原标记坐标判分并显示越线反馈。
     const objects = { ...snapshot.objects };
@@ -674,7 +763,15 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
   }
   const subjects = level.setup?.objects?.map(({ role }) => role);
   const ctx = { snapshot, scene: level.scene, subjects: subjects?.length ? subjects : undefined };
-  const scoringTerms = termsForIntent(level, intentId);
+  let scoringTerms = termsForIntent(level, intentId);
+  if (stepId !== undefined) {
+    const step = (level.steps ?? []).find((item) => item.id === stepId);
+    if (!step) throw new Error(`当前关卡没有步骤 ${stepId}`);
+    const ids = new Set(step.terms ?? []);
+    scoringTerms = level.scoring.terms.filter((term) => ids.has(term.id));
+  } else {
+    scoringTerms = scoringTerms.filter((term) => !term.stepOnly);
+  }
   const adjust = level.adjust ? checkAdjust(level, snapshot, initialSnapshot) : undefined;
   if (!scoringTerms.length && level.setup) {
     const setup = checkSetup(level.setup, snapshot);
@@ -687,6 +784,22 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
       stars: passed ? level.scoring.stars.length : 0,
       terms: [],
       setup,
+      ...(adjust ? { adjust } : {}),
+    };
+  }
+  if (
+    !scoringTerms.length &&
+    stepId === undefined &&
+    level.scoring.terms.some((term) => term.stepOnly)
+  ) {
+    const passed = adjust?.passed ?? true;
+    return {
+      levelId: level.id,
+      score: Number(passed),
+      passed,
+      hardOk: passed,
+      stars: passed ? level.scoring.stars.length : 0,
+      terms: [],
       ...(adjust ? { adjust } : {}),
     };
   }
@@ -729,7 +842,10 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
       hard: Boolean(term.hard),
       value,
       distance: Number.isFinite(d) ? round(d) : null,
-      ...(Number.isFinite(d) && /^(pair\.|mesh\.)/.test(term.quantity ?? "")
+      ...(Number.isFinite(d) &&
+      /^(pair\.(contact|axisAligned)|mesh\.(profile|dimensions)|group\.fit)$/.test(
+        term.quantity ?? "",
+      )
         ? { deltaCm: round(d * 100, 2) }
         : {}),
       hit: round(hit, 4),

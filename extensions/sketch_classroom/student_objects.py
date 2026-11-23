@@ -96,6 +96,78 @@ def is_room_fixture(obj):
     return isinstance(role, str) and not role.startswith("subject-")
 
 
+def _input(node, names):
+    for name in names:
+        if name in node.inputs:
+            return node.inputs[name]
+    return None
+
+
+def material_readback(obj):
+    """原理化材质的四个教学旋钮。没有节点材质时不报，避免把缺省当成石膏。"""
+    material = obj.active_material
+    if material is None or not material.use_nodes or material.node_tree is None:
+        return None
+    bsdf = next((node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return None
+    color = _input(bsdf, ("Base Color",))
+    rough = _input(bsdf, ("Roughness",))
+    metal = _input(bsdf, ("Metallic",))
+    transmission = _input(bsdf, ("Transmission Weight", "Transmission"))
+    if color is None or rough is None or metal is None or transmission is None:
+        return None
+    rgb = [float(color.default_value[channel]) for channel in range(3)]
+    return {
+        "value": round(sum(rgb) / 3, 4),
+        "roughness": round(float(rough.default_value), 4),
+        "metallic": round(float(metal.default_value), 4),
+        "transmission": round(float(transmission.default_value), 4),
+    }
+
+
+def cube_edges(obj):
+    """立方体的棱，世界坐标，供网页把延长线投到回图上。编辑过、棱超过 24 条的就不算方盒。"""
+    mesh = obj.data
+    if len(mesh.edges) > 24:
+        return None
+    matrix = obj.matrix_world
+    edges = []
+    for edge in mesh.edges:
+        segment = []
+        for index in edge.vertices:
+            point = matrix @ mesh.vertices[index].co
+            segment.append([round(float(point[axis]), 6) for axis in range(3)])
+        edges.append(segment)
+    return edges
+
+
+STUDENT_ROLES = {"jar", "book"}
+
+
+def apply_isolate(scene):
+    """单变量练习只留名单里的学生物体，其余学生件藏起来，不删。房间和灯不动。"""
+    raw = scene.get(SETUP_ATTR)
+    if not isinstance(raw, str) or not raw:
+        return
+    try:
+        keep = json.loads(raw).get("isolate")
+    except (TypeError, ValueError):
+        return
+    if not isinstance(keep, list) or not keep:
+        return
+    keep = {role for role in keep if isinstance(role, str)}
+    for obj in scene.objects:
+        role = obj.get(ROLE_ATTR)
+        if not isinstance(role, str):
+            continue
+        student = role in STUDENT_ROLES or role.startswith(("subject-", "lamp-", "asset-"))
+        if not student or role in keep:
+            continue
+        obj.hide_set(True)
+        obj.hide_render = True
+
+
 def added_objects(scene, included, excluded):
     from .mesh_analysis import mesh_readback
 
@@ -161,7 +233,7 @@ def added_objects(scene, included, excluded):
     for obj, primitive in candidates.items():
         location, rotation, scale = obj.matrix_world.decompose()
         parent = obj.parent
-        result.append({
+        item = {
             "name": obj.name,
             "primitive": primitive,
             "role": assigned.get(obj),
@@ -170,5 +242,13 @@ def added_objects(scene, included, excluded):
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
             "mesh": mesh_readback(obj, scale),
-        })
+        }
+        material = material_readback(obj)
+        if material is not None:
+            item["material"] = material
+        if primitive == "cube":
+            edges = cube_edges(obj)
+            if edges is not None:
+                item["edges"] = edges
+        result.append(item)
     return result

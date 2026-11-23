@@ -125,10 +125,48 @@ const structureRoomTemplate = "studio-room-structure";
 const structureChain: Record<string, string> = {
   "structure-02-jar": "structure-01-lamp-frame",
   "structure-03-book": "structure-02-jar",
+  "structure-04-bull": "structure-03-book",
 };
+const perspectiveChain: Record<string, string> = {
+  "perspective-01-face": "perspective-00-box",
+  "perspective-02-corner": "perspective-01-face",
+  "perspective-03-pitch": "perspective-02-corner",
+  "perspective-04-ortho": "perspective-03-pitch",
+};
+const lessonCarry: Record<string, string> = {
+  ...structureChain,
+  ...perspectiveChain,
+  "material-01-value": "structure-03-book",
+  "material-02-roughness": "structure-03-book",
+  "material-03-metal": "structure-03-book",
+  "material-04-glass": "structure-03-book",
+  "material-05-assign": "structure-03-book",
+  "space-01-layers": "structure-03-book",
+  "space-02-overlap": "space-01-layers",
+  "space-03-depth-of-field": "space-02-overlap",
+  "space-04-mark-layers": "space-03-depth-of-field",
+  "space-05-finish": "space-04-mark-layers",
+};
+/** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
+const forksComposition = new Set([
+  "structure-01-lamp-frame",
+  "perspective-00-box",
+  "perspective-01-face",
+  "light-04-three-planes",
+  "light-04-kinds",
+  "light-06-real-source",
+  "light-07-contrast",
+  "material-01-value",
+  "material-02-roughness",
+  "material-03-metal",
+  "material-04-glass",
+  "material-05-assign",
+  "space-01-layers",
+  "studio-02-identify",
+]);
 const studioRoomSample = "p048-composition-sample";
 
-type UnitName = "light" | "studio" | "composition";
+type UnitName = "light" | "studio" | "composition" | "perspective" | "material" | "space";
 
 /**
  * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
@@ -142,7 +180,7 @@ type UnitName = "light" | "studio" | "composition";
  */
 const lessonTemplates: Record<
   string,
-  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[] } }
+  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[]; isolate?: string[] } }
 > = {
   // 结构单元：第 2、3 关接着上一关的副本练，别每次从空台面重来。
 
@@ -202,6 +240,138 @@ const lessonTemplates: Record<
     unit: "studio",
     slot: "structure-03-book",
     setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
+  },
+  "structure-04-bull": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-04-bull",
+    setup: { objects: [] },
+  },
+  "perspective-00-box": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-00-box",
+    setup: { objects: [] },
+  },
+  "perspective-01-face": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-01-face",
+    setup: { objects: [] },
+  },
+  "perspective-02-corner": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-02-corner",
+    setup: { objects: [] },
+  },
+  "perspective-03-pitch": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-03-pitch",
+    setup: { objects: [] },
+  },
+  "perspective-04-ortho": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-04-ortho",
+    setup: { objects: [] },
+  },
+  "light-04-three-planes": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-04-three-planes",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "light-04-kinds": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-04-kinds",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "material-01-value": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-01-value",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "light-06-real-source": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-06-real-source",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "light-07-contrast": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-07-contrast",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "material-02-roughness": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-02-roughness",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "material-03-metal": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-03-metal",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "material-04-glass": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-04-glass",
+    setup: { objects: [], isolate: ["jar", "cup"] },
+  },
+  "material-05-assign": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-05-assign",
+    setup: { objects: [] },
+  },
+  "space-01-layers": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-01-layers",
+    setup: {
+      objects: [
+        { role: "front", primitive: "cube", location: [0, -0.25, 0.08] },
+        { role: "middle", primitive: "uv_sphere", location: [0, 0, 0.08] },
+        { role: "back", primitive: "cylinder", location: [0, 0.25, 0.08] },
+      ],
+    },
+  },
+  "space-02-overlap": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-02-overlap",
+    setup: { objects: [] },
+  },
+  "space-03-depth-of-field": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-03-depth-of-field",
+    setup: { objects: [] },
+  },
+  "space-04-mark-layers": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-04-mark-layers",
+    setup: { objects: [] },
+  },
+  "space-05-finish": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-05-finish",
+    setup: { objects: [] },
+  },
+  "studio-02-identify": {
+    template: "studio-room-walk-around",
+    unit: "studio",
+    slot: "studio-02-identify",
+    setup: { objects: [] },
   },
 };
 
@@ -1876,18 +2046,31 @@ export class Connector {
 
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
-    const carryLesson = lesson.lessonId === null ? undefined : structureChain[lesson.lessonId];
+    const carryLesson = lesson.lessonId === null ? undefined : lessonCarry[lesson.lessonId];
     const carryAttempt = carryLesson === undefined ? null : this.attemptForSlot(carryLesson);
     const carryPath =
       carryAttempt !== null && existsSync(carryAttempt.exercisePath)
         ? carryAttempt.exercisePath
         : null;
     const compositionStart =
-      lesson.lessonId === "structure-01-lamp-frame" && carryPath === null
+      lesson.lessonId !== null &&
+      forksComposition.has(lesson.lessonId) &&
+      carryPath === null
         ? this.compositionSeed()
         : null;
     const sourcePath = carryPath ?? compositionStart?.path ?? null;
-    const practiceSource = lesson.lessonId?.startsWith("structure-")
+    const tracksSource =
+      lesson.lessonId !== null &&
+      (lesson.lessonId.startsWith("structure-") ||
+        lesson.lessonId.startsWith("perspective-") ||
+        lesson.lessonId.startsWith("material-") ||
+        lesson.lessonId.startsWith("space-") ||
+        lesson.lessonId === "studio-02-identify" ||
+        lesson.lessonId === "light-04-three-planes" ||
+        lesson.lessonId === "light-04-kinds" ||
+        lesson.lessonId === "light-06-real-source" ||
+        lesson.lessonId === "light-07-contrast");
+    const practiceSource = tracksSource
       ? carryPath !== null
         ? "previous-lesson"
         : compositionStart
