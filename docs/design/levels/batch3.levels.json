@@ -153,6 +153,69 @@
         "stars": [{ "stars": 1, "minScore": 1, "title": "调深了" }]
       },
       "note": "material.value 是基础色 RGB 平均。粗糙度、金属度、透射用 material.roughness / material.metallic / material.transmission，读的是同一件物体的原理化节点。开练从结构第 3 关副本另存，没有就用构图副本；isolate 只留 jar。"
+    },
+    {
+      "id": "material-02-roughness",
+      "title": "粗糙与光滑",
+      "scoring": {
+        "terms": [
+          {
+            "id": "roughness",
+            "kind": "atLeast",
+            "quantity": "material.roughness",
+            "object": "jar",
+            "min": 0.6,
+            "zero": 0.4,
+            "weight": 1,
+            "label": "粗糙度调高了"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "变糙了" }]
+      }
+    },
+    {
+      "id": "material-03-metal",
+      "title": "金属",
+      "scoring": {
+        "terms": [
+          {
+            "id": "metallic",
+            "kind": "atLeast",
+            "quantity": "material.metallic",
+            "object": "jar",
+            "min": 0.8,
+            "zero": 0.5,
+            "weight": 1,
+            "label": "金属度调高了"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "像金属了" }]
+      }
+    },
+    {
+      "id": "material-04-glass",
+      "title": "玻璃",
+      "scoring": {
+        "terms": [
+          {
+            "id": "transmission",
+            "kind": "atLeast",
+            "quantity": "material.transmission",
+            "object": "jar",
+            "min": 0.8,
+            "zero": 0.5,
+            "weight": 1,
+            "label": "透射打开了"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "透过去了" }]
+      }
     }
   ]
 }

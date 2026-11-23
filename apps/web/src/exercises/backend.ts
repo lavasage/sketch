@@ -4,9 +4,11 @@
  * - `createLiveBackend`：真机。已有协议能直接对上的方法在这里实现；其余标「待接入」，
  *   由开发按 `BackendCapability` 逐项补齐后把能力加进 `LIVE_CAPABILITIES`。
  */
-import { archiveHomework, requestLocal } from "../blender-classroom-live";
+import { archiveHomework, listHomework, requestLocal } from "../blender-classroom-live";
 import { scoreLevel } from "../course/score-reference.js";
+import { imageStateOf, imageUrlOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
+import { vanishingOverlay } from "./vanishing-lines";
 import type {
   AnswerPayload,
   AttemptRef,
@@ -172,6 +174,8 @@ class PendingCapability extends Error {
  * 迁移到这里时按 CheckRequest/CheckResult 返回），以及 BackendCapability 里的新能力。
  */
 export function createLiveBackend(): ExerciseBackend {
+  const overlays = new Map<string, ExerciseImage["overlay"]>();
+  const lessons = new Map<string, string>();
   return {
     mode: "live",
     capabilities: LIVE_CAPABILITIES,
@@ -206,6 +210,9 @@ export function createLiveBackend(): ExerciseBackend {
         ...(request.intentId ? { intentId: request.intentId } : {}),
         ...(request.stepId ? { stepId: request.stepId } : {}),
       });
+      const overlay = vanishingOverlay(snapshot);
+      if (overlay.length > 0) overlays.set(commandId, overlay);
+      lessons.set(commandId, request.lessonId);
       const saved = await archiveHomework(request.attemptId, {
         homeworkId: commandId,
         commandId,
@@ -220,11 +227,27 @@ export function createLiveBackend(): ExerciseBackend {
         homeworkId: commandId,
         checkedAt: new Date().toISOString(),
         score,
-        image: saved ? { state: "rendering" } : { state: "missing" },
+        image: {
+          state: saved ? "rendering" : "missing",
+          ...(overlays.get(commandId) ? { overlay: overlays.get(commandId)! } : {}),
+        },
       };
     },
-    async refreshImage(): Promise<ExerciseImage> {
-      throw new PendingCapability("作业图轮询");
+    async refreshImage(homeworkId: string): Promise<ExerciseImage> {
+      const lessonId = lessons.get(homeworkId);
+      const overlay = overlays.get(homeworkId);
+      if (!lessonId) return { state: "missing", ...(overlay ? { overlay } : {}) };
+      const list = await listHomework(lessonId).catch(() => []);
+      const found = list.find(
+        (entry) => entry.homeworkId === homeworkId || entry.commandId === homeworkId,
+      );
+      const state = imageStateOf(found);
+      const url = imageUrlOf(found);
+      return {
+        state,
+        ...(url ? { url } : {}),
+        ...(overlay ? { overlay } : {}),
+      };
     },
     async saveAnswer(questionId: string, payload: AnswerPayload) {
       if (payload.kind === "marks") throw new PendingCapability(capabilityLabels["answer.marks"]);
