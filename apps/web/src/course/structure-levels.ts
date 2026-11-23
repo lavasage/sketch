@@ -118,7 +118,7 @@ const officialScoring = new Map(
 );
 
 export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" }> {
-  return (spec.levels as RawLevel[]).map((level) => {
+  const levels = (spec.levels as RawLevel[]).map((level) => {
     const scoring = officialScoring.get(level.id);
     if (!scoring?.terms) throw new Error(`缺少 ${level.id} 的判分配置`);
     return {
@@ -145,5 +145,49 @@ export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" 
         };
       }),
     };
+  }).map((level) => {
+    const steps = [...(level.steps ?? [])];
+    if (level.id === "structure-01-lamp-frame") {
+      steps.push({
+        id: "structure-01-lamp-frame-parent",
+        title: "第 4 步 · 灯杆设为底座的子级",
+        goal: "选中灯杆，按住 Shift 再选底座，Ctrl+P 设为子级。不要合并成一个网格。",
+        hint: "Ctrl+P → 物体。合并之后杆和底座分不开，这一步不算通过。",
+        terms: ["parented"],
+        setupRoles: ["lamp-rod"],
+      });
+    }
+    if (level.id === "structure-02-jar") {
+      const image = steps.pop();
+      steps.push({
+        id: "structure-02-jar-smooth",
+        title: "第 4 步 · 平滑着色",
+        goal: "在物体模式右键，选平滑着色。每个面都要平滑。",
+        hint: "右键 → 平滑着色。还有平的面就不算收尾完成。",
+        terms: ["smooth"],
+        setupRoles: ["jar"],
+      });
+      if (image) steps.push({ ...image, title: "第 5 步 · 顶面内插再向下挤出成罐口" });
+    }
+    return { ...level, steps };
   });
+  return [...levels, bullLevel()] as Array<GuideLevel & { courseUnit: "structure" }>;
+}
+
+function bullLevel(): GuideLevel & { courseUnit: "structure" } {
+  return {
+    id: "structure-04-bull",
+    courseUnit: "structure",
+    title: "《公牛图》反向练习",
+    goal: "选一件台上的静物，用不超过三个基本体概括它，并写一句为什么。",
+    steps: [
+      {
+        id: "structure-04-bull-1",
+        title: "用不超过三个基本体概括",
+        goal: "添加一到三个基本体，写明用了哪几个、概括的是哪一件。",
+        hint: "Shift+A 添加网格。这一关从空台面开始。",
+        summary: true,
+      },
+    ],
+  };
 }

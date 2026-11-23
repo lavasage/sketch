@@ -97,6 +97,8 @@ export type GuideLevel = {
     done?: string;
     /** 看图核对的一步：不记通过，也不挡住其余步骤的整关结果。 */
     imageCheck?: boolean;
+    /** 《公牛图》：数基本体，并要学生写一句概括。 */
+    summary?: boolean;
     /** 这一步另外要学生看见的一句，例如书脊不在这里判。 */
     pendingNote?: string;
   }>;

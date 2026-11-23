@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { scorePractice } from "./practice-score";
 import { structureLevels } from "./structure-levels";
 
-function added(role: string, tableLocation: number[], dimensions: number[]) {
+function added(
+  role: string,
+  tableLocation: number[],
+  dimensions: number[],
+  parent?: string,
+) {
   return {
     role,
     name: role,
@@ -11,6 +16,7 @@ function added(role: string, tableLocation: number[], dimensions: number[]) {
     tableLocation,
     rotationDeg: [0, 0, 0],
     dimensions,
+    ...(parent ? { parent } : {}),
   };
 }
 
@@ -22,6 +28,7 @@ describe("结构三关步骤卡", () => {
       "structure-01-lamp-frame",
       "structure-02-jar",
       "structure-03-book",
+      "structure-04-bull",
     ]);
     expect(levels[0]?.scoring?.terms?.map((term) => term.id)).toEqual([
       "contact",
@@ -29,14 +36,18 @@ describe("结构三关步骤卡", () => {
       "proportion",
       "base-dimensions",
       "rod-dimensions",
+      "parented",
     ]);
   });
 
   it("台灯按接实、居中和尺寸判，陶罐口腔与书的阶差只看图", () => {
     expect(levels[0]?.steps?.[0]?.terms).toEqual(["base-dimensions"]);
     expect(levels[0]?.steps?.[2]?.terms).toEqual(["contact", "axis"]);
-    expect(levels[1]?.steps?.[3]?.imageCheck).toBe(true);
-    expect(levels[1]?.steps?.[3]?.pendingNote).toContain("口腔待看图确认");
+    expect(levels[0]?.steps?.[3]?.terms).toEqual(["parented"]);
+    expect(levels[1]?.steps?.[3]?.terms).toEqual(["smooth"]);
+    expect(levels[3]?.steps?.[0]?.summary).toBe(true);
+    expect(levels[1]?.steps?.[4]?.imageCheck).toBe(true);
+    expect(levels[1]?.steps?.[4]?.pendingNote).toContain("口腔待看图确认");
     expect(levels[2]?.steps?.[1]?.pendingNote).toContain("不判书脊正确");
     expect(levels[2]?.steps?.[2]?.pendingNote).toContain("封皮阶差待看图确认");
   });
@@ -49,7 +60,7 @@ describe("结构三关步骤卡", () => {
       {
         added: [
           added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
-          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2], "lamp-base"),
         ],
       },
       undefined,
@@ -62,7 +73,7 @@ describe("结构三关步骤卡", () => {
       {
         added: [
           added("lamp-base", [0, -0.12, 0.015], [0.2, 0.2, 0.06]),
-          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2], "lamp-base"),
         ],
       },
       undefined,
@@ -71,5 +82,23 @@ describe("结构三关步骤卡", () => {
     const base = missed.terms.find((term) => term.id === "base-dimensions");
     expect(base?.hit).toBeLessThan(1);
     expect(base?.deltaCm).toBeGreaterThan(0);
+  });
+
+  it("灯杆没有设成底座的子级时，整关不过", () => {
+    const lamp = levels[0];
+    if (!lamp) throw new Error("缺少台灯关");
+    const result = scorePractice(
+      lamp,
+      {
+        added: [
+          added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+        ],
+      },
+      undefined,
+      [],
+    );
+    expect(result.terms.find((term) => term.id === "parented")?.hit).toBe(0);
+    expect(result.passed).toBe(false);
   });
 });

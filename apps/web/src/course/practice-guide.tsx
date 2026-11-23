@@ -20,6 +20,7 @@ import {
   type ScoreReport,
   type SetupReport,
 } from "./practice-score";
+import { basicPrimitiveCount, readSummary, writeSummary } from "./structure-summary";
 import {
   goToStep,
   markStep,
@@ -153,6 +154,15 @@ export function PracticeGuide({
     const hasSetup = Boolean(
       level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
     );
+    if (target.summary) {
+      const count = basicPrimitiveCount(snapshot);
+      const sentence = readSummary(level.id).trim();
+      const gaps: string[] = [];
+      if (count < 1) gaps.push("还没有用来概括的基本体。");
+      if (count > 3) gaps.push(`基本体有 ${count} 个，不能超过三个。`);
+      if (sentence.length < 8) gaps.push("写一句：用了哪几个基本体，概括的是哪件静物。");
+      return { passed: gaps.length === 0, gaps, pending: [] };
+    }
     if (target.imageCheck) {
       return {
         passed: false,
@@ -359,6 +369,17 @@ export function PracticeGuide({
                       ) : null;
                     })}
                   </ul>
+                )}
+                {step.summary && (
+                  <label className="practice-summary">
+                    用一句话说明
+                    <textarea
+                      maxLength={200}
+                      defaultValue={readSummary(level.id)}
+                      onChange={(event) => writeSummary(level.id, event.currentTarget.value)}
+                      placeholder="我用方块和圆柱概括了陶罐，因为它主要是一个肚子和一个口。"
+                    />
+                  </label>
                 )}
                 {step.hint && <p className="course-note practice-step-hint">{step.hint}</p>}
                 {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}

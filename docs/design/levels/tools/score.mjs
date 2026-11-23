@@ -492,6 +492,10 @@ export function quantity(name, term, ctx) {
       const [a, b] = term.of.map((role) => need(snapshot, role).location);
       return Math.hypot(a[0] - b[0], a[1] - b[1]);
     }
+    case "object.parent": {
+      const child = need(snapshot, term.object);
+      return child.parent === term.parent ? 1 : 0;
+    }
     case "object.proportion": {
       const obj = need(snapshot, term.object);
       const box = bounds(term.object);
