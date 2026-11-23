@@ -14,7 +14,7 @@ import uuid
 
 import bpy
 
-from . import api, detect, frame, goal_ghost, render_queue, roles
+from . import api, composition_carry, detect, frame, goal_ghost, render_queue, roles
 
 POLL_INTERVAL = 1.0
 # 能力事件按批上报：攒够 8 条或过了 2 秒就送，既不用每条一个请求，也不会让账本落后太多。
@@ -96,6 +96,7 @@ def run_command(command):
             result = {"snapshot": _as_snapshot(command)}
             if lesson == roles.COMPOSITION_PLACE:
                 goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
+            composition_carry.save_checkpoint(command.get("checkpointPath"), result["snapshot"])
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             _add_image(result, command)
             return Outcome(True, result)
@@ -131,10 +132,14 @@ def _open_exercise(command):
     goal_ghost.clear()
     if command.get("lessonId"):
         roles.activate_composition_lesson(command["lessonId"])
+    source = command.get("compositionSource")
+    carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
     goal_ghost.show_volume(bpy.context.scene)
-    if roles.template_objects(bpy.context.scene) is None:
+    if carried or roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
+    if carried:
+        bpy.ops.wm.save_mainfile()
     return Outcome(True, {"snapshot": _as_snapshot(command)})
 
 

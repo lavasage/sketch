@@ -2899,17 +2899,27 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(receipt.status).toBe(200);
   });
 
-  it("构图三关共享副本，意图归档和异步画面跨浏览器保留", async () => {
+  it("构图共享副本，意图和成图能归档，光影沿用过关作品", async () => {
     const test = await harness({ withCompositionTemplate: true });
+    await writeFile(join(test.templatesDir, "studio-room-shadow-tile.blend"), "留有预置静物的画室");
     await test.browser.bootstrap();
-    const desktop = windowClient(test, DESKTOP, "0.2.11");
+    const desktop = windowClient(test, DESKTOP, "0.2.12");
     const attached = await desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.11" }),
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }),
     );
     expect(attached.status).toBe(200);
     desktop.bearer = String(attached.body["accessToken"]);
+
+    const createShadow = () =>
+      test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(),
+        templateId: "light",
+        lessonId: "light-01-shadow-tile",
+      });
+    const preset = await createShadow();
+    expect(preset.status).toBe(200);
 
     const lessons = ["composition-00-place", "composition-01-how-big", "composition-02-where"];
     const attempts = [];
@@ -2929,6 +2939,24 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const url = `/local-blender/v1/attempts/${attemptId}`;
     let document = blankDocument as unknown;
     const renderPaths = new Map<string, string>();
+    const stillLife = [
+      {
+        name: "学生方体",
+        role: "subject-cube",
+        primitive: "cube",
+        location: [-0.1625, 0, 0.125],
+        dimensions: [0.25, 0.25, 0.25],
+        rotationDeg: [0, 0, 0],
+      },
+      {
+        name: "学生球体",
+        role: "subject-sphere",
+        primitive: "uv_sphere",
+        location: [0.0875, -0.0625, 0.1],
+        dimensions: [0.2, 0.2, 0.2],
+        rotationDeg: [0, 0, 0],
+      },
+    ];
     async function run(type: string, lessonId: string, options: Record<string, unknown> = {}) {
       const commandId = nextId();
       const queued = await test.browser.call("POST", `${url}/commands`, {
@@ -2949,6 +2977,12 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       document = exerciseDocument(String(command["exercisePath"]));
       const result: Record<string, unknown> = { snapshot: snapshotFor(sessionId, attemptId) };
       if (type === "read_scene") {
+        result["snapshot"] = { ...snapshotFor(sessionId, attemptId), added: stillLife };
+        const checkpointPath = String(command["checkpointPath"]);
+        await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), {
+          recursive: true,
+        });
+        await writeFile(checkpointPath, commandId);
         const path = String(command["framePath"]);
         const preview = grayPng(1200, 900);
         await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
@@ -3020,6 +3054,36 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
         score: 1,
       },
     ]);
+    const carried = await createShadow();
+    expect(carried.status).toBe(200);
+    expect(carried.body["attemptId"]).not.toBe(preset.body["attemptId"]);
+    const shadowId = String(carried.body["attemptId"]);
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${shadowId}/commands`,
+      {
+        commandId: nextId(),
+        type: "open_exercise",
+      },
+    );
+    expect(opened.status).toBe(202);
+    const carryPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const carryCommand = carryPoll.body["command"] as Record<string, unknown>;
+    const source = carryCommand["compositionSource"] as Record<string, unknown>;
+    expect(source["sourceId"]).toBe(commandId);
+    expect(source["objects"]).toEqual(
+      stillLife.map(({ name, role, location, dimensions }) => ({
+        name,
+        role,
+        location,
+        dimensions,
+      })),
+    );
+    expect(await readFile(String(source["path"]), "utf8")).toBe(commandId);
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {

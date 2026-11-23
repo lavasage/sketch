@@ -81,6 +81,12 @@
             "$ref": "#/definitions/addedObject"
           }
         },
+        "shadowOffset": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": [{ "type": "number" }, { "type": "number" }, { "const": 0 }]
+        },
         "outside": {
           "type": "array",
           "items": {
