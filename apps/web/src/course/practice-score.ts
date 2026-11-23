@@ -31,6 +31,8 @@ export type ScoredTerm = {
   advice?: string;
   label?: string;
   reasons?: AdjustIssue[];
+  /** 距离类判分：超出及格带的厘米数。 */
+  deltaCm?: number;
 };
 
 export type ScoreReport = {
@@ -91,9 +93,15 @@ export type GuideLevel = {
     ghost?: boolean;
     hint?: string;
     done?: string;
-    /** 快照读不到的步骤（环切、倒角、内插）：展示要求，不能判通过。 */
+    /** 看图核对的一步：不记通过，也不挡住其余步骤的整关结果。 */
+    imageCheck?: boolean;
+    /** 这一步另外要学生看见的一句，例如书脊不在这里判。 */
     pendingNote?: string;
   }>;
+  /** 整关判分之外、必须留在页面上的看图句。 */
+  imageNotes?: string[];
+  /** 没有关卡模板时，给相对坐标判分一个空场景，避免读包围盒抛错。 */
+  scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
   scoring?: {
     terms?: Array<{
       id: string;

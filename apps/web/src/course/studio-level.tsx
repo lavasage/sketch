@@ -77,9 +77,17 @@ type LessonAttempt = {
   state: string;
   lessonId?: string;
   unit?: string;
+  practiceSource?: "preset" | "composition" | "previous-lesson";
   views?: View[];
   initialSnapshot?: FrameSnapshot | null;
 };
+
+function structureSourceLine(source: LessonAttempt["practiceSource"]): string {
+  if (source === "preset") return "这次用的是预置台面，不是你的构图作业。";
+  if (source === "composition") return "这次从你通过的构图作业接着做。";
+  if (source === "previous-lesson") return "这次接着上一关的作品。";
+  return "";
+}
 
 type Capture = { commandId: string; view: View };
 
@@ -686,7 +694,11 @@ export function StudioLevel({
         <header>
           <h1 id="studio-level-title">{level.title}</h1>
           {!level.intents && <p className="studio-goal">{level.goal}</p>}
-          {structureNote && <p className="course-note">{structureNote}</p>}
+          {structureSourceLine(attempt?.practiceSource) ? (
+            <p className="course-note">{structureSourceLine(attempt?.practiceSource)}</p>
+          ) : (
+            structureNote && <p className="course-note">{structureNote}</p>
+          )}
         </header>
         {unit.id !== "structure" && (
           <figure className="studio-task-example">

@@ -17,6 +17,7 @@
  */
 
 import { checkAdjust, checkSetup, DEGREES, snapshotObject } from "./score-placement.mjs";
+import { meshQuantity, profileDifference } from "./score-mesh.mjs";
 
 export { checkAdjust, checkSetup };
 
@@ -442,6 +443,7 @@ export function quantity(name, term, ctx) {
     return frameQuantity(name, term, ctx);
   }
   const { snapshot, scene } = ctx;
+  if (name.startsWith("mesh.")) return meshQuantity(name, term, need(snapshot, term.object));
   const bounds = (id) => scene.objects[id]?.bounds;
   const planeZ = scene.groundPlaneZ ?? 0;
   switch (name) {
@@ -656,6 +658,20 @@ function termsForIntent(level, intentId) {
 
 /** 单关判分。 */
 export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) {
+  if (level.id === "light-01-shadow-tile" && snapshot.shadowOffset) {
+    // 承接作品时，台面标记与光位平移同一距离。用原标记坐标判分并显示越线反馈。
+    const objects = { ...snapshot.objects };
+    for (const role of ["shape-cube", "key-light"]) {
+      const object = objects[role];
+      if (object) {
+        objects[role] = {
+          ...object,
+          location: object.location.map((value, axis) => value - snapshot.shadowOffset[axis]),
+        };
+      }
+    }
+    snapshot = { ...snapshot, objects };
+  }
   const subjects = level.setup?.objects?.map(({ role }) => role);
   const ctx = { snapshot, scene: level.scene, subjects: subjects?.length ? subjects : undefined };
   const scoringTerms = termsForIntent(level, intentId);
@@ -684,12 +700,20 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
     try {
       metric = termDistance(term, ctx);
     } catch (error) {
-      if (!(error instanceof MissingObject) || (!level.setup && !level.adjust)) throw error;
+      if (
+        !(error instanceof MissingObject) ||
+        (!level.setup && !level.adjust && !term.quantity?.startsWith("mesh."))
+      )
+        throw error;
       if (!reasons.some((issue) => issue.role === error.role)) {
         reasons.push({ role: error.role, code: "object_missing" });
       }
     }
     const { d, value } = metric;
+    const profile =
+      term.quantity === "mesh.profile"
+        ? profileDifference(snapshotObject(snapshot, term.object)?.mesh, term.profile)
+        : null;
     const direction =
       metric.direction ??
       (d > 0 && term.kind === "coverage"
@@ -705,8 +729,12 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
       hard: Boolean(term.hard),
       value,
       distance: Number.isFinite(d) ? round(d) : null,
+      ...(Number.isFinite(d) && /^(pair\.|mesh\.)/.test(term.quantity ?? "")
+        ? { deltaCm: round(d * 100, 2) }
+        : {}),
       hit: round(hit, 4),
       ...(reasons.length ? { reasons } : {}),
+      ...(profile ? { profile } : {}),
       ...(direction && (term.advice || intentId !== undefined) ? { direction } : {}),
       ...(term.advice && direction ? { advice: term.advice[direction] } : {}),
     };

@@ -1,10 +1,10 @@
+import modeling from "../../../../docs/design/levels/modeling.levels.json";
 import spec from "../../../../docs/design/levels/structure-calibration-terms.json";
 import type { GuideLevel, SetupObject } from "./practice-score";
 
 /**
- * 结构三关按 Dev-Blender 已定稿的标定转换成步骤卡。
- * 位置和尺寸用现有摆放核对。环切、剖面、倒角、内插读不到网格，只展示要求，不算通过。
- * 正式场景文件仍由连接器用 lessonId 打开。
+ * 步骤文案来自已定稿的结构标定，判分项来自 modeling.levels.json。
+ * 位置用快照里的台面相对坐标。口腔、书脊和封皮阶差只看图，不记成通过。
  */
 
 const ROLE_LABEL: Record<string, string> = {
@@ -27,7 +27,6 @@ type RawStep = {
   precise?: Precise;
   keys?: string[];
   verify?: string;
-  failHint?: string;
 };
 
 type RawLevel = {
@@ -37,6 +36,53 @@ type RawLevel = {
   steps: RawStep[];
 };
 
+type StepPlan = {
+  terms?: string[];
+  setup?: boolean;
+  imageCheck?: boolean;
+  pendingNote?: string;
+};
+
+const PLANS: Record<string, StepPlan[]> = {
+  "structure-01-lamp-frame": [
+    { terms: ["base-dimensions"] },
+    { terms: ["rod-dimensions", "proportion"] },
+    {
+      terms: ["contact", "axis"],
+      pendingNote: "穿进底座时只提示接缝错开。顶视图和侧视图再看有没有穿插。",
+    },
+  ],
+  "structure-02-jar": [
+    { setup: true },
+    { terms: ["profile"] },
+    { terms: ["dimensions"] },
+    {
+      imageCheck: true,
+      pendingNote: "口腔待看图确认。俯斜近图要能看到口沿凹进去；外形合格的实心罐也要留下这句。",
+    },
+  ],
+  "structure-03-book": [
+    { terms: ["dimensions"] },
+    {
+      terms: ["bevelled"],
+      pendingNote: "有倒角只说明边上圆了。书脊是不是那条边要看侧视图，这里不判书脊正确。",
+    },
+    {
+      imageCheck: true,
+      pendingNote: "封皮阶差待看图确认。斜侧近图要能看到封面比书芯略大。",
+    },
+  ],
+};
+
+const IMAGE_NOTES: Record<string, string[]> = {
+  "structure-01-lamp-frame": ["穿进底座时只提示接缝错开。顶视图和侧视图再看有没有穿插。"],
+  "structure-02-jar": ["口腔待看图确认。俯斜近图要能看到口沿凹进去。"],
+  "structure-03-book": [
+    "书脊是不是那条边要看侧视图，这里不判书脊正确。",
+    "封皮阶差待看图确认。斜侧近图要能看到封面比书芯略大。",
+  ],
+};
+
 function dimensionsOf(precise: Precise | undefined): number[] | undefined {
   if (!precise) return undefined;
   if (precise.dimensions) return precise.dimensions;
@@ -44,13 +90,6 @@ function dimensionsOf(precise: Precise | undefined): number[] | undefined {
     return [precise.diameter, precise.diameter, precise.height];
   }
   return undefined;
-}
-
-function fieldsOf(precise: Precise | undefined): string[] {
-  const fields: string[] = [];
-  if (precise?.location) fields.push("location");
-  if (dimensionsOf(precise)) fields.push("dimensions");
-  return fields;
 }
 
 function objectsOf(steps: RawStep[]): SetupObject[] {
@@ -70,31 +109,41 @@ function objectsOf(steps: RawStep[]): SetupObject[] {
   return [...byRole.values()];
 }
 
+type OfficialLevel = { id: string; scoring?: GuideLevel["scoring"] };
+
+const officialScoring = new Map(
+  (modeling.levels as OfficialLevel[])
+    .filter((level) => level.id.startsWith("structure-"))
+    .map((level) => [level.id, level.scoring]),
+);
+
 export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" }> {
-  return (spec.levels as RawLevel[]).map((level) => ({
-    id: level.id,
-    courseUnit: "structure" as const,
-    title: level.title,
-    goal: level.goal,
-    setup: { objects: objectsOf(level.steps) },
-    steps: level.steps.map((step, index) => {
-      const fields = fieldsOf(step.precise);
-      const keys = (step.keys ?? []).join(" · ");
-      return {
-        id: `${level.id}-${index + 1}`,
-        title: `第 ${index + 1} 步 · ${step.action}`,
-        goal: step.verify ?? step.action,
-        hint: keys,
-        setupRoles: [step.object],
-        // 标定位置是台面相对坐标，快照里是世界坐标，先不拿绝对位置判通过。
-        ...(fields.includes("dimensions")
-          ? { setupFields: ["dimensions"] }
-          : {
-              pendingNote: fields.includes("location")
-                ? `${step.verify ?? step.action}。位置要按这一次台面换算，网页还不能拿绝对坐标判通过。`
-                : `${step.verify ?? step.action}。网页还读不到网格，这一步不能判通过。`,
-            }),
-      };
-    }),
-  }));
+  return (spec.levels as RawLevel[]).map((level) => {
+    const scoring = officialScoring.get(level.id);
+    if (!scoring?.terms) throw new Error(`缺少 ${level.id} 的判分配置`);
+    return {
+      id: level.id,
+      courseUnit: "structure" as const,
+      title: level.title,
+      goal: level.goal,
+      setup: { objects: objectsOf(level.steps) },
+      scene: { groundPlaneZ: 0, objects: {} },
+      imageNotes: IMAGE_NOTES[level.id] ?? [],
+      scoring,
+      steps: level.steps.map((step, index) => {
+        const plan = PLANS[level.id]?.[index] ?? {};
+        return {
+          id: `${level.id}-${index + 1}`,
+          title: `第 ${index + 1} 步 · ${step.action}`,
+          goal: step.verify ?? step.action,
+          hint: (step.keys ?? []).join(" · "),
+          setupRoles: [step.object],
+          ...(plan.terms ? { terms: plan.terms } : {}),
+          ...(plan.setup ? { setupFields: ["dimensions"] } : {}),
+          ...(plan.imageCheck ? { imageCheck: true } : {}),
+          ...(plan.pendingNote ? { pendingNote: plan.pendingNote } : {}),
+        };
+      }),
+    };
+  });
 }

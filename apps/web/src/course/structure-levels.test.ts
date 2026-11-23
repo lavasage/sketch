@@ -1,31 +1,75 @@
 import { describe, expect, it } from "vitest";
+import { scorePractice } from "./practice-score";
 import { structureLevels } from "./structure-levels";
+
+function added(role: string, tableLocation: number[], dimensions: number[]) {
+  return {
+    role,
+    name: role,
+    primitive: "cube",
+    location: [1, 1, 1],
+    tableLocation,
+    rotationDeg: [0, 0, 0],
+    dimensions,
+  };
+}
 
 describe("结构三关步骤卡", () => {
   const levels = structureLevels();
 
-  it("台灯、陶罐、书按标定顺序出现", () => {
+  it("台灯、陶罐、书按标定顺序出现，判分项来自正式配置", () => {
     expect(levels.map((level) => level.id)).toEqual([
       "structure-01-lamp-frame",
       "structure-02-jar",
       "structure-03-book",
     ]);
+    expect(levels[0]?.scoring?.terms?.map((term) => term.id)).toEqual([
+      "contact",
+      "axis",
+      "proportion",
+      "base-dimensions",
+      "rod-dimensions",
+    ]);
   });
 
-  it("台灯第一步只核对底座的尺寸和位置", () => {
-    const first = levels[0]?.steps?.[0];
-    expect(first?.setupRoles).toEqual(["lamp-base"]);
-    expect(first?.setupFields).toEqual(["dimensions"]);
-    expect(first?.hint).toContain("N 面板");
+  it("台灯按接实、居中和尺寸判，陶罐口腔与书的阶差只看图", () => {
+    expect(levels[0]?.steps?.[0]?.terms).toEqual(["base-dimensions"]);
+    expect(levels[0]?.steps?.[2]?.terms).toEqual(["contact", "axis"]);
+    expect(levels[1]?.steps?.[3]?.imageCheck).toBe(true);
+    expect(levels[1]?.steps?.[3]?.pendingNote).toContain("口腔待看图确认");
+    expect(levels[2]?.steps?.[1]?.pendingNote).toContain("不判书脊正确");
+    expect(levels[2]?.steps?.[2]?.pendingNote).toContain("封皮阶差待看图确认");
   });
 
-  it("对齐、环切和倒角不按绝对坐标或网格判通过", () => {
-    const align = levels[0]?.steps?.[2];
-    const loop = levels[1]?.steps?.[1];
-    const bevel = levels[2]?.steps?.[1];
-    expect(align?.setupFields).toBeUndefined();
-    expect(align?.pendingNote).toContain("绝对坐标");
-    expect(loop?.pendingNote).toContain("不能判通过");
-    expect(bevel?.pendingNote).toContain("不能判通过");
+  it("台灯尺寸和接实用台面相对坐标判分，差多少写厘米", () => {
+    const lamp = levels[0];
+    if (!lamp) throw new Error("缺少台灯关");
+    const passed = scorePractice(
+      lamp,
+      {
+        added: [
+          added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+        ],
+      },
+      undefined,
+      [],
+    );
+    expect(passed.passed).toBe(true);
+
+    const missed = scorePractice(
+      lamp,
+      {
+        added: [
+          added("lamp-base", [0, -0.12, 0.015], [0.2, 0.2, 0.06]),
+          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+        ],
+      },
+      undefined,
+      [],
+    );
+    const base = missed.terms.find((term) => term.id === "base-dimensions");
+    expect(base?.hit).toBeLessThan(1);
+    expect(base?.deltaCm).toBeGreaterThan(0);
   });
 });

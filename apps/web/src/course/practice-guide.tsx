@@ -152,7 +152,42 @@ export function PracticeGuide({
     const hasSetup = Boolean(
       level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
     );
-    // 只核有摆放字段的步骤。环切、倒角这类步骤不拿整关摆放冒充通过。
+    if (target.imageCheck) {
+      return {
+        passed: false,
+        gaps: [],
+        pending: [target.pendingNote ?? "这一步要看图确认。"],
+      };
+    }
+    if (target.terms?.length && level.scoring?.terms?.length) {
+      const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
+      const scoped = result.terms.filter((term) => target.terms?.includes(term.id));
+      const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
+      const label = (id: string) => meta(id)?.label ?? id;
+      const pending = [
+        ...scoped
+          .filter((term) => meta(term.id)?.imageOnly)
+          .map((term) => `${label(term.id)} · 待图证`),
+        ...(target.pendingNote ? [target.pendingNote] : []),
+      ];
+      const misses = scoped.flatMap((term) => {
+        if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
+        const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
+        return [
+          `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
+        ];
+      });
+      setScore(result);
+      return {
+        passed: misses.length === 0,
+        gaps: misses,
+        pending,
+        terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
+        score: result.score,
+        stars: result.stars,
+      };
+    }
+    // 只核这一步点名的摆放字段，不用整关摆放冒充通过。
     if (hasSetup && target.setupFields?.length) {
       const report = inspectSetup(level.setup, snapshot, {
         ...(target.setupRoles ? { roles: target.setupRoles } : {}),
@@ -183,8 +218,9 @@ export function PracticeGuide({
         .map((term) => `${label(term.id)} · 待图证`);
       const misses = scoped.flatMap((term) => {
         if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
+        const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
         return [
-          `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${term.advice ? ` · ${term.advice}` : ""}`,
+          `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
         ];
       });
       setScore(result);
@@ -215,7 +251,9 @@ export function PracticeGuide({
       };
       const nextProgress = markStep(progress, step.id, check);
       keep(nextProgress);
-      const levelPassed = steps.every((item) => nextProgress.checks[item.id]?.passed === true);
+      const levelPassed = steps
+        .filter((item) => !item.imageCheck)
+        .every((item) => nextProgress.checks[item.id]?.passed === true);
       await onStepChecked?.({
         stepId: step.id,
         passed: result.passed,
@@ -310,6 +348,7 @@ export function PracticeGuide({
                 })}
               </ul>
               {step.hint && <p className="course-note">{step.hint}</p>}
+              {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}
             </div>
           </div>
 
@@ -353,10 +392,10 @@ export function PracticeGuide({
             {stepCheck && (
               <div className="practice-step-result" role="status" data-passed={stepCheck.passed}>
                 <p>
-                  {stepCheck.passed
-                    ? "这一步到位了。"
-                    : stepCheck.pending?.length && !stepCheck.gaps?.length
-                      ? "这一步先记下，还不能判通过。"
+                  {step?.imageCheck && stepCheck.pending?.[0]
+                    ? stepCheck.pending[0]
+                    : stepCheck.passed
+                      ? "这一步到位了。"
                       : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
                 </p>
                 {stepCheck.gaps && stepCheck.gaps.length > 0 && (
@@ -515,7 +554,13 @@ export function PracticeGuide({
           </button>
           {score && (
             <div role="status">
-              <p>{score.passed ? "这一步做到了。" : "还没做到。"}</p>
+              <p>
+                {score.passed
+                  ? level.imageNotes?.length
+                    ? "判分过了。下面这几项要看图。"
+                    : "这一步做到了。"
+                  : "还没做到。"}
+              </p>
               <ul className="practice-advice">
                 {(score.adjust?.issues ?? []).map((issue) => (
                   <li key={`${issue.role}-${issue.code}`}>
@@ -530,10 +575,16 @@ export function PracticeGuide({
                   return (
                     <li key={term.id}>
                       {label} · {Math.round(term.hit * 100)}%
+                      {typeof term.deltaCm === "number" && term.hit < 1
+                        ? ` · 超出 ${term.deltaCm} 厘米`
+                        : ""}
                       {term.advice ? ` · ${term.advice}` : ""}
                     </li>
                   );
                 })}
+                {(level.imageNotes ?? []).map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
               </ul>
             </div>
           )}

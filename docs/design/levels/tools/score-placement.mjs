@@ -32,7 +32,12 @@ function rotationDistance(a, b) {
 export function snapshotObject(snapshot, role) {
   const added = snapshot.added?.find((object) => object.role === role);
   if (added)
-    return { ...added, scale: [1, 1, 1], rotationQuaternion: fromEulerDeg(added.rotationDeg) };
+    return {
+      ...added,
+      location: added.tableLocation ?? added.location,
+      scale: [1, 1, 1],
+      rotationQuaternion: fromEulerDeg(added.rotationDeg),
+    };
   return snapshot.objects?.[role];
 }
 
