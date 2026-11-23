@@ -8,6 +8,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
+import type { CompositionCommand, IntentId } from "./composition.ts";
 import {
   type AnswerBody,
   type AttemptState,
@@ -34,6 +35,7 @@ export interface AttemptRecord {
   templateVersion: typeof TEMPLATE_VERSION;
   /** 课程关卡的内部标识，旧版记录可由当前练习槽与模板摘要确认。 */
   lessonId?: string;
+  sharedComposition?: true;
   state: AttemptState;
   /** 个人副本的绝对路径，只在连接器与扩展之间流通。 */
   exercisePath: string;
@@ -100,6 +102,7 @@ export interface HomeworkRecord {
   attemptId: string;
   /** 归到哪一关；列表按它跨 attemptId 汇总。 */
   lessonId: string;
+  intentId?: IntentId;
   /** 这次检查的指令 ID，兼作「一次检查只归档一次」的去重键。 */
   commandId: string;
   score: number;
@@ -133,6 +136,7 @@ export interface CommandRecord {
   commandId: string;
   attemptId: string;
   type: CommandType;
+  composition?: CompositionCommand;
   /** 提交指令的解释文本；其余指令为 null。 */
   explanation: string | null;
   state: CommandState;

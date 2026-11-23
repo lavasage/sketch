@@ -20,6 +20,11 @@ TEMPLATE_VERSION_ATTR = "sketch_template_version"
 # 单元副本把自己的边界规则写进场景：没有这一段就是老的光影模板，按第一关的默认走。
 GUARD_ATTR = "sketch_guard"
 UNIT_ATTR = "sketch_unit"
+COMPOSITION_CAMERA_ATTR = "sketch_composition_camera"
+COMPOSITION_LESSON_ATTR = "sketch_composition_lesson"
+COMPOSITION_PLACE = "composition-00-place"
+COMPOSITION_SIZE = "composition-01-how-big"
+COMPOSITION_POSITION = "composition-02-where"
 
 TEMPLATE_ID = "light"
 TEMPLATE_VERSION = 1
@@ -355,7 +360,38 @@ def guard_spec():
         return None
     if not isinstance(spec, dict) or not isinstance(spec.get("operable", []), list):
         return None
+    if scene.get(COMPOSITION_CAMERA_ATTR) is not None:
+        spec["operable"] = [{
+            "role": "camera-main",
+            "rotate": scene.get(COMPOSITION_LESSON_ATTR) == COMPOSITION_POSITION,
+        }]
     return spec
+
+
+def activate_composition_lesson(lesson):
+    scene = _scene()
+    baseline = scene.get(COMPOSITION_CAMERA_ATTR)
+    if baseline is None or lesson not in (COMPOSITION_PLACE, COMPOSITION_SIZE, COMPOSITION_POSITION):
+        raise RoleError("invalid_request", "这份文件没有指定的构图关卡。")
+    previous = scene.get(COMPOSITION_LESSON_ATTR)
+    if lesson == previous:
+        return
+    camera = find_role("camera-main")
+    if previous == COMPOSITION_SIZE:
+        scene["sketch_size_lens"] = camera.data.lens
+    elif previous == COMPOSITION_POSITION:
+        scene["sketch_position_rotation"] = tuple(camera.rotation_quaternion)
+    camera.rotation_mode = "QUATERNION"
+    camera.rotation_quaternion = (
+        scene.get("sketch_position_rotation", baseline["positionRotation"])
+        if lesson == COMPOSITION_POSITION else baseline["rotation"]
+    )
+    camera.data.lens = (
+        baseline["positionLens"] if lesson == COMPOSITION_POSITION
+        else scene.get("sketch_size_lens", baseline["lens"]) if lesson == COMPOSITION_SIZE
+        else baseline["lens"]
+    )
+    scene[COMPOSITION_LESSON_ATTR] = lesson
 
 
 def ensure_level_guards():

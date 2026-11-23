@@ -56,7 +56,7 @@ export function CourseHome() {
             {units.map((unit) => {
               const done = completed.includes(unit.id);
               const current = resume?.id === unit.id;
-              const open = unit.phase === "A";
+              const open = unit.phase === "A" || unit.id === "structure";
               const doLevels = openDoLevels(unit);
               const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
               const state = done ? "done" : current ? "current" : open ? "open" : "locked";

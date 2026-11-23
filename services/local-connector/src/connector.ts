@@ -68,6 +68,12 @@ import {
   attemptCapabilityView as viewAttemptCapabilities,
   summarize as summarizeCapabilities,
 } from "./capability-ledger.ts";
+import {
+  COMPOSITION_ROOM,
+  PLACE,
+  isCompositionLesson,
+  parseCompositionCommand,
+} from "./composition.ts";
 import { serveStatic } from "./static.ts";
 import { removeOwnRegistry, writeRegistry } from "./registry.ts";
 import {
@@ -125,6 +131,7 @@ type UnitName = "light" | "studio" | "composition";
  * 明暗三关仍共用第一关的副本与槽：省略 `lessonId` 的 v0.1 老入口行为一字不差。
  */
 const lessonTemplates: Record<string, { template: string; unit: UnitName; slot: string }> = {
+  [PLACE]: { template: COMPOSITION_ROOM, unit: "composition", slot: COMPOSITION_ROOM },
   "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light", slot: shadowTileTemplate },
   "light-02-rembrandt-key": {
     template: shadowTileTemplate,
@@ -307,7 +314,7 @@ export class Connector {
         })
       )?.isFile() === true;
     const roomTemplates = new Set<string>();
-    for (const key of [roomShadowTileTemplate, roomWalkTemplate]) {
+    for (const key of [roomShadowTileTemplate, roomWalkTemplate, COMPOSITION_ROOM]) {
       if (await hasTemplate(key)) roomTemplates.add(key);
     }
     const coursePath = templatePath(shadowTileTemplate);
@@ -700,7 +707,11 @@ export class Connector {
       if (!attempt) fail(404, "attempt_not_found", "没有这份练习。");
 
       if (segments.length === 2 && method === "GET") {
-        this.sendJson(response, 200, this.attemptView(attempt, sessionId));
+        this.sendJson(
+          response,
+          200,
+          this.attemptView(attempt, sessionId, url.searchParams.get("lessonId")),
+        );
         await this.touchSession(sessionId);
         return;
       }
@@ -1116,17 +1127,22 @@ export class Connector {
     return opening ? "opening" : attempt.state;
   }
 
-  private attemptView(attempt: AttemptRecord, sessionId: string): AttemptView {
+  private attemptView(
+    attempt: AttemptRecord,
+    sessionId: string,
+    requested?: string | null,
+  ): AttemptView {
     // 网页要知道这份实练开的是哪个单元的副本：三份副本的 `templateId` 都是 `light`
     // （扩展只认这一个身份），只靠模板 ID 分不出来。
-    const lesson =
-      attempt.lessonId === undefined ? null : (lessonTemplates[attempt.lessonId] ?? null);
+    const lessonId =
+      attempt.sharedComposition && isCompositionLesson(requested) ? requested : attempt.lessonId;
+    const lesson = lessonId === undefined ? null : (lessonTemplates[lessonId] ?? null);
     return {
       sessionId,
       attemptId: attempt.attemptId,
       templateId: attempt.templateId,
       templateVersion: attempt.templateVersion,
-      ...(attempt.lessonId === undefined ? {} : { lessonId: attempt.lessonId }),
+      ...(lessonId === undefined ? {} : { lessonId }),
       ...(lesson === null ? {} : { unit: lesson.unit }),
       state: this.attemptState(attempt),
       initialSnapshot: attempt.initialSnapshot,
@@ -1205,7 +1221,7 @@ export class Connector {
         selection: this.selectionView(attempt),
         candidates: this.candidateViews(),
       },
-      attempt: attempt ? this.attemptView(attempt, sessionId) : null,
+      attempt: attempt ? this.attemptView(attempt, sessionId, lessonId) : null,
     };
   }
 
@@ -1298,6 +1314,10 @@ export class Connector {
       commandId: command.commandId,
       type: command.type,
       state: command.state,
+      ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
+      ...(command.composition?.intentId === undefined
+        ? {}
+        : { intentId: command.composition.intentId }),
     };
     if (command.state === "succeeded") return { ...base, result: command.result ?? {} };
     if (command.state === "failed") {
@@ -1787,7 +1807,7 @@ export class Connector {
         fail(409, "request_conflict", "同一 requestId 已用于另一项练习操作。");
       }
       const previousAttempt = state.attempts[previousRequest.attemptId];
-      if (previousAttempt) return this.attemptView(previousAttempt, sessionId);
+      if (previousAttempt) return this.attemptView(previousAttempt, sessionId, lesson.lessonId);
     }
     const existing = this.attemptForSlot(lesson.slot);
     if (restartFromAttemptId !== undefined && existing?.attemptId !== restartFromAttemptId) {
@@ -1801,7 +1821,7 @@ export class Connector {
           ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
         };
       });
-      return this.attemptView(existing, sessionId);
+      return this.attemptView(existing, sessionId, lesson.lessonId);
     }
 
     const attemptId = this.hooks.newId();
@@ -1812,6 +1832,7 @@ export class Connector {
       ownerSessionId: sessionId,
       templateId: TEMPLATE_ID,
       templateVersion: TEMPLATE_VERSION,
+      ...(lesson.templateKey === COMPOSITION_ROOM ? { sharedComposition: true } : {}),
       ...(lesson.lessonId === null
         ? lesson.templateKey === shadowTileTemplate || lesson.templateKey === roomShadowTileTemplate
           ? { lessonId: shadowTileTemplate }
@@ -1846,7 +1867,7 @@ export class Connector {
         ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
       };
     });
-    return this.attemptView(record, sessionId);
+    return this.attemptView(record, sessionId, lesson.lessonId);
   }
 
   /**
@@ -1873,7 +1894,9 @@ export class Connector {
         ? roomWalkTemplate
         : raw === shadowTileTemplate
           ? roomShadowTileTemplate
-          : null;
+          : isCompositionLesson(raw)
+            ? COMPOSITION_ROOM
+            : null;
     if (roomTemplate && this.roomTemplates.has(roomTemplate)) {
       return { templateKey: roomTemplate, slot: roomTemplate, lessonId: raw };
     }
@@ -1943,20 +1966,27 @@ export class Connector {
       fail(400, "unsupported_command", "该指令不在本地课堂白名单。");
     }
 
+    const composition = attempt.sharedComposition ? parseCompositionCommand(type, body) : undefined;
     const duplicate = this.findDuplicateCommand(commandId, attempt.attemptId, type, null);
-    if (duplicate) return duplicate;
+    if (duplicate) {
+      if (JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
+        fail(409, "request_conflict", "同一 commandId 已用于不同的构图检查。");
+      }
+      return duplicate;
+    }
 
     // 先问「有没有选定窗口」：没选就说不出该发给谁，这时回「请先打开练习」
     // 会把学生支到错的方向（练习其实已经开着，只是没选窗口）。
     // 开练也走这里：待选、掉线直接拒绝，不排队、不拉起另一扇窗口。
     this.assertDispatchTarget(type);
-    if (attempt.lessonId === studioRoomSample) {
+    if (attempt.lessonId === studioRoomSample || attempt.sharedComposition) {
       const addonVersion = this.targetAddonVersion();
-      if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, "0.2.8") < 0) {
+      const required = attempt.sharedComposition ? "0.2.9" : "0.2.8";
+      if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, required) < 0) {
         fail(
           409,
           "extension_outdated",
-          "这份画室样例需要插件 0.2.8 或更新版本。请升级后重新接入。",
+          `这份画室练习需要插件 ${required} 或更新版本。请升级后重新接入。`,
         );
       }
     }
@@ -1972,6 +2002,7 @@ export class Connector {
       commandId,
       attemptId: attempt.attemptId,
       type,
+      ...(composition ? { composition } : {}),
       explanation: null,
       state: "queued",
       queuedAt: iso(now),
@@ -2094,6 +2125,9 @@ export class Connector {
     attempt: AttemptRecord,
     body: Record<string, unknown>,
   ): Promise<CommandRecord> {
+    if (attempt.sharedComposition) {
+      fail(400, "invalid_request", "构图三关共用文件，请归档本关检查，不要结束整份练习。");
+    }
     const commandId = body["commandId"];
     if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
     const explanation = typeof body["explanation"] === "string" ? body["explanation"].trim() : "";
@@ -2422,6 +2456,9 @@ export class Connector {
         type: command.type,
         exercisePath: attempt.exercisePath,
         ...(artifactPath ? { artifactPath } : {}),
+        ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
+        ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),
+        ...(command.composition?.intentId === undefined ? {} : { intentId: command.composition.intentId }),
         // 检查与「拍一张」都要从练习里回一张画面：路径由连接器指定，扩展只管往这里写。
         ...(command.type === "read_scene" || command.type === "capture_view"
           ? { framePath: this.framePath(attempt.attemptId, command.commandId) }
@@ -2846,12 +2883,20 @@ export class Connector {
       if (existing.attemptId !== attempt.attemptId) {
         fail(409, "request_conflict", "这个作业号已经用在别的练习上。");
       }
+      if (
+        attempt.sharedComposition &&
+        (existing.commandId !== request.commandId ||
+          (request.lessonId !== undefined && existing.lessonId !== request.lessonId))
+      ) {
+        fail(409, "request_conflict", "这个作业号已经用在另一条构图检查上。");
+      }
       // 同一 ID 重试：原样回同一条，不再复制第二张图。
       return { status: 201, view: await this.homeworkView(existing) };
     }
 
-    const lessonId = this.homeworkLesson(attempt, request.lessonId);
-
+    const fixedLessonId = attempt.sharedComposition
+      ? null
+      : this.homeworkLesson(attempt, request.lessonId);
     const command = state.commands[request.commandId];
     if (!command) fail(404, "command_not_found", "没有这次检查。");
     if (command.attemptId !== attempt.attemptId) {
@@ -2862,6 +2907,17 @@ export class Connector {
     }
     if (command.state !== "succeeded") {
       fail(409, "receipt_conflict", "这次检查还没有成功回执，等结果出来再存。");
+    }
+    const lessonId = fixedLessonId ?? command.composition?.lessonId;
+    if (
+      !lessonId ||
+      (attempt.sharedComposition && request.lessonId !== undefined && request.lessonId !== lessonId)
+    ) {
+      fail(409, "receipt_conflict", "这条检查回执不属于指定的构图关卡。");
+    }
+    const intentId = command.composition?.intentId;
+    if (attempt.sharedComposition && lessonId !== PLACE && intentId === undefined) {
+      fail(400, "invalid_request", "先选择构图意图并重新检查，再保存作业。");
     }
 
     // 一次检查只归档一次：换一个 homeworkId 再来，就是重复归档。
@@ -2895,6 +2951,7 @@ export class Connector {
       homeworkId: request.homeworkId,
       attemptId: attempt.attemptId,
       lessonId,
+      ...(intentId === undefined ? {} : { intentId }),
       commandId: request.commandId,
       score: request.score,
       stars: request.stars ?? null,
@@ -2935,6 +2992,7 @@ export class Connector {
       homeworkId: record.homeworkId,
       attemptId: record.attemptId,
       lessonId: record.lessonId,
+      ...(record.intentId === undefined ? {} : { intentId: record.intentId }),
       commandId: record.commandId,
       score: record.score,
       ...(record.stars === null ? {} : { stars: record.stars }),

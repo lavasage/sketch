@@ -32,7 +32,12 @@ function rotationDistance(a, b) {
 export function snapshotObject(snapshot, role) {
   const added = snapshot.added?.find((object) => object.role === role);
   if (added)
-    return { ...added, scale: [1, 1, 1], rotationQuaternion: fromEulerDeg(added.rotationDeg) };
+    return {
+      ...added,
+      location: added.tableLocation ?? added.location,
+      scale: [1, 1, 1],
+      rotationQuaternion: fromEulerDeg(added.rotationDeg),
+    };
   return snapshot.objects?.[role];
 }
 
@@ -55,10 +60,11 @@ function compare(row) {
 }
 
 /** 每个轴独立比较，delta 带方向，缺值用 null。 */
-export function checkSetup(setup, snapshot) {
+export function checkSetup(setup, snapshot, { roles, fields } = {}) {
   const items = [];
   for (const target of setupParameters(setup ?? {})) {
     const { role } = target;
+    if (roles && !roles.includes(role)) continue;
     const actual = snapshotObject(snapshot, role);
     if (target.primitive && target.primitive !== actual?.primitive) {
       items.push({
@@ -70,7 +76,7 @@ export function checkSetup(setup, snapshot) {
       });
     }
     for (const field of ["location", "dimensions", "rotationDeg"]) {
-      if (!target[field]) continue;
+      if (!target[field] || (fields && !fields.includes(field))) continue;
       const values =
         field === "rotationDeg" && actual?.rotationQuaternion
           ? (actual.rotationDeg ?? toEulerDeg(actual.rotationQuaternion))
@@ -89,7 +95,7 @@ export function checkSetup(setup, snapshot) {
         );
       }
     }
-    if (target.lens !== undefined) {
+    if (target.lens !== undefined && (!fields || fields.includes("lens"))) {
       items.push(
         compare({
           role,

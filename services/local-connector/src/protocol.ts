@@ -205,6 +205,9 @@ export interface ExtensionCommandView {
   type: CommandType;
   exercisePath: string;
   artifactPath?: string;
+  lessonId?: string;
+  goalGhost?: { roles: string[] };
+  intentId?: string | string[];
   /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
   framePath?: string;
 }

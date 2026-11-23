@@ -510,6 +510,14 @@ body {
   gap: 16px 32px;
   height: 100%;
 }
+/* 步骤卡关卡：右栏要放得下「步骤／工具卡」和「检查结果」两列，给它多一点宽度。 */
+.slide-stage .studio-level-guided {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1.15fr);
+}
+/* 步骤卡关卡：右栏要放得下「步骤／工具卡」和「检查结果」两列，给它多一点宽度。 */
+.slide-stage .studio-level-guided {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1.15fr);
+}
 .slide-stage .studio-level-levels {
   grid-row: 1;
   grid-column: 1 / -1;
@@ -572,6 +580,164 @@ body {
   padding: 40px;
   overflow: hidden;
   box-shadow: var(--shadow-paper);
+}
+.slide-stage .practice-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.slide-stage .practice-guide h2,
+.slide-stage .practice-guide h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.slide-stage .practice-guide p,
+.slide-stage .practice-guide ul {
+  margin: 0;
+}
+.slide-stage .practice-gaps,
+.slide-stage .practice-advice,
+.slide-stage .practice-targets,
+.slide-stage .practice-limits,
+.slide-stage .practice-tools {
+  padding-left: 1.1em;
+}
+.slide-stage .practice-intents label,
+.slide-stage .practice-ghost {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.slide-stage .practice-step-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* P0-51 B 通用步骤卡：左列步骤与工具卡，右列本步结果与下一步。 */
+.practice-step-panel {
+  display: grid;
+  /* 面板在右侧窄栏里也要能用：容器够宽才并两列，否则自动叠成一列。 */
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 22px;
+  align-items: start;
+  container-type: inline-size;
+}
+.practice-step-left,
+.practice-step-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.practice-step-right {
+  padding-inline-start: 20px;
+  border-inline-start: var(--line) solid var(--pencil-2h);
+}
+@container (max-width: 560px) {
+  .practice-step-right {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    border-top: var(--line) solid var(--pencil-2h);
+    padding-top: 12px;
+  }
+}
+.practice-step-rail {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.practice-step-rail button {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 10px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-4b);
+  font: 400 14px / 20px var(--font-body);
+  text-align: start;
+  cursor: pointer;
+}
+.practice-step-rail button[data-state="current"] {
+  border-color: var(--pencil-8b);
+  background: var(--paper-shade, #f3efe4);
+  color: var(--pencil-8b);
+}
+.practice-step-rail button[data-state="done"] .practice-step-no {
+  color: var(--blue-pencil);
+}
+.practice-step-rail button[data-state="locked"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.practice-step-no {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: var(--line) solid currentColor;
+  border-radius: 50%;
+  font: 600 12px / 1 var(--font-note);
+}
+.practice-step-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.practice-step-state {
+  color: var(--pencil-2b);
+  font: 400 12px / 18px var(--font-note);
+}
+.practice-step-body h2 {
+  margin: 0;
+}
+.practice-tool-menu {
+  color: var(--pencil-2b);
+  font: 400 12px / 18px var(--font-note);
+}
+.practice-step-result {
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--pencil-2h);
+  background: var(--paper-shade, #f3efe4);
+}
+.practice-step-result[data-passed="true"] {
+  border-inline-start-color: var(--blue-pencil);
+}
+.practice-step-result[data-passed="false"] {
+  border-inline-start-color: var(--vermilion);
+}
+/* 只能看图核验的项（陶罐口腔、书脊倒角等）：不写成通过，单独一条待办。 */
+.practice-pending {
+  padding-left: 1.1em;
+  color: var(--pencil-2b);
+}
+
+/* 「我的作业」里给步骤检查归档的那几条补一句是哪一步。 */
+.studio-homework-step {
+  display: block;
+  color: var(--pencil-2b);
+  font: 400 12px / 18px var(--font-note);
+}
+
+@media (max-width: 900px) {
+  .practice-step-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .practice-step-right {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    border-top: var(--line) solid var(--pencil-2h);
+    padding-top: 12px;
+  }
 }
 .slide-stage .studio-workbench .studio-views {
   order: 1;

@@ -763,6 +763,21 @@
   color: var(--pencil-2b);
   text-align: center;
 }
+/* P0-51 作业图三态：预览图角标贴在图上，渲染中与缺失沿用虚线图位。 */
+.game-homework li > a {
+  position: relative;
+  display: block;
+}
+.game-homework-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 1px 7px;
+  border: var(--line) solid var(--vermilion);
+  background: var(--paper);
+  color: var(--vermilion);
+  font: 400 12px / 20px var(--font-note);
+}
 
 /* P0-38 连接诊断与在线重配：四类原因分开，给出可执行下一步。 */
 .game-diagnosis {

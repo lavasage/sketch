@@ -138,6 +138,7 @@ afterEach(async () => {
 async function harness(options?: {
   withBlender?: boolean;
   withCourseTemplate?: boolean;
+  withCompositionTemplate?: boolean;
   /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
   profile?: string;
   withUpdates?: boolean;
@@ -156,6 +157,9 @@ async function harness(options?: {
   await writeFile(join(templatesDir, "light.blend"), templateBytes);
   if (options?.withCourseTemplate === true) {
     await writeFile(join(templatesDir, "light-01-shadow-tile.blend"), courseTemplateBytes);
+  }
+  if (options?.withCompositionTemplate === true) {
+    await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
   }
   if (options?.withUpdates === true) {
     await mkdir(updatesDir, { recursive: true });
@@ -2893,6 +2897,100 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       result: { snapshot: snapshotFor(sessionId, attemptId) },
     });
     expect(receipt.status).toBe(200);
+  });
+
+  it("构图三关共享副本，同关卡回执的意图跨浏览器保留", async () => {
+    const test = await harness({ withCompositionTemplate: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.9");
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.9" }),
+    );
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const lessons = ["composition-00-place", "composition-01-how-big", "composition-02-where"];
+    const attempts = [];
+    for (const lessonId of lessons) {
+      const response = await test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(),
+        templateId: "light",
+        lessonId,
+      });
+      expect(response.status).toBe(200);
+      expect(response.body["lessonId"]).toBe(lessonId);
+      attempts.push(response.body);
+    }
+    expect(new Set(attempts.map((attempt) => attempt["attemptId"])).size).toBe(1);
+    const attemptId = String(attempts[0]?.["attemptId"]);
+    const sessionId = String(attempts[0]?.["sessionId"]);
+    const url = `/local-blender/v1/attempts/${attemptId}`;
+    let document = blankDocument as unknown;
+    async function run(type: string, lessonId: string, options: Record<string, unknown> = {}) {
+      const commandId = nextId();
+      const queued = await test.browser.call("POST", `${url}/commands`, {
+        commandId,
+        type,
+        lessonId,
+        ...options,
+      });
+      expect(queued.status).toBe(202);
+      const poll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        document,
+      });
+      const command = poll.body["command"] as Record<string, unknown>;
+      expect(command["lessonId"]).toBe(lessonId);
+      if (options["goalGhost"]) expect(command["goalGhost"]).toEqual(options["goalGhost"]);
+      document = exerciseDocument(String(command["exercisePath"]));
+      const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        attemptId,
+        sessionId,
+        templateId: "light",
+        templateVersion: 1,
+        commandId,
+        leaseId: command["leaseId"],
+        type,
+        document,
+        outcome: "succeeded",
+        result: { snapshot: snapshotFor(sessionId, attemptId) },
+      });
+      expect(receipt.status).toBe(200);
+      return commandId;
+    }
+    await run("open_exercise", "composition-00-place");
+    await run("read_scene", "composition-00-place", { goalGhost: { roles: ["subject-cube"] } });
+    await run("open_exercise", "composition-02-where");
+    const commandId = await run("read_scene", "composition-02-where", {
+      intentId: ["left", "top-loose"],
+    });
+    const ack = await test.browser.call("GET", `${url}/commands/${commandId}`);
+    expect(ack.body["intentId"]).toEqual(["left", "top-loose"]);
+    const homework = { homeworkId: nextId(), commandId, score: 1, passed: true };
+    const wrong = await test.browser.call("POST", `${url}/homework`, {
+      ...homework,
+      lessonId: "composition-01-how-big",
+    });
+    expect(wrong.status).toBe(409);
+    const saved = await test.browser.call("POST", `${url}/homework`, homework);
+    expect(saved.status).toBe(201);
+    expect(saved.body["lessonId"]).toBe("composition-02-where");
+    expect(saved.body["intentId"]).toEqual(["left", "top-loose"]);
+
+    const another = new HttpClient(test.base);
+    await another.bootstrap();
+    const list = await another.call(
+      "GET",
+      "/local-blender/v1/homework?lessonId=composition-02-where",
+    );
+    expect(list.body["homework"]).toMatchObject([
+      { homeworkId: homework.homeworkId, intentId: ["left", "top-loose"] },
+    ]);
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {

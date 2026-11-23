@@ -20,7 +20,12 @@ import {
   type Unit,
 } from "./course-data";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
-import { loadProgress, skillStatus, type Progress } from "./progress";
+import { markShadowResultRevealed, shadowCompareLine } from "./shadow-prediction";
+import { labelForIntent, readUnitIntent } from "./practice-score";
+import { listHomework } from "../blender-classroom-live";
+import { imageDetail, imageLabel, type HomeworkImageState } from "../homework-image";
+import { useRenderWatch } from "../render-watch";
+import { loadProgress, skillStatus, type FrameView, type Progress } from "./progress";
 import { Observation } from "./observation";
 import {
   lookPages,
@@ -292,6 +297,14 @@ const comparisonTitles: Record<string, string> = {
   "image28.webp": "丢勒《枕头习作》",
 };
 
+/**
+ * 检查图的状态：老连接器与 11-20 之前的检查图没有 `imageState`，有地址就当正式图；
+ * 渲染中的条目地址还不能取，页面先占位，等轮询到正式图或预览图再换。
+ */
+function frameImageState(frame: FrameView): HomeworkImageState {
+  return frame.imageState ?? "ready";
+}
+
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
   const frames = progress.frames;
@@ -360,6 +373,30 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   }));
 
   const remembered = recallLine(recallOf(unit), readPredict(unit.id));
+  const localIntent = readUnitIntent(unit.id)?.label;
+  const [archivedIntent, setArchivedIntent] = useState<string>();
+  const [lightPassed, setLightPassed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const lessonIds = (unit.steps?.do ?? []).map((entry) => entry.level);
+    void Promise.all(lessonIds.map((lessonId) => listHomework(lessonId).catch(() => []))).then(
+      (lists) => {
+        if (!active) return;
+        const entries = lists.flat();
+        const passed = entries.some((entry) => entry.passed);
+        if (unit.id === "light" && passed) markShadowResultRevealed();
+        setLightPassed(unit.id === "light" && passed);
+        const newest = entries
+          .filter((entry) => entry.intentId !== undefined)
+          .sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))[0];
+        setArchivedIntent(newest ? labelForIntent(newest.intentId) : undefined);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [unit.id, unit.steps]);
+  const shadowRecall = unit.id === "light" ? shadowCompareLine(lightPassed) : undefined;
   return (
     <section
       className={`slide-band slide-compare${remembered ? " slide-compare-recall" : ""}`}
@@ -379,10 +416,15 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                     key={frame?.commandId ?? `mine-slot-${position}`}
                   >
                     {frame ? (
-                      frameUnavailable(frame.url) ? (
+                      frameImageState(frame) === "rendering" ? (
                         <div className="unit-frame-window unit-frame-empty">
-                          <span>画面缺失</span>
-                          <p>这张画面已不在本机。分数仍然有效。</p>
+                          <span>{imageLabel("rendering")}</span>
+                          <p>{imageDetail("rendering")}</p>
+                        </div>
+                      ) : frameUnavailable(frame.url) || frameImageState(frame) === "missing" ? (
+                        <div className="unit-frame-window unit-frame-empty">
+                          <span>{imageLabel("missing")}</span>
+                          <p>{imageDetail("missing")}</p>
                         </div>
                       ) : (
                         <button
@@ -402,6 +444,9 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                             }
                           />
                           <span className="unit-frame-zoomhint">点图放大</span>
+                          {frameImageState(frame) === "preview" && (
+                            <span className="unit-frame-badge">预览图</span>
+                          )}
                         </button>
                       )
                     ) : (
@@ -441,10 +486,15 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             <figure className="unit-frame course-sheet">
               {current ? (
                 <>
-                  {frameUnavailable(current.url) ? (
+                  {frameImageState(current) === "rendering" ? (
                     <div className="unit-frame-empty">
-                      <span>画面缺失</span>
-                      <p>这张画面已不在本机。分数仍然有效。</p>
+                      <span>{imageLabel("rendering")}</span>
+                      <p>{imageDetail("rendering")}</p>
+                    </div>
+                  ) : frameUnavailable(current.url) || frameImageState(current) === "missing" ? (
+                    <div className="unit-frame-empty">
+                      <span>{imageLabel("missing")}</span>
+                      <p>{imageDetail("missing")}</p>
                     </div>
                   ) : (
                     <button
@@ -461,6 +511,9 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                         }
                       />
                       <span className="unit-frame-zoomhint">点图放大</span>
+                      {frameImageState(current) === "preview" && (
+                        <span className="unit-frame-badge">预览图</span>
+                      )}
                     </button>
                   )}
                   {frames.length > 1 && (
@@ -478,7 +531,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                           aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
                           onClick={() => setActive(index)}
                         >
-                          {frameUnavailable(frame.url) ? (
+                          {frameImageState(frame) === "rendering" ? (
+                            <span className="unit-frame-thumb-missing" aria-hidden="true">
+                              …
+                            </span>
+                          ) : frameUnavailable(frame.url) ||
+                            frameImageState(frame) === "missing" ? (
                             <span className="unit-frame-thumb-missing" aria-hidden="true">
                               ×
                             </span>
@@ -498,7 +556,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                   )}
                   <figcaption>
                     {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
-                    {currentIndex + 1} 张
+                    {currentIndex + 1} 张{frameImageState(current) === "preview" && " · 预览图"}
                   </figcaption>
                 </>
               ) : (
@@ -530,11 +588,20 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           把画摆在一起
         </h1>
         <p className="slide-lead">
+          {(archivedIntent ?? (frames.length > 0 ? localIntent : undefined)) && (
+            <>你选的是：{archivedIntent ?? localIntent}。 </>
+          )}
           {compare.prompt}
           {remembered && (
             <>
               <br />
               <span className="slide-recall">{remembered}</span>
+            </>
+          )}
+          {shadowRecall && (
+            <>
+              <br />
+              <span className="slide-recall">{shadowRecall}</span>
             </>
           )}
         </p>
@@ -755,6 +822,12 @@ export function UnitPage({
     };
   }, [step === "compare", activeLessonId, usesLessonSlot, frameSource]);
 
+  // P0-51：检查图异步渲染。分数已在「做」步给出，这里等到正式图或预览图再换，不让学生手动刷。
+  const renderPending = progress?.frames.some((frame) => frame.imageState === "rendering") ?? false;
+  useRenderWatch(renderPending, () => {
+    void loadProgress(usesLessonSlot ? activeLessonId : undefined, frameSource).then(setProgress);
+  });
+
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";
   }, [unit]);
@@ -785,7 +858,7 @@ export function UnitPage({
 
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
-  const studioLevel = unit.id === "studio" || unit.id === "composition";
+  const studioLevel = unit.id === "studio" || unit.id === "composition" || unit.id === "structure";
 
   return (
     <main className="blender-course unit-page unit-slides">
