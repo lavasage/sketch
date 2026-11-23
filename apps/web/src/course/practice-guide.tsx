@@ -10,6 +10,7 @@ import {
   readGhost,
   readLevelIntent,
   roleLabel,
+  intentTermLabel,
   scorePractice,
   setupGap,
   stepItems,
@@ -163,7 +164,8 @@ export function PracticeGuide({
       const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
       const scoped = result.terms.filter((term) => target.terms?.includes(term.id));
       const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
-      const label = (id: string) => meta(id)?.label ?? id;
+      const label = (id: string) =>
+        intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
       const pending = [
         ...scoped
           .filter((term) => meta(term.id)?.imageOnly)
@@ -211,7 +213,8 @@ export function PracticeGuide({
         ? result.terms.filter((term) => target.terms?.includes(term.id))
         : result.terms;
       const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
-      const label = (id: string) => meta(id)?.label ?? id;
+      const label = (id: string) =>
+        intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
       // 只能看图的项单独列「待图证」：不冒充通过，也不当成偏差把这一步卡住。
       const pending = scoped
         .filter((term) => meta(term.id)?.imageOnly)
@@ -569,7 +572,8 @@ export function PracticeGuide({
                 ))}
                 {score.terms.map((term) => {
                   const meta = level.scoring?.terms?.find((item) => item.id === term.id);
-                  const label = meta?.label ?? term.id;
+                  const label =
+                    intentTermLabel(level, term.id, selectedIds) ?? meta?.label ?? term.id;
                   // 只能看图的项不按命中度报成通过，明确写「待图证」。
                   if (meta?.imageOnly) return <li key={term.id}>{label} · 待图证</li>;
                   return (

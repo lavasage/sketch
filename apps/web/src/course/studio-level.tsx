@@ -27,6 +27,7 @@ import { findSkill, imageForCourseImage, type Unit } from "./course-data";
 import { PracticeGuide, type StepCheckInput } from "./practice-guide";
 import { structureLevels } from "./structure-levels";
 import {
+  intentResultLine,
   readLevelIntent,
   scorePractice,
   type GuideLevel,
@@ -445,7 +446,12 @@ export function StudioLevel({
     const advice = result.terms
       .map((term) => term.advice)
       .filter((line): line is string => Boolean(line));
-    const line = advice.length > 0 ? advice.join(" ") : feedbackFor(level, result.score);
+    const line =
+      intentResultLine(
+        level as unknown as GuideLevel,
+        result.passed,
+        readLevelIntent(level.id)?.ids ?? [],
+      ) ?? (advice.length > 0 ? advice.join(" ") : feedbackFor(level, result.score));
     patch({
       notice: result.passed ? `过关：${line}` : line,
     });
@@ -492,11 +498,12 @@ export function StudioLevel({
         terms: result.terms,
       });
       setBlock(undefined);
+      const intentLine = intentResultLine(level as unknown as GuideLevel, result.passed, intentIds);
       patch({
         error: "",
         notice: result.passed
-          ? `过关：${feedbackFor(level, result.score)}`
-          : feedbackFor(level, result.score),
+          ? `过关：${intentLine ?? feedbackFor(level, result.score)}`
+          : (intentLine ?? feedbackFor(level, result.score)),
       });
       // 构图的同次成绩即作业：归档后按关卡读回「我的作业」（P0-25）。
       await saveCheckedHomework(attempt.attemptId, commandId, result);

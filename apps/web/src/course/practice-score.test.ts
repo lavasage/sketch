@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import studioDoc from "../../../../docs/design/levels/studio-frame.levels.json";
 import { resolveLevel, scoreLevel } from "./score-reference.js";
-import { scorePractice, type GuideLevel } from "./practice-score";
+import {
+  intentResultLine,
+  intentTermLabel,
+  scorePractice,
+  type GuideLevel,
+} from "./practice-score";
 
 type LevelFile = {
   levels: Array<
@@ -78,4 +83,26 @@ describe("构图判分走参考实现，使用学生摆好的静物", () => {
       ).toBeLessThan(3);
     });
   }
+});
+
+describe("过关句跟着所选意图", () => {
+  const howBig = doc.levels.find((level) => level.id === "composition-01-how-big");
+  const where = doc.levels.find((level) => level.id === "composition-02-where");
+
+  it("空旷过关不说约占一半，失败也不叫人调焦距", () => {
+    if (!howBig) throw new Error("缺少主体多大");
+    expect(intentResultLine(howBig, true, ["open"])).toBe(
+      "按你选的「空旷」过了：主体小，四周大片留白。",
+    );
+    expect(intentResultLine(howBig, false, ["open"])).toContain("空旷");
+    expect(intentResultLine(howBig, false, ["open"])).not.toContain("焦距");
+    expect(intentTermLabel(howBig, "fill", ["open"])).toBe("主体小，四周大片留白");
+  });
+
+  it("偏左加上松下紧连在同一句里", () => {
+    if (!where) throw new Error("缺少放在哪里");
+    const line = intentResultLine(where, true, ["left", "top-loose"]);
+    expect(line).toContain("偏左");
+    expect(line).toContain("上松下紧");
+  });
 });

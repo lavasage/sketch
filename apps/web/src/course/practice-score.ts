@@ -280,6 +280,41 @@ function readSaved(key: string): SavedIntent | undefined {
   }
 }
 
+/** 过关句跟着所选意图，不用关卡里那句固定反馈。 */
+export function intentResultLine(
+  level: GuideLevel,
+  passed: boolean,
+  intentIds: readonly string[],
+): string | undefined {
+  const chosen = intentIds
+    .map((id) => findIntent(level.intents, id))
+    .filter((option): option is IntentOption => Boolean(option));
+  if (chosen.length === 0) return undefined;
+  const names = chosen.map((option) => option.label).join("、");
+  const detail = chosen
+    .map((option) => option.description)
+    .filter((line): line is string => Boolean(line))
+    .join("；");
+  if (passed)
+    return detail ? `按你选的「${names}」过了：${detail}。` : `按你选的「${names}」过了。`;
+  return detail
+    ? `你选的是「${names}」，还没做到：${detail}。`
+    : `你选的是「${names}」，还没做到。`;
+}
+
+/** 这一项被所选意图改过目标时，用那个选项的说明，不用关卡上的固定标签。 */
+export function intentTermLabel(
+  level: GuideLevel,
+  termId: string,
+  intentIds: readonly string[],
+): string | undefined {
+  for (const id of intentIds) {
+    const option = findIntent(level.intents, id);
+    if (option?.overrides?.[termId] && option.description) return option.description;
+  }
+  return undefined;
+}
+
 export function readLevelIntent(levelId: string): SavedIntent | undefined {
   return readSaved(intentLevelKey(levelId));
 }
