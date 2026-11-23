@@ -15,9 +15,7 @@ import {
   findUnit,
   imageForCourseImage,
   imageForSlide,
-  progressUnits,
   stageOrder,
-  unitAvailability,
   units,
   type Unit,
 } from "./course-data";
@@ -43,6 +41,7 @@ import {
   type StepId,
 } from "./unit-sequence";
 import { StudioLevel } from "./studio-level";
+import { UnitProgressBar } from "./unit-progress-bar";
 import { LocalImage } from "./local-image";
 import { StillLife } from "./still-life";
 import { CourseTopbarUnit } from "./topbar";
@@ -874,48 +873,12 @@ export function UnitPage({
     <main className="blender-course unit-page unit-slides">
       <CourseTopbarUnit />
 
-      {/* 单元目录仍提供学习位置，日常翻页使用底部导航。 */}
-      <nav className="unit-directory-tabs" aria-label="课程单元进度">
-        <ol>
-          {progressUnits.map((item) => {
-            const done = (progress?.completedUnits ?? []).includes(item.id);
-            const current = item.id === unit.id;
-            const availability = unitAvailability(item);
-            const state = done
-              ? "done"
-              : current
-                ? "current"
-                : availability === "open"
-                  ? "upcoming"
-                  : availability;
-            const status = done
-              ? "已学"
-              : current
-                ? "正在学"
-                : availability === "building"
-                  ? "建设中"
-                  : availability === "open"
-                    ? "未学"
-                    : "未开放";
-            const label = (
-              <>
-                <span className="unit-tab-index">{String(item.index + 1).padStart(2, "0")}</span>
-                <span className="unit-tab-name">{item.title}</span>
-                <span className="unit-tab-status">{status}</span>
-              </>
-            );
-            return (
-              <li key={item.id} data-state={state} aria-current={current ? "step" : undefined}>
-                {availability === "locked" || current ? (
-                  label
-                ) : (
-                  <a href={`#/unit/${item.id}`}>{label}</a>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+      <UnitProgressBar
+        unit={unit}
+        slideLabel={`${steps[stepIndex]?.label ?? ""} · ${slideNumber} / ${totalSlides}`}
+        completedUnits={progress?.completedUnits ?? []}
+        passedLessons={progress?.passedLessons ?? []}
+      />
 
       <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
         <p className="slide-eyebrow">

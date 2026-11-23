@@ -1,0 +1,153 @@
+/* 顶部进度条：当前单元标签 + 8 个状态小方块；悬停浮出全部单元卡片，不改变版面尺寸。 */
+
+.slide-stage .unit-progress {
+  position: relative;
+  z-index: 5;
+  grid-row: 1;
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 28px;
+  height: 100%;
+}
+
+.unit-progress-current {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 18px 8px 16px;
+  border-bottom: 2px solid var(--blue-pencil);
+  color: var(--pencil-8b);
+}
+.unit-progress-current .unit-progress-index {
+  color: var(--blue-pencil);
+  font: 700 16px / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.unit-progress-current strong {
+  font: 700 20px / 1.2 var(--font-display);
+}
+.unit-progress-current .unit-progress-status {
+  color: var(--blue-pencil);
+  font: 500 13px / 1 var(--font-body);
+}
+.unit-progress-current[data-state="done"] .unit-progress-status {
+  color: var(--vermilion);
+}
+.unit-progress-slide {
+  color: var(--pencil-2b);
+  font: 400 13px / 1 var(--font-note);
+}
+
+.slide-stage .unit-progress-marks {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.unit-progress-mark {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 26px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-2b);
+  font: 600 12px / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.unit-progress-mark[data-state="done"] {
+  border-color: var(--pencil-8b);
+  background: var(--pencil-8b);
+  color: var(--paper);
+}
+.unit-progress-mark[data-state="current"] {
+  border-color: var(--blue-pencil);
+  background: var(--blue-pencil);
+  color: var(--paper);
+}
+.unit-progress-mark[data-state="building"] {
+  border-style: dashed;
+  color: var(--pencil-hb);
+}
+.unit-progress-mark[data-state="locked"] {
+  opacity: 0.45;
+}
+
+.unit-progress-panel {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 0;
+  width: 640px;
+  box-sizing: border-box;
+  padding: 18px 22px 14px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+}
+.unit-progress-panel-title {
+  margin: 0 0 8px;
+  color: var(--pencil-2b);
+  font: 500 14px / 1.4 var(--font-body);
+}
+.unit-progress-panel ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.unit-progress-panel li + li {
+  border-top: var(--line) solid var(--paper-shade);
+}
+.unit-progress-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto 64px;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 8px;
+  color: var(--pencil-4b);
+  text-decoration: none;
+}
+a.unit-progress-row:hover {
+  background: var(--paper-shade);
+}
+.unit-progress-row .unit-progress-index {
+  color: var(--pencil-hb);
+  font: 700 15px / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.unit-progress-name {
+  font: 600 16px / 1.4 var(--font-display);
+}
+.unit-progress-detail {
+  color: var(--pencil-2b);
+  font: 400 13px / 1.4 var(--font-note);
+}
+.unit-progress-row .unit-progress-status {
+  justify-self: end;
+  font: 500 13px / 1.4 var(--font-body);
+}
+.unit-progress-panel li[data-state="current"] .unit-progress-row {
+  background: var(--paper-shade);
+  color: var(--pencil-8b);
+}
+.unit-progress-panel li[data-state="current"] .unit-progress-index,
+.unit-progress-panel li[data-state="current"] .unit-progress-status {
+  color: var(--blue-pencil);
+}
+.unit-progress-panel li[data-state="done"] .unit-progress-status {
+  color: var(--vermilion);
+}
+.unit-progress-panel li[data-state="building"] .unit-progress-status,
+.unit-progress-panel li[data-state="upcoming"] .unit-progress-status {
+  color: var(--pencil-hb);
+}
+.unit-progress-panel li[data-state="locked"] .unit-progress-row {
+  opacity: 0.5;
+}
