@@ -213,6 +213,27 @@ def snapshot(session_id, attempt_id):
                 {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
                 for obj in outside
             ]
+    lights = {}
+    for obj in scene.objects:
+        if obj.type != "LIGHT" or obj.data is None:
+            continue
+        role = obj.get(ROLE_ATTR)
+        key = role if isinstance(role, str) and role else obj.name
+        color = obj.data.color
+        lights[key] = {
+            "type": str(obj.data.type),
+            "energy": round(float(obj.data.energy), 4),
+            "color": [round(float(color[channel]), 4) for channel in range(3)],
+            "size": round(float(getattr(obj.data, "shadow_soft_size", getattr(obj.data, "size", 0.0))), 4),
+        }
+    if lights:
+        result["lights"] = lights
+    try:
+        view = capture_view_state()
+    except Exception:
+        view = None
+    if view is not None:
+        result["viewport"] = view["view"]["viewPerspective"]
     return result
 
 

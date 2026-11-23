@@ -135,6 +135,9 @@ def _open_exercise(command):
     if os.path.isfile(setup_file):
         with open(setup_file, encoding="utf-8") as handle:
             bpy.context.scene["sketch_setup"] = handle.read()
+        from .student_objects import apply_isolate
+
+        apply_isolate(bpy.context.scene)
     goal_ghost.clear()
     if command.get("lessonId"):
         roles.activate_composition_lesson(command["lessonId"])

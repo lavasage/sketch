@@ -84,21 +84,20 @@ describe("结构三关步骤卡", () => {
     expect(base?.deltaCm).toBeGreaterThan(0);
   });
 
-  it("灯杆没有设成底座的子级时，整关不过", () => {
+  it("收尾步单独查父子级，整关不因没设子级而失败", () => {
     const lamp = levels[0];
     if (!lamp) throw new Error("缺少台灯关");
-    const result = scorePractice(
-      lamp,
-      {
-        added: [
-          added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
-          added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
-        ],
-      },
-      undefined,
-      [],
-    );
-    expect(result.terms.find((term) => term.id === "parented")?.hit).toBe(0);
-    expect(result.passed).toBe(false);
+    const bare = {
+      added: [
+        added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
+        added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+      ],
+    };
+    const whole = scorePractice(lamp, bare, undefined, []);
+    expect(whole.terms.some((term) => term.id === "parented")).toBe(false);
+    expect(whole.passed).toBe(true);
+    const step = scorePractice(lamp, bare, undefined, [], undefined, "assemble");
+    expect(step.terms.find((term) => term.id === "parented")?.hit).toBe(0);
+    expect(step.passed).toBe(false);
   });
 });

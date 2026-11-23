@@ -24,7 +24,7 @@ export function meshQuantity(name, term, object) {
   }
   if (name === "mesh.vertexCount") return object.mesh?.vertexCount ?? NaN;
   if (name === "mesh.bevelled") return object.mesh ? Number(object.mesh.bevelled) : NaN;
-  if (name === "mesh.smooth") return object.mesh?.smooth ? 1 : 0;
+  if (name === "mesh.smooth") return object.mesh ? Number(object.mesh.smooth) : NaN;
   if (name === "mesh.dimensions") {
     if (!object.dimensions) return NaN;
     if (term.dimensions) {

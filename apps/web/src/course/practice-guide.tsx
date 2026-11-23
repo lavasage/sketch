@@ -154,13 +154,14 @@ export function PracticeGuide({
     const hasSetup = Boolean(
       level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
     );
-    if (target.summary) {
+    if (target.summary && !(target.terms?.length && level.scoring?.terms?.length)) {
       const count = basicPrimitiveCount(snapshot);
-      const sentence = readSummary(level.id).trim();
       const gaps: string[] = [];
       if (count < 1) gaps.push("还没有用来概括的基本体。");
       if (count > 3) gaps.push(`基本体有 ${count} 个，不能超过三个。`);
-      if (sentence.length < 8) gaps.push("写一句：用了哪几个基本体，概括的是哪件静物。");
+      if (readSummary(level.id).trim().length < 8) {
+        gaps.push("写一句：用了哪几个基本体，概括的是哪件静物。");
+      }
       return { passed: gaps.length === 0, gaps, pending: [] };
     }
     if (target.imageCheck) {
@@ -171,7 +172,14 @@ export function PracticeGuide({
       };
     }
     if (target.terms?.length && level.scoring?.terms?.length) {
-      const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
+      const result = scorePractice(
+        level,
+        snapshot,
+        initialSnapshot,
+        selectedIds,
+        catalog,
+        target.id,
+      );
       const scoped = result.terms.filter((term) => target.terms?.includes(term.id));
       const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
       const label = (id: string) =>
@@ -190,6 +198,19 @@ export function PracticeGuide({
         ];
       });
       setScore(result);
+      if (target.summary) {
+        const sentenceGaps = readSummary(level.id).trim().length < 8
+          ? ["写一句：用了哪几个基本体，概括的是哪件静物。"]
+          : [];
+        return {
+          passed: misses.length === 0 && sentenceGaps.length === 0,
+          gaps: [...misses, ...sentenceGaps],
+          pending,
+          terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
+          score: result.score,
+          stars: result.stars,
+        };
+      }
       return {
         passed: misses.length === 0,
         gaps: misses,

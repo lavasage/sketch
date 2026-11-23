@@ -1,0 +1,158 @@
+{
+  "version": "0.3",
+  "task": "SKETCH-P0-54/56/57",
+  "about": "第三批可打开的关卡和读数。网页按 lessonId 开练；判分走 score.mjs。消失线用快照 added[].edges，不在这里算。",
+  "levels": [
+    {
+      "id": "perspective-01-face",
+      "title": "一点透视",
+      "scoring": {
+        "terms": [
+          {
+            "id": "face",
+            "kind": "atLeast",
+            "quantity": "view.faceAngle",
+            "object": "subject-cube",
+            "camera": "camera-main",
+            "max": 5,
+            "zero": 45,
+            "weight": 1,
+            "label": "正面正对相机"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "正对了" }]
+      }
+    },
+    {
+      "id": "perspective-02-corner",
+      "title": "两点透视",
+      "scoring": {
+        "terms": [
+          {
+            "id": "corner",
+            "kind": "band",
+            "quantity": "view.faceAngle",
+            "object": "subject-cube",
+            "camera": "camera-main",
+            "target": 45,
+            "tol": 15,
+            "zero": 40,
+            "weight": 1,
+            "label": "看两个侧面"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "看到转角了" }]
+      }
+    },
+    {
+      "id": "perspective-03-pitch",
+      "title": "三点透视",
+      "scoring": {
+        "terms": [
+          {
+            "id": "pitch",
+            "kind": "atLeast",
+            "quantity": "camera.pitch",
+            "camera": "camera-main",
+            "min": 15,
+            "zero": 15,
+            "weight": 1,
+            "label": "相机俯仰超过 15°"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "俯仰够了" }]
+      }
+    },
+    {
+      "id": "perspective-04-ortho",
+      "title": "正交对照",
+      "scoring": {
+        "terms": [
+          {
+            "id": "ortho",
+            "kind": "atLeast",
+            "quantity": "view.orthographic",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "label": "视口是正交"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "正交了" }]
+      }
+    },
+    {
+      "id": "light-04-kinds",
+      "title": "光的种类",
+      "scoring": {
+        "terms": [
+          {
+            "id": "type",
+            "kind": "atLeast",
+            "quantity": "light.type",
+            "light": "key-light",
+            "min": 0,
+            "max": 3,
+            "zero": 1,
+            "weight": 0.4,
+            "label": "读到灯光种类"
+          },
+          {
+            "id": "energy",
+            "kind": "atLeast",
+            "quantity": "light.energy",
+            "light": "key-light",
+            "min": 1,
+            "zero": 1,
+            "weight": 0.3,
+            "label": "强度开着"
+          },
+          {
+            "id": "size",
+            "kind": "atLeast",
+            "quantity": "light.size",
+            "light": "key-light",
+            "min": 0,
+            "zero": 1,
+            "weight": 0.3,
+            "label": "读到光源大小"
+          }
+        ],
+        "passScore": 0.75,
+        "hardFloor": 0.6,
+        "stars": [{ "stars": 1, "minScore": 0.75, "title": "这盏灯对上了" }]
+      },
+      "note": "light.type：点光 0、日光 1、聚光 2、面光 3。色温用 light.warmth（红减蓝）。这一关先确认读数在，具体预设范围等参考照片再收紧。开练时 isolate 只留 subject-cube。学生新加的灯出现在 lights 里，键是它的名字。"
+    },
+    {
+      "id": "material-01-value",
+      "title": "深浅",
+      "scoring": {
+        "terms": [
+          {
+            "id": "value",
+            "kind": "atLeast",
+            "quantity": "material.value",
+            "object": "jar",
+            "max": 0.35,
+            "zero": 0.8,
+            "weight": 1,
+            "label": "陶罐基础色调深"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "调深了" }]
+      },
+      "note": "material.value 是基础色 RGB 平均。粗糙度、金属度、透射用 material.roughness / material.metallic / material.transmission，读的是同一件物体的原理化节点。开练从结构第 3 关副本另存，没有就用构图副本；isolate 只留 jar。"
+    }
+  ]
+}

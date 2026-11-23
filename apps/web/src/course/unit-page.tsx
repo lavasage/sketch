@@ -896,12 +896,12 @@ export function UnitPage({
           {step === "look" && <LookStep unit={unit} page={page} />}
           {step === "do" && (
             <section className="slide-do" aria-label="Blender 实练">
-              {liveLevel ? (
+              {liveLevel && page === 0 ? (
                 <LiveShadowLevel sound={false} onSaved={() => undefined} />
-              ) : studioLevel ? (
-                <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
               ) : plannedPlan ? (
                 <ExercisePage key={plannedPlan.lessonId} plan={plannedPlan} backend={liveBackend} />
+              ) : studioLevel ? (
+                <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
               ) : (
                 <Slide label="Blender 实练" images={[]}>
                   <p className="slide-lead">

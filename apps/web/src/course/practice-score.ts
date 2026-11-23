@@ -190,6 +190,7 @@ export function scorePractice(
   initialSnapshot: unknown,
   intentIds: readonly string[],
   catalog?: unknown,
+  stepId?: string,
 ): ScoreReport {
   const prepared = catalog
     ? resolveLevel(catalog, applyIntent(level, intentIds))
@@ -198,6 +199,7 @@ export function scorePractice(
   return scoreLevel(prepared, snapshot, {
     initialSnapshot,
     ...(intentId ? { intentId } : {}),
+    ...(stepId ? { stepId } : {}),
   }) as ScoreReport;
 }
 
