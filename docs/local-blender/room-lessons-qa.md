@@ -48,3 +48,15 @@ node docs/design/levels/tools/check-carry-samples.mjs --out carry-scoring-parity
 `verdict: same` 才算网页与参考同一口径。连接器层的「错源／旧档」由 `compositionSeed` 的规则决定：过关作业不是构图关、或不是共享副本时不带 `compositionSource`；检查点缺失但个人副本还在时退回个人副本（`composition-source.blend`），交由插件核对物体后决定是否沿用。
 
 注意回归脚本的两个前提（踩过）：画室副本必须在连接器启动**之前**写进模板目录（它启动时扫一次）；测试时钟被推快过之后要先补一次扩展心跳，否则选定窗口按 8 秒口径已经掉线。
+
+### 素材的指定视角取证（结构单元）
+
+内腔、书脊这类特征只在特定方向看得见，判分读数以外的证据用固定三视角出图：
+
+```sh
+blender --background --python extensions/sketch_classroom/tools/render_asset_views.py -- \
+  --assets extensions/sketch_classroom/still-life-assets --out <输出目录> \
+  [--only pottery-jar,book]
+```
+
+三个视角固定为 `front`（-Y 正视，看整体比例与书脊朝向）、`side`（+X，看书脊倒角与罐口收边）、`three-quarter`（-Y+X 略俯，看陶罐内腔与口沿厚度），每张 800×800。素材本身不带灯，脚本补一盏太阳光与中性环境，只求形体清楚；只读素材、不保存原文件。QA 归档时把图与检查编号一起存，别只留读数。
