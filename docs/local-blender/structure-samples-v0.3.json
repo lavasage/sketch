@@ -15,39 +15,44 @@
       "variant": "pass",
       "why": "杆底坐在座顶、轴心对齐，杆高与直径比接近 6.67。",
       "bounds": {
-        "base": {
+        "lamp-base": {
           "bounds": {
             "halfExtents": [0.07, 0.07, 0.015]
           }
         },
-        "rod": {
+        "lamp-rod": {
           "bounds": {
             "halfExtents": [0.015, 0.015, 0.1]
           }
         }
       },
       "snapshot": {
-        "objects": {
-          "base": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
             "location": [0, 0, 0.015],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.14, 0.14, 0.03]
           },
-          "rod": {
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
             "location": [0, 0, 0.13],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.03, 0.03, 0.2]
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
           "id": "contact",
           "kind": "atLeast",
           "quantity": "pair.contact",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
           "weight": 0.4,
@@ -57,7 +62,7 @@
           "id": "axis",
           "kind": "atLeast",
           "quantity": "pair.axisAligned",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
           "weight": 0.3,
@@ -67,7 +72,7 @@
           "id": "proportion",
           "kind": "band",
           "quantity": "object.proportion",
-          "object": "rod",
+          "object": "lamp-rod",
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
@@ -84,39 +89,44 @@
       "variant": "fail",
       "why": "杆悬空 0.03 米没接实；对轴与比例都对，接缝错开是主导错误。",
       "bounds": {
-        "base": {
+        "lamp-base": {
           "bounds": {
             "halfExtents": [0.07, 0.07, 0.015]
           }
         },
-        "rod": {
+        "lamp-rod": {
           "bounds": {
             "halfExtents": [0.015, 0.015, 0.1]
           }
         }
       },
       "snapshot": {
-        "objects": {
-          "base": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
             "location": [0, 0, 0.015],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.14, 0.14, 0.03]
           },
-          "rod": {
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
             "location": [0, 0, 0.16],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.03, 0.03, 0.2]
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
           "id": "contact",
           "kind": "atLeast",
           "quantity": "pair.contact",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
           "weight": 0.4,
@@ -126,7 +136,7 @@
           "id": "axis",
           "kind": "atLeast",
           "quantity": "pair.axisAligned",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
           "weight": 0.3,
@@ -136,7 +146,7 @@
           "id": "proportion",
           "kind": "band",
           "quantity": "object.proportion",
-          "object": "rod",
+          "object": "lamp-rod",
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
@@ -154,39 +164,44 @@
       "variant": "fail",
       "why": "杆偏出 0.05 米：接实了但不共轴。",
       "bounds": {
-        "base": {
+        "lamp-base": {
           "bounds": {
             "halfExtents": [0.07, 0.07, 0.015]
           }
         },
-        "rod": {
+        "lamp-rod": {
           "bounds": {
             "halfExtents": [0.015, 0.015, 0.1]
           }
         }
       },
       "snapshot": {
-        "objects": {
-          "base": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
             "location": [0, 0, 0.015],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.14, 0.14, 0.03]
           },
-          "rod": {
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
             "location": [0.05, 0, 0.13],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.03, 0.03, 0.2]
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
           "id": "contact",
           "kind": "atLeast",
           "quantity": "pair.contact",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
           "weight": 0.4,
@@ -196,7 +211,7 @@
           "id": "axis",
           "kind": "atLeast",
           "quantity": "pair.axisAligned",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
           "weight": 0.3,
@@ -206,7 +221,7 @@
           "id": "proportion",
           "kind": "band",
           "quantity": "object.proportion",
-          "object": "rod",
+          "object": "lamp-rod",
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
@@ -224,39 +239,44 @@
       "variant": "fail",
       "why": "杆做成 0.32 米长：接实也共轴，但比例 10.7 与参考 6.67 差太远。",
       "bounds": {
-        "base": {
+        "lamp-base": {
           "bounds": {
             "halfExtents": [0.07, 0.07, 0.015]
           }
         },
-        "rod": {
+        "lamp-rod": {
           "bounds": {
             "halfExtents": [0.015, 0.015, 0.16]
           }
         }
       },
       "snapshot": {
-        "objects": {
-          "base": {
+        "added": [
+          {
+            "name": "学生底座",
+            "role": "lamp-base",
+            "primitive": "cube",
             "location": [0, 0, 0.015],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.14, 0.14, 0.03]
           },
-          "rod": {
+          {
+            "name": "学生灯杆",
+            "role": "lamp-rod",
+            "primitive": "cylinder",
             "location": [0, 0, 0.19],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.03, 0.03, 0.32]
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
           "id": "contact",
           "kind": "atLeast",
           "quantity": "pair.contact",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.05,
           "weight": 0.4,
@@ -266,7 +286,7 @@
           "id": "axis",
           "kind": "atLeast",
           "quantity": "pair.axisAligned",
-          "of": ["rod", "base"],
+          "of": ["lamp-rod", "lamp-base"],
           "max": 0.002,
           "zero": 0.06,
           "weight": 0.3,
@@ -276,7 +296,7 @@
           "id": "proportion",
           "kind": "band",
           "quantity": "object.proportion",
-          "object": "rod",
+          "object": "lamp-rod",
           "axes": ["z", "x"],
           "target": 6.667,
           "tol": 0.5,
@@ -301,11 +321,13 @@
         }
       },
       "snapshot": {
-        "objects": {
-          "jar": {
+        "added": [
+          {
+            "name": "学生陶罐",
+            "role": "jar",
+            "primitive": "cylinder",
             "location": [0, 0, 0.1],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.18, 0.18, 0.2],
             "mesh": {
               "vertexCount": 402,
@@ -317,7 +339,8 @@
               ]
             }
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
@@ -362,11 +385,13 @@
         }
       },
       "snapshot": {
-        "objects": {
-          "jar": {
+        "added": [
+          {
+            "name": "学生陶罐",
+            "role": "jar",
+            "primitive": "cylinder",
             "location": [0, 0, 0.1],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.18, 0.18, 0.2],
             "mesh": {
               "vertexCount": 66,
@@ -378,7 +403,8 @@
               ]
             }
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
@@ -424,11 +450,13 @@
         }
       },
       "snapshot": {
-        "objects": {
-          "book": {
+        "added": [
+          {
+            "name": "学生书",
+            "role": "book",
+            "primitive": "cube",
             "location": [0, 0, 0.015],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.16, 0.22, 0.03],
             "mesh": {
               "vertexCount": 26,
@@ -440,7 +468,8 @@
               ]
             }
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {
@@ -481,11 +510,13 @@
         }
       },
       "snapshot": {
-        "objects": {
-          "book": {
+        "added": [
+          {
+            "name": "学生书",
+            "role": "book",
+            "primitive": "cube",
             "location": [0, 0, 0.025],
-            "rotationQuaternion": [1, 0, 0, 0],
-            "scale": [1, 1, 1],
+            "rotationDeg": [0, 0, 0],
             "dimensions": [0.16, 0.22, 0.05],
             "mesh": {
               "vertexCount": 8,
@@ -497,7 +528,8 @@
               ]
             }
           }
-        }
+        ],
+        "objects": {}
       },
       "terms": [
         {

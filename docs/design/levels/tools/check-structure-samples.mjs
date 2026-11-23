@@ -52,7 +52,8 @@ for (const sample of samples.cases) {
     sessionId: "00000000-0000-4000-8000-000000000001",
     attemptId: "00000000-0000-4000-8000-000000000002",
     capturedAt: "2026-11-23T02:00:00Z",
-    objects: sample.snapshot.objects,
+    objects: sample.snapshot.objects ?? {},
+    ...(sample.snapshot.added === undefined ? {} : { added: sample.snapshot.added }),
   };
 
   const score = scoreLevel(level, snapshot);

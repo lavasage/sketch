@@ -1,7 +1,7 @@
 {
   "version": "0.3",
   "task": "SKETCH-P0-55",
-  "status": "proposal",
+  "status": "decided",
   "about": "结构三关的正式配置字段与配分建议，交 Leader 审定后进课程。判分项与容差已用 structure-samples-v0.3.json 的八条正反样例回归（verdict ok），尺寸取 structure-calibration.md 的起点。模板 id、角色命名与关卡入口由 Leader 定，这里只给可测数据与步骤口径。",
   "unit": "structure",
   "upstream": {
@@ -22,10 +22,14 @@
       "title": "台灯的骨架",
       "goal": "用立方体底座加圆柱灯杆，杆底坐在座顶正中，比例接近参考图。",
       "start": {
-        "newRoles": ["base", "rod"],
+        "newRoles": ["lamp-base", "lamp-rod"],
         "sizes": {
-          "base": { "dimensions": [0.14, 0.14, 0.03] },
-          "rod": { "dimensions": [0.03, 0.03, 0.2] }
+          "base": {
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          "rod": {
+            "dimensions": [0.03, 0.03, 0.2]
+          }
         },
         "placement": "台面空区，整物入框；世界坐标按当次台面相对位置换算"
       },
@@ -96,7 +100,10 @@
           "afterSec": 30,
           "text": "先把底座放平，再把杆的底面贴到座顶：底部对齐后水平位置才好调。"
         },
-        { "afterSec": 60, "text": "顶视图最能看出偏心：从正上方看，杆应落在底座正中央。" }
+        {
+          "afterSec": 60,
+          "text": "顶视图最能看出偏心：从正上方看，杆应落在底座正中央。"
+        }
       ]
     },
     {
@@ -107,7 +114,10 @@
       "start": {
         "newRoles": ["jar"],
         "sizes": {
-          "jar": { "start": [0.12, 0.12, 0.2], "target": [0.18, 0.18, 0.2] }
+          "jar": {
+            "start": [0.12, 0.12, 0.2],
+            "target": [0.18, 0.18, 0.2]
+          }
         },
         "placement": "台面空区，整物入框"
       },
@@ -168,8 +178,14 @@
         "dimensions": "最大外径或总高不对，先定最宽处再收口。"
       },
       "hints": [
-        { "afterSec": 40, "text": "先加两圈环切：一圈决定罐肚最宽处，一圈决定收口。" },
-        { "afterSec": 80, "text": "顶面内插后要向罐内挤出，口沿才有一圈厚度。" }
+        {
+          "afterSec": 40,
+          "text": "先加两圈环切：一圈决定罐肚最宽处，一圈决定收口。"
+        },
+        {
+          "afterSec": 80,
+          "text": "顶面内插后要向罐内挤出，口沿才有一圈厚度。"
+        }
       ]
     },
     {
@@ -180,7 +196,9 @@
       "start": {
         "newRoles": ["book"],
         "sizes": {
-          "book": { "dimensions": [0.16, 0.22, 0.03] }
+          "book": {
+            "dimensions": [0.16, 0.22, 0.03]
+          }
         },
         "placement": "台面空区，整物入框"
       },
@@ -237,8 +255,14 @@
         "bevelled": "还没有倒角，先把书脊那条边倒出来；倒角是否在书脊上要看侧视图。"
       },
       "hints": [
-        { "afterSec": 35, "text": "先把厚度压到 3 厘米，再调宽长，比例容易对。" },
-        { "afterSec": 75, "text": "倒角用 Ctrl+B，只选书脊那条边，别一次倒整圈。" }
+        {
+          "afterSec": 35,
+          "text": "先把厚度压到 3 厘米，再调宽长，比例容易对。"
+        },
+        {
+          "afterSec": 75,
+          "text": "倒角用 Ctrl+B，只选书脊那条边，别一次倒整圈。"
+        }
       ]
     }
   ],
@@ -247,8 +271,25 @@
     "compare": "练习前后各存一份快照与视角图；作业重开、关间接续、上游作业摘要一并比对"
   },
   "openQuestions": [
-    "三关的模板 id、关卡入口与关卡在 courseSource 中的位置（Leader 定）",
-    "台灯底座与杆是否合并成一个对象提交（影响 pair.* 的 of 取值）",
-    "封皮阶差是否需要新的读回字段；现有 mesh 读回只有计数、17 个半径与倒角布尔"
-  ]
+    "封皮阶差是否需要新的读回字段：现有 mesh 读回只有计数、17 个半径与倒角布尔，阶差目前靠 three-quarter 视角图（保留为 imageOnly）",
+    "《公牛图》反向练习（第四关）的基本体个数判分需要新的 quantity（如 added.count），随目标四再定"
+  ],
+  "decidedBy": "Sage 11-02：工程细节由 Dev-Blender 与 Dev-Web 商定；字段由 Dev-Blender 定，已通知 Dev-Web",
+  "template": {
+    "templateId": "structure",
+    "templateVersion": 1,
+    "source": "apps/web/public/blender-lessons/studio-room-structure.blend",
+    "note": "画室静物台；学生作品从构图承接到独立副本，结构三关共用这份副本"
+  },
+  "entry": {
+    "mode": "lessonId",
+    "note": "网页步骤卡按 lessonId 进入，与构图三关一致；不带 lessonId 的旧入口行为不变"
+  },
+  "roles": {
+    "lamp-base": "台灯底座（0.14×0.14×0.03）",
+    "lamp-rod": "台灯灯杆（Ø0.03×0.20，圆柱）",
+    "jar": "陶罐（起始 Ø0.12×0.20，成品 Ø0.18×0.20）",
+    "book": "一本书（0.16×0.22×0.03）",
+    "note": "底座与灯杆分开提交为两个 added 对象：pair.contact／pair.axisAligned 需要两个可测对象；合并成一个就无法判接合。"
+  }
 }
