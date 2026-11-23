@@ -17,6 +17,7 @@
  */
 
 import { checkAdjust, checkSetup, DEGREES, snapshotObject } from "./score-placement.mjs";
+import { meshQuantity, profileDifference } from "./score-mesh.mjs";
 
 export { checkAdjust, checkSetup };
 
@@ -442,6 +443,7 @@ export function quantity(name, term, ctx) {
     return frameQuantity(name, term, ctx);
   }
   const { snapshot, scene } = ctx;
+  if (name.startsWith("mesh.")) return meshQuantity(name, term, need(snapshot, term.object));
   const bounds = (id) => scene.objects[id]?.bounds;
   const planeZ = scene.groundPlaneZ ?? 0;
   switch (name) {
@@ -684,12 +686,20 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
     try {
       metric = termDistance(term, ctx);
     } catch (error) {
-      if (!(error instanceof MissingObject) || (!level.setup && !level.adjust)) throw error;
+      if (
+        !(error instanceof MissingObject) ||
+        (!level.setup && !level.adjust && !term.quantity?.startsWith("mesh."))
+      )
+        throw error;
       if (!reasons.some((issue) => issue.role === error.role)) {
         reasons.push({ role: error.role, code: "object_missing" });
       }
     }
     const { d, value } = metric;
+    const profile =
+      term.quantity === "mesh.profile"
+        ? profileDifference(snapshotObject(snapshot, term.object)?.mesh, term.profile)
+        : null;
     const direction =
       metric.direction ??
       (d > 0 && term.kind === "coverage"
@@ -707,6 +717,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId } = {}) 
       distance: Number.isFinite(d) ? round(d) : null,
       hit: round(hit, 4),
       ...(reasons.length ? { reasons } : {}),
+      ...(profile ? { profile } : {}),
       ...(direction && (term.advice || intentId !== undefined) ? { direction } : {}),
       ...(term.advice && direction ? { advice: term.advice[direction] } : {}),
     };

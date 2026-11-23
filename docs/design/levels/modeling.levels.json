@@ -23,6 +23,8 @@
       "surface": "table-top",
       "inset": 0.02,
       "height": 0.8,
+      "min": [-0.805, -0.57, 0],
+      "max": [0.805, 0.57, 0.8],
       "showBounds": true
     }
   },

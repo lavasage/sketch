@@ -17,6 +17,7 @@
 - 「摆静物」的 `read_scene` 可带 `"goalGhost": { "roles": ["subject-cube"] }`，指定物体显示半透明轮廓。空列表关闭，省略则保持。轮廓只在视口显示，移动目标和调整大小都到位后变绿。
 - 成功指令视图回显 `lessonId` 与可选的 `intentId`。归档继续向 `POST /attempts/:id/homework` 传检查的 `commandId`。连接器从检查记录读取关卡与意图，作业响应也回显 `intentId`。意图与检查结果一起跨刷新保存。
 - 判分调用 `scoreLevel(level, snapshot, { initialSnapshot, intentId })`。摆放步骤调用 `checkSetup(level.setup, snapshot, { roles, fields })`。未传 `fields` 时检查角色的全部参数。
+- [构图机读样例](examples-composition-room.json)取自 QA 的布局、三种焦距及两组位置意图回读。所有案例共用 `initial` 作为初始快照。
 
 ## QA 后台验证
 

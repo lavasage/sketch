@@ -13,6 +13,7 @@ import uuid
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 
+from . import work_volume
 from .student_objects import RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, template_objects
 
 TEMPLATE_ID_ATTR = "sketch_template_id"
@@ -168,6 +169,9 @@ def snapshot(session_id, attempt_id):
     members = template_objects(scene)
     index = role_index()
     if members is not None:
+        for obj in scene.objects:
+            if obj.type == "MESH" and obj.mode == "EDIT":
+                obj.update_from_editmode()
         bpy.context.view_layer.update()
     objects = {}
     for role in ROLE_KEYS:
@@ -186,7 +190,13 @@ def snapshot(session_id, attempt_id):
         "cameras": _camera_intrinsics(),
     }
     if members is not None:
-        result["added"] = added_objects(scene, members)
+        inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
+        result["added"] = added_objects(scene, inside, outside)
+        if work_volume.read(scene) is not None:
+            result["outside"] = [
+                {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
+                for obj in outside
+            ]
     return result
 
 

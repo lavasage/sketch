@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { resolveLevel, scoreLevel } from "./score.mjs";
+import { checkSetup, resolveLevel, scoreLevel } from "./score.mjs";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-const { initial, placed, size, position } = read(process.argv[2]);
+const { initial, oversized, resized, placed, size, position } = read(process.argv[2]);
 const modeling = read(new URL("../modeling.levels.json", import.meta.url));
 const frame = read(new URL("../studio-frame.levels.json", import.meta.url));
 const place = modeling.levels.find((level) => level.id === "composition-00-place");
+const cube = { roles: ["subject-cube"] };
+assert.equal(checkSetup(place.setup, oversized, { ...cube, fields: ["dimensions"] }).passed, false);
+assert.equal(checkSetup(place.setup, resized, { ...cube, fields: ["dimensions"] }).passed, true);
+assert.equal(checkSetup(place.setup, resized, { ...cube, fields: ["location"] }).passed, false);
 const outcomes = [
   scoreLevel(place, initial),
   scoreLevel(place, placed),

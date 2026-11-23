@@ -82,6 +82,7 @@ export interface FrameRecord {
   /** 出图耗时（毫秒），用来盯 1 秒预算。 */
   captureMs: number;
   capturedAt: string;
+  render?: { until: string | null };
 }
 
 export interface AttemptOutcome {
@@ -119,6 +120,7 @@ export interface HomeworkRecord {
   imageWidth: number | null;
   imageHeight: number | null;
   imageBytes: number | null;
+  render?: FrameRecord["render"];
 }
 
 export type ReflectionRecord = Extract<AnswerBody, { kind: "reflect" }> & { answeredAt: string };
@@ -137,6 +139,7 @@ export interface CommandRecord {
   attemptId: string;
   type: CommandType;
   composition?: CompositionCommand;
+  renderRequested?: true;
   /** 提交指令的解释文本；其余指令为 null。 */
   explanation: string | null;
   state: CommandState;

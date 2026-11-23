@@ -80,6 +80,23 @@
           "items": {
             "$ref": "#/definitions/addedObject"
           }
+        },
+        "outside": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "location"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "location": {
+                "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3"
+              }
+            }
+          }
         }
       },
       "if": {
@@ -105,7 +122,15 @@
           "minLength": 1
         },
         "primitive": {
-          "enum": ["cube", "uv_sphere", "cylinder", "cone", "unknown"]
+          "anyOf": [
+            {
+              "enum": ["cube", "uv_sphere", "cylinder", "cone", "unknown"]
+            },
+            {
+              "type": "string",
+              "pattern": "^asset-[a-z][a-z0-9-]{0,56}$"
+            }
+          ]
         },
         "role": {
           "type": ["string", "null"],
@@ -128,6 +153,35 @@
               }
             }
           ]
+        },
+        "mesh": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vertexCount", "faceCount", "profile", "bevelled"],
+          "properties": {
+            "vertexCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "faceCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "profile": {
+              "type": "array",
+              "minItems": 17,
+              "maxItems": 17,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "bevelled": {
+              "type": "boolean"
+            }
+          }
         }
       }
     },
