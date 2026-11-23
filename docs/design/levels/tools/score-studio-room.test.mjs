@@ -260,3 +260,74 @@ test("网格判分保留陶罐差异位置，尺寸、顶点数和倒角各自�
   near(worst.delta, 0.03);
   assert.equal(evidence.passed, false);
 });
+
+test("父子级只在收尾步骤里判，整关通过不受影响", () => {
+  const current = snapshot();
+  current.added[0].role = "lamp-base";
+  current.added[2].role = "lamp-rod";
+  current.added[2].parent = "lamp-base";
+  const level = {
+    id: "lamp",
+    scene,
+    steps: [{ id: "assemble", terms: ["parented"] }],
+    scoring: {
+      passScore: 1,
+      stars: [],
+      terms: [
+        {
+          id: "parented",
+          kind: "atLeast",
+          quantity: "pair.parented",
+          of: ["lamp-rod", "lamp-base"],
+          min: 1,
+          zero: 1,
+          weight: 1,
+          stepOnly: true,
+        },
+      ],
+    },
+  };
+  assert.equal(scoreLevel(level, current).passed, true);
+  assert.equal(scoreLevel(level, current, { stepId: "assemble" }).passed, true);
+  current.added[2].parent = null;
+  assert.equal(scoreLevel(level, current, { stepId: "assemble" }).passed, false);
+});
+
+test("公牛图只数没有角色的基本体，外框贴着素材", () => {
+  const current = snapshot();
+  current.added.push({
+    name: "花瓶",
+    role: null,
+    primitive: "asset-vase",
+    location: [0, 0, 0.1],
+    dimensions: [0.12, 0.12, 0.2],
+    rotationDeg: [0, 0, 0],
+  });
+  const block = current.added[0];
+  block.role = null;
+  block.location = [0, 0, 0.1];
+  block.dimensions = [0.12, 0.12, 0.2];
+  assert.equal(read("group.count", { primitives: ["cube", "uv_sphere", "cylinder", "cone"] }, current), 1);
+  near(read("group.fit", { object: "asset-vase" }, current), 0);
+});
+
+test("灯光种类、正交和材质旋钮按快照读数", () => {
+  const current = snapshot();
+  current.lights = { "key-light": { type: "SPOT", energy: 40, color: [1, 0.8, 0.4], size: 0.5 } };
+  current.viewport = "ORTHO";
+  current.added[2].role = "jar";
+  current.added[2].material = { value: 0.2, roughness: 0.8, metallic: 0, transmission: 0 };
+  current.added[2].mesh = {
+    vertexCount: 1,
+    faceCount: 1,
+    bevelled: false,
+    smooth: true,
+    profile: Array(17).fill(0.1),
+  };
+  assert.equal(read("light.type", { light: "key-light" }, current), 2);
+  assert.equal(read("light.energy", { light: "key-light" }, current), 40);
+  near(read("light.warmth", { light: "key-light" }, current), 0.6);
+  assert.equal(read("view.orthographic", {}, current), 1);
+  assert.equal(read("material.value", { object: "jar" }, current), 0.2);
+  assert.equal(read("mesh.smooth", { object: "jar" }, current), 1);
+});

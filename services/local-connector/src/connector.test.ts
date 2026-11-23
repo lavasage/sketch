@@ -3202,6 +3202,53 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(setup.objects.map((item) => item.role)).toEqual(["jar"]);
   });
 
+  it("透视下一关接着观察副本，光的种类只藏住方盒以外的学生物体", async () => {
+    const test = await harness({
+      withCompositionTemplate: true,
+      withStructureTemplates: true,
+      withRoomTemplates: true,
+    });
+    await test.browser.bootstrap();
+    const face = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "perspective-01-face",
+    });
+    expect(face.status).toBe(200);
+    expect(face.body["practiceSource"]).toBe("preset");
+    const faceId = String(face.body["attemptId"]);
+    await writeFile(join(test.dataDir, "attempts", faceId, "exercise.blend"), "方盒正对");
+
+    const corner = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "perspective-02-corner",
+    });
+    expect(corner.status).toBe(200);
+    expect(corner.body["practiceSource"]).toBe("previous-lesson");
+    const cornerId = String(corner.body["attemptId"]);
+    expect(cornerId).not.toBe(faceId);
+    expect(await readFile(join(test.dataDir, "attempts", faceId, "exercise.blend"), "utf8")).toBe(
+      "方盒正对",
+    );
+    expect(
+      await readFile(join(test.dataDir, "attempts", cornerId, "exercise.blend"), "utf8"),
+    ).toBe("方盒正对");
+
+    const kinds = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "light-04-kinds",
+    });
+    expect(kinds.status).toBe(200);
+    expect(kinds.body["practiceSource"]).toBe("preset");
+    const kindsId = String(kinds.body["attemptId"]);
+    const isolate = JSON.parse(
+      await readFile(join(test.dataDir, "attempts", kindsId, "setup.json"), "utf8"),
+    ) as { isolate: string[] };
+    expect(isolate.isolate).toEqual(["subject-cube"]);
+  });
+
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {
     const test = await harness();
     const { exercisePath } = await openConnectedExercise(test);

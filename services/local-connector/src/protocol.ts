@@ -144,8 +144,8 @@ export interface AttemptView {
   templateVersion: typeof TEMPLATE_VERSION;
   /** 请求里给的关卡 ID；省略时不下发。 */
   lessonId?: string;
-  /** 这份副本属于哪个单元。三份副本的 `templateId` 都是 `light`，靠它区分。 */
-  unit?: "light" | "studio" | "composition";
+  /** 这份副本属于哪个单元。三份老副本的 `templateId` 都是 `light`，靠它区分。 */
+  unit?: "light" | "studio" | "composition" | "perspective" | "material";
   practiceSource?: "preset" | "composition" | "previous-lesson";
   state: AttemptState;
   initialSnapshot: Snapshot | null;

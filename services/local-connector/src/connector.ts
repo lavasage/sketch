@@ -125,10 +125,28 @@ const structureRoomTemplate = "studio-room-structure";
 const structureChain: Record<string, string> = {
   "structure-02-jar": "structure-01-lamp-frame",
   "structure-03-book": "structure-02-jar",
+  "structure-04-bull": "structure-03-book",
 };
+const perspectiveChain: Record<string, string> = {
+  "perspective-02-corner": "perspective-01-face",
+  "perspective-03-pitch": "perspective-02-corner",
+  "perspective-04-ortho": "perspective-03-pitch",
+};
+const lessonCarry: Record<string, string> = {
+  ...structureChain,
+  ...perspectiveChain,
+  "material-01-value": "structure-03-book",
+};
+/** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
+const forksComposition = new Set([
+  "structure-01-lamp-frame",
+  "perspective-01-face",
+  "light-04-kinds",
+  "material-01-value",
+]);
 const studioRoomSample = "p048-composition-sample";
 
-type UnitName = "light" | "studio" | "composition";
+type UnitName = "light" | "studio" | "composition" | "perspective" | "material";
 
 /**
  * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
@@ -142,7 +160,7 @@ type UnitName = "light" | "studio" | "composition";
  */
 const lessonTemplates: Record<
   string,
-  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[] } }
+  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[]; isolate?: string[] } }
 > = {
   // 结构单元：第 2、3 关接着上一关的副本练，别每次从空台面重来。
 
@@ -202,6 +220,48 @@ const lessonTemplates: Record<
     unit: "studio",
     slot: "structure-03-book",
     setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
+  },
+  "structure-04-bull": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-04-bull",
+    setup: { objects: [] },
+  },
+  "perspective-01-face": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-01-face",
+    setup: { objects: [] },
+  },
+  "perspective-02-corner": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-02-corner",
+    setup: { objects: [] },
+  },
+  "perspective-03-pitch": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-03-pitch",
+    setup: { objects: [] },
+  },
+  "perspective-04-ortho": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-04-ortho",
+    setup: { objects: [] },
+  },
+  "light-04-kinds": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-04-kinds",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "material-01-value": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-01-value",
+    setup: { objects: [], isolate: ["jar"] },
   },
 };
 
@@ -1876,18 +1936,26 @@ export class Connector {
 
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
-    const carryLesson = lesson.lessonId === null ? undefined : structureChain[lesson.lessonId];
+    const carryLesson = lesson.lessonId === null ? undefined : lessonCarry[lesson.lessonId];
     const carryAttempt = carryLesson === undefined ? null : this.attemptForSlot(carryLesson);
     const carryPath =
       carryAttempt !== null && existsSync(carryAttempt.exercisePath)
         ? carryAttempt.exercisePath
         : null;
     const compositionStart =
-      lesson.lessonId === "structure-01-lamp-frame" && carryPath === null
+      lesson.lessonId !== null &&
+      forksComposition.has(lesson.lessonId) &&
+      carryPath === null
         ? this.compositionSeed()
         : null;
     const sourcePath = carryPath ?? compositionStart?.path ?? null;
-    const practiceSource = lesson.lessonId?.startsWith("structure-")
+    const tracksSource =
+      lesson.lessonId !== null &&
+      (lesson.lessonId.startsWith("structure-") ||
+        lesson.lessonId.startsWith("perspective-") ||
+        lesson.lessonId === "light-04-kinds" ||
+        lesson.lessonId === "material-01-value");
+    const practiceSource = tracksSource
       ? carryPath !== null
         ? "previous-lesson"
         : compositionStart

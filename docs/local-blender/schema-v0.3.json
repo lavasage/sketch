@@ -87,6 +87,26 @@
           "maxItems": 3,
           "items": [{ "type": "number" }, { "type": "number" }, { "const": 0 }]
         },
+        "lights": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "energy", "color", "size"],
+            "properties": {
+              "type": { "enum": ["POINT", "SUN", "SPOT", "AREA"] },
+              "energy": { "type": "number" },
+              "color": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": { "type": "number" }
+              },
+              "size": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "viewport": { "enum": ["PERSP", "ORTHO", "CAMERA"] },
         "outside": {
           "type": "array",
           "items": {
@@ -193,6 +213,32 @@
             },
             "smooth": {
               "type": "boolean"
+            }
+          }
+        },
+        "material": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "roughness", "metallic", "transmission"],
+          "properties": {
+            "value": { "type": "number" },
+            "roughness": { "type": "number" },
+            "metallic": { "type": "number" },
+            "transmission": { "type": "number" }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": { "type": "number" }
             }
           }
         }
