@@ -94,8 +94,8 @@ describe("结构三关步骤卡", () => {
       ],
     };
     const whole = scorePractice(lamp, bare, undefined, []);
-    expect(whole.terms.some((term) => term.id === "parented")).toBe(false);
-    expect(whole.passed).toBe(true);
+    expect(whole.terms.find((term) => term.id === "parented")?.hit).toBe(0);
+    expect(whole.passed).toBe(false);
     const step = scorePractice(lamp, bare, undefined, [], undefined, "assemble");
     expect(step.terms.find((term) => term.id === "parented")?.hit).toBe(0);
     expect(step.passed).toBe(false);

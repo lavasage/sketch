@@ -210,19 +210,14 @@
           {
             "id": "parented",
             "kind": "atLeast",
-            "quantity": "pair.parented",
-            "of": ["lamp-rod", "lamp-base"],
+            "quantity": "object.parent",
+            "object": "lamp-rod",
+            "parent": "lamp-base",
             "min": 1,
-            "zero": 1,
-            "weight": 1,
-            "stepOnly": true,
-            "merged": {
-              "minFootprint": 0.1,
-              "maxFootprint": 0.2,
-              "minHeight": 0.18,
-              "maxHeight": 0.28
-            },
-            "label": "底座和灯杆已组成一个整体"
+            "zero": 0.5,
+            "weight": 0.15,
+            "hard": true,
+            "label": "灯杆是底座的子级"
           }
         ],
         "passScore": 0.75,
@@ -297,10 +292,10 @@
             "quantity": "mesh.smooth",
             "object": "jar",
             "min": 1,
-            "zero": 1,
-            "weight": 1,
-            "stepOnly": true,
-            "label": "已经平滑着色"
+            "zero": 0.5,
+            "weight": 0.15,
+            "hard": true,
+            "label": "陶罐已平滑着色"
           }
         ],
         "passScore": 0.75,
