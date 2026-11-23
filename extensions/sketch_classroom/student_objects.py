@@ -29,21 +29,12 @@ NAME_HINTS = (
     ("圆锥", "cone"),
     ("cone", "cone"),
 )
-# 房间里的方盒不能来抢学生的立方体。
-ROOM_NAME_PARTS = ("静物台", "衬布", "灯座", "地面", "墙", "木底座", "台座")
-
-
 def primitive_from_name(name):
     lowered = str(name).casefold()
     for hint, primitive in NAME_HINTS:
         if hint.casefold() in lowered:
             return primitive
     return None
-
-
-def is_room_fixture(name):
-    text = str(name)
-    return any(part in text for part in ROOM_NAME_PARTS)
 
 
 def template_objects(scene):
@@ -53,12 +44,34 @@ def template_objects(scene):
     return {obj for obj in members.values() if obj is not None}
 
 
+def named_primitive(name):
+    """Blender 中文界面的默认名，以及 Cube.001 这种带序号的名字。"""
+    base = re.sub(r"\.\d+$", "", name).strip().lower()
+    named = {
+        "cube": "cube",
+        "立方体": "cube",
+        "uv sphere": "uv_sphere",
+        "uv球体": "uv_sphere",
+        "球体": "uv_sphere",
+        "cylinder": "cylinder",
+        "圆柱": "cylinder",
+        "圆柱体": "cylinder",
+        "cone": "cone",
+        "圆锥": "cone",
+        "圆锥体": "cone",
+    }
+    return named.get(base)
+
+
 def primitive_type(obj):
     from .still_life import ASSETS, ASSET_ATTR
 
     asset_id = obj.get(ASSET_ATTR)
     if isinstance(asset_id, str) and asset_id in ASSETS:
         return asset_id
+    by_name = named_primitive(obj.name)
+    if by_name is not None:
+        return by_name
     mesh = obj.data
     signature = PRIMITIVE_TOPOLOGY.get(len(mesh.vertices))
     if signature is not None:
@@ -77,13 +90,17 @@ def object_dimensions(obj, scale):
     ]
 
 
+def is_room_fixture(obj):
+    """灯座、桌面、衬布这些建场时就有角色，不能来抢学生新加的立方体。"""
+    role = obj.get(ROLE_ATTR)
+    return isinstance(role, str) and not role.startswith("subject-")
+
+
 def added_objects(scene, included, excluded):
     from .mesh_analysis import mesh_readback
 
     candidates = {
-        obj: primitive_type(obj)
-        for obj in included
-        if not is_room_fixture(obj.name)
+        obj: primitive_type(obj) for obj in included if not is_room_fixture(obj)
     }
     bindings = scene.get(BINDINGS_ATTR, {})
     requirements = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
@@ -143,10 +160,12 @@ def added_objects(scene, included, excluded):
     result = []
     for obj, primitive in candidates.items():
         location, rotation, scale = obj.matrix_world.decompose()
+        parent = obj.parent
         result.append({
             "name": obj.name,
             "primitive": primitive,
             "role": assigned.get(obj),
+            "parent": assigned.get(parent) if parent is not None else None,
             "location": [round(float(value), 9) for value in location],
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],

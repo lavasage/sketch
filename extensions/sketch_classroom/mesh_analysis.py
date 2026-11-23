@@ -93,4 +93,6 @@ def mesh_readback(obj, scale):
         "faceCount": len(mesh.polygons),
         "profile": radial_profile(scaled_vertices, (edge.vertices for edge in mesh.edges)),
         "bevelled": bool(modifier or has_chamfer(mesh)),
+        # 右键「平滑着色」会把每个面的 use_smooth 打开。有一个面还是平的，就不算收尾完成。
+        "smooth": bool(mesh.polygons) and all(polygon.use_smooth for polygon in mesh.polygons),
     }

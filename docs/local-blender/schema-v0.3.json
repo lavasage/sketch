@@ -142,6 +142,10 @@
           "type": ["string", "null"],
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
+        "parent": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
         "location": {
           "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3"
         },
@@ -185,6 +189,9 @@
               }
             },
             "bevelled": {
+              "type": "boolean"
+            },
+            "smooth": {
               "type": "boolean"
             }
           }

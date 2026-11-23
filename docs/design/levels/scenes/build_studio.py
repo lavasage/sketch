@@ -310,7 +310,7 @@ def _vertical_gradient(material, top_rgba):
     """背景板的竖向渐变：物体空间 z 越低越暗，纸面感来自这道弱渐变而不是贴图。"""
     nodes = material.node_tree.nodes
     links = material.node_tree.links
-    bsdf = nodes["Principled BSDF"]
+    bsdf = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     coords = nodes.new("ShaderNodeTexCoord")
     split = nodes.new("ShaderNodeSeparateXYZ")
     ramp = nodes.new("ShaderNodeValToRGB")

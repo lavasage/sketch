@@ -109,10 +109,10 @@ def cloth_mesh():
             hem = s ** 2 * (0.018 * math.sin(13 * phase + 0.6) + 0.007 * fine)
             z = max(-TABLE_HEIGHT + 0.008, -drop * s + hem + wrinkle)
             vertices.append((x + normal.x * offset, y + normal.y * offset, z))
-    # 台面不用一整张 288 边的大面。大面三角化后会拱进方体，看起来像黑三角。
+    # 台面不要用一整张 288 边的大面。中心点连到布边，每张都贴在 z=0 上。
+    center = len(vertices)
     vertices.append((0.0, 0.0, 0.0))
-    center = len(vertices) - 1
-    faces = [(i, (i + 1) % ring_size, center) for i in range(ring_size)]
+    faces = [(center, index, (index + 1) % ring_size) for index in range(ring_size)]
     for row in range(rings):
         for i in range(ring_size):
             a = row * ring_size + i
@@ -120,6 +120,16 @@ def cloth_mesh():
             faces.append((b, a, a + ring_size, b + ring_size))
     mesh = bpy.data.meshes.new("整张垂褶衬布")
     mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    import bmesh
+    grid = bmesh.new()
+    grid.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(grid, faces=grid.faces)
+    for face in grid.faces:
+        if len(face.verts) == 3 and face.normal.z < 0:
+            face.normal_flip()
+    grid.to_mesh(mesh)
+    grid.free()
     mesh.update()
     return mesh
 
@@ -141,8 +151,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     wood = principled("旧木台座", neutral(WOOD, 0.48), 0.79)
     fabric = principled("深灰衬布", neutral(FABRIC, 0.70), 0.92)
     for material in (wall, floor, wood, fabric):
-        surface = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-        material.diffuse_color = surface.inputs["Base Color"].default_value
+        bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+        material.diffuse_color = bsdf.inputs["Base Color"].default_value
     nodes = fabric.node_tree.nodes
     surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     surface.inputs["Sheen Weight"].default_value = 0.12
@@ -162,11 +172,13 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     box(scene, "table-base", "静物台木底座", (TABLE_WIDTH - 0.14, TABLE_DEPTH - 0.13, pedestal_height),
         (0, 0, -TABLE_HEIGHT + pedestal_height / 2), wood)
     cloth = link(scene, cloth_mesh(), "垂褶衬布", "drape", fabric, smooth=True)
-    cloth.data.polygons[0].use_smooth = False
+    for polygon in cloth.data.polygons:
+        if len(polygon.vertices) == 3 and abs(cloth.data.vertices[polygon.vertices[0]].co.z) < 1e-6:
+            polygon.use_smooth = False
     thickness = cloth.modifiers.new("布边厚度", "SOLIDIFY")
     thickness.thickness = 0.0015
-    # 只往台面下面加厚，避免布面拱进放在 z=0 上的方体。
-    thickness.offset = -1.0
+    # 厚度只往台面下长，方体底面落在 z=0 时不会吃进布里。
+    thickness.offset = -1
 
     for role, name, position, energy, size, color in [
         ("key-light", "主光", (-1.85, -2.0, 1.60), 265, 0.58, (1.0, 1.0, 1.0)),
