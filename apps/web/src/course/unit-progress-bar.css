@@ -1,153 +1,141 @@
-/* 顶部进度条：当前单元标签 + 8 个状态小方块；悬停浮出全部单元卡片，不改变版面尺寸。 */
+/*
+ * 顶部进度条：一行铅笔笔迹。
+ * 当前单元始终展开；鼠标移到进度条上（或键盘聚焦），其余单元的标题顺着笔画依次舒展开。
+ * 状态只用笔触区分：已学深色实线带勾、正在学蓝色加粗、未学浅灰细线、建设中断续笔画、未开放极淡。
+ */
 
 .slide-stage .unit-progress {
-  position: relative;
-  z-index: 5;
   grid-row: 1;
   grid-column: 1;
   display: flex;
   align-items: center;
   justify-self: center;
-  gap: 28px;
   height: 100%;
 }
-
-.unit-progress-current {
+.unit-progress ol {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0;
-  padding: 8px 18px 8px 16px;
-  border-bottom: 2px solid var(--blue-pencil);
-  color: var(--pencil-8b);
-}
-.unit-progress-current .unit-progress-index {
-  color: var(--blue-pencil);
-  font: 700 16px / 1 var(--font-display);
-  font-variant-numeric: tabular-nums;
-}
-.unit-progress-current strong {
-  font: 700 20px / 1.2 var(--font-display);
-}
-.unit-progress-current .unit-progress-status {
-  color: var(--blue-pencil);
-  font: 500 13px / 1 var(--font-body);
-}
-.unit-progress-current[data-state="done"] .unit-progress-status {
-  color: var(--vermilion);
-}
-.unit-progress-slide {
-  color: var(--pencil-2b);
-  font: 400 13px / 1 var(--font-note);
-}
-
-.slide-stage .unit-progress-marks {
-  display: flex;
-  gap: 6px;
-  margin: 0;
-  padding: 6px 4px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.unit-progress-mark {
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 30px;
-  height: 26px;
-  border: var(--line) solid var(--pencil-2h);
-  background: var(--paper);
-  color: var(--pencil-2b);
-  font: 600 12px / 1 var(--font-body);
-  font-variant-numeric: tabular-nums;
-}
-.unit-progress-mark[data-state="done"] {
-  border-color: var(--pencil-8b);
-  background: var(--pencil-8b);
-  color: var(--paper);
-}
-.unit-progress-mark[data-state="current"] {
-  border-color: var(--blue-pencil);
-  background: var(--blue-pencil);
-  color: var(--paper);
-}
-.unit-progress-mark[data-state="building"] {
-  border-style: dashed;
-  color: var(--pencil-hb);
-}
-.unit-progress-mark[data-state="locked"] {
-  opacity: 0.45;
-}
-
-.unit-progress-panel {
-  position: absolute;
-  top: calc(100% - 4px);
-  right: 0;
-  width: 640px;
-  box-sizing: border-box;
-  padding: 18px 22px 14px;
-  border: var(--line) solid var(--pencil-2h);
-  background: var(--paper);
-  box-shadow: var(--shadow-paper);
-}
-.unit-progress-panel-title {
-  margin: 0 0 8px;
-  color: var(--pencil-2b);
-  font: 500 14px / 1.4 var(--font-body);
-}
-.unit-progress-panel ol {
-  display: grid;
+  align-items: flex-end;
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.unit-progress-panel li + li {
-  border-top: var(--line) solid var(--paper-shade);
-}
-.unit-progress-row {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto 64px;
+
+.unit-progress-item {
+  position: relative;
+  display: flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 10px 8px;
-  color: var(--pencil-4b);
+  padding: 6px 2px 12px;
+  color: var(--pencil-2b);
   text-decoration: none;
 }
-a.unit-progress-row:hover {
-  background: var(--paper-shade);
-}
-.unit-progress-row .unit-progress-index {
-  color: var(--pencil-hb);
-  font: 700 15px / 1 var(--font-display);
+
+.unit-progress-index {
+  position: relative;
+  font: 400 18px / 1 var(--font-note);
   font-variant-numeric: tabular-nums;
 }
+.unit-progress-tick {
+  position: absolute;
+  top: -10px;
+  right: -9px;
+  color: var(--vermilion);
+  font: 400 13px / 1 var(--font-note);
+  transform: rotate(-8deg);
+}
+
+/* 标题：收起时宽度为 0，展开时顺着笔画舒展，逐个错开一点时间。 */
+.unit-progress-title {
+  display: inline-grid;
+  grid-template-rows: auto auto;
+  overflow: hidden;
+  max-width: 0;
+  margin-left: 0;
+  opacity: 0;
+  white-space: nowrap;
+  transition:
+    max-width 520ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    margin-left 520ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 360ms ease;
+  transition-delay: calc(var(--order) * 45ms);
+}
 .unit-progress-name {
-  font: 600 16px / 1.4 var(--font-display);
-}
-.unit-progress-detail {
-  color: var(--pencil-2b);
-  font: 400 13px / 1.4 var(--font-note);
-}
-.unit-progress-row .unit-progress-status {
-  justify-self: end;
-  font: 500 13px / 1.4 var(--font-body);
-}
-.unit-progress-panel li[data-state="current"] .unit-progress-row {
-  background: var(--paper-shade);
   color: var(--pencil-8b);
+  font: 600 17px / 1.25 var(--font-display);
 }
-.unit-progress-panel li[data-state="current"] .unit-progress-index,
-.unit-progress-panel li[data-state="current"] .unit-progress-status {
+.unit-progress-note {
+  color: var(--pencil-hb);
+  font: 400 12px / 1.4 var(--font-note);
+}
+
+.unit-progress:hover .unit-progress-title,
+.unit-progress:focus-within .unit-progress-title,
+.unit-progress li[data-state="current"] .unit-progress-title {
+  max-width: 11em;
+  margin-left: 8px;
+  opacity: 1;
+}
+
+/* 笔画：跟着条目宽度伸缩，像铅笔在纸上拖出来的一道。 */
+.unit-progress-stroke {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  width: 100%;
+  height: 6px;
+  overflow: visible;
+}
+.unit-progress-stroke path {
+  fill: none;
+  stroke: var(--pencil-2h);
+  stroke-width: 1.4px;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.9;
+}
+
+.unit-progress li[data-state="current"] .unit-progress-item {
   color: var(--blue-pencil);
 }
-.unit-progress-panel li[data-state="done"] .unit-progress-status {
-  color: var(--vermilion);
+.unit-progress li[data-state="current"] .unit-progress-name {
+  color: var(--pencil-8b);
+  font-size: 19px;
 }
-.unit-progress-panel li[data-state="building"] .unit-progress-status,
-.unit-progress-panel li[data-state="upcoming"] .unit-progress-status {
-  color: var(--pencil-hb);
+.unit-progress li[data-state="current"] .unit-progress-note {
+  color: var(--blue-pencil);
 }
-.unit-progress-panel li[data-state="locked"] .unit-progress-row {
-  opacity: 0.5;
+.unit-progress li[data-state="current"] .unit-progress-stroke path {
+  stroke: var(--blue-pencil);
+  stroke-width: 2.6px;
+}
+
+.unit-progress li[data-state="done"] .unit-progress-item {
+  color: var(--pencil-8b);
+}
+.unit-progress li[data-state="done"] .unit-progress-stroke path {
+  stroke: var(--pencil-4b);
+  stroke-width: 1.8px;
+}
+
+.unit-progress li[data-state="building"] .unit-progress-stroke path {
+  stroke: var(--pencil-hb);
+  stroke-dasharray: 3 5;
+}
+
+.unit-progress li[data-state="locked"] .unit-progress-item {
+  opacity: 0.38;
+}
+
+a.unit-progress-item:hover .unit-progress-name {
+  color: var(--blue-pencil);
+}
+a.unit-progress-item:hover .unit-progress-stroke path {
+  stroke: var(--blue-pencil);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unit-progress-title {
+    transition: none;
+  }
 }

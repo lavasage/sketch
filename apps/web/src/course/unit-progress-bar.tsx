@@ -1,4 +1,4 @@
-import { useState } from "react";
+import type { CSSProperties } from "react";
 import { openDoLevels, unitAvailability, units, type Unit } from "./course-data";
 import "./unit-progress-bar.css";
 
@@ -13,18 +13,22 @@ const statusText: Record<UnitState, string> = {
 };
 
 function stateOf(unit: Unit, currentId: string, completed: readonly string[]): UnitState {
-  if (completed.includes(unit.id)) return "done";
   if (unit.id === currentId) return "current";
+  if (completed.includes(unit.id)) return "done";
   const availability = unitAvailability(unit);
   return availability === "open" ? "upcoming" : availability;
 }
 
-const indexOf = (unit: Unit) => String(unit.index + 1).padStart(2, "0");
+/** 每个单元一道略有起伏的铅笔线；同一序号的笔画固定，刷新不跳。 */
+function strokePath(seed: number) {
+  const wobble = (n: number) =>
+    Math.abs((Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453) % 1) * 1.6;
+  return `M0 ${2.4 + wobble(1)} C 30 ${1.6 + wobble(2)}, 64 ${3.4 + wobble(3)}, 100 ${2.2 + wobble(4)}`;
+}
 
 /**
- * 顶部进度条：平时只突出当前单元，其余单元收成一排状态小方块；
- * 鼠标移上去（或点一下）浮出一张卡片，完整列出 1–8 单元、状态与练习进度，点击跳转。
- * 卡片盖在内容上面，不改变版面尺寸。
+ * 顶部进度条：一行铅笔笔迹。当前单元始终展开；鼠标移到进度条上，其余单元的标题顺着笔画依次舒展开。
+ * 全程在顶栏这一行里完成，不弹窗、不改变版面尺寸。
  */
 export function UnitProgressBar({
   unit,
@@ -37,80 +41,63 @@ export function UnitProgressBar({
   completedUnits: readonly string[];
   passedLessons: readonly string[];
 }) {
-  const [open, setOpen] = useState(false);
-  const currentState = completedUnits.includes(unit.id) ? "done" : "current";
-
   return (
-    <nav className="unit-progress" aria-label="课程单元进度" onMouseLeave={() => setOpen(false)}>
-      <p className="unit-progress-current" data-state={currentState}>
-        <span className="unit-progress-index">{indexOf(unit)}</span>
-        <strong>{unit.title}</strong>
-        <span className="unit-progress-status">{statusText[currentState]}</span>
-        <span className="unit-progress-slide">{slideLabel}</span>
-      </p>
-
-      <button
-        type="button"
-        className="unit-progress-marks"
-        aria-expanded={open}
-        aria-label="展开全部单元与进度"
-        onMouseEnter={() => setOpen(true)}
-        onFocus={() => setOpen(true)}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {units.map((item) => (
-          <span
-            key={item.id}
-            className="unit-progress-mark"
-            data-state={stateOf(item, unit.id, completedUnits)}
-            title={`${indexOf(item)} ${item.title} · ${statusText[stateOf(item, unit.id, completedUnits)]}`}
-          >
-            {completedUnits.includes(item.id) ? "✓" : indexOf(item)}
-          </span>
-        ))}
-      </button>
-
-      {open && (
-        <div className="unit-progress-panel" role="dialog" aria-label="全部单元">
-          <p className="unit-progress-panel-title">课程进度</p>
-          <ol>
-            {units.map((item) => {
-              const state = stateOf(item, unit.id, completedUnits);
-              const levels = openDoLevels(item);
-              const passed = levels.filter((id) => passedLessons.includes(id)).length;
-              const detail =
-                item.id === unit.id
-                  ? slideLabel
-                  : levels.length > 0
-                    ? `练习 ${passed}/${levels.length}`
-                    : "";
-              const row = (
-                <>
-                  <span className="unit-progress-index">{indexOf(item)}</span>
-                  <span className="unit-progress-name">{item.title}</span>
-                  <span className="unit-progress-detail">{detail}</span>
-                  <span className="unit-progress-status">{statusText[state]}</span>
-                </>
-              );
-              return (
-                <li
-                  key={item.id}
-                  data-state={state}
-                  aria-current={item.id === unit.id ? "step" : undefined}
+    <nav className="unit-progress" aria-label="课程单元进度">
+      <ol>
+        {units.map((item, order) => {
+          const state = stateOf(item, unit.id, completedUnits);
+          const levels = openDoLevels(item);
+          const passed = levels.filter((id) => passedLessons.includes(id)).length;
+          const note =
+            state === "current"
+              ? `正在学 · ${slideLabel}`
+              : levels.length > 0 && state !== "locked"
+                ? `${statusText[state]} · 练习 ${passed}/${levels.length}`
+                : statusText[state];
+          const body = (
+            <>
+              <span className="unit-progress-index">
+                {String(item.index + 1).padStart(2, "0")}
+                {completedUnits.includes(item.id) && <span className="unit-progress-tick">✓</span>}
+              </span>
+              <span className="unit-progress-title">
+                <span className="unit-progress-name">{item.title}</span>
+                <span className="unit-progress-note">{note}</span>
+              </span>
+              <svg
+                className="unit-progress-stroke"
+                viewBox="0 0 100 6"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <path d={strokePath(order + 1)} />
+              </svg>
+            </>
+          );
+          return (
+            <li
+              key={item.id}
+              data-state={state}
+              style={{ "--order": order } as CSSProperties}
+              aria-current={state === "current" ? "step" : undefined}
+            >
+              {state === "locked" || state === "current" ? (
+                <span className="unit-progress-item" title={`${item.title} · ${statusText[state]}`}>
+                  {body}
+                </span>
+              ) : (
+                <a
+                  className="unit-progress-item"
+                  href={`#/unit/${item.id}`}
+                  title={`${item.title} · ${statusText[state]}`}
                 >
-                  {state === "locked" || item.id === unit.id ? (
-                    <div className="unit-progress-row">{row}</div>
-                  ) : (
-                    <a className="unit-progress-row" href={`#/unit/${item.id}`}>
-                      {row}
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      )}
+                  {body}
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ol>
     </nav>
   );
 }
