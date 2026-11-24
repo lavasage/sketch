@@ -260,3 +260,109 @@ test("网格判分保留陶罐差异位置，尺寸、顶点数和倒角各自�
   near(worst.delta, 0.03);
   assert.equal(evidence.passed, false);
 });
+
+test("灯杆必须是底座的子级，合并不算通过", () => {
+  const current = snapshot();
+  current.added[0].role = "lamp-base";
+  current.added[2].role = "lamp-rod";
+  current.added[2].parent = "lamp-base";
+  assert.equal(read("object.parent", { object: "lamp-rod", parent: "lamp-base" }, current), 1);
+  current.added[2].parent = null;
+  assert.equal(read("object.parent", { object: "lamp-rod", parent: "lamp-base" }, current), 0);
+});
+
+test("公牛图只数没有角色的基本体，外框贴着素材", () => {
+  const current = snapshot();
+  current.added.push({
+    name: "花瓶",
+    role: null,
+    primitive: "asset-vase",
+    location: [0, 0, 0.1],
+    dimensions: [0.12, 0.12, 0.2],
+    rotationDeg: [0, 0, 0],
+  });
+  const block = current.added[0];
+  block.role = null;
+  block.location = [0, 0, 0.1];
+  block.dimensions = [0.12, 0.12, 0.2];
+  assert.equal(read("group.count", { primitives: ["cube", "uv_sphere", "cylinder", "cone"] }, current), 1);
+  near(read("group.fit", { object: "asset-vase" }, current), 0);
+});
+
+test("灯光种类、正交和材质旋钮按快照读数", () => {
+  const current = snapshot();
+  current.lights = { "key-light": { type: "SPOT", energy: 40, color: [1, 0.8, 0.4], size: 0.5 } };
+  current.viewport = "ORTHO";
+  current.added[2].role = "jar";
+  current.added[2].material = { value: 0.2, roughness: 0.8, metallic: 0, transmission: 0 };
+  current.added[2].mesh = {
+    vertexCount: 1,
+    faceCount: 1,
+    bevelled: false,
+    smooth: true,
+    profile: Array(17).fill(0.1),
+  };
+  assert.equal(read("light.type", { light: "key-light" }, current), 2);
+  assert.equal(read("light.energy", { light: "key-light" }, current), 40);
+  near(read("light.warmth", { light: "key-light" }, current), 0.6);
+  assert.equal(read("view.orthographic", {}, current), 1);
+  assert.equal(read("material.value", { object: "jar" }, current), 0.2);
+  assert.equal(read("mesh.smooth", { object: "jar" }, current), 1);
+  assert.equal(read("material.assigned", {}, current), 1);
+  current.lights["辅光"] = { type: "AREA", energy: 20, color: [1, 1, 1], size: 1 };
+  current.lights["fill-light"] = current.lights["辅光"];
+  assert.equal(read("keyFillRatio", { key: "key-light", fill: "fill-light" }, current), 2);
+  current.viewportCardinal = "top";
+  assert.equal(read("view.cardinal", { cardinal: "top" }, current), 1);
+  current.cameras["camera-main"].dof = { enabled: true, focus: "middle", aperture: 2.8 };
+  current.cameraAlignDeg = 3;
+  assert.equal(read("camera.focus", { focus: "middle" }, current), 1);
+  assert.equal(read("camera.dofEnabled", {}, current), 1);
+  assert.equal(read("camera.aperture", {}, current), 2.8);
+  assert.equal(read("camera.align", {}, current), 3);
+  assert.equal(read("camera.aspect", {}, current), 1);
+});
+
+test("无 scene 配置的第三批关卡判分不抛 groundPlaneZ，公牛图优先使用真实 bounds", () => {
+  const current = snapshot();
+  current.added.push({
+    name: "花瓶",
+    role: null,
+    primitive: "asset-vase",
+    location: [0, 0, 0],
+    dimensions: [0.12, 0.12, 0.25],
+    bounds: { min: [-0.06, -0.06, 0], max: [0.06, 0.06, 0.25] },
+    rotationDeg: [0, 0, 0],
+  });
+  const block = current.added[0];
+  block.role = null;
+  block.location = [0, 0, 0.125];
+  block.dimensions = [0.12, 0.12, 0.25];
+  block.bounds = { min: [-0.06, -0.06, 0], max: [0.06, 0.06, 0.25] };
+  near(read("group.fit", { object: "asset-vase" }, current), 0);
+
+  current.added[2].role = "jar";
+  current.added[2].material = { value: 0.2, roughness: 0.8, metallic: 0, transmission: 0 };
+  const levelWithoutScene = {
+    id: "material-01-value",
+    scoring: {
+      passScore: 1,
+      hardFloor: 1,
+      stars: [{ stars: 1, minScore: 1, title: "调深了" }],
+      terms: [
+        {
+          id: "value",
+          kind: "atLeast",
+          quantity: "material.value",
+          object: "jar",
+          max: 0.35,
+          zero: 0.8,
+          weight: 1,
+        },
+      ],
+    },
+  };
+  const result = scoreLevel(levelWithoutScene, current);
+  assert.equal(result.passed, true);
+  assert.equal(result.score, 1);
+});

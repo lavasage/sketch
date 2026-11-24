@@ -17,7 +17,7 @@ import shutil
 import sys
 import zipfile
 
-SKIP_DIRS = {"tools", "__pycache__"}
+SKIP_DIRS = {"tools", "__pycache__", "dist"}
 SKIP_SUFFIX = {".pyc", ".pyo"}
 # 仓库里的 .gitignore 只对开发树有意义，别塞进学生要装的 ZIP。
 SKIP_FILES = {".gitignore"}

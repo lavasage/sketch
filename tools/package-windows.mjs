@@ -232,14 +232,16 @@ const README = `# Sketch 课堂（离线包）
 见 **教师验收步骤.md** 的五种情况。
 `;
 
-const TEACHER_STEPS = `# 教师验收步骤（一页）
+function teacherSteps(addonVersion) {
+  const versionLabel = addonVersion ? `v${addonVersion}` : "当前版本";
+  return `# 教师验收步骤（一页）
 
 记录环境：Windows 版本 ______ ｜ 浏览器 ______ ｜ Blender ______ ｜ 连接器端口 ______
 
 | 步骤 | 怎么做 | 应该看到 | 用时 |
 | --- | --- | --- | --- |
 | 1 | 双击「启动课堂.cmd」 | 浏览器打开课堂页，黑窗口里打印地址与「支持指令」一行 | ______ |
-| 2 | Blender 装插件 ZIP 并启用 | 侧栏 \`N → 课堂\` 首行显示 \`插件 v0.2.6 · 会话 xxxx\` | ______ |
+| 2 | Blender 装插件 ZIP 并启用 | 侧栏 \`N → 课堂\` 首行显示 \`插件 ${versionLabel} · 会话 xxxx\` | ______ |
 | 3 | 网页点「启动并连接 Blender」 | Blender 自己打开并接上，不用填码；网页显示窗口短号与当前文件名 | ______ |
 | 3b | 关掉网页再打开一个桌面 Blender，在那扇里点「课堂 → 接入此窗口」 | 显示「已接入此窗口」；若另一扇还在用，会先问「确认换到本窗口？」 | ______ |
 | 4 | 点「打开练习」，绕静物走三个位置各拍一张 | 网页 0/3 → 3/3；三张按顺序进入「比」 | ______ |
@@ -266,6 +268,7 @@ const TEACHER_STEPS = `# 教师验收步骤（一页）
 它不只查端口有没有人听，还会用课堂自己的接口认门：能建会话、能读状态，且版本与指令对得上，才算「本课堂」，
 这时只开浏览器。认出是旧版课堂、或端口被别的程序占用时，它会明说是哪一种并停下，**不会动正在运行的服务**。
 `;
+}
 
 async function main() {
   if (!existsSync(webDir)) throw new Error(`找不到网页构建产物：${webDir}`);
@@ -279,7 +282,7 @@ async function main() {
   await copyTree(
     join(repoRoot, "services", "local-connector", "src"),
     join(packageDir, "app", "connector"),
-    (name) => !SKIP.has(name),
+    (name) => !SKIP.has(name) && !name.endsWith(".test.ts"),
   );
   await copyTree(webDir, join(packageDir, "app", "web"));
   await copyTree(
@@ -341,7 +344,11 @@ async function main() {
   // 带 BOM：PowerShell 5.1 靠它认出这是 UTF-8，否则中文提示与路径会按 ANSI 解码。
   await writeFile(join(packageDir, "tools", "launch.ps1"), `\uFEFF${launchScript()}`, "utf8");
   await writeFile(join(packageDir, "说明.md"), README, "utf8");
-  await writeFile(join(packageDir, "教师验收步骤.md"), TEACHER_STEPS, "utf8");
+  await writeFile(
+    join(packageDir, "教师验收步骤.md"),
+    teacherSteps(downloads?.version ?? null),
+    "utf8",
+  );
 
   const files = await walk(packageDir);
   const manifest = {

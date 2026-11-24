@@ -22,6 +22,8 @@ export type ExerciseStep = {
   goal: string;
   /** 快捷键与菜单路径，写给零基础学生。 */
   keys: string;
+  /** 这一步要交给判分。没标的步骤只是操作说明，检查时看整关。 */
+  scored?: boolean;
 };
 
 export type ExercisePlan = {
@@ -81,24 +83,43 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "modeling-steps",
     title: "认一认台上的东西",
     goal: "点选台上的每件物体，在大纲里认出它的名字；再从前、侧、顶三个方向各看一眼。",
-    status: "blueprint",
+    status: "live",
     steps: [
       {
         id: "select",
         title: "点选每件物体",
         goal: "依次点选台上的方体、球、圆柱、圆锥，看大纲里亮起的是哪一项。",
         keys: "鼠标左键点选；大纲在右上角",
+        scored: true,
       },
-      { id: "front", title: "前视图", goal: "从正前方看整组静物。", keys: "小键盘 1" },
-      { id: "side", title: "侧视图", goal: "从右侧看，比较哪件物体在前。", keys: "小键盘 3" },
+      {
+        id: "front",
+        title: "前视图",
+        goal: "从正前方看整组静物。",
+        keys: "小键盘 1",
+        scored: true,
+      },
+      {
+        id: "side",
+        title: "侧视图",
+        goal: "从右侧看，比较哪件物体在前。",
+        keys: "小键盘 3",
+        scored: true,
+      },
       {
         id: "top",
         title: "顶视图",
         goal: "从上往下看，找出各件物体在台面上的位置。",
         keys: "小键盘 7",
+        scored: true,
       },
     ],
-    needs: ["ledger.selection"],
+    terms: [
+      { id: "front", label: "正前方" },
+      { id: "side", label: "右侧" },
+      { id: "top", label: "上方" },
+    ],
+    needs: [],
     sample: `${levels}studio-view-front.jpg`,
   },
 
@@ -141,7 +162,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "modeling-steps",
     title: "摆一个方盒",
     goal: "添加一个立方体，按参数缩放成木箱的比例，放到台面上。",
-    status: "blueprint",
+    status: "live",
     steps: [
       {
         id: "add",
@@ -160,40 +181,40 @@ export const exercisePlans: ExercisePlan[] = [
     sample: `${refs}per-03-web.jpg`,
   },
   {
-    lessonId: "perspective-01-one-point",
+    lessonId: "perspective-01-face",
     unit: "perspective",
     kind: "perspective",
     title: "一点透视",
     goal: "转动方盒，让它的正面正对相机。看沿纵深伸出去的那组边，是不是朝同一个点收拢。",
-    status: "blueprint",
+    status: "live",
     predict: {
       prompt: "正面正对相机时，你猜画面里有几组边在收拢？",
       options: ["一组", "两组", "三组"],
     },
     terms: [{ id: "face", label: "正面与相机的夹角小于 5°" }],
-    needs: ["snapshot.edges"],
+    needs: [],
     sample: `${refs}per-01-web.jpg`,
   },
   {
-    lessonId: "perspective-02-two-point",
+    lessonId: "perspective-02-corner",
     unit: "perspective",
     kind: "perspective",
     title: "两点透视",
     goal: "把方盒转到能看见两个侧面，找出两组水平边各自收拢的方向。",
-    status: "blueprint",
+    status: "live",
     terms: [{ id: "face", label: "正面与相机的夹角在 30°～60°" }],
-    needs: ["snapshot.edges"],
+    needs: [],
     sample: `${refs}per-02-web.jpg`,
   },
   {
-    lessonId: "perspective-03-three-point",
+    lessonId: "perspective-03-pitch",
     unit: "perspective",
     kind: "perspective",
     title: "三点透视",
     goal: "方盒不动，把相机抬高或压低，看竖直的边是不是也开始收拢。",
-    status: "blueprint",
+    status: "live",
     terms: [{ id: "pitch", label: "相机俯仰大于 15°" }],
-    needs: ["snapshot.edges"],
+    needs: [],
     sample: `${refs}per-03-web.jpg`,
   },
   {
@@ -202,7 +223,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "reflect",
     title: "正交对照",
     goal: "切到正交视图，看平行的边还收不收拢，写下和透视视图的区别。",
-    status: "blueprint",
+    status: "live",
     reflect: {
       prompt: "切到正交视图后，原来收拢的边变成了什么样？",
       template: "在透视视图里，____ 朝 ____ 收拢；切到正交视图后，它们 ____。",
@@ -280,23 +301,23 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "annotate",
     title: "三大面",
     goal: "主光放到侧面，在你的画面上点出亮面、灰面、暗面和投影。",
-    status: "blueprint",
+    status: "live",
     marks: [
       { label: "亮面", kind: "point" },
       { label: "灰面", kind: "point" },
       { label: "暗面", kind: "point" },
       { label: "投影", kind: "rect" },
     ],
-    needs: ["answer.marks"],
+    needs: [],
     sample: `${refs}lgt-04.png`,
   },
   {
-    lessonId: "light-05-light-types",
+    lessonId: "light-04-kinds",
     unit: "light",
-    kind: "param-compare",
+    kind: "setup-adjust",
     title: "光的种类",
-    goal: "灯的位置不变，依次换成点光、聚光、面光，对照投影的软硬和形状。",
-    status: "blueprint",
+    goal: "读出这盏灯的种类、强度和大小。点光、日光、聚光、面光都能认。",
+    status: "live",
     compare: { param: "灯光种类", before: "点光", after: "面光" },
     predict: {
       prompt: "从点光换成面光，你猜投影的边缘会怎样？",
@@ -311,7 +332,7 @@ export const exercisePlans: ExercisePlan[] = [
       { id: "type", label: "灯光种类按要求切换" },
       { id: "size", label: "光源大小在范围内" },
     ],
-    needs: ["snapshot.lights", "image.pairs"],
+    needs: [],
     sample: `${refs}lgt-13.png`,
   },
   {
@@ -320,7 +341,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "preset-match",
     title: "模拟真实光源",
     goal: "选一种真实光源，按参考照片调灯光的种类、方向、高度、强度和色温，做到相同的明暗关系。",
-    status: "blueprint",
+    status: "live",
     presets: [
       { id: "window", label: "窗光", description: "侧面来的大片柔光，明暗过渡平缓" },
       { id: "overcast", label: "阴天天光", description: "从上方均匀照下，几乎没有硬投影" },
@@ -335,7 +356,7 @@ export const exercisePlans: ExercisePlan[] = [
       { id: "direction", label: "方向与高度" },
       { id: "energy", label: "强度与色温" },
     ],
-    needs: ["snapshot.lights", "command.applyLightPreset"],
+    needs: [],
     sample: `${refs}lgt-08.png`,
   },
   {
@@ -344,7 +365,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "强度与对比",
     goal: "只改主光和辅光的强度比，对照柔和与强烈两种明暗。",
-    status: "blueprint",
+    status: "live",
     intents: [
       {
         group: "对比",
@@ -357,7 +378,7 @@ export const exercisePlans: ExercisePlan[] = [
     ],
     compare: { param: "主辅光强度比", before: "约 2 : 1", after: "约 10 : 1" },
     terms: [{ id: "ratio", label: "主辅光强度比达到所选意图" }],
-    needs: ["snapshot.lights", "image.pairs"],
+    needs: [],
     sample: `${refs}lgt-10.png`,
   },
 
@@ -367,11 +388,11 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "material",
     kind: "param-compare",
     title: "深浅",
-    goal: "复制一个陶罐，只把其中一个的基础色调深，对照同一束光下的明暗层次。",
-    status: "blueprint",
+    goal: "把陶罐的基础色调深。这一关先看读数，复制对照件的目标值以后再收紧。",
+    status: "live",
     compare: { param: "基础色明度", before: "浅", after: "深" },
     terms: [{ id: "value", label: "只改了基础色明度" }],
-    needs: ["snapshot.materials", "command.duplicateObject", "image.pairs"],
+    needs: [],
     sample: `${levels}still-life-value.jpg`,
   },
   {
@@ -380,14 +401,14 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "粗糙与光滑",
     goal: "只改粗糙度，对照高光的大小和边缘软硬。",
-    status: "blueprint",
+    status: "live",
     compare: { param: "粗糙度", before: "0.15（光滑）", after: "0.75（粗糙）" },
     predict: {
       prompt: "把粗糙度调高，你猜高光会怎样？",
       options: ["变大、边缘变软", "变小、边缘变锐", "没有变化"],
     },
     terms: [{ id: "roughness", label: "只改了粗糙度" }],
-    needs: ["snapshot.materials", "image.pairs"],
+    needs: [],
     sample: `${refs}lgt-09.png`,
   },
   {
@@ -396,10 +417,10 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "金属",
     goal: "把一件物体改成金属，看暗部里出现的环境倒影。",
-    status: "blueprint",
+    status: "live",
     compare: { param: "金属度", before: "0（非金属）", after: "1（金属）" },
     terms: [{ id: "metallic", label: "只改了金属度" }],
-    needs: ["snapshot.materials", "image.pairs"],
+    needs: [],
     sample: `${refs}lgt-11.png`,
   },
   {
@@ -408,10 +429,10 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "玻璃",
     goal: "给杯子设透射，看它的轮廓和透出的背景。",
-    status: "blueprint",
+    status: "live",
     compare: { param: "透射", before: "0（不透明）", after: "1（透明）" },
     terms: [{ id: "transmission", label: "透射在范围内" }],
-    needs: ["snapshot.materials", "image.pairs"],
+    needs: [],
     sample: `${levels}still-life-finish.jpg`,
   },
   {
@@ -420,14 +441,14 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "reflect",
     title: "给静物配材质",
     goal: "按参考照片，给台上三件静物分别配石膏、陶、金属或玻璃。",
-    status: "blueprint",
+    status: "live",
     terms: [{ id: "assigned", label: "三件静物都配了材质" }],
     reflect: {
       prompt: "你怎样从明暗看出它是什么材质？",
       template: "____ 的高光 ____、暗部 ____，所以我配了 ____。",
       selfCheck: ["我说了是哪件静物", "我说了高光或暗部的样子", "我说了配的材质"],
     },
-    needs: ["snapshot.materials"],
+    needs: [],
     sample: `${levels}still-life-finish.jpg`,
   },
 
@@ -438,7 +459,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "modeling-steps",
     title: "摆三层",
     goal: "按参数在台面上放前、中、后三件静物。",
-    status: "blueprint",
+    status: "live",
     steps: [
       {
         id: "front",
@@ -459,7 +480,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "setup-adjust",
     title: "遮挡",
     goal: "只横移前景物体，按你选的关系做出分离、相切或重叠。",
-    status: "blueprint",
+    status: "live",
     intents: [
       {
         group: "关系",
@@ -481,7 +502,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "近实远虚",
     goal: "打开景深，对焦到中景，再对照对焦到前景时的画面。",
-    status: "blueprint",
+    status: "live",
     compare: { param: "对焦物体", before: "前景", after: "中景" },
     terms: [{ id: "focus", label: "对焦物体与光圈在范围内" }],
     needs: ["snapshot.dof", "image.pairs"],
@@ -493,7 +514,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "annotate",
     title: "标出三层",
     goal: "在自己的画面上标出前、中、后，再写一句哪一处边线让你读出了前后。",
-    status: "blueprint",
+    status: "live",
     marks: [
       { label: "前", kind: "rect" },
       { label: "中", kind: "rect" },
@@ -506,6 +527,30 @@ export const exercisePlans: ExercisePlan[] = [
     },
     needs: ["answer.marks"],
     sample: `${refs}spc-01-web.jpg`,
+  },
+  {
+    lessonId: "space-05-finish",
+    unit: "space",
+    kind: "setup-adjust",
+    title: "交成图",
+    goal: "把相机对齐你现在的视角，再按所选画幅改成横幅 16:9 或竖幅 9:16。正式出图用 F12，自己保存图片和工程。",
+    status: "live",
+    intents: [
+      {
+        group: "画幅",
+        prompt: "这张成图用哪种画幅？",
+        options: [
+          { id: "landscape", label: "横幅 16:9", description: "宽比高，约 16:9" },
+          { id: "portrait", label: "竖幅 9:16", description: "高比宽，约 9:16" },
+        ],
+      },
+    ],
+    terms: [
+      { id: "aspect", label: "画幅比例" },
+      { id: "aligned", label: "相机对齐当前视角" },
+    ],
+    needs: [],
+    sample: `${levels}still-life-finish.jpg`,
   },
 ];
 

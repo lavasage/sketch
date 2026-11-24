@@ -8,6 +8,7 @@ import type {
   ImageMark,
 } from "./contracts";
 import type { ExercisePlan } from "./plan";
+import { capabilityLabels, missingCapabilities } from "./backend";
 import "./exercise-page.css";
 
 export const kindLabels: Record<ExerciseKind, string> = {
@@ -158,24 +159,74 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
 
-  // 作业图异步：渲染中就轮询一次，换成正式图或预览图。
+  // 切关重置并从连接器恢复已有练习和作业，刷新页面不丢成绩与画面。
   useEffect(() => {
-    if (!result || result.image.state !== "rendering") return;
     let active = true;
-    const side = result.side;
-    void backend.refreshImage(result.homeworkId).then((next) => {
-      if (side) setPair((current) => ({ ...current, [side]: next }));
-      if (active) setImage(next);
+    setAttempt(undefined);
+    setResult(undefined);
+    setImage(undefined);
+    setPair({});
+    setError("");
+    setSaved("");
+    setStepIndex(0);
+    if (!backend.restore) return;
+    void backend.restore(plan.lessonId).then((restored) => {
+      if (!active || !restored) return;
+      if (restored.attempt) setAttempt(restored.attempt);
+      if (restored.result) {
+        setResult(restored.result);
+        setImage(restored.result.image);
+      }
+      if (restored.pair) setPair(restored.pair);
     });
     return () => {
       active = false;
+    };
+  }, [backend, plan.lessonId]);
+
+  // 作业图异步：渲染中持续轮询，直到出正式图或预览图（最多 30 秒）。
+  useEffect(() => {
+    if (!result || result.image.state !== "rendering") return;
+    let active = true;
+    let timer: number | undefined;
+    let tries = 0;
+    const side = result.side;
+    const poll = () => {
+      void backend.refreshImage(result.homeworkId).then((next) => {
+        if (!active) return;
+        if (side) setPair((current) => ({ ...current, [side]: next }));
+        setImage(next);
+        tries += 1;
+        if (next.state === "rendering" && tries < 25) {
+          timer = window.setTimeout(poll, 1200);
+        }
+      });
+    };
+    poll();
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [backend, result]);
 
   const intentGroups = plan.intents ?? [];
   const intentsReady = intentGroups.every((group) => intents[group.group]);
   const step = plan.steps?.[stepIndex];
+  const scoredSteps = plan.steps?.some((item) => item.scored) ?? false;
   const nextMark = plan.marks?.[marks.length];
+  const missing = missingCapabilities(plan);
+
+  useEffect(() => {
+    if (plan.kind !== "annotate") return;
+    try {
+      const raw = window.localStorage.getItem(`sketch.marks.${plan.unit}:${plan.lessonId}:marks`);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { marks?: ImageMark[] };
+      if (Array.isArray(saved.marks)) setMarks(saved.marks);
+    } catch {
+      // 读不到上次的标记时，学生可以重新标。
+    }
+  }, [plan.kind, plan.lessonId, plan.unit]);
 
   async function run(label: string, task: () => Promise<void>) {
     setPending(label);
@@ -197,19 +248,21 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const check = (side?: "before" | "after") =>
     run("checking", async () => {
       if (!attempt) return;
-      const intentId = intentGroups.map((group) => intents[group.group] ?? "");
+      const chosen = intentGroups.map((group) => intents[group.group] ?? "");
+      const intentId = matching && preset ? preset : chosen;
       const next = await backend.check({
         attemptId: attempt.attemptId,
         lessonId: plan.lessonId,
-        ...(intentGroups.length === 1 ? { intentId: intentId[0] } : {}),
-        ...(intentGroups.length > 1 ? { intentId } : {}),
-        ...(step ? { stepId: step.id } : {}),
+        ...(matching && preset ? { intentId: preset } : {}),
+        ...(!matching && intentGroups.length === 1 ? { intentId: intentId[0] } : {}),
+        ...(!matching && intentGroups.length > 1 ? { intentId } : {}),
+        ...(step?.scored ? { stepId: step.id } : {}),
         ...(side ? { side } : {}),
       });
       setResult(side ? { ...next, side } : next);
       setImage(next.image);
       if (side) setPair((current) => ({ ...current, [side]: next.image }));
-      if (step && next.score?.passed && plan.steps && stepIndex < plan.steps.length - 1)
+      if (step?.scored && next.score?.passed && plan.steps && stepIndex < plan.steps.length - 1)
         setStepIndex(stepIndex + 1);
     });
 
@@ -387,10 +440,18 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
             {plan.steps.map((item, index) => (
               <li
                 key={item.id}
-                data-state={index < stepIndex ? "done" : index === stepIndex ? "current" : "locked"}
+                data-state={
+                  scoredSteps
+                    ? index < stepIndex
+                      ? "done"
+                      : index === stepIndex
+                        ? "current"
+                        : "locked"
+                    : "current"
+                }
               >
                 <strong>{item.title}</strong>
-                {index === stepIndex && (
+                {(!scoredSteps || index === stepIndex) && (
                   <>
                     <span>{item.goal}</span>
                     <small>{item.keys}</small>
@@ -458,7 +519,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                   title={!intentsReady ? "先选一个意图" : undefined}
                   onClick={() => void check()}
                 >
-                  {pending === "checking" ? "正在检查……" : step ? "检查这一步" : "检查"}
+                  {pending === "checking" ? "正在检查……" : step?.scored ? "检查这一步" : "检查"}
                 </button>
               )}
               {plan.marks && marks.length === plan.marks.length && (
@@ -475,7 +536,15 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           )}
         </div>
 
+        {result?.names && result.names.length > 0 && (
+          <p className="ex-note">大纲里应能对上：{result.names.join("、")}</p>
+        )}
+
         <TermResults result={result} />
+
+        {missing.length > 0 && (
+          <p className="ex-note">待接入：{missing.map((id) => capabilityLabels[id]).join("、")}</p>
+        )}
 
         {plan.reflect && (
           <fieldset className="ex-block ex-reflect">

@@ -915,19 +915,10 @@ export function LiveShadowLevel({
         setGrade(saved.grade);
         setSubmissionId(saved.submissionId);
         onSaved(saved.grade.stars);
-        setNotice("已恢复上次保存的课堂练习。");
-        return;
-      }
-      setSubmissionId(undefined);
-      setGrade(undefined);
-      if (restart) setExplanation("");
-      const selection = state.extension.selection;
-      if (
-        current.state === "connected" &&
-        (!selection || selection.document?.exerciseOpen === true)
-      ) {
-        setNotice("已恢复个人练习。切到 Blender 后继续操作。");
-        return;
+      } else {
+        setSubmissionId(undefined);
+        setGrade(undefined);
+        if (restart) setExplanation("");
       }
       const result = await runClassroomCommand(current.attemptId, "open_exercise");
       if (!result?.snapshot) throw new Error("Blender 未返回练习状态。请重新打开练习。");
@@ -936,7 +927,11 @@ export function LiveShadowLevel({
         initialSnapshot: current.initialSnapshot ?? result.snapshot,
         state: "connected",
       });
-      setNotice("个人练习已打开。点击「定位主光」，再切到 Blender。");
+      setNotice(
+        current.submissionId
+          ? "已恢复上次保存的课堂练习，Blender 窗口已切到前面。"
+          : "个人练习已打开，Blender 窗口已切到前面。点击「定位主光」继续。",
+      );
     });
   }
 

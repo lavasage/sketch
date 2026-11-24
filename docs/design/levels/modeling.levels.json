@@ -206,6 +206,18 @@
             "zero": 0.04,
             "weight": 0.15,
             "label": "杆 Ø3×20 厘米"
+          },
+          {
+            "id": "parented",
+            "kind": "atLeast",
+            "quantity": "object.parent",
+            "object": "lamp-rod",
+            "parent": "lamp-base",
+            "min": 1,
+            "zero": 0.5,
+            "weight": 0.15,
+            "hard": true,
+            "label": "灯杆是底座的子级"
           }
         ],
         "passScore": 0.75,
@@ -218,6 +230,23 @@
           }
         ]
       },
+      "steps": [
+        {
+          "id": "frame",
+          "title": "骨架",
+          "goal": "底座和灯杆尺寸对上，杆底接实并落在座心。",
+          "terms": ["contact", "axis", "proportion", "base-dimensions", "rod-dimensions"],
+          "hint": "在 N 面板里直接填尺寸和位置。底座 14×14×3 厘米，杆 Ø3×20 厘米，杆中心 z 0.13。"
+        },
+        {
+          "id": "assemble",
+          "title": "收尾 · 设为父子级",
+          "goal": "让底座和灯杆能一起移动。",
+          "terms": ["parented"],
+          "hint": "先选灯杆，再加选底座，Ctrl+P，底座当父级。灯杆的 parent 必须是 lamp-base。合并成一个网格后两个角色没了，这一步不算通过。",
+          "done": "台灯可以整组搬走了。"
+        }
+      ],
       "imageOnly": ["穿插：判分读不到有符号距离，穿进底座时只提示接缝错开，需顶视／侧视图证"],
       "note": "尺寸与容差来自 structure-calibration-terms.json。距离类反馈用米，页面显示乘 100 为厘米。"
     },
@@ -256,6 +285,17 @@
             "zero": 0.02,
             "weight": 0.3,
             "label": "最大外径与总高"
+          },
+          {
+            "id": "smooth",
+            "kind": "atLeast",
+            "quantity": "mesh.smooth",
+            "object": "jar",
+            "min": 1,
+            "zero": 0.5,
+            "weight": 0.15,
+            "hard": true,
+            "label": "陶罐已平滑着色"
           }
         ],
         "passScore": 0.75,
@@ -268,6 +308,22 @@
           }
         ]
       },
+      "steps": [
+        {
+          "id": "form",
+          "title": "罐形",
+          "goal": "环切、缩放做出罐肚和收口，尺寸接近参考罐。",
+          "terms": ["profile", "dimensions"]
+        },
+        {
+          "id": "smooth",
+          "title": "收尾 · 平滑着色",
+          "goal": "去掉棱面折痕，后面的材质高光才连续。",
+          "terms": ["smooth"],
+          "hint": "选中陶罐，右键，选「平滑着色」。有一个面还是平的就不算完成。",
+          "done": "罐身没有一条条棱面了。"
+        }
+      ],
       "imageOnly": [
         "口腔凹入与口沿内插深度读不到，需 three-quarter 视角图；外形合格的实心罐要显示「口腔尚待查看」"
       ],
@@ -320,6 +376,45 @@
         "mesh.bevelled 判不出倒在哪条边：错边倒角不得给出「书脊正确」，需 side 视角图；封面阶差同样靠图证"
       ],
       "note": "尺寸与容差来自 structure-calibration-terms.json。距离类反馈用米，页面显示乘 100 为厘米。"
+    },
+    {
+      "id": "structure-04-bull",
+      "courseUnit": "structure",
+      "index": 4,
+      "title": "公牛图",
+      "goal": "选一件台上的静物，用不超过三个基本体概括它的外框。",
+      "mode": "hands-on",
+      "skills": ["object.add"],
+      "scoring": {
+        "terms": [
+          {
+            "id": "count",
+            "kind": "atLeast",
+            "quantity": "group.count",
+            "primitives": ["cube", "uv_sphere", "cylinder", "cone"],
+            "min": 1,
+            "max": 3,
+            "zero": 4,
+            "weight": 0.4,
+            "hard": true,
+            "label": "用 1 到 3 个基本体"
+          },
+          {
+            "id": "fit",
+            "kind": "atLeast",
+            "quantity": "group.fit",
+            "object": "asset-vase",
+            "max": 0.02,
+            "zero": 0.08,
+            "weight": 0.6,
+            "label": "外框接近所选静物"
+          }
+        ],
+        "passScore": 0.75,
+        "hardFloor": 0.6,
+        "stars": [{ "stars": 1, "minScore": 0.75, "title": "概括出来了" }]
+      },
+      "note": "新加的、还没有角色的基本体才算概括。台上已经有角色的台灯、陶罐、书和构图方盒不计数。外框和快照里第一件 asset- 静物比。学生写的那一句由网页收，不在这里判。"
     }
   ]
 }

@@ -1,16 +1,39 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { courseTitle } from "./course-data";
+import { clearReconnect, rememberReconnect } from "./resume-page";
 
 const topbarRoot = "/blender-lessons/topbar";
 
 type TopbarConnectionState = "checking" | "connected" | "disconnected";
 
+type StatusPayload = {
+  connected?: boolean;
+  extension?: {
+    state?: string;
+    connected?: boolean;
+    target?: { online?: boolean } | null;
+    selection?: { state?: string } | null;
+  };
+};
+
+/** 和准备页「插件在线 / 正在使用」同一口径：选定窗口在线，或老插件整窗在线。 */
+export function blenderConnected(data: StatusPayload | undefined): boolean {
+  const extension = data?.extension;
+  if (!extension) return Boolean(data?.connected);
+  if (extension.selection?.state === "selected_online") return true;
+  if (extension.target?.online) return true;
+  if (!extension.selection && extension.state === "online") return true;
+  return Boolean(extension.connected);
+}
+
 /**
  * 顶栏轻量连接探测：读取本机连接器状态，只用于展示「已连接／未连接」小点，
  * 失败静默降级为未连接，绝不阻断页面渲染或弹出报错。
+ * 人就在这一页上完成配对，所以要定时再看，不能只在打开页面时看一次。
  */
 function useTopbarConnection(): TopbarConnectionState {
   const [state, setState] = useState<TopbarConnectionState>("checking");
+  const previous = useRef<TopbarConnectionState>("checking");
 
   useEffect(() => {
     let active = true;
@@ -22,26 +45,28 @@ function useTopbarConnection(): TopbarConnectionState {
           credentials: "same-origin",
           signal: AbortSignal.timeout(2500),
         });
-        if (!response.ok) {
-          if (active) setState("disconnected");
-          return;
+        const next = response.ok && blenderConnected((await response.json()) as StatusPayload)
+          ? "connected"
+          : "disconnected";
+        if (previous.current === "connected" && next === "disconnected") {
+          rememberReconnect(window.location.hash);
         }
-        const data = (await response.json()) as {
-          extension?: { connected?: boolean; selectedWindow?: unknown };
-          connected?: boolean;
-        };
-        const connected = Boolean(data.extension?.connected ?? data.connected);
-        if (active) setState(connected ? "connected" : "disconnected");
+        previous.current = next;
+        if (active) setState(next);
       } catch {
+        if (previous.current === "connected") rememberReconnect(window.location.hash);
+        previous.current = "disconnected";
         if (active) setState("disconnected");
       }
     }
 
     void probe();
+    const timer = window.setInterval(() => void probe(), 3000);
     const onFocus = () => void probe();
     window.addEventListener("focus", onFocus);
     return () => {
       active = false;
+      window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, []);
@@ -76,7 +101,12 @@ function BackArrowIcon() {
  */
 function StudioLink() {
   return (
-    <a className="topbar-action-link topbar-studio" href="#/" aria-label="返回素描工作室">
+    <a
+      className="topbar-action-link topbar-studio"
+      href="#/"
+      aria-label="返回素描工作室"
+      onClick={() => clearReconnect()}
+    >
       <BackArrowIcon />
       <img src={`${topbarRoot}/studio.png`} alt="" aria-hidden="true" width={24} height={24} />
       <span className="topbar-action-label">画室</span>

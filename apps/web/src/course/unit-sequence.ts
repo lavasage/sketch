@@ -62,8 +62,12 @@ const liveDoUnits = new Set(["studio", "composition", "structure", "light"]);
 
 /** 没有正式练习组件的单元：按练习规划逐页列出计划练习。 */
 export function plannedDoLessons(unit: Unit): string[] {
+  const live = plansForUnit(unit.id as UnitId)
+    .filter((plan) => plan.status === "live")
+    .map((plan) => plan.lessonId);
+  if (unit.id === "light" || unit.id === "studio") return live;
   if (liveDoUnits.has(unit.id)) return [];
-  return plansForUnit(unit.id as UnitId).map((plan) => plan.lessonId);
+  return live;
 }
 
 function stepsOf(unit: Unit) {

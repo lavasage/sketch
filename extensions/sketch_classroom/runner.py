@@ -117,36 +117,120 @@ def run_command(command):
         return Outcome(False, code="execution_failed", message=str(exc))
 
 
+def _show_rendered_view():
+    """打开练习后视口用渲染着色，学生看到的就是要交的画面。没有界面时跳过。"""
+    context = bpy.context
+    windows = getattr(context.window_manager, "windows", None)
+    if not windows:
+        return
+    for window in windows:
+        screen = window.screen
+        if screen is None:
+            continue
+        for area in screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            shading = area.spaces.active.shading
+            try:
+                shading.type = "RENDERED"
+                shading.use_scene_lights = True
+                shading.use_scene_world = True
+            except Exception:
+                continue
+
+
+def _raise_host_window():
+    """把正在执行指令的这扇 Blender 拉到前面。网页点「打开练习」时学生不用自己去找窗口。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        pid = os.getpid()
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value == pid:
+                found.append(hwnd)
+            return True
+
+        user32.EnumWindows(visit, 0)
+        if not found:
+            return
+        hwnd = found[0]
+        user32.ShowWindow(hwnd, 9)
+        foreground = user32.GetForegroundWindow()
+        window_thread = user32.GetWindowThreadProcessId(hwnd, None)
+        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
+        attached = False
+        if foreground_thread and window_thread and foreground_thread != window_thread:
+            attached = bool(user32.AttachThreadInput(foreground_thread, window_thread, True))
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        if attached:
+            user32.AttachThreadInput(foreground_thread, window_thread, False)
+    except Exception:
+        traceback.print_exc()
+
+
 def _open_exercise(command):
+    _raise_host_window()
     target = command.get("exercisePath")
     if not isinstance(target, str) or not target:
         return Outcome(False, code="invalid_request", message="打开指令缺少练习路径。")
     current = bpy.data.filepath
     if not roles.same_path(current, target):
         if current and bpy.data.is_dirty:
-            return Outcome(
-                False,
-                code="unsaved_changes",
-                message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
-            )
+            if roles.template_identity() is not None:
+                # 当前已经是课堂练习副本时，自动先保存再切下一关，不阻断正常跨关接续。
+                try:
+                    bpy.ops.wm.save_mainfile()
+                except RuntimeError:
+                    return Outcome(
+                        False,
+                        code="unsaved_changes",
+                        message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
+                    )
+            else:
+                return Outcome(
+                    False,
+                    code="unsaved_changes",
+                    message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
+                )
         bpy.ops.wm.open_mainfile(filepath=target)
     # 结构单元第 2、3 关从上关副本接续：角色表随练习附一份 setup.json，读到就换上。
     setup_file = os.path.join(os.path.dirname(target), "setup.json")
     if os.path.isfile(setup_file):
         with open(setup_file, encoding="utf-8") as handle:
             bpy.context.scene["sketch_setup"] = handle.read()
+        from .student_objects import apply_isolate
+
+        apply_isolate(bpy.context.scene)
     goal_ghost.clear()
-    if command.get("lessonId"):
-        roles.activate_composition_lesson(command["lessonId"])
+    lesson_id = command.get("lessonId")
+    if lesson_id in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):
+        roles.activate_composition_lesson(lesson_id)
     source = command.get("compositionSource")
     carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
     goal_ghost.show_volume(bpy.context.scene)
+    _show_rendered_view()
     if carried or roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
-    if carried:
+    snapshot = _as_snapshot(command)
+    # 开练初始化写入了角色表、守卫和视口设置，保存一次让文件保持干净，切下一关不会误报未保存。
+    try:
         bpy.ops.wm.save_mainfile()
-    return Outcome(True, {"snapshot": _as_snapshot(command)})
+    except RuntimeError:
+        pass
+    return Outcome(True, {"snapshot": snapshot})
 
 
 def _capture_view(command):

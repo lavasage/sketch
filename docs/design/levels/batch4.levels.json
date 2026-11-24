@@ -1,0 +1,222 @@
+{
+  "version": "0.3",
+  "task": "SKETCH-P0-58/52",
+  "about": "第四批：空间单元和走进画室认一认。网页按 lessonId 开练。",
+  "levels": [
+    {
+      "id": "space-01-layers",
+      "title": "摆三层",
+      "scoring": {
+        "terms": [
+          {
+            "id": "order",
+            "kind": "atLeast",
+            "quantity": "depth.order",
+            "of": ["front", "middle", "back"],
+            "camera": "camera-main",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "label": "前、中、后由近到远"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "三层摆开了" }]
+      },
+      "note": "角色 front、middle、back 按基本体绑到学生新加的方体、球、圆柱。从结构第 3 关另存。"
+    },
+    {
+      "id": "space-02-overlap",
+      "title": "遮挡",
+      "intents": [
+        {
+          "id": "relation",
+          "options": [
+            { "id": "apart", "overrides": { "overlap": { "max": 0.02, "min": 0 } } },
+            { "id": "touch", "overrides": { "overlap": { "min": 0.02, "max": 0.12 } } },
+            { "id": "overlap", "overrides": { "overlap": { "min": 0.2 } } }
+          ]
+        }
+      ],
+      "scoring": {
+        "terms": [
+          {
+            "id": "overlap",
+            "kind": "atLeast",
+            "quantity": "frame.overlap",
+            "of": ["front", "middle"],
+            "camera": "camera-main",
+            "max": 0.02,
+            "min": 0,
+            "zero": 0.3,
+            "weight": 1,
+            "label": "前景挡住中景的比例"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "关系对了" }]
+      },
+      "note": "检查带意图 apart、touch、overlap。数值是前景在画面上盖住中景的比例。"
+    },
+    {
+      "id": "space-03-depth-of-field",
+      "title": "近实远虚",
+      "scoring": {
+        "terms": [
+          {
+            "id": "focus",
+            "kind": "atLeast",
+            "quantity": "camera.focus",
+            "camera": "camera-main",
+            "focus": "middle",
+            "min": 1,
+            "zero": 1,
+            "weight": 0.5,
+            "label": "对焦在中景"
+          },
+          {
+            "id": "enabled",
+            "kind": "atLeast",
+            "quantity": "camera.dofEnabled",
+            "camera": "camera-main",
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "景深已打开"
+          },
+          {
+            "id": "aperture",
+            "kind": "atLeast",
+            "quantity": "camera.aperture",
+            "camera": "camera-main",
+            "min": 1.2,
+            "max": 8,
+            "zero": 8,
+            "weight": 0.25,
+            "label": "光圈在 1.2 到 8"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "中景是实的" }]
+      },
+      "note": "读相机景深：是否开启、对焦物体的角色、光圈 f 值。对焦物体没有角色时用物体名字。"
+    },
+    {
+      "id": "space-04-mark-layers",
+      "title": "标出三层",
+      "scoring": {
+        "terms": [
+          {
+            "id": "order",
+            "kind": "atLeast",
+            "quantity": "depth.order",
+            "of": ["front", "middle", "back"],
+            "camera": "camera-main",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "label": "前中后仍按远近排着"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "层次还在" }]
+      },
+      "note": "图上标层和那一句由网页收。"
+    },
+    {
+      "id": "space-05-finish",
+      "title": "交成图",
+      "intents": [
+        {
+          "id": "frame",
+          "options": [
+            { "id": "landscape", "overrides": { "aspect": { "target": 1.7778, "tol": 0.05 } } },
+            { "id": "portrait", "overrides": { "aspect": { "target": 0.5625, "tol": 0.04 } } }
+          ]
+        }
+      ],
+      "scoring": {
+        "terms": [
+          {
+            "id": "aspect",
+            "kind": "band",
+            "quantity": "camera.aspect",
+            "camera": "camera-main",
+            "target": 1.7778,
+            "tol": 0.05,
+            "zero": 0.4,
+            "weight": 0.5,
+            "label": "画幅比例"
+          },
+          {
+            "id": "aligned",
+            "kind": "atLeast",
+            "quantity": "camera.align",
+            "max": 8,
+            "zero": 30,
+            "weight": 0.5,
+            "label": "相机对齐当前视角"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "可以出图了" }]
+      },
+      "note": "画幅意图 landscape 是 16:9，portrait 是 9:16。camera.align 是相机和当前视口差多少度，对齐之后应小于 8。手动 F12 由学生自己渲染，这里不另判文件。"
+    },
+    {
+      "id": "studio-02-identify",
+      "title": "认一认台上的东西",
+      "steps": [
+        { "id": "front", "terms": ["front"] },
+        { "id": "side", "terms": ["side"] },
+        { "id": "top", "terms": ["top"] }
+      ],
+      "scoring": {
+        "terms": [
+          {
+            "id": "front",
+            "kind": "atLeast",
+            "quantity": "view.cardinal",
+            "cardinal": "front",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "stepOnly": true,
+            "label": "正前方"
+          },
+          {
+            "id": "side",
+            "kind": "atLeast",
+            "quantity": "view.cardinal",
+            "cardinal": "side",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "stepOnly": true,
+            "label": "右侧"
+          },
+          {
+            "id": "top",
+            "kind": "atLeast",
+            "quantity": "view.cardinal",
+            "cardinal": "top",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "stepOnly": true,
+            "label": "上方"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "看过了" }]
+      },
+      "note": "点选认名字由网页看大纲。前、侧、顶按当前视口朝向判，检查时带 stepId：front、side、top。侧视图认的是从右往左看。"
+    }
+  ]
+}

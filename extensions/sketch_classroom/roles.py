@@ -158,6 +158,20 @@ def _camera_intrinsics():
             "lens": round(float(camera.data.lens), 6),
             "sensorWidth": round(float(camera.data.sensor_width), 6),
             "aspect": round(width / height, 6),
+            "dof": {
+                "enabled": bool(camera.data.dof.use_dof),
+                "focus": (
+                    camera.data.dof.focus_object.get("sketch_role")
+                    if camera.data.dof.focus_object is not None
+                    and isinstance(camera.data.dof.focus_object.get("sketch_role"), str)
+                    else (
+                        camera.data.dof.focus_object.name
+                        if camera.data.dof.focus_object is not None
+                        else None
+                    )
+                ),
+                "aperture": round(float(camera.data.dof.aperture_fstop), 3),
+            },
         }
     }
 
@@ -209,11 +223,73 @@ def snapshot(session_id, attempt_id):
                 item["tableLocation"] = [
                     round(item["location"][axis] - origin[axis], 9) for axis in range(3)
                 ]
+                if "bounds" in item:
+                    item["tableBounds"] = {
+                        "min": [round(item["bounds"]["min"][axis] - origin[axis], 6) for axis in range(3)],
+                        "max": [round(item["bounds"]["max"][axis] - origin[axis], 6) for axis in range(3)],
+                    }
             result["outside"] = [
                 {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
                 for obj in outside
             ]
+    lights = {}
+    for obj in scene.objects:
+        if obj.type != "LIGHT" or obj.data is None:
+            continue
+        role = obj.get(ROLE_ATTR)
+        key = role if isinstance(role, str) and role else obj.name
+        color = obj.data.color
+        lights[key] = {
+            "type": str(obj.data.type),
+            "energy": round(float(obj.data.energy), 4),
+            "color": [round(float(color[channel]), 4) for channel in range(3)],
+            "size": round(float(getattr(obj.data, "shadow_soft_size", getattr(obj.data, "size", 0.0))), 4),
+            "location": _vec(obj.matrix_world.translation),
+        }
+    if "key-light" in lights and "fill-light" not in lights:
+        extras = [name for name in lights if name != "key-light"]
+        if len(extras) == 1:
+            lights["fill-light"] = dict(lights[extras[0]])
+    if lights:
+        result["lights"] = lights
+    try:
+        view = capture_view_state()
+    except Exception:
+        view = None
+    if view is not None:
+        result["viewport"] = view["view"]["viewPerspective"]
+        result["viewportRotation"] = view["view"]["viewRotation"]
+        result["viewportCardinal"] = _view_cardinal(view["view"]["viewRotation"])
+        camera = scene.camera
+        if camera is not None and camera.type == "CAMERA":
+            result["cameraAlignDeg"] = _align_degrees(camera, view["view"]["viewRotation"])
     return result
+
+
+def _view_cardinal(rotation):
+    """视口朝向是否接近前、右、顶。小键盘 1、3、7。"""
+    from mathutils import Quaternion, Vector
+
+    quat = Quaternion(tuple(rotation))
+    forward = quat @ Vector((0.0, 0.0, -1.0))
+    dominant = max(range(3), key=lambda axis: abs(forward[axis]))
+    if dominant == 2 and forward.z < -0.85:
+        return "top"
+    if dominant == 1 and forward.y < -0.85:
+        return "front"
+    if dominant == 0 and forward.x > 0.85:
+        return "side"
+    return "other"
+
+
+def _align_degrees(camera, rotation):
+    """相机相对当前视口偏了多少度。对齐当前视角之后应接近 0。"""
+    import math
+    from mathutils import Quaternion
+
+    view = Quaternion(tuple(rotation))
+    dot = min(1.0, abs(float(camera.matrix_world.to_quaternion().dot(view))))
+    return round(math.degrees(2 * math.acos(dot)), 3)
 
 
 def same_path(left, right):

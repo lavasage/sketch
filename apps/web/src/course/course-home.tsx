@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { courseTitle, nextUnit, openDoLevels, unitAvailability, units } from "./course-data";
+import { courseTitle, findUnit, nextUnit, openDoLevels, unitAvailability, units } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
+import { readResume, resumeHash, takeReconnect } from "./resume-page";
 import { StillLife } from "./still-life";
 import { CourseTopbarHome } from "./topbar";
 import "./course-page.css";
@@ -22,7 +23,15 @@ export function CourseHome() {
   const passedLessons = progress?.passedLessons ?? [];
   const stageIndex = progress?.stageIndex ?? -1;
   const resume = nextUnit(completed);
-  const hasProgress = completed.length > 0;
+  const saved = readResume();
+  const savedUnit = saved ? findUnit(saved.unitId) : undefined;
+  const hasProgress = completed.length > 0 || Boolean(saved);
+
+  useEffect(() => {
+    const back = takeReconnect();
+    if (!back || window.location.hash === back) return;
+    window.location.hash = back;
+  }, []);
 
   useEffect(() => {
     document.title = `${courseTitle} · 课程主页`;
@@ -37,11 +46,14 @@ export function CourseHome() {
           <h1 id="course-title">学素描，顺手学会 Blender</h1>
           <StillLife stageIndex={stageIndex} />
           <div className="course-actions">
-            {resume && (
-              <a className="course-primary" href={`#/unit/${resume.id}`}>
+            {(saved || resume) && (
+              <a
+                className="course-primary"
+                href={saved ? resumeHash(saved) : `#/unit/${resume?.id}`}
+              >
                 {hasProgress ? "继续上次" : "走进画室"}
-                {resume.title !== "走进画室" && (
-                  <span className="course-primary-name">{resume.title}</span>
+                {(savedUnit ?? resume) && (savedUnit ?? resume)?.title !== "走进画室" && (
+                  <span className="course-primary-name">{(savedUnit ?? resume)?.title}</span>
                 )}
               </a>
             )}

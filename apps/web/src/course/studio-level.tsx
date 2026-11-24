@@ -128,8 +128,24 @@ const lessonOrder = [
   "studio-01-walk-around",
 ];
 
+function levelReveal(
+  level: LevelConfig,
+): { work: string; image: string; caption: string } | undefined {
+  const reveal = level["reveal"];
+  if (!reveal || typeof reveal !== "object") return undefined;
+  const record = reveal as { work?: unknown; image?: unknown; caption?: unknown };
+  if (typeof record.work !== "string" || typeof record.image !== "string") return undefined;
+  return {
+    work: record.work,
+    image: record.image,
+    caption: typeof record.caption === "string" ? record.caption : "",
+  };
+}
+
 function feedbackFor(level: LevelConfig, score: number): string {
-  const tiers = [...level.feedback].sort((a, b) => b.minScore - a.minScore);
+  const list = Array.isArray(level.feedback) ? level.feedback : [];
+  if (list.length === 0) return "";
+  const tiers = [...list].sort((a, b) => b.minScore - a.minScore);
   return tiers.find((tier) => score >= tier.minScore)?.text ?? tiers.at(-1)?.text ?? "";
 }
 
@@ -676,6 +692,11 @@ export function StudioLevel({
   const issue = block ?? gate;
   /** 步骤检查归档的作业在本机有「回执 → 步骤」说明；没有的（整组检查）不显示。 */
   const stepTitles = stepHomeworkTitles(level.id);
+  const reward =
+    (unit.id === "studio" || unit.id === "composition") &&
+    (state.grade?.passed || state.homework?.some((item) => item.passed && !item.stepId))
+      ? levelReveal(level)
+      : undefined;
 
   return (
     <section
@@ -876,6 +897,13 @@ export function StudioLevel({
           />
         )}
 
+        {reward && (
+            <section className="studio-reward" aria-label="过关">
+              <h3>过关 · {reward.work}</h3>
+              <img src={`/blender-lessons/${reward.image}`} alt={reward.work} />
+              {reward.caption && <p>{reward.caption}</p>}
+            </section>
+          )}
         {state.grade && !guided && (
           <div className="studio-grade" role="status">
             <p className="studio-grade-score">命中度 {Math.round(state.grade.score * 100)}%</p>

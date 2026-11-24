@@ -4,7 +4,13 @@
  * - `createLiveBackend`：真机。已有协议能直接对上的方法在这里实现；其余标「待接入」，
  *   由开发按 `BackendCapability` 逐项补齐后把能力加进 `LIVE_CAPABILITIES`。
  */
-import { requestLocal } from "../blender-classroom-live";
+import { archiveHomework, listHomework, requestLocal } from "../blender-classroom-live";
+import { scoreLevel } from "../course/score-reference.js";
+import { imageStateOf, imageUrlOf } from "../homework-image";
+import batch3 from "../../../../docs/design/levels/batch3.levels.json";
+import batch4 from "../../../../docs/design/levels/batch4.levels.json";
+import { vanishingOverlay } from "./vanishing-lines";
+import { objectNames } from "./scene-names";
 import type {
   AnswerPayload,
   AttemptRef,
@@ -14,11 +20,24 @@ import type {
   ExerciseBackend,
   ExerciseImage,
   OverlayLine,
+  RestoredExercise,
 } from "./contracts";
 import { findPlan, type ExercisePlan } from "./plan";
 
-/** 真机后端目前已具备的新能力。开发接入一项就加一项，蓝图页的「待接入」会随之消失。 */
-export const LIVE_CAPABILITIES: ReadonlySet<BackendCapability> = new Set<BackendCapability>([]);
+/**
+ * 真机后端目前已具备的新能力。开发接入一项就加一项，练习页的「待接入」会随之消失。
+ * 棱、灯光、材质、景深、基本体个数都从 read_scene 快照判分；
+ * 图上标记存在本机；前后两张对照图由同一次练习的两次检查留在页面上。
+ */
+export const LIVE_CAPABILITIES: ReadonlySet<BackendCapability> = new Set<BackendCapability>([
+  "snapshot.edges",
+  "snapshot.lights",
+  "snapshot.materials",
+  "snapshot.dof",
+  "snapshot.primitives",
+  "answer.marks",
+  "image.pairs",
+]);
 
 /** 这一页在真机上还缺哪些能力。 */
 export function missingCapabilities(plan: ExercisePlan): BackendCapability[] {
@@ -139,6 +158,33 @@ export function createMockBackend(): ExerciseBackend {
   };
 }
 
+async function waitForCommand(
+  attemptId: string,
+  commandId: string,
+): Promise<{ snapshot?: unknown }> {
+  const deadline = Date.now() + 20_000;
+  let receipt = await requestLocal<{
+    state: string;
+    error?: { message?: string };
+    result?: { snapshot?: unknown };
+  }>(`/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`);
+  while (receipt.state === "queued" || receipt.state === "running") {
+    if (Date.now() >= deadline) throw new Error("仍在等待 Blender。请查看 Blender 窗口后重试。");
+    await wait(400);
+    receipt = await requestLocal(
+      `/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`,
+    );
+  }
+  if (receipt.state !== "succeeded") throw new Error(receipt.error?.message ?? "Blender 执行失败。");
+  return receipt.result ?? {};
+}
+
+async function waitForSnapshot(attemptId: string, commandId: string): Promise<unknown> {
+  const result = await waitForCommand(attemptId, commandId);
+  if (!result.snapshot) throw new Error("回执里没有场景快照。");
+  return result.snapshot;
+}
+
 // ---------- 真机后端 ----------
 
 class PendingCapability extends Error {
@@ -147,36 +193,235 @@ class PendingCapability extends Error {
   }
 }
 
+type ScorableLevel = {
+  id: string;
+  scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
+  steps?: Array<{ id: string }>;
+};
+
+function lessonLevel(lessonId: string): ScorableLevel | undefined {
+  const levels = [...batch3.levels, ...batch4.levels] as ScorableLevel[];
+  const found = levels.find((item) => item.id === lessonId);
+  if (!found) return undefined;
+  return found.scene ? found : { ...found, scene: { groundPlaneZ: 0, objects: {} } };
+}
+
 /**
- * 真机后端。已实现：打开练习（按 lessonId）、保存作答。
- * 待接入：检查（各类练习的读场景与判分仍由现有页面 studio-level、blender-classroom 承担，
- * 迁移到这里时按 CheckRequest/CheckResult 返回），以及 BackendCapability 里的新能力。
+ * 真机后端。打开练习、读场景、按第三批和第四批关卡判分、归档作业、保存作答。
  */
 export function createLiveBackend(): ExerciseBackend {
+  const overlays = new Map<string, ExerciseImage["overlay"]>();
+  const lessons = new Map<string, string>();
   return {
     mode: "live",
     capabilities: LIVE_CAPABILITIES,
     async open(lessonId: string): Promise<AttemptRef> {
       await requestLocal("/browser/session", {});
-      const attempt = await requestLocal<{ attemptId: string; source?: string }>("/attempts", {
+      const attempt = await requestLocal<{
+        attemptId: string;
+        practiceSource?: string;
+        source?: string;
+      }>("/attempts", {
         requestId: crypto.randomUUID(),
         templateId: "light",
         lessonId,
       });
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
+        type: "open_exercise",
+        commandId,
+        lessonId,
+      });
+      await waitForCommand(attempt.attemptId, commandId);
+      const fromStudent =
+        attempt.practiceSource === "composition" ||
+        attempt.practiceSource === "previous-lesson" ||
+        attempt.source === "student-work";
       return {
         attemptId: attempt.attemptId,
         lessonId,
-        source: attempt.source === "student-work" ? "student-work" : "preset",
+        source: fromStudent ? "student-work" : "preset",
       };
     },
-    async check(): Promise<CheckResult> {
-      throw new PendingCapability("统一检查接口");
+    async restore(lessonId: string): Promise<RestoredExercise | undefined> {
+      try {
+        await requestLocal("/browser/session", {});
+      } catch {
+        return undefined;
+      }
+      const [status, list] = await Promise.all([
+        requestLocal<{
+          attempt?: {
+            attemptId: string;
+            lessonId?: string;
+            state?: string;
+            practiceSource?: string;
+          } | null;
+        }>(`/status?lessonId=${encodeURIComponent(lessonId)}`).catch(() => undefined),
+        listHomework(lessonId).catch(() => []),
+      ]);
+      const foundAttempt = status?.attempt;
+      const attempt: AttemptRef | undefined =
+        foundAttempt &&
+        (foundAttempt.state === "connected" || foundAttempt.state === "opening")
+          ? {
+              attemptId: foundAttempt.attemptId,
+              lessonId,
+              source:
+                foundAttempt.practiceSource === "composition" ||
+                foundAttempt.practiceSource === "previous-lesson"
+                  ? "student-work"
+                  : "preset",
+            }
+          : undefined;
+      const latest = list[0];
+      if (latest) lessons.set(latest.homeworkId, lessonId);
+      const toImage = (entry: (typeof list)[number] | undefined): ExerciseImage | undefined => {
+        if (!entry) return undefined;
+        const state = imageStateOf(entry);
+        const url = imageUrlOf(entry);
+        return { state, ...(url ? { url } : {}) };
+      };
+      const beforeEntry = list.find((entry) => entry.stepId === "before");
+      const afterEntry = list.find((entry) => entry.stepId !== "before");
+      const beforeImg = toImage(beforeEntry);
+      const afterImg = toImage(afterEntry);
+      const pair =
+        beforeImg || afterImg
+          ? {
+              ...(beforeImg ? { before: beforeImg } : {}),
+              ...(afterImg ? { after: afterImg } : {}),
+            }
+          : undefined;
+      const result: CheckResult | undefined = latest
+        ? {
+            homeworkId: latest.homeworkId,
+            checkedAt: latest.savedAt,
+            score: {
+              score: latest.score,
+              passed: latest.passed,
+              stars: latest.stars,
+              terms: (latest.terms ?? []).map((term) => ({ id: term.id, hit: term.hit })),
+            },
+            image: toImage(latest) ?? { state: "missing" },
+          }
+        : undefined;
+      if (!attempt && !result) return undefined;
+      return {
+        ...(attempt ? { attempt } : {}),
+        ...(result ? { result } : {}),
+        ...(pair ? { pair } : {}),
+      };
     },
-    async refreshImage(): Promise<ExerciseImage> {
-      throw new PendingCapability("作业图轮询");
+    async check(request: CheckRequest): Promise<CheckResult> {
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(request.attemptId)}/commands`, {
+        type: "read_scene",
+        commandId,
+        lessonId: request.lessonId,
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(request.stepId ? { stepId: request.stepId } : {}),
+      });
+      const snapshot = await waitForSnapshot(request.attemptId, commandId);
+      const level = lessonLevel(request.lessonId);
+      if (!level) throw new Error("这一关还没有判分配置。");
+      if (
+        request.lessonId === "studio-02-identify" &&
+        request.stepId === "select"
+      ) {
+        const names = objectNames(snapshot);
+        const score = {
+          score: 1,
+          passed: true,
+          stars: 0,
+          terms: [
+            {
+              id: "names",
+              label: "台上的名字",
+              hit: 1,
+              advice: names.length
+                ? `大纲里应能对上：${names.join("、")}。点选一件时，亮起的就是它的名字。`
+                : "点选一件物体，大纲里亮起的就是它的名字。这一步看大纲，不另计分。",
+            },
+          ],
+        };
+        lessons.set(commandId, request.lessonId);
+        await archiveHomework(request.attemptId, {
+          homeworkId: commandId,
+          commandId,
+          lessonId: request.lessonId,
+          score: 1,
+          stars: 0,
+          passed: false,
+          terms: [{ id: "names", hit: 1 }],
+          stepId: "select",
+        }).catch(() => undefined);
+        return {
+          homeworkId: commandId,
+          checkedAt: new Date().toISOString(),
+          score,
+          names,
+          image: { state: "rendering" },
+        };
+      }
+      const stepId =
+        request.stepId && level.steps?.some((step) => step.id === request.stepId)
+          ? request.stepId
+          : undefined;
+      const score = scoreLevel(level, snapshot, {
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(stepId ? { stepId } : {}),
+      });
+      const overlay = vanishingOverlay(snapshot);
+      if (overlay.length > 0) overlays.set(commandId, overlay);
+      lessons.set(commandId, request.lessonId);
+      const archiveStepId = request.side === "before" ? "before" : stepId;
+      const saved = await archiveHomework(request.attemptId, {
+        homeworkId: commandId,
+        commandId,
+        lessonId: request.lessonId,
+        score: score.score,
+        stars: score.stars,
+        passed: request.side === "before" ? false : score.passed,
+        terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(archiveStepId ? { stepId: archiveStepId } : {}),
+      }).catch(() => undefined);
+      return {
+        homeworkId: commandId,
+        checkedAt: new Date().toISOString(),
+        score,
+        image: {
+          state: saved ? "rendering" : "missing",
+          ...(overlays.get(commandId) ? { overlay: overlays.get(commandId)! } : {}),
+        },
+      };
+    },
+    async refreshImage(homeworkId: string): Promise<ExerciseImage> {
+      const lessonId = lessons.get(homeworkId);
+      const overlay = overlays.get(homeworkId);
+      if (!lessonId) return { state: "missing", ...(overlay ? { overlay } : {}) };
+      const list = await listHomework(lessonId).catch(() => []);
+      const found = list.find(
+        (entry) => entry.homeworkId === homeworkId || entry.commandId === homeworkId,
+      );
+      const state = imageStateOf(found);
+      const url = imageUrlOf(found);
+      return {
+        state,
+        ...(url ? { url } : {}),
+        ...(overlay ? { overlay } : {}),
+      };
     },
     async saveAnswer(questionId: string, payload: AnswerPayload) {
-      if (payload.kind === "marks") throw new PendingCapability(capabilityLabels["answer.marks"]);
+      if (payload.kind === "marks") {
+        try {
+          window.localStorage.setItem(`sketch.marks.${questionId}`, JSON.stringify(payload));
+        } catch {
+          // 写不进本机时，这一次的标记仍留在页面上。
+        }
+        return;
+      }
       await requestLocal("/answers", { questionId, ...payload });
     },
   };

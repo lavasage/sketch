@@ -20,7 +20,9 @@ const unitStepIds = ["read", "look", "do", "compare", "gain"] as const;
 type UnitStepId = (typeof unitStepIds)[number];
 
 type Route =
-  { kind: "home" } | { kind: "classroom" } | { kind: "unit"; unitId: string; step: UnitStepId };
+  | { kind: "home" }
+  | { kind: "classroom" }
+  | { kind: "unit"; unitId: string; step: UnitStepId; page: number };
 
 /** 旧资料库章节 → 现在所在的单元。 */
 const libraryUnit: Record<string, string> = {
@@ -52,18 +54,19 @@ function readRoute(): Route {
     url.searchParams.delete("scene");
     url.hash = `#/unit/${unitId}/look`;
     window.history.replaceState(null, "", url);
-    return { kind: "unit", unitId, step: "look" };
+    return { kind: "unit", unitId, step: "look", page: 0 };
   }
 
   // 准备工具页保留教室自己的 #map / #level/n 内部路由。
   if (/^#(prepare|map|level\/[1-3])$/.test(hash)) return { kind: "classroom" };
 
-  const unit = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?$/.exec(hash);
+  const unit = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(hash);
   if (unit)
     return {
       kind: "unit",
       unitId: unit[1] ?? "",
       step: unitStepIds.find((id) => id === unit[2]) ?? "read",
+      page: Number(unit[3] ?? 0) || 0,
     };
 
   return { kind: "home" };
@@ -116,6 +119,7 @@ function App() {
           key={`${route.unitId}/${route.step}`}
           unitId={route.unitId}
           initialStep={route.step}
+          initialPage={route.page}
         />
       );
     default:

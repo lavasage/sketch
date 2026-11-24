@@ -90,10 +90,113 @@ def object_dimensions(obj, scale):
     ]
 
 
+FIXTURE_ROLES = {
+    "ground",
+    "backdrop",
+    "wall-left",
+    "wall-right",
+    "support",
+    "table",
+    "table-base",
+    "drape",
+    "key-light",
+    "fill-light",
+    "camera-main",
+    "shape-cube",
+    "shape-sphere",
+    "shape-cylinder",
+    "shape-cone",
+    "target-tile",
+    "limit-line",
+}
+
+
+def object_world_bounds(obj):
+    from mathutils import Vector
+
+    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    return {
+        "min": [round(float(min(point[axis] for point in corners)), 6) for axis in range(3)],
+        "max": [round(float(max(point[axis] for point in corners)), 6) for axis in range(3)],
+    }
+
+
 def is_room_fixture(obj):
-    """灯座、桌面、衬布这些建场时就有角色，不能来抢学生新加的立方体。"""
+    """灯座、桌面、衬布这些建场时就固定的模板件不能算学生新加物体；学生角色（含续关带入）必须保留。"""
     role = obj.get(ROLE_ATTR)
-    return isinstance(role, str) and not role.startswith("subject-")
+    return isinstance(role, str) and role in FIXTURE_ROLES
+
+
+def _input(node, names):
+    for name in names:
+        if name in node.inputs:
+            return node.inputs[name]
+    return None
+
+
+def material_readback(obj):
+    """原理化材质的四个教学旋钮。没有节点材质时不报，避免把缺省当成石膏。"""
+    material = obj.active_material
+    if material is None or not material.use_nodes or material.node_tree is None:
+        return None
+    bsdf = next((node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return None
+    color = _input(bsdf, ("Base Color",))
+    rough = _input(bsdf, ("Roughness",))
+    metal = _input(bsdf, ("Metallic",))
+    transmission = _input(bsdf, ("Transmission Weight", "Transmission"))
+    if color is None or rough is None or metal is None or transmission is None:
+        return None
+    rgb = [float(color.default_value[channel]) for channel in range(3)]
+    return {
+        "value": round(sum(rgb) / 3, 4),
+        "roughness": round(float(rough.default_value), 4),
+        "metallic": round(float(metal.default_value), 4),
+        "transmission": round(float(transmission.default_value), 4),
+    }
+
+
+def cube_edges(obj):
+    """立方体的棱，世界坐标，供网页把延长线投到回图上。编辑过、棱超过 24 条的就不算方盒。"""
+    mesh = obj.data
+    if len(mesh.edges) > 24:
+        return None
+    matrix = obj.matrix_world
+    edges = []
+    for edge in mesh.edges:
+        segment = []
+        for index in edge.vertices:
+            point = matrix @ mesh.vertices[index].co
+            segment.append([round(float(point[axis]), 6) for axis in range(3)])
+        edges.append(segment)
+    return edges
+
+
+STUDENT_ROLES = {"jar", "book", "cup", "front", "middle", "back"}
+
+
+def apply_isolate(scene):
+    """单变量练习只留名单里的学生物体，其余学生件藏起来，不删。房间和灯不动。"""
+    raw = scene.get(SETUP_ATTR)
+    if not isinstance(raw, str) or not raw:
+        return
+    try:
+        keep = json.loads(raw).get("isolate")
+    except (TypeError, ValueError):
+        return
+    if not isinstance(keep, list) or not keep:
+        return
+    keep = {role for role in keep if isinstance(role, str)}
+    for obj in scene.objects:
+        role = obj.get(ROLE_ATTR)
+        if not isinstance(role, str):
+            continue
+        student = role in STUDENT_ROLES or role.startswith(("subject-", "lamp-", "asset-"))
+        if not student or role in keep:
+            continue
+        obj.hide_set(True)
+        obj.hide_render = True
 
 
 def added_objects(scene, included, excluded):
@@ -112,6 +215,22 @@ def added_objects(scene, included, excluded):
         if role in RESERVED_ROLES or role in by_role or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", role):
             continue
         by_role[role] = requirement
+    # 先保留从上一关承接来的学生角色（不在本关 by_role 里的），防止跨关检查被清掉或被本关角色抢占。
+    carried_roles = set()
+    for obj in list(remaining):
+        existing = obj.get(ROLE_ATTR)
+        if (
+            isinstance(existing, str)
+            and existing not in by_role
+            and existing not in RESERVED_ROLES
+            and existing not in FIXTURE_ROLES
+            and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", existing)
+            and existing not in carried_roles
+        ):
+            assigned[obj] = existing
+            carried_roles.add(existing)
+            remaining.remove(obj)
+
     for role in by_role:
         bound = bindings.get(role)
         if bound in remaining and bound.get(ROLE_ATTR) == role:
@@ -151,9 +270,9 @@ def added_objects(scene, included, excluded):
         role = assigned.get(obj)
         if role is not None and obj.get(ROLE_ATTR) != role:
             obj[ROLE_ATTR] = role
-        elif role is None and ROLE_ATTR in obj:
+        elif role is None and obj.get(ROLE_ATTR) in by_role:
             del obj[ROLE_ATTR]
-    updated_bindings = {**preserved, **{role: obj for obj, role in assigned.items()}}
+    updated_bindings = {**preserved, **{role: obj for obj, role in assigned.items() if role in by_role}}
     if dict(bindings.items()) != updated_bindings:
         scene[BINDINGS_ATTR] = updated_bindings
 
@@ -161,7 +280,7 @@ def added_objects(scene, included, excluded):
     for obj, primitive in candidates.items():
         location, rotation, scale = obj.matrix_world.decompose()
         parent = obj.parent
-        result.append({
+        item = {
             "name": obj.name,
             "primitive": primitive,
             "role": assigned.get(obj),
@@ -169,6 +288,15 @@ def added_objects(scene, included, excluded):
             "location": [round(float(value), 9) for value in location],
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
+            "bounds": object_world_bounds(obj),
             "mesh": mesh_readback(obj, scale),
-        })
+        }
+        material = material_readback(obj)
+        if material is not None:
+            item["material"] = material
+        if primitive == "cube":
+            edges = cube_edges(obj)
+            if edges is not None:
+                item["edges"] = edges
+        result.append(item)
     return result
