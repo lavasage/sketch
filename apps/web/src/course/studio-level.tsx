@@ -12,9 +12,9 @@ import {
   anyRendering,
   imageDetail,
   imageLabel,
-  imageStateOf,
-  imageUrlOf,
+  originalShotOf,
   savedNote,
+  shotSourceLabel,
 } from "../homework-image";
 import { useRenderWatch } from "../render-watch";
 import {
@@ -208,7 +208,8 @@ export function StudioLevel({
   const [attempts, setAttempts] = useState<Record<string, LessonAttempt>>({});
   const [pending, setPending] = useState<"opening" | "capturing" | undefined>();
   const [structureNote, setStructureNote] = useState("");
-  const [stageTab, setStageTab] = useState<StageTab>("live");
+  // 独立窗口主架构：右侧默认停在「示范与回图」，学生自己的画面优先。
+  const [stageTab, setStageTab] = useState<StageTab>("media");
   const [identifyFeedback, setIdentifyFeedback] = useState("");
   const [pickedPhoto, setPickedPhoto] = useState<number>();
   const [pickedFront, setPickedFront] = useState<string>();
@@ -304,7 +305,8 @@ export function StudioLevel({
   useEffect(() => {
     setBlock(undefined);
     setReceipt(undefined);
-    setMediaPanel("demo");
+    // 右栏默认停在「我的画面」：这一课的主线是学生的实机画面，没有记录时才退回示范。
+    setMediaPanel((state.homework ?? []).length > 0 ? "mine" : "demo");
     if (!level) return;
     onLessonChange?.(level.id);
     let active = true;
@@ -650,7 +652,7 @@ export function StudioLevel({
     saved ??= homework.find(
       (entry) => entry.commandId === commandId && entry.attemptId === attemptId,
     );
-    const homeworkNote = !saved ? failure : savedNote(imageStateOf(saved));
+    const homeworkNote = !saved ? failure : savedNote(originalShotOf(saved).state);
     patch({ homeworkNote, homework });
   }
 
@@ -841,11 +843,21 @@ export function StudioLevel({
   );
 
   const shots = (state.homework ?? []).slice(0, 3);
-  /** 本步回执里的实机原图：按下检查那一刻的画面，直接走帧接口。 */
-  const receiptFrameUrl =
+  /** 本步回执：优先用作业里带回来的实机原图地址（`frameUrl`），没归档到才回退到帧接口。 */
+  const receiptEntry = receipt
+    ? (state.homework ?? []).find((entry) => entry.commandId === receipt.commandId)
+    : undefined;
+  const receiptFallbackUrl =
     receipt && attempt?.attemptId
       ? `${localConnectorBase()}/attempts/${encodeURIComponent(attempt.attemptId)}/frames/${encodeURIComponent(receipt.commandId)}.png`
       : undefined;
+  const receiptShot = receipt
+    ? receiptEntry
+      ? originalShotOf(receiptEntry)
+      : receiptFallbackUrl
+        ? { state: "ready" as const, url: receiptFallbackUrl }
+        : { state: "missing" as const, reason: "还没打开练习，取不到实机画面。" }
+    : undefined;
   const receiptStepTitle =
     (level.steps as Array<{ id: string; title: string }> | undefined)?.find(
       (item) => item.id === receipt?.stepId,
@@ -991,14 +1003,16 @@ export function StudioLevel({
           {receipt ? (
             <div className="studio-receipt">
               <figure className="studio-receipt-figure">
-                {receiptFrameUrl ? (
+                {receiptShot?.url ? (
                   <LocalImage
                     key={`${receipt.commandId}:${shotRetry[receipt.commandId] ?? 0}`}
-                    src={receiptFrameUrl}
+                    src={receiptShot.url}
                     alt={`${receiptStepTitle} 的实机原图`}
                   />
                 ) : (
-                  <div className="studio-receipt-empty">还没打开练习，取不到实机画面。</div>
+                  <div className="studio-receipt-empty">
+                    {receiptShot?.reason ?? "这次没有留下画面。"}
+                  </div>
                 )}
                 <figcaption>实机原图 · 按下检查那一刻的 Blender 画面</figcaption>
               </figure>
@@ -1063,8 +1077,9 @@ export function StudioLevel({
               </div>
             ) : (
               shots.map((item) => {
-                const state_ = imageStateOf(item);
-                const src = imageUrlOf(item);
+                const shot = originalShotOf(item);
+                const state_ = shot.state;
+                const src = shot.url;
                 return (
                   <div className="studio-shot" key={item.homeworkId}>
                     {src ? (
@@ -1077,7 +1092,7 @@ export function StudioLevel({
                       <div className="studio-shot-empty">
                         {imageLabel(state_) ?? "没有画面"}
                         <br />
-                        {imageDetail(state_)}
+                        {shot.reason ?? imageDetail(state_)}
                       </div>
                     )}
                     <p className="studio-shot-meta">
@@ -1085,6 +1100,7 @@ export function StudioLevel({
                         {item.passed ? "过关" : "未过关"} · {Math.round(item.score * 100)}%
                       </strong>
                       {state_ === "preview" ? " · 预览图" : ""}
+                      {shotSourceLabel(item.source) ? ` · ${shotSourceLabel(item.source)}` : ""}
                       {item.stepId ? " · 单步" : " · 整关"}
                     </p>
                     {!src && (
@@ -1159,9 +1175,7 @@ export function StudioLevel({
             <span>视窗：{viewLine.label}</span>
             {!viewLine.docked && (
               <span className="studio-viewport-hint">
-                {viewReport.detached
-                  ? "点右侧「嵌回网页」回到槽位。"
-                  : "右侧可重试贴合并聚焦，或改用独立窗口。"}
+                在右侧点「打开或切到 Blender 独立窗口」即可把窗口唤到前面。
               </span>
             )}
           </p>
@@ -1281,7 +1295,7 @@ export function StudioLevel({
               <p>
                 {walkAround
                   ? "本关三步同页完成：认静物、绕静物拍三张、对着三张图点选判断。"
-                  : "打开练习后，本机 Blender 会贴到右侧 16:9 操作区。"}
+                  : "打开练习后，Blender 会用独立窗口开在桌面上，右边留着示范图和你的实机画面。"}
               </p>
               <button
                 type="button"
@@ -1360,6 +1374,8 @@ export function StudioLevel({
       <BlenderViewportStage
         lessonTitle={`${unit.title} · ${level.title}`}
         connected={attemptReady && gate === undefined}
+        defaultTab="media"
+        openLabel="打开练习并启动 Blender"
         activeTab={stageTab}
         onTabChange={setStageTab}
         mediaContent={mediaContent}

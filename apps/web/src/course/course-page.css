@@ -918,8 +918,11 @@ body:has(.course-home) {
 .unit-frame-empty {
   display: grid;
   place-items: center;
-  min-height: 210px;
-  padding: 24px;
+  gap: 6px;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 14px;
   border: var(--line) dashed var(--pencil-2h);
   text-align: center;
 }
@@ -1157,4 +1160,26 @@ body:has(.course-home) {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+/* 「比」页空状态：框只有 131px 高，标题、说明与重试按钮都得装进去。 */
+.unit-compare-grid .unit-frame-empty {
+  gap: 4px;
+  padding: 10px;
+}
+
+.unit-compare-grid .unit-frame-empty span {
+  font: 700 17px / 24px var(--font-display);
+}
+
+.unit-compare-grid .unit-frame-empty p {
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.unit-compare-grid .unit-frame-empty .course-secondary {
+  min-height: 0;
+  padding: 2px 0;
+  font-size: 13px;
+  line-height: 18px;
 }

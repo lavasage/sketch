@@ -320,6 +320,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const [zoomedSrc, setZoomedSrc] = useState<string>();
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const anchoredOnce = useRef(false);
+  /** 灯箱：记住是谁打开的，关掉后把焦点还回去（Esc／收起／点遮罩都一样）。 */
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  const lightboxOpener = useRef<HTMLElement | null>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement>(null);
 
   // frames 是异步刷新的：锚点对应图出现时定位过去一次，之后尊重手动切换。
   useEffect(() => {
@@ -329,17 +333,56 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
     }
   }, [anchorIndex]);
 
+  const lightboxOpen = zoomed || Boolean(zoomedSrc);
+
+  /** 打开灯箱：记下触发按钮，焦点随后落到「收起」。 */
+  function openLightbox(trigger: HTMLElement | null) {
+    lightboxOpener.current = trigger ?? (document.activeElement as HTMLElement | null);
+  }
+
+  function closeLightbox() {
+    setZoomed(false);
+    setZoomedSrc(undefined);
+  }
+
+  // 灯箱：打开时焦点移入，Tab／Shift+Tab 封闭在框内，关闭后焦点回到触发它的按钮。
   useEffect(() => {
-    if (!zoomed && !zoomedSrc) return;
+    const dialog = lightboxRef.current;
+    if (!lightboxOpen || !dialog) return;
+    const opener = lightboxOpener.current ?? (document.activeElement as HTMLElement | null);
+    lightboxCloseRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setZoomed(false);
-        setZoomedSrc(undefined);
+        event.preventDefault();
+        closeLightbox();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [
+        ...dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ];
+      if (focusables.length === 0) return;
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const inside = dialog.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [zoomed, zoomedSrc]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      lightboxOpener.current = null;
+      // 卸载这一帧里回焦：触发按钮还在文档里才聚焦，避免把焦点丢给 BODY。
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [lightboxOpen]);
 
   if (!compare)
     return (
@@ -372,6 +415,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const isThisCheck = (commandId: string) => Boolean(anchor && commandId === anchor.commandId);
   // 锚点存在但列表里没有那张图（已被轮转掉）：明确报状态，不拿别的图冒充本次。
   const anchoredMissing = Boolean(anchor && mineFrames.length > 0 && anchorIndex < 0);
+  /** 画面上屏一律用实机原图地址（`frameUrl`），缺图时退回旧地址。 */
+  const frameSrc = (frame: FrameView) => frame.frameUrl ?? frame.url;
+  const frameStateOf = (frame: FrameView): HomeworkImageState =>
+    frame.available === false ? "missing" : frameImageState(frame);
   const frameUnavailable = (url: string) => Boolean(broken[url]);
 
   // 画室：上下两排各三个等宽图位，同列对齐。学生位按拍摄顺序固定第 1/2/3 位，
@@ -443,12 +490,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                     key={frame?.commandId ?? `mine-slot-${position}`}
                   >
                     {frame ? (
-                      frameImageState(frame) === "rendering" ? (
+                      frameStateOf(frame) === "rendering" ? (
                         <div className="unit-frame-window unit-frame-empty">
                           <span>{imageLabel("rendering")}</span>
                           <p>{imageDetail("rendering")}</p>
                         </div>
-                      ) : frameUnavailable(frame.url) || frameImageState(frame) === "missing" ? (
+                      ) : frameUnavailable(frameSrc(frame)) || frameStateOf(frame) === "missing" ? (
                         <div className="unit-frame-window unit-frame-empty">
                           <span>{imageLabel("missing")}</span>
                           <p>{imageDetail("missing")}</p>
@@ -457,21 +504,22 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                         <button
                           type="button"
                           className="unit-frame-window unit-frame-image"
-                          onClick={() => {
+                          onClick={(event) => {
+                            openLightbox(event.currentTarget);
                             setActive(index);
                             setZoomed(true);
                           }}
                           aria-label={`放大第 ${position + 1} 个观察位置`}
                         >
                           <LocalImage
-                            src={frame.url}
+                            src={frameSrc(frame)}
                             alt={`第 ${position + 1} 个观察位置`}
                             onFailed={() =>
-                              setBroken((previous) => ({ ...previous, [frame.url]: true }))
+                              setBroken((previous) => ({ ...previous, [frameSrc(frame)]: true }))
                             }
                           />
                           <span className="unit-frame-zoomhint">点图放大</span>
-                          {frameImageState(frame) === "preview" && (
+                          {frameStateOf(frame) === "preview" && (
                             <span className="unit-frame-badge">预览图</span>
                           )}
                         </button>
@@ -500,7 +548,11 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                         <button
                           type="button"
                           className="unit-frame-window unit-frame-image"
-                          onClick={() => src && setZoomedSrc(src)}
+                          onClick={(event) => {
+                            if (!src) return;
+                            openLightbox(event.currentTarget);
+                            setZoomedSrc(src);
+                          }}
                           aria-label={`放大${demonstration.title}`}
                         >
                           <img src={src} alt={`Blender 示范 · ${demonstration.title}`} />
@@ -519,32 +571,39 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             <figure className="unit-frame course-sheet">
               {current ? (
                 <>
-                  {frameImageState(current) === "rendering" ? (
+                  {frameStateOf(current) === "rendering" ? (
                     <div className="unit-frame-empty">
                       <span>{imageLabel("rendering")}</span>
                       <p>{imageDetail("rendering")}</p>
                     </div>
-                  ) : frameUnavailable(current.url) || frameImageState(current) === "missing" ? (
+                  ) : frameUnavailable(frameSrc(current)) || frameStateOf(current) === "missing" ? (
                     <div className="unit-frame-empty">
                       <span>{imageLabel("missing")}</span>
-                      <p>{imageDetail("missing")}</p>
+                      <p>
+                        {current.available === false
+                          ? "这次没取到实机画面：截图没成功，或 Blender 窗口当时不在前台。回练习里换好视角再检查一次即可重拍。"
+                          : imageDetail("missing")}
+                      </p>
                     </div>
                   ) : (
                     <button
                       type="button"
                       className="unit-frame-image"
-                      onClick={() => setZoomed(true)}
+                      onClick={(event) => {
+                        openLightbox(event.currentTarget);
+                        setZoomed(true);
+                      }}
                       aria-label={`放大第 ${currentIndex + 1} 次检查的画面`}
                     >
                       <LocalImage
-                        src={current.url}
+                        src={frameSrc(current)}
                         alt={mineLabel}
                         onFailed={() =>
-                          setBroken((previous) => ({ ...previous, [current.url]: true }))
+                          setBroken((previous) => ({ ...previous, [frameSrc(current)]: true }))
                         }
                       />
                       <span className="unit-frame-zoomhint">点图放大</span>
-                      {frameImageState(current) === "preview" && (
+                      {frameStateOf(current) === "preview" && (
                         <span className="unit-frame-badge">预览图</span>
                       )}
                     </button>
@@ -564,21 +623,21 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                           aria-label={`第 ${index + 1} 次检查的画面${isThisCheck(frame.commandId) ? "（本次检查）" : "（历史对照）"}`}
                           onClick={() => setActive(index)}
                         >
-                          {frameImageState(frame) === "rendering" ? (
+                          {frameStateOf(frame) === "rendering" ? (
                             <span className="unit-frame-thumb-missing" aria-hidden="true">
                               …
                             </span>
-                          ) : frameUnavailable(frame.url) ||
-                            frameImageState(frame) === "missing" ? (
+                          ) : frameUnavailable(frameSrc(frame)) ||
+                            frameStateOf(frame) === "missing" ? (
                             <span className="unit-frame-thumb-missing" aria-hidden="true">
                               ×
                             </span>
                           ) : (
                             <LocalImage
-                              src={frame.url}
+                              src={frameSrc(frame)}
                               alt=""
                               onFailed={() =>
-                                setBroken((previous) => ({ ...previous, [frame.url]: true }))
+                                setBroken((previous) => ({ ...previous, [frameSrc(frame)]: true }))
                               }
                             />
                           )}
@@ -666,7 +725,8 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           role="dialog"
           aria-modal="true"
           aria-label="放大的对照图"
-          onClick={() => setZoomedSrc(undefined)}
+          ref={lightboxRef}
+          onClick={closeLightbox}
         >
           <div
             className="frame-lightbox-paper course-sheet"
@@ -677,7 +737,8 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               <button
                 type="button"
                 className="course-secondary"
-                onClick={() => setZoomedSrc(undefined)}
+                ref={lightboxCloseRef}
+                onClick={closeLightbox}
               >
                 收起
               </button>
@@ -692,7 +753,8 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
           role="dialog"
           aria-modal="true"
           aria-label={`放大的${mineLabel}`}
-          onClick={() => setZoomed(false)}
+          ref={lightboxRef}
+          onClick={closeLightbox}
         >
           <div
             className="frame-lightbox-paper course-sheet"
@@ -703,11 +765,16 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                 {mineLabel} · {isThisCheck(current.commandId) ? "本次检查" : "历史对照"} · 第{" "}
                 {currentIndex + 1} 张
               </p>
-              <button type="button" className="course-secondary" onClick={() => setZoomed(false)}>
+              <button
+                type="button"
+                className="course-secondary"
+                ref={lightboxCloseRef}
+                onClick={closeLightbox}
+              >
                 收起
               </button>
             </header>
-            <LocalImage src={current.url} alt={`放大的${mineLabel}`} />
+            <LocalImage src={frameSrc(current)} alt={`放大的${mineLabel}`} />
             {mineFrames.length > 1 && (
               <div className="frame-lightbox-nav" role="group" aria-label="前后画面切换">
                 <button

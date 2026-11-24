@@ -21,6 +21,13 @@ export type FrameView = {
   capturedAt: string;
   /** P0-51 异步渲染：渲染中／预览回退／正式图；老连接器与旧检查图没有这个字段。 */
   imageState?: HomeworkImageState;
+  /** 0.2.28：按下检查那一刻的实机原图；`available: false` 时没有这一项。 */
+  frameUrl?: string;
+  available?: boolean;
+  /** 0.2.28：`viewport_area`／`viewport_window_crop`。 */
+  source?: string;
+  /** 0.2.28：`ok`／`fallback`／`unavailable`。 */
+  status?: string;
 };
 
 export type Progress = {
@@ -99,6 +106,12 @@ async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]>
           captureMs: typeof frame["captureMs"] === "number" ? frame["captureMs"] : 0,
           capturedAt: typeof frame["capturedAt"] === "string" ? frame["capturedAt"] : "",
           ...(state ? { imageState: state } : {}),
+          ...(typeof frame["frameUrl"] === "string" && frame["frameUrl"]
+            ? { frameUrl: frame["frameUrl"] }
+            : {}),
+          ...(typeof frame["available"] === "boolean" ? { available: frame["available"] } : {}),
+          ...(typeof frame["source"] === "string" ? { source: frame["source"] } : {}),
+          ...(typeof frame["status"] === "string" ? { status: frame["status"] } : {}),
         },
       ];
     });

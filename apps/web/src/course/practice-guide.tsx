@@ -388,7 +388,9 @@ export function PracticeGuide({
                       disabled={!open}
                       onClick={() => keep(goToStep(progress, stepIds, index))}
                     >
-                      {done ? "✓" : index + 1}
+                      <span className="practice-step-mark" aria-hidden="true">
+                        {done ? "✓" : index + 1}
+                      </span>
                     </button>
                   </li>
                 );
