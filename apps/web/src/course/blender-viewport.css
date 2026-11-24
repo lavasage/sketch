@@ -270,9 +270,19 @@
   overflow-y: auto;
 }
 
-.practice-guide-column .practice-guide {
+.practice-guide-column .practice-guide,
+.practice-guide-column .slide-shadow-instructions,
+.practice-guide-column .game-tracker {
   overflow: visible;
   flex: 0 0 auto;
+}
+
+.practice-guide-column .game-tracker {
+  padding: 14px 0 0;
+  border: 0;
+  border-top: var(--line) dashed var(--pencil-2h);
+  background: transparent;
+  box-shadow: none;
 }
 
 .practice-guide-column .practice-step-columns {
