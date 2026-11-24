@@ -234,9 +234,9 @@ export function BlenderViewportStage({
               {quickCheckLabel}
             </button>
           )}
-          {connected && tab === "live" && (
+          {tab === "live" && (
             <>
-              {!fullscreen && (
+              {connected && !fullscreen && (
                 <button
                   type="button"
                   className="bv-btn"
@@ -250,6 +250,8 @@ export function BlenderViewportStage({
                 <button
                   type="button"
                   className="bv-btn"
+                  disabled={!connected}
+                  title={connected ? "全屏操作 Blender（Esc 退出）" : "先打开练习连上 Blender，即可一键放大全屏"}
                   onClick={() => setFullscreen((prev) => !prev)}
                 >
                   {fullscreen ? "退出全屏 (Esc)" : "放大全屏"}

@@ -998,16 +998,26 @@ export function StudioLevel({
               </button>
             </>
           ) : (
-            <div className="visual-chip-row">
-              <button
-                type="button"
-                className="course-primary"
-                disabled={pending !== undefined}
-                title={openGate?.title}
-                onClick={() => void openExercise()}
-              >
-                {pending === "opening" ? "正在打开……" : "打开练习并嵌入 Blender"}
-              </button>
+            <div className="visual-judge-box">
+              {walkAround && (
+                <>
+                  <p className="visual-judge-title">本关三步合在一页完成（无需来回切页、无需手打）</p>
+                  <p className="course-note">
+                    第 1 步：点选静物认出名称并看正／侧／顶视角 · 第 2 步：绕静物拍下 3 个角度 · 第 3 步：右侧并排 3 张实拍图直接点选判断。
+                  </p>
+                </>
+              )}
+              <div className="visual-chip-row">
+                <button
+                  type="button"
+                  className="course-primary"
+                  disabled={pending !== undefined}
+                  title={openGate?.title}
+                  onClick={() => void openExercise()}
+                >
+                  {pending === "opening" ? "正在打开……" : "打开练习并嵌入 Blender"}
+                </button>
+              </div>
             </div>
           )}
         </div>
