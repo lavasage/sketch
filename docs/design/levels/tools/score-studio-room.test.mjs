@@ -323,6 +323,40 @@ test("灯光种类、正交和材质旋钮按快照读数", () => {
   assert.equal(read("camera.aspect", {}, current), 1);
 });
 
+test("真实光源有新灯时读新灯，没有新灯时读主光", () => {
+  const current = snapshot();
+  current.added[0].role = "subject-cube";
+  current.added[0].location = [0, 0, 0.1];
+  current.lights = {
+    "key-light": {
+      type: "POINT",
+      energy: 10,
+      color: [1, 1, 1],
+      size: 0.1,
+      location: [0, -1, 0.5],
+    },
+  };
+  const term = { light: "student-or-key" };
+  assert.equal(read("light.type", term, current), 0);
+  assert.equal(read("light.energy", term, current), 10);
+  current.lights["点光.001"] = {
+    type: "AREA",
+    energy: 40,
+    color: [0.7, 0.75, 0.9],
+    size: 0.8,
+    location: [0, -0.4, 1.2],
+  };
+  assert.equal(read("light.type", term, current), 3);
+  assert.equal(read("light.energy", term, current), 40);
+  near(read("light.warmth", term, current), -0.2);
+  const elevation = read(
+    "key.elevation",
+    { light: "student-or-key", subject: "subject-cube", camera: "camera-main" },
+    current,
+  );
+  assert.ok(elevation > 45, `仰角 ${elevation} 应来自学生新灯`);
+});
+
 test("无 scene 配置的第三批关卡判分不抛 groundPlaneZ，公牛图优先使用真实 bounds", () => {
   const current = snapshot();
   current.added.push({

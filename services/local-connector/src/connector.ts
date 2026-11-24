@@ -162,7 +162,17 @@ const forksComposition = new Set([
   "material-04-glass",
   "material-05-assign",
   "space-01-layers",
-  "studio-02-identify",
+]);
+const SPACE_LAYER_ROLES = [
+  { role: "front", primitive: "cube", location: [0, -0.25, 0.08] },
+  { role: "middle", primitive: "uv_sphere", location: [0, 0, 0.08] },
+  { role: "back", primitive: "cylinder", location: [0, 0.25, 0.08] },
+].map((item) => ({ ...item, allowAssets: true }));
+const spaceCheckpointLessons = new Set([
+  "space-01-layers",
+  "space-02-overlap",
+  "space-03-depth-of-field",
+  "space-04-mark-layers",
 ]);
 const studioRoomSample = "p048-composition-sample";
 
@@ -180,7 +190,12 @@ type UnitName = "light" | "studio" | "composition" | "perspective" | "material" 
  */
 const lessonTemplates: Record<
   string,
-  { template: string; unit: UnitName; slot: string; setup?: { objects: unknown[]; isolate?: string[] } }
+  {
+    template: string;
+    unit: UnitName;
+    slot: string;
+    setup?: { objects: unknown[]; isolate?: string[] };
+  }
 > = {
   // 结构单元：第 2、3 关接着上一关的副本练，别每次从空台面重来。
 
@@ -336,36 +351,32 @@ const lessonTemplates: Record<
     unit: "space",
     slot: "space-01-layers",
     setup: {
-      objects: [
-        { role: "front", primitive: "cube", location: [0, -0.25, 0.08] },
-        { role: "middle", primitive: "uv_sphere", location: [0, 0, 0.08] },
-        { role: "back", primitive: "cylinder", location: [0, 0.25, 0.08] },
-      ],
+      objects: SPACE_LAYER_ROLES,
     },
   },
   "space-02-overlap": {
     template: "studio-room-structure",
     unit: "space",
     slot: "space-02-overlap",
-    setup: { objects: [] },
+    setup: { objects: SPACE_LAYER_ROLES },
   },
   "space-03-depth-of-field": {
     template: "studio-room-structure",
     unit: "space",
     slot: "space-03-depth-of-field",
-    setup: { objects: [] },
+    setup: { objects: SPACE_LAYER_ROLES },
   },
   "space-04-mark-layers": {
     template: "studio-room-structure",
     unit: "space",
     slot: "space-04-mark-layers",
-    setup: { objects: [] },
+    setup: { objects: SPACE_LAYER_ROLES },
   },
   "space-05-finish": {
     template: "studio-room-structure",
     unit: "space",
     slot: "space-05-finish",
-    setup: { objects: [] },
+    setup: { objects: SPACE_LAYER_ROLES },
   },
   "studio-02-identify": {
     template: "studio-room-walk-around",
@@ -2049,13 +2060,13 @@ export class Connector {
     const carryLesson = lesson.lessonId === null ? undefined : lessonCarry[lesson.lessonId];
     const carryAttempt = carryLesson === undefined ? null : this.attemptForSlot(carryLesson);
     const carryPath =
-      carryAttempt !== null && existsSync(carryAttempt.exercisePath)
-        ? carryAttempt.exercisePath
-        : null;
+      carryAttempt && carryLesson && spaceCheckpointLessons.has(carryLesson)
+        ? this.spaceCheckpointFor(carryAttempt, carryLesson)
+        : carryAttempt && existsSync(carryAttempt.exercisePath)
+          ? carryAttempt.exercisePath
+          : null;
     const compositionStart =
-      lesson.lessonId !== null &&
-      forksComposition.has(lesson.lessonId) &&
-      carryPath === null
+      lesson.lessonId !== null && forksComposition.has(lesson.lessonId) && carryPath === null
         ? this.compositionSeed()
         : null;
     const sourcePath = carryPath ?? compositionStart?.path ?? null;
@@ -2194,6 +2205,29 @@ export class Connector {
 
   private compositionCheckpoint(attempt: AttemptRecord, commandId: string): string {
     return join(dirname(attempt.exercisePath), "composition-checks", `${commandId}.blend`);
+  }
+
+  private spaceCheckpoint(attempt: AttemptRecord, commandId: string): string {
+    return join(dirname(attempt.exercisePath), "space-checks", `${commandId}.blend`);
+  }
+
+  private spaceCheckpointFor(attempt: AttemptRecord, lessonId: string): string | null {
+    const state = this.store.read();
+    const homework = Object.values(state.homework)
+      .filter(
+        (item) =>
+          item.attemptId === attempt.attemptId &&
+          item.lessonId === lessonId &&
+          item.passed &&
+          item.stepId === undefined,
+      )
+      .reverse()
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    for (const item of homework) {
+      const path = this.spaceCheckpoint(attempt, item.commandId);
+      if (existsSync(path)) return path;
+    }
+    return null;
   }
 
   private compositionSeed(): CompositionSource | null {
@@ -2816,11 +2850,22 @@ export class Connector {
         ...(command.type === "open_exercise" && attempt.practiceSource
           ? { practiceSource: attempt.practiceSource }
           : {}),
+        ...(command.type === "open_exercise" &&
+        (attempt.lessonId === "studio-02-identify" || attempt.lessonId === "space-05-finish")
+          ? { practiceLessonId: attempt.lessonId }
+          : {}),
         ...(command.type === "read_scene" &&
         attempt.sharedComposition &&
         isSemanticVersion(addonVersion) &&
         compareVersions(addonVersion, "0.2.12") >= 0
           ? { checkpointPath: this.compositionCheckpoint(attempt, command.commandId) }
+          : {}),
+        ...(command.type === "read_scene" &&
+        attempt.lessonId &&
+        spaceCheckpointLessons.has(attempt.lessonId) &&
+        isSemanticVersion(addonVersion) &&
+        compareVersions(addonVersion, "0.2.25") >= 0
+          ? { spaceCheckpointPath: this.spaceCheckpoint(attempt, command.commandId) }
           : {}),
         ...(artifactPath ? { artifactPath } : {}),
         ...(command.composition ? { lessonId: command.composition.lessonId } : {}),

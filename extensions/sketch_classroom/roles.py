@@ -23,6 +23,8 @@ GUARD_ATTR = "sketch_guard"
 UNIT_ATTR = "sketch_unit"
 COMPOSITION_CAMERA_ATTR = "sketch_composition_camera"
 COMPOSITION_LESSON_ATTR = "sketch_composition_lesson"
+PRACTICE_LESSON_ATTR = "sketch_practice_lesson"
+STUDIO_STILL_LIFE = ("shape-cube", "shape-sphere", "shape-cylinder", "shape-cone")
 COMPOSITION_PLACE = "composition-00-place"
 COMPOSITION_SIZE = "composition-01-how-big"
 COMPOSITION_POSITION = "composition-02-where"
@@ -206,6 +208,23 @@ def snapshot(session_id, attempt_id):
     }
     if SHADOW_OFFSET_ATTR in scene:
         result["shadowOffset"] = _vec(scene[SHADOW_OFFSET_ATTR])
+    if scene.get(PRACTICE_LESSON_ATTR) == "studio-02-identify":
+        still_life = {
+            obj[ROLE_ATTR]: obj for obj in members or ()
+            if obj.get(ROLE_ATTR) in STUDIO_STILL_LIFE
+        }
+        active = bpy.context.view_layer.objects.active
+        selected = next(
+            (role for role, obj in still_life.items() if obj == active and obj.select_get()),
+            None,
+        )
+        result["studioObservation"] = {
+            "objects": [
+                {"role": role, "name": still_life[role].name}
+                for role in STUDIO_STILL_LIFE if role in still_life
+            ],
+            "selectedRole": selected,
+        }
     if members is not None:
         inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
         result["added"] = added_objects(scene, inside, outside)
@@ -272,12 +291,12 @@ def _view_cardinal(rotation):
 
     quat = Quaternion(tuple(rotation))
     forward = quat @ Vector((0.0, 0.0, -1.0))
-    dominant = max(range(3), key=lambda axis: abs(forward[axis]))
-    if dominant == 2 and forward.z < -0.85:
+    aligned = 0.996  # 数字键视图应在标准轴向约 5° 内。
+    if forward.z < -aligned:
         return "top"
-    if dominant == 1 and forward.y < -0.85:
+    if forward.y > aligned:
         return "front"
-    if dominant == 0 and forward.x > 0.85:
+    if forward.x < -aligned:
         return "side"
     return "other"
 
@@ -450,6 +469,15 @@ def _apply_bounds(obj, bounds=None):
     return constraint
 
 
+def set_practice_lesson(lesson):
+    scene = _scene()
+    if lesson in ("studio-02-identify", "space-05-finish"):
+        if scene.get(PRACTICE_LESSON_ATTR) != lesson:
+            scene[PRACTICE_LESSON_ATTR] = lesson
+    elif PRACTICE_LESSON_ATTR in scene:
+        del scene[PRACTICE_LESSON_ATTR]
+
+
 def guard_spec():
     """读单元副本写进场景的边界规则；老场景没有这一段就返回 None。"""
     scene = _scene()
@@ -462,7 +490,12 @@ def guard_spec():
         return None
     if not isinstance(spec, dict) or not isinstance(spec.get("operable", []), list):
         return None
-    if scene.get(COMPOSITION_CAMERA_ATTR) is not None:
+    practice = scene.get(PRACTICE_LESSON_ATTR)
+    if practice == "studio-02-identify":
+        spec["operable"] = [{"role": role} for role in STUDIO_STILL_LIFE]
+    elif practice == "space-05-finish":
+        spec["operable"] = [{"role": "camera-main", "translate": True, "rotate": True}]
+    elif scene.get(COMPOSITION_CAMERA_ATTR) is not None:
         spec["operable"] = [{
             "role": "camera-main",
             "rotate": scene.get(COMPOSITION_LESSON_ATTR) == COMPOSITION_POSITION,

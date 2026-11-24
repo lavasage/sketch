@@ -22,13 +22,23 @@ describe("protocol v0.3 snapshot passthrough", () => {
         },
       },
       lights: {
-        "key-light": { type: "AREA", energy: 40, color: [1, 0.9, 0.8], size: 0.6, location: [-1, -1, 2] },
+        "key-light": {
+          type: "AREA",
+          energy: 40,
+          color: [1, 0.9, 0.8],
+          size: 0.6,
+          location: [-1, -1, 2],
+        },
         "fill-light": { type: "POINT", energy: 20, color: [1, 1, 1], size: 0.2 },
       },
       viewport: "ORTHO",
       viewportRotation: [1, 0, 0, 0],
       viewportCardinal: "front",
       cameraAlignDeg: 2.5,
+      studioObservation: {
+        objects: [{ role: "shape-cone", name: "圆锥" }],
+        selectedRole: "shape-cone",
+      },
       added: [
         {
           name: "LampRod",
@@ -63,6 +73,10 @@ describe("protocol v0.3 snapshot passthrough", () => {
     expect(parsed.lights?.["fill-light"]?.energy).toBe(20);
     expect(parsed.viewport).toBe("ORTHO");
     expect(parsed.viewportCardinal).toBe("front");
+    expect(parsed.studioObservation).toEqual({
+      objects: [{ role: "shape-cone", name: "圆锥" }],
+      selectedRole: "shape-cone",
+    });
     expect(parsed.cameraAlignDeg).toBe(2.5);
     expect(parsed.cameras?.["camera-main"]?.dof).toEqual({
       enabled: true,

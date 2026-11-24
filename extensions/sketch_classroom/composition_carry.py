@@ -16,7 +16,15 @@ SHADOW_ROLES = {"subject-cube": "shape-cube", "subject-sphere": "shape-sphere"}
 
 
 def save_checkpoint(path, snapshot):
-    if not path or not SHADOW_ROLES.keys() <= {item["role"] for item in snapshot.get("added", [])}:
+    _save_checkpoint(path, snapshot, SHADOW_ROLES.keys())
+
+
+def save_space_checkpoint(path, snapshot):
+    _save_checkpoint(path, snapshot, {"front", "middle", "back"})
+
+
+def _save_checkpoint(path, snapshot, required_roles):
+    if not path or not required_roles <= {item["role"] for item in snapshot.get("added", [])}:
         return
     target = Path(path)
     staged = target.with_suffix(".tmp.blend")

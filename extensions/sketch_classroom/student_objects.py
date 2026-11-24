@@ -202,11 +202,11 @@ def apply_isolate(scene):
 def added_objects(scene, included, excluded):
     from .mesh_analysis import mesh_readback
 
+    requirements = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
     candidates = {
         obj: primitive_type(obj) for obj in included if not is_room_fixture(obj)
     }
     bindings = scene.get(BINDINGS_ATTR, {})
-    requirements = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
     remaining = set(candidates)
     assigned = {}
     by_role = {}
@@ -245,6 +245,8 @@ def added_objects(scene, included, excluded):
             obj for obj, primitive in candidates.items()
             if obj in remaining and (
                 primitive == requirement["primitive"]
+                or (requirement.get("allowAssets") and primitive.startswith("asset-")
+                    and not primitive.startswith("asset-cloth-"))
                 or (
                     primitive == "unknown"
                     and primitive_from_name(obj.name) == requirement["primitive"]
@@ -260,6 +262,9 @@ def added_objects(scene, included, excluded):
         def rank(obj):
             # 名字对上的优先于只是拓扑碰巧相同的方盒。
             named = 0 if primitive_from_name(obj.name) == wanted else 1
+            if requirement.get("allowAssets"):
+                # 空间层次由摆放决定，方体和素材库静物可作同一层的候选。
+                named = 0
             return (named, math.dist(obj.matrix_world.translation, target), obj.name)
 
         bound = min(tagged or compatible, key=rank)

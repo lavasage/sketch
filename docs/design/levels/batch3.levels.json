@@ -220,16 +220,16 @@
       ],
       "scoring": {
         "terms": [
-          { "id": "type", "kind": "band", "quantity": "light.type", "light": "key-light", "target": 3, "tol": 0, "zero": 1, "weight": 0.25, "label": "灯光种类" },
-          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "key-light", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.25, "label": "方向与高度" },
-          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "key-light", "target": 40, "tol": 30, "zero": 80, "weight": 0.25, "label": "强度" },
-          { "id": "warmth", "kind": "band", "quantity": "light.warmth", "light": "key-light", "target": -0.05, "tol": 0.25, "zero": 0.6, "weight": 0.25, "label": "色温" }
+          { "id": "type", "kind": "band", "quantity": "light.type", "light": "student-or-key", "target": 3, "tol": 0, "zero": 1, "weight": 0.25, "label": "灯光种类" },
+          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "student-or-key", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.25, "label": "方向与高度" },
+          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "student-or-key", "target": 40, "tol": 30, "zero": 80, "weight": 0.25, "label": "强度" },
+          { "id": "warmth", "kind": "band", "quantity": "light.warmth", "light": "student-or-key", "target": -0.05, "tol": 0.25, "zero": 0.6, "weight": 0.25, "label": "色温" }
         ],
         "passScore": 0.75,
         "hardFloor": 0.6,
         "stars": [{ "stars": 1, "minScore": 0.75, "title": "这盏光对上了" }]
       },
-      "note": "检查要带意图 id：window、overcast、desk-lamp、candle、noon、dusk、stage。light.type 点光 0、日光 1、聚光 2、面光 3。light.warmth 是红减蓝。数值是起步标定，等参考照片再收紧。开练 isolate 只留 subject-cube。"
+      "note": "检查要带意图 id：window、overcast、desk-lamp、candle、noon、dusk、stage。light 写 student-or-key：快照里除 key-light、fill-light 以外有灯，就读那盏学生新加的灯；没有就读 key-light。方向用这盏灯的 location。light.type 点光 0、日光 1、聚光 2、面光 3。light.warmth 是红减蓝。数值是起步标定。"
     },
     {
       "id": "light-07-contrast",
