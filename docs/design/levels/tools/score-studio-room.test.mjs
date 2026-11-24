@@ -400,3 +400,59 @@ test("无 scene 配置的第三批关卡判分不抛 groundPlaneZ，公牛图优
   assert.equal(result.passed, true);
   assert.equal(result.score, 1);
 });
+
+test("尺寸已接近目标但 Z 穿出台面时，仍然报出位置偏差", () => {
+  const setup = {
+    objects: [
+      {
+        role: "subject-cube",
+        primitive: "cube",
+        location: [-0.1625, 0, 0.125],
+        dimensions: [0.25, 0.25, 0.25],
+      },
+    ],
+  };
+  const clipped = checkSetup(
+    setup,
+    {
+      added: [],
+      outside: [
+        {
+          name: "立方体",
+          primitive: "cube",
+          role: null,
+          location: [-0.1625, 0, 0.0125],
+          tableLocation: [-0.1625, 0, 0.0125],
+          dimensions: [0.25, 0.25, 0.25],
+        },
+      ],
+    },
+    { roles: ["subject-cube"], fields: ["location"] },
+  );
+  const height = clipped.items.find((item) => item.field === "location" && item.axis === "z");
+  assert.equal(height.value, 0.0125);
+  assert.equal(height.target, 0.125);
+  assert.ok(Math.abs(height.delta + 0.1125) < 1e-9);
+  assert.equal(
+    clipped.items.find((item) => item.field === "primitive")?.outOfBounds,
+    undefined,
+  );
+
+  const oversized = checkSetup(
+    setup,
+    {
+      added: [],
+      outside: [
+        {
+          name: "立方体",
+          primitive: "cube",
+          role: null,
+          location: [0, 0, 1],
+          dimensions: [2, 2, 2],
+        },
+      ],
+    },
+    { roles: ["subject-cube"], fields: ["location"] },
+  );
+  assert.equal(oversized.items.find((item) => item.field === "primitive")?.outOfBounds, true);
+});

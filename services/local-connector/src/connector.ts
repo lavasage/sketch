@@ -24,7 +24,12 @@ import {
   pickBlenderExecutable as defaultPickBlender,
   probeBlenderVersion as defaultProbeBlender,
 } from "./blender.ts";
-import { ViewportBridge, type ViewportMode, type ViewportRect } from "./viewport-bridge.ts";
+import {
+  ViewportBridge,
+  type ViewportMode,
+  type ViewportRect,
+  type ViewportSlot,
+} from "./viewport-bridge.ts";
 import {
   type AttemptState,
   type AttemptView,
@@ -299,7 +304,17 @@ const lessonTemplates: Record<
     template: "studio-room-shadow-tile",
     unit: "light",
     slot: "light-04-three-planes",
-    setup: { objects: [], isolate: ["subject-cube"] },
+    setup: {
+      objects: [
+        {
+          role: "subject-cube",
+          primitive: "cube",
+          location: [-0.3, 0.105, 0.12],
+          dimensions: [0.24, 0.24, 0.24],
+        },
+      ],
+      isolate: ["subject-cube"],
+    },
   },
   "light-04-kinds": {
     template: "studio-room-shadow-tile",
@@ -317,7 +332,17 @@ const lessonTemplates: Record<
     template: "studio-room-shadow-tile",
     unit: "light",
     slot: "light-06-real-source",
-    setup: { objects: [], isolate: ["subject-cube"] },
+    setup: {
+      objects: [
+        {
+          role: "subject-cube",
+          primitive: "cube",
+          location: [-0.3, 0.105, 0.12],
+          dimensions: [0.24, 0.24, 0.24],
+        },
+      ],
+      isolate: ["subject-cube"],
+    },
   },
   "light-07-contrast": {
     template: "studio-room-shadow-tile",
@@ -951,10 +976,31 @@ export class Connector {
         }
         rect = { x, y, width, height };
       }
+      let slot: ViewportSlot | undefined;
+      if (body["slot"] !== undefined) {
+        const rawSlot = asBody(body["slot"]);
+        const left = Number(rawSlot["left"]);
+        const top = Number(rawSlot["top"]);
+        const width = Number(rawSlot["width"]);
+        const height = Number(rawSlot["height"]);
+        if (
+          ![left, top, width, height].every((item) => Number.isFinite(item)) ||
+          left < 0 ||
+          top < 0 ||
+          width <= 0 ||
+          height <= 0 ||
+          left + width > 1.001 ||
+          top + height > 1.001
+        ) {
+          fail(400, "invalid_request", "视窗 slot 必须是客户区内的 0 到 1 比例。");
+        }
+        slot = { left, top, width, height };
+      }
       const hostTitle = typeof body["hostTitle"] === "string" ? body["hostTitle"] : undefined;
       const focus = body["focus"] === true;
       const status = this.viewport.sync(this.activeBlenderPid(), {
         mode: mode as ViewportMode,
+        ...(slot ? { slot } : {}),
         ...(rect ? { rect } : {}),
         ...(hostTitle ? { hostTitle } : {}),
         focus,
@@ -2149,7 +2195,13 @@ export class Connector {
     ) {
       fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
     }
-    if (existing && restartFromAttemptId === undefined) {
+    const carryPath = this.upstreamCarryPath(lesson.lessonId);
+    const recoverPreset =
+      existing?.practiceSource === "preset" &&
+      typeof existing.lessonId === "string" &&
+      existing.lessonId.startsWith("space-") &&
+      carryPath !== null;
+    if (existing && restartFromAttemptId === undefined && !recoverPreset) {
       await this.store.mutate((next) => {
         next.requestIds[requestId] = {
           templateId: TEMPLATE_ID,
@@ -2162,14 +2214,6 @@ export class Connector {
 
     const attemptId = this.hooks.newId();
     const now = this.hooks.now();
-    const carryLesson = lesson.lessonId === null ? undefined : lessonCarry[lesson.lessonId];
-    const carryAttempt = carryLesson === undefined ? null : this.attemptForSlot(carryLesson);
-    const carryPath =
-      carryAttempt && carryLesson && spaceCheckpointLessons.has(carryLesson)
-        ? this.spaceCheckpointFor(carryAttempt, carryLesson)
-        : carryAttempt && existsSync(carryAttempt.exercisePath)
-          ? carryAttempt.exercisePath
-          : null;
     const compositionStart =
       lesson.lessonId !== null && forksComposition.has(lesson.lessonId) && carryPath === null
         ? this.compositionSeed()
@@ -2310,6 +2354,18 @@ export class Connector {
 
   private compositionCheckpoint(attempt: AttemptRecord, commandId: string): string {
     return join(dirname(attempt.exercisePath), "composition-checks", `${commandId}.blend`);
+  }
+
+  private upstreamCarryPath(lessonId: string | null): string | null {
+    if (lessonId === null) return null;
+    const carryLesson = lessonCarry[lessonId];
+    if (carryLesson === undefined) return null;
+    const carryAttempt = this.attemptForSlot(carryLesson);
+    if (!carryAttempt) return null;
+    if (spaceCheckpointLessons.has(carryLesson)) {
+      return this.spaceCheckpointFor(carryAttempt, carryLesson);
+    }
+    return existsSync(carryAttempt.exercisePath) ? carryAttempt.exercisePath : null;
   }
 
   private spaceCheckpoint(attempt: AttemptRecord, commandId: string): string {
@@ -2961,7 +3017,9 @@ export class Connector {
           ? { practiceSource: attempt.practiceSource }
           : {}),
         ...(command.type === "open_exercise" &&
-        (attempt.lessonId === "studio-02-identify" || attempt.lessonId === "space-05-finish")
+        (attempt.lessonId === "studio-02-identify" ||
+          attempt.lessonId === "studio-01-walk-around" ||
+          attempt.lessonId === "space-05-finish")
           ? { practiceLessonId: attempt.lessonId }
           : {}),
         ...(command.type === "read_scene" &&

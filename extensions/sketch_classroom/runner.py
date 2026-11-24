@@ -102,6 +102,8 @@ def run_command(command):
                 goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
             composition_carry.save_checkpoint(command.get("checkpointPath"), result["snapshot"])
             composition_carry.save_space_checkpoint(command.get("spaceCheckpointPath"), result["snapshot"])
+            # 检查时写上的学生角色要先落盘，下一关复制的才是这份，而不是打开练习时的旧文件。
+            _persist_classroom_file()
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             _add_image(result, command)
             return Outcome(True, result)
@@ -119,6 +121,29 @@ def run_command(command):
     except Exception as exc:  # 指令里的任何异常都要变成可读回执，不能让在途租约悬着
         traceback.print_exc()
         return Outcome(False, code="execution_failed", message=str(exc))
+
+
+def _collapse_file_browser():
+    """开练时收起默认文件浏览器，把那一块改成 3D 视窗。没有界面时跳过。"""
+    windows = getattr(bpy.context.window_manager, "windows", None)
+    if not windows:
+        return
+    for window in windows:
+        screen = window.screen
+        if screen is None:
+            continue
+        for area in screen.areas:
+            if area.type == "FILE_BROWSER":
+                area.type = "VIEW_3D"
+
+
+def _persist_classroom_file():
+    if roles.template_identity() is None or not bpy.data.filepath:
+        return
+    try:
+        bpy.ops.wm.save_mainfile()
+    except RuntimeError:
+        traceback.print_exc()
 
 
 def _show_rendered_view():
@@ -221,9 +246,10 @@ def _open_exercise(command):
             setup = handle.read()
         if bpy.context.scene.get("sketch_setup") != setup:
             bpy.context.scene["sketch_setup"] = setup
-        from .student_objects import apply_isolate
+        from .student_objects import apply_isolate, ensure_requested_subjects
 
         apply_isolate(bpy.context.scene)
+        ensure_requested_subjects(bpy.context.scene)
     roles.set_practice_lesson(command.get("practiceLessonId"))
     goal_ghost.clear()
     lesson_id = command.get("lessonId")
@@ -233,6 +259,7 @@ def _open_exercise(command):
     carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
     goal_ghost.show_volume(bpy.context.scene)
+    _collapse_file_browser()
     _show_rendered_view()
     if carried or roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()

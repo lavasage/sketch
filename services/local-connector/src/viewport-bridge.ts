@@ -31,8 +31,27 @@ export interface ViewportRect {
   height: number;
 }
 
+/** 相对课堂浏览器窗口客户区的比例，0 到 1。宿主自己换成物理像素。 */
+export interface ViewportSlot {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ViewportDiagnostics {
+  hwnd: number;
+  hostHwnd: number;
+  dpi: number;
+  errorPx: number;
+  target: { x: number; y: number; w: number; h: number } | null;
+  actual: { x: number; y: number; w: number; h: number } | null;
+}
+
 export interface ViewportSyncRequest {
   mode: ViewportMode;
+  /** 有 slot 时忽略 rect。rect 只留给还没改完的旧页面。 */
+  slot?: ViewportSlot;
   rect?: ViewportRect;
   hostTitle?: string;
   focus?: boolean;
@@ -45,7 +64,24 @@ export interface ViewportSessionView {
   docked: boolean;
   pid: number | null;
   rect: ViewportRect | null;
+  slot: ViewportSlot | null;
   detail: string;
+  fullscreenExitRequested: boolean;
+  diagnostics: ViewportDiagnostics | null;
+}
+
+export function deriveViewportState(input: {
+  activePid: number | null;
+  mode: ViewportMode;
+  docked: boolean;
+  hostDetail: string;
+}): ViewportSessionState {
+  if (input.activePid === null || input.activePid <= 0) return "disconnected";
+  if (input.mode === "hidden") return "released";
+  if (input.mode === "detached" || !input.docked) return "connected";
+  if (input.mode === "fullscreen") return "fullscreen";
+  if (input.hostDetail === "input_active") return "input_active";
+  return "viewport_ready";
 }
 
 export function resolveViewportHostExecutable(explicit?: string | null): string | null {
@@ -67,10 +103,13 @@ export class ViewportBridge {
   private child: ChildProcessWithoutNullStreams | null = null;
   private mode: ViewportMode = "detached";
   private rect: ViewportRect | null = null;
+  private slot: ViewportSlot | null = null;
   private pid: number | null = null;
   private docked = false;
   private hostStatus = "idle";
   private hostDetail = "";
+  private fullscreenExitRequested = false;
+  private diagnostics: ViewportDiagnostics | null = null;
   private buffer = "";
 
   constructor(executable?: string | null) {
@@ -122,10 +161,30 @@ export class ViewportBridge {
         status?: string;
         detail?: string;
         docked?: boolean;
+        escape?: boolean;
+        hwnd?: number;
+        hostHwnd?: number;
+        dpi?: number;
+        errorPx?: number;
+        target?: { x?: number; y?: number; w?: number; h?: number };
+        actual?: { x?: number; y?: number; w?: number; h?: number };
       };
       if (typeof parsed.status === "string") this.hostStatus = parsed.status;
       if (typeof parsed.detail === "string") this.hostDetail = parsed.detail;
       if (typeof parsed.docked === "boolean") this.docked = parsed.docked;
+      if (parsed.escape === true) this.fullscreenExitRequested = true;
+      const rectOf = (value: { x?: number; y?: number; w?: number; h?: number } | undefined) =>
+        value && [value.x, value.y, value.w, value.h].every((item) => typeof item === "number")
+          ? { x: value.x as number, y: value.y as number, w: value.w as number, h: value.h as number }
+          : null;
+      this.diagnostics = {
+        hwnd: typeof parsed.hwnd === "number" ? parsed.hwnd : 0,
+        hostHwnd: typeof parsed.hostHwnd === "number" ? parsed.hostHwnd : 0,
+        dpi: typeof parsed.dpi === "number" ? parsed.dpi : 0,
+        errorPx: typeof parsed.errorPx === "number" ? parsed.errorPx : -1,
+        target: rectOf(parsed.target),
+        actual: rectOf(parsed.actual),
+      };
     } catch {
       // 忽略非 JSON 行
     }
@@ -145,6 +204,8 @@ export class ViewportBridge {
     this.pid = pid;
     this.mode = request.mode;
     if (request.rect) this.rect = request.rect;
+    if (request.slot) this.slot = request.slot;
+    if (request.mode !== "fullscreen") this.fullscreenExitRequested = false;
 
     if (pid === null || pid <= 0) {
       if (this.child) this.send({ cmd: "detach" });
@@ -159,17 +220,21 @@ export class ViewportBridge {
     }
 
     if (this.supported) {
-      this.send({
+      const payload: Record<string, unknown> = {
         cmd: "sync",
         pid,
         mode: request.mode,
-        x: Math.round(this.rect?.x ?? 0),
-        y: Math.round(this.rect?.y ?? 0),
-        w: Math.round(this.rect?.width ?? 0),
-        h: Math.round(this.rect?.height ?? 0),
         hostTitle: request.hostTitle ?? "素描场景",
         focus: request.focus === true,
-      });
+      };
+      if (this.slot) payload["slot"] = this.slot;
+      else {
+        payload["x"] = Math.round(this.rect?.x ?? 0);
+        payload["y"] = Math.round(this.rect?.y ?? 0);
+        payload["w"] = Math.round(this.rect?.width ?? 0);
+        payload["h"] = Math.round(this.rect?.height ?? 0);
+      }
+      this.send(payload);
     }
     return this.status(pid);
   }
@@ -177,41 +242,30 @@ export class ViewportBridge {
   detach(): void {
     this.mode = "detached";
     this.docked = false;
+    this.fullscreenExitRequested = false;
     if (this.child) {
       this.send({ cmd: "detach" });
     }
   }
 
   status(activePid: number | null): ViewportSessionView {
-    if (activePid === null || activePid <= 0) {
-      return {
-        supported: this.supported,
-        state: "disconnected",
-        mode: "detached",
-        docked: false,
-        pid: null,
-        rect: this.rect,
-        detail: "Blender 尚未连接",
-      };
-    }
-    let state: ViewportSessionState = "connected";
-    if (this.mode === "hidden" || this.mode === "detached") {
-      state = this.mode === "hidden" ? "released" : "connected";
-    } else if (this.mode === "fullscreen") {
-      state = "fullscreen";
-    } else if (this.hostStatus === "inline" && this.hostDetail === "input_active") {
-      state = "input_active";
-    } else if (this.docked || this.mode === "inline") {
-      state = "viewport_ready";
-    }
+    const state = deriveViewportState({
+      activePid,
+      mode: activePid === null || activePid <= 0 ? "detached" : this.mode,
+      docked: this.docked,
+      hostDetail: this.hostDetail,
+    });
     return {
       supported: this.supported,
       state,
-      mode: this.mode,
-      docked: this.docked,
-      pid: activePid,
+      mode: activePid === null || activePid <= 0 ? "detached" : this.mode,
+      docked: state === "disconnected" ? false : this.docked,
+      pid: activePid !== null && activePid > 0 ? activePid : null,
       rect: this.rect,
-      detail: this.hostDetail || state,
+      slot: this.slot,
+      detail: activePid === null || activePid <= 0 ? "Blender 尚未连接" : this.hostDetail || state,
+      fullscreenExitRequested: this.fullscreenExitRequested,
+      diagnostics: this.diagnostics,
     };
   }
 

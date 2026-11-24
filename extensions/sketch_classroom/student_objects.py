@@ -5,6 +5,8 @@ import math
 import re
 from collections import Counter
 
+import bpy
+
 ROLE_ATTR = "sketch_role"
 ROOM_OBJECTS_ATTR = "sketch_studio_objects"
 SETUP_ATTR = "sketch_setup"
@@ -174,6 +176,67 @@ def cube_edges(obj):
 
 
 STUDENT_ROLES = {"jar", "book", "cup", "front", "middle", "back"}
+
+
+def _cube_mesh(name, size):
+    half = size / 2
+    corners = [
+        (-half, -half, -half),
+        (half, -half, -half),
+        (half, half, -half),
+        (-half, half, -half),
+        (-half, -half, half),
+        (half, -half, half),
+        (half, half, half),
+        (-half, half, half),
+    ]
+    faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(corners, [], faces)
+    mesh.update()
+    return mesh
+
+
+def ensure_requested_subjects(scene):
+    """预置光影副本没有学生方体时，按 setup 补一个可判分的 subject-cube。已有则不动。"""
+    raw = scene.get(SETUP_ATTR)
+    if not isinstance(raw, str) or not raw:
+        return
+    try:
+        requirements = json.loads(raw).get("objects", [])
+    except (TypeError, ValueError):
+        return
+    if not isinstance(requirements, list):
+        return
+    wanted = next(
+        (item for item in requirements if isinstance(item, dict) and item.get("role") == "subject-cube"),
+        None,
+    )
+    if wanted is None or any(obj.get(ROLE_ATTR) == "subject-cube" for obj in scene.objects):
+        return
+    source = next(
+        (obj for obj in scene.objects if obj.get(ROLE_ATTR) == "shape-cube" and obj.type == "MESH"),
+        None,
+    )
+    if source is not None:
+        subject = source.copy()
+        subject.data = source.data.copy()
+    else:
+        subject = bpy.data.objects.new("练习方体", _cube_mesh("练习方体", 0.24))
+    subject.name = "练习方体"
+    scene.collection.objects.link(subject)
+    subject[ROLE_ATTR] = "subject-cube"
+    location = wanted.get("location")
+    if isinstance(location, (list, tuple)) and len(location) == 3:
+        from . import work_volume
+
+        volume = work_volume.read(scene)
+        if volume is not None:
+            low, high = volume["min"], volume["max"]
+            origin = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])
+            subject.location = [origin[axis] + float(location[axis]) for axis in range(3)]
+        else:
+            subject.location = [float(value) for value in location]
 
 
 def apply_isolate(scene):

@@ -3248,6 +3248,30 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     ) as { isolate: string[] };
     expect(isolate.isolate).toEqual(["subject-cube"]);
 
+    const planes = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "light-04-three-planes",
+    });
+    expect(planes.status).toBe(200);
+    expect(planes.body["practiceSource"]).toBe("preset");
+    const planesSetup = JSON.parse(
+      await readFile(join(test.dataDir, "attempts", String(planes.body["attemptId"]), "setup.json"), "utf8"),
+    ) as { objects: { role: string }[]; isolate: string[] };
+    expect(planesSetup.objects.map((item) => item.role)).toEqual(["subject-cube"]);
+    expect(planesSetup.isolate).toEqual(["subject-cube"]);
+
+    const source = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "light-06-real-source",
+    });
+    expect(source.body["practiceSource"]).toBe("preset");
+    const sourceSetup = JSON.parse(
+      await readFile(join(test.dataDir, "attempts", String(source.body["attemptId"]), "setup.json"), "utf8"),
+    ) as { objects: { role: string }[] };
+    expect(sourceSetup.objects.map((item) => item.role)).toEqual(["subject-cube"]);
+
     const glass = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
       templateId: "light",
@@ -3312,6 +3336,120 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(await readFile(join(overlapPath, "exercise.blend"), "utf8")).not.toBe(
       "未归档的临时摆位",
     );
+  });
+
+  it("空间关提前打开的空预置，在上游整关通过后改接检查点", async () => {
+    const test = await harness({ withStructureTemplates: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.27");
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, { path: null, template: null }, { addonVersion: "0.2.27" }),
+    );
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const early = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "space-04-mark-layers",
+    });
+    expect(early.status).toBe(200);
+    expect(early.body["practiceSource"]).toBe("preset");
+    const earlyId = String(early.body["attemptId"]);
+
+    const upstream = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "space-03-depth-of-field",
+    });
+    expect(upstream.status).toBe(200);
+    const upstreamId = String(upstream.body["attemptId"]);
+    const sessionId = String(upstream.body["sessionId"]);
+    const opened = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${upstreamId}/commands`,
+      { commandId: nextId(), type: "open_exercise" },
+    );
+    expect(opened.status).toBe(202);
+    const openPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    const openCommand = openPoll.body["command"] as Record<string, unknown>;
+    expect(openCommand["type"]).toBe("open_exercise");
+    const exercisePath = String(openCommand["exercisePath"]);
+    const openReceipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId: upstreamId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(openCommand["commandId"]),
+      leaseId: String(openCommand["leaseId"]),
+      type: "open_exercise",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, upstreamId) },
+    });
+    expect(openReceipt.status).toBe(200);
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${upstreamId}/commands`,
+      { commandId: nextId(), type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+    const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: {
+        path: exercisePath,
+        template: { templateId: "light", templateVersion: 1 },
+      },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    expect(command["type"]).toBe("read_scene");
+    expect(typeof command["spaceCheckpointPath"]).toBe("string");
+    const checkpointPath = String(command["spaceCheckpointPath"]);
+    await mkdir(join(test.dataDir, "attempts", upstreamId, "space-checks"), { recursive: true });
+    await writeFile(checkpointPath, "上游空间", "utf8");
+    const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId,
+      attemptId: upstreamId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, upstreamId) },
+    });
+    expect(receipt.status).toBe(200);
+    const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${upstreamId}/homework`, {
+      homeworkId: nextId(),
+      commandId: String(command["commandId"]),
+      score: 1,
+      passed: true,
+    });
+    expect(saved.status).toBe(201);
+
+    const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "space-04-mark-layers",
+    });
+    expect(recovered.status).toBe(200);
+    expect(recovered.body["practiceSource"]).toBe("previous-lesson");
+    expect(recovered.body["attemptId"]).not.toBe(earlyId);
+    expect(
+      await readFile(join(test.dataDir, "attempts", String(recovered.body["attemptId"]), "exercise.blend"), "utf8"),
+    ).toBe("上游空间");
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {

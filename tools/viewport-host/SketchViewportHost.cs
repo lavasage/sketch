@@ -11,6 +11,7 @@ using System.Windows.Forms;
 namespace SketchViewportHost {
     internal static class Native {
         public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        public delegate IntPtr LowLevelKeyboardProc(int code, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
@@ -22,6 +23,13 @@ namespace SketchViewportHost {
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int maxCount);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hwnd, StringBuilder text, int maxCount);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+        [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
+        [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] public static extern IntPtr SetWindowsHookEx(int id, LowLevelKeyboardProc proc, IntPtr module, uint threadId);
+        [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int nCmdShow);
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr64(IntPtr hwnd, int index);
@@ -51,6 +59,12 @@ namespace SketchViewportHost {
             public int Height { get { return Bottom - Top; } }
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT {
+            public int X;
+            public int Y;
+        }
+
         public const int GWL_STYLE = -16;
         public const int GWL_EXSTYLE = -20;
         public const long WS_POPUP = 0x80000000L;
@@ -77,6 +91,10 @@ namespace SketchViewportHost {
         public const uint SWP_FRAMECHANGED = 0x0020;
         public const uint SWP_SHOWWINDOW = 0x0040;
         public const uint GW_OWNER = 4;
+        public const int WH_KEYBOARD_LL = 13;
+        public const int WM_KEYDOWN = 0x0100;
+        public const int VK_ESCAPE = 0x1B;
+        public const int PLACEMENT_TOLERANCE_PX = 8;
 
         public static readonly IntPtr HWND_TOP = IntPtr.Zero;
         public static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new IntPtr(-4);
@@ -89,6 +107,11 @@ namespace SketchViewportHost {
         public int Y;
         public int W;
         public int H;
+        public bool HasSlot;
+        public double SlotLeft;
+        public double SlotTop;
+        public double SlotWidth;
+        public double SlotHeight;
         public string HostTitle = "素描场景";
         public bool FocusRequested;
     }
@@ -108,8 +131,26 @@ namespace SketchViewportHost {
         private bool _hasSavedRect = false;
         private string _lastEmittedState = "";
         private IntPtr _lastForeground = IntPtr.Zero;
+        private IntPtr _keyboardHook = IntPtr.Zero;
+        private Native.LowLevelKeyboardProc _keyboardProc;
+        private bool _escapePending;
+        private bool _dockedNow;
+        private long _hostHwndBits;
+        private int _dpi;
+        private int _errorPx;
+        private int _targetX;
+        private int _targetY;
+        private int _targetW;
+        private int _targetH;
+        private int _actualX;
+        private int _actualY;
+        private int _actualW;
+        private int _actualH;
 
         public HostController() {
+            _keyboardProc = OnKeyboard;
+            _keyboardHook = Native.SetWindowsHookEx(
+                Native.WH_KEYBOARD_LL, _keyboardProc, Native.GetModuleHandle(null), 0);
             _timer = new System.Windows.Forms.Timer();
             _timer.Interval = 45;
             _timer.Tick += OnTick;
@@ -121,14 +162,43 @@ namespace SketchViewportHost {
             Emit("ready", "viewport host initialized");
         }
 
+        private void RemoveKeyboardHook() {
+            if (_keyboardHook == IntPtr.Zero) return;
+            Native.UnhookWindowsHookEx(_keyboardHook);
+            _keyboardHook = IntPtr.Zero;
+        }
+
+        private IntPtr OnKeyboard(int code, IntPtr wParam, IntPtr lParam) {
+            if (code >= 0 && wParam == (IntPtr)Native.WM_KEYDOWN && lParam != IntPtr.Zero) {
+                int vk = Marshal.ReadInt32(lParam);
+                if (vk == Native.VK_ESCAPE) {
+                    CommandState state;
+                    lock (_gate) state = _desired;
+                    if (state.Mode == "fullscreen" && BelongsToPid(Native.GetForegroundWindow(), _blenderPid)) {
+                        _escapePending = true;
+                    }
+                }
+            }
+            return Native.CallNextHookEx(_keyboardHook, code, wParam, lParam);
+        }
+
         private void Emit(string status, string detail) {
             var payload = new Dictionary<string, object> {
                 { "status", status },
                 { "detail", detail },
                 { "pid", _blenderPid },
-                { "docked", _styleModified },
-                { "hwnd", _blenderHwnd.ToInt64() }
+                { "docked", _dockedNow },
+                { "hwnd", _blenderHwnd.ToInt64() },
+                { "hostHwnd", _hostHwndBits },
+                { "dpi", _dpi },
+                { "errorPx", _errorPx },
+                { "target", RectPayload(_targetX, _targetY, _targetW, _targetH) },
+                { "actual", RectPayload(_actualX, _actualY, _actualW, _actualH) }
             };
+            if (_escapePending) {
+                payload["escape"] = true;
+                _escapePending = false;
+            }
             string line = _json.Serialize(payload);
             if (line == _lastEmittedState) return;
             _lastEmittedState = line;
@@ -136,6 +206,12 @@ namespace SketchViewportHost {
                 Console.Out.WriteLine(line);
                 Console.Out.Flush();
             } catch { }
+        }
+
+        private static Dictionary<string, object> RectPayload(int x, int y, int w, int h) {
+            return new Dictionary<string, object> {
+                { "x", x }, { "y", y }, { "w", w }, { "h", h }
+            };
         }
 
         private void ReadStdinLoop() {
@@ -154,6 +230,7 @@ namespace SketchViewportHost {
                 }
                 RestoreWindow();
             } catch { }
+            RemoveKeyboardHook();
             ExitThread();
         }
 
@@ -167,6 +244,7 @@ namespace SketchViewportHost {
                         _desired = new CommandState { Mode = "detached", Pid = _blenderPid };
                     }
                     RestoreWindow();
+                    RemoveKeyboardHook();
                     ExitThread();
                     return;
                 }
@@ -184,6 +262,15 @@ namespace SketchViewportHost {
                     next.Y = dict.ContainsKey("y") && dict["y"] != null ? Convert.ToInt32(dict["y"]) : 0;
                     next.W = dict.ContainsKey("w") && dict["w"] != null ? Convert.ToInt32(dict["w"]) : 0;
                     next.H = dict.ContainsKey("h") && dict["h"] != null ? Convert.ToInt32(dict["h"]) : 0;
+                    var slot = dict.ContainsKey("slot") ? dict["slot"] as Dictionary<string, object> : null;
+                    if (slot != null && slot.ContainsKey("left") && slot.ContainsKey("top") &&
+                        slot.ContainsKey("width") && slot.ContainsKey("height")) {
+                        next.HasSlot = true;
+                        next.SlotLeft = Convert.ToDouble(slot["left"]);
+                        next.SlotTop = Convert.ToDouble(slot["top"]);
+                        next.SlotWidth = Convert.ToDouble(slot["width"]);
+                        next.SlotHeight = Convert.ToDouble(slot["height"]);
+                    }
                     next.HostTitle = dict.ContainsKey("hostTitle") && dict["hostTitle"] != null ? Convert.ToString(dict["hostTitle"]) : "素描场景";
                     next.FocusRequested = dict.ContainsKey("focus") && dict["focus"] != null && Convert.ToBoolean(dict["focus"]);
                     lock (_gate) {
@@ -301,6 +388,11 @@ namespace SketchViewportHost {
                     Y = _desired.Y,
                     W = _desired.W,
                     H = _desired.H,
+                    HasSlot = _desired.HasSlot,
+                    SlotLeft = _desired.SlotLeft,
+                    SlotTop = _desired.SlotTop,
+                    SlotWidth = _desired.SlotWidth,
+                    SlotHeight = _desired.SlotHeight,
                     HostTitle = _desired.HostTitle,
                     FocusRequested = _desired.FocusRequested
                 };
@@ -308,6 +400,7 @@ namespace SketchViewportHost {
             }
 
             if (state.Pid <= 0 || state.Mode == "detached") {
+                _dockedNow = false;
                 if (_styleModified) {
                     RestoreWindow();
                     Emit("detached", "restored native blender frame");
@@ -321,12 +414,14 @@ namespace SketchViewportHost {
                 _blenderPid = state.Pid;
                 _blenderHwnd = FindBlenderMainWindow(state.Pid);
                 if (_blenderHwnd == IntPtr.Zero) {
+                    _dockedNow = false;
                     Emit("waiting", "waiting for blender main window");
                     return;
                 }
             }
 
             if (state.Mode == "hidden") {
+                _dockedNow = false;
                 if (Native.IsWindowVisible(_blenderHwnd)) {
                     Native.ShowWindow(_blenderHwnd, Native.SW_HIDE);
                 }
@@ -334,12 +429,35 @@ namespace SketchViewportHost {
                 return;
             }
 
-            if (state.W < 120 || state.H < 90) {
+            IntPtr hostHwnd = FindClassroomHostWindow(state.HostTitle, _blenderHwnd);
+            _hostHwndBits = hostHwnd.ToInt64();
+            int placeX = state.X;
+            int placeY = state.Y;
+            int placeW = state.W;
+            int placeH = state.H;
+            if (state.HasSlot) {
+                if (hostHwnd == IntPtr.Zero || !TrySlotPixels(hostHwnd, state, out placeX, out placeY, out placeW, out placeH)) {
+                    _dockedNow = false;
+                    _errorPx = -1;
+                    Emit("waiting", "waiting for classroom client rect");
+                    return;
+                }
+            }
+            _targetX = placeX;
+            _targetY = placeY;
+            _targetW = placeW;
+            _targetH = placeH;
+            if (hostHwnd != IntPtr.Zero) {
+                try { _dpi = (int)Native.GetDpiForWindow(hostHwnd); } catch { _dpi = 0; }
+            }
+
+            if (placeW < 120 || placeH < 90) {
+                _dockedNow = false;
                 return;
             }
 
-            IntPtr hostHwnd = FindClassroomHostWindow(state.HostTitle, _blenderHwnd);
             if (hostHwnd != IntPtr.Zero && Native.IsIconic(hostHwnd)) {
+                _dockedNow = false;
                 if (Native.IsWindowVisible(_blenderHwnd)) {
                     Native.ShowWindow(_blenderHwnd, Native.SW_HIDE);
                 }
@@ -355,42 +473,62 @@ namespace SketchViewportHost {
 
             Native.RECT currentRect;
             Native.GetWindowRect(_blenderHwnd, out currentRect);
-            bool moved = currentRect.Left != state.X || currentRect.Top != state.Y ||
-                         currentRect.Width != state.W || currentRect.Height != state.H;
+            bool moved = currentRect.Left != placeX || currentRect.Top != placeY ||
+                         currentRect.Width != placeW || currentRect.Height != placeH;
             bool hiddenNow = !Native.IsWindowVisible(_blenderHwnd);
 
             if (state.FocusRequested) {
-                Native.SetWindowPos(_blenderHwnd, Native.HWND_TOP, state.X, state.Y, state.W, state.H,
+                Native.SetWindowPos(_blenderHwnd, Native.HWND_TOP, placeX, placeY, placeW, placeH,
                     Native.SWP_SHOWWINDOW);
                 Native.BringWindowToTop(_blenderHwnd);
                 Native.SetForegroundWindow(_blenderHwnd);
             } else if (hostActive) {
-                // Keep Blender seamlessly seated right above the active classroom browser window without stealing keyboard focus from left panel.
                 if (moved || hiddenNow || _lastForeground != fg) {
-                    Native.SetWindowPos(_blenderHwnd, Native.HWND_TOP, state.X, state.Y, state.W, state.H,
+                    Native.SetWindowPos(_blenderHwnd, Native.HWND_TOP, placeX, placeY, placeW, placeH,
                         Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
                 }
             } else if (blenderActive) {
                 if (moved || hiddenNow) {
-                    Native.SetWindowPos(_blenderHwnd, IntPtr.Zero, state.X, state.Y, state.W, state.H,
+                    Native.SetWindowPos(_blenderHwnd, IntPtr.Zero, placeX, placeY, placeW, placeH,
                         Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_SHOWWINDOW);
                 }
                 if (hostHwnd != IntPtr.Zero && _lastForeground != fg) {
-                    // Glue classroom window directly behind Blender so left teaching panel stays visible beside Blender.
                     Native.SetWindowPos(hostHwnd, _blenderHwnd, 0, 0, 0, 0,
                         Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
                 }
-            } else {
-                // User switched to another unrelated desktop app: never steal focus or float above it.
-                if (moved) {
-                    Native.SetWindowPos(_blenderHwnd, IntPtr.Zero, state.X, state.Y, state.W, state.H,
-                        Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
-                }
+            } else if (moved) {
+                Native.SetWindowPos(_blenderHwnd, IntPtr.Zero, placeX, placeY, placeW, placeH,
+                    Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
             }
 
+            Native.GetWindowRect(_blenderHwnd, out currentRect);
+            _actualX = currentRect.Left;
+            _actualY = currentRect.Top;
+            _actualW = currentRect.Width;
+            _actualH = currentRect.Height;
+            _errorPx = Math.Max(
+                Math.Max(Math.Abs(_actualX - placeX), Math.Abs(_actualY - placeY)),
+                Math.Max(Math.Abs(_actualW - placeW), Math.Abs(_actualH - placeH)));
+            _dockedNow = _styleModified && Native.IsWindowVisible(_blenderHwnd) &&
+                         _errorPx <= Native.PLACEMENT_TOLERANCE_PX;
             _lastForeground = fg;
-            Emit(state.Mode == "fullscreen" ? "fullscreen" : "inline",
-                 blenderActive ? "input_active" : "viewport_ready");
+            string detail = _dockedNow
+                ? (blenderActive ? "input_active" : "viewport_ready")
+                : "placement_mismatch";
+            Emit(state.Mode == "fullscreen" ? "fullscreen" : "inline", detail);
+        }
+
+        private static bool TrySlotPixels(IntPtr hostHwnd, CommandState state, out int x, out int y, out int w, out int h) {
+            x = y = w = h = 0;
+            Native.RECT client;
+            if (!Native.GetClientRect(hostHwnd, out client) || client.Width < 120 || client.Height < 90) return false;
+            var origin = new Native.POINT();
+            if (!Native.ClientToScreen(hostHwnd, ref origin)) return false;
+            x = origin.X + (int)Math.Round(client.Width * state.SlotLeft);
+            y = origin.Y + (int)Math.Round(client.Height * state.SlotTop);
+            w = Math.Max(0, (int)Math.Round(client.Width * state.SlotWidth));
+            h = Math.Max(0, (int)Math.Round(client.Height * state.SlotHeight));
+            return true;
         }
     }
 

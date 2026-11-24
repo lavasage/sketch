@@ -144,7 +144,14 @@ export interface Snapshot {
   /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
   cameras?: Record<string, CameraIntrinsics>;
   added?: AddedObject[];
-  outside?: Array<{ name: string; location: Vec3 }>;
+  outside?: Array<{
+    name: string;
+    location: Vec3;
+    primitive?: string;
+    dimensions?: Vec3;
+    tableLocation?: Vec3;
+    role?: string | null;
+  }>;
   shadowOffset?: Vec3;
   /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
   tableOrigin?: Vec3;
@@ -272,7 +279,7 @@ export interface ExtensionCommandView {
   leaseExpiresAt: string;
   type: CommandType;
   exercisePath: string;
-  practiceLessonId?: "studio-02-identify" | "space-05-finish";
+  practiceLessonId?: "studio-02-identify" | "studio-01-walk-around" | "space-05-finish";
   artifactPath?: string;
   lessonId?: string;
   goalGhost?: { roles: string[] };
@@ -862,7 +869,18 @@ function parseOutsideObjects(value: unknown): Snapshot["outside"] {
     ) {
       fail(400, "invalid_request", "区域外物体必须有名称和位置。");
     }
-    return { name: item["name"], location: item["location"] };
+    const primitive = item["primitive"];
+    const dimensions = item["dimensions"];
+    const tableLocation = item["tableLocation"];
+    const role = item["role"];
+    return {
+      name: item["name"],
+      location: item["location"],
+      ...(typeof primitive === "string" ? { primitive } : {}),
+      ...(isVec3(dimensions) ? { dimensions } : {}),
+      ...(isVec3(tableLocation) ? { tableLocation } : {}),
+      ...(typeof role === "string" || role === null ? { role } : {}),
+    };
   });
 }
 

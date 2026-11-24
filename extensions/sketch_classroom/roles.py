@@ -25,6 +25,7 @@ COMPOSITION_CAMERA_ATTR = "sketch_composition_camera"
 COMPOSITION_LESSON_ATTR = "sketch_composition_lesson"
 PRACTICE_LESSON_ATTR = "sketch_practice_lesson"
 STUDIO_STILL_LIFE = ("shape-cube", "shape-sphere", "shape-cylinder", "shape-cone")
+OBSERVE_LESSONS = ("studio-02-identify", "studio-01-walk-around")
 COMPOSITION_PLACE = "composition-00-place"
 COMPOSITION_SIZE = "composition-01-how-big"
 COMPOSITION_POSITION = "composition-02-where"
@@ -208,7 +209,7 @@ def snapshot(session_id, attempt_id):
     }
     if SHADOW_OFFSET_ATTR in scene:
         result["shadowOffset"] = _vec(scene[SHADOW_OFFSET_ATTR])
-    if scene.get(PRACTICE_LESSON_ATTR) == "studio-02-identify":
+    if scene.get(PRACTICE_LESSON_ATTR) in OBSERVE_LESSONS:
         still_life = {
             obj[ROLE_ATTR]: obj for obj in members or ()
             if obj.get(ROLE_ATTR) in STUDIO_STILL_LIFE
@@ -247,10 +248,25 @@ def snapshot(session_id, attempt_id):
                         "min": [round(item["bounds"]["min"][axis] - origin[axis], 6) for axis in range(3)],
                         "max": [round(item["bounds"]["max"][axis] - origin[axis], 6) for axis in range(3)],
                     }
-            result["outside"] = [
-                {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
-                for obj in outside
-            ]
+            from .student_objects import object_dimensions, primitive_type
+
+            result["outside"] = []
+            for obj in outside:
+                _location, _rotation, scale = obj.matrix_world.decompose()
+                world = _vec(obj.matrix_world.translation)
+                item = {
+                    "name": obj.name,
+                    "location": world,
+                    "primitive": primitive_type(obj),
+                    "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
+                    "tableLocation": [
+                        round(world[axis] - origin[axis], 9) for axis in range(3)
+                    ],
+                }
+                role = obj.get(ROLE_ATTR)
+                if isinstance(role, str) or role is None:
+                    item["role"] = role
+                result["outside"].append(item)
     lights = {}
     for obj in scene.objects:
         if obj.type != "LIGHT" or obj.data is None:
@@ -471,7 +487,7 @@ def _apply_bounds(obj, bounds=None):
 
 def set_practice_lesson(lesson):
     scene = _scene()
-    if lesson in ("studio-02-identify", "space-05-finish"):
+    if lesson in (*OBSERVE_LESSONS, "space-05-finish"):
         if scene.get(PRACTICE_LESSON_ATTR) != lesson:
             scene[PRACTICE_LESSON_ATTR] = lesson
     elif PRACTICE_LESSON_ATTR in scene:
@@ -491,7 +507,7 @@ def guard_spec():
     if not isinstance(spec, dict) or not isinstance(spec.get("operable", []), list):
         return None
     practice = scene.get(PRACTICE_LESSON_ATTR)
-    if practice == "studio-02-identify":
+    if practice in OBSERVE_LESSONS:
         spec["operable"] = [{"role": role} for role in STUDIO_STILL_LIFE]
     elif practice == "space-05-finish":
         spec["operable"] = [{"role": "camera-main", "translate": True, "rotate": True}]

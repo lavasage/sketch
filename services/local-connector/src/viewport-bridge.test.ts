@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Connector } from "./connector.ts";
+import { deriveViewportState } from "./viewport-bridge.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
 
@@ -40,6 +41,43 @@ async function openTestConnector() {
   });
   return { connector, baseUrl };
 }
+
+describe("viewport session state", () => {
+  it("does not report ready or fullscreen until the host confirms docked", () => {
+    expect(
+      deriveViewportState({
+        activePid: 4242,
+        mode: "inline",
+        docked: false,
+        hostDetail: "waiting for blender main window",
+      }),
+    ).toBe("connected");
+    expect(
+      deriveViewportState({
+        activePid: 4242,
+        mode: "fullscreen",
+        docked: false,
+        hostDetail: "placement_mismatch",
+      }),
+    ).toBe("connected");
+    expect(
+      deriveViewportState({
+        activePid: 4242,
+        mode: "inline",
+        docked: true,
+        hostDetail: "viewport_ready",
+      }),
+    ).toBe("viewport_ready");
+    expect(
+      deriveViewportState({
+        activePid: 4242,
+        mode: "fullscreen",
+        docked: true,
+        hostDetail: "input_active",
+      }),
+    ).toBe("fullscreen");
+  });
+});
 
 describe("viewport session & SheenCity remote domain compatibility", () => {
   it("reports viewport state and allows SheenCity HTTPS origins while blocking untrusted origins", async () => {
@@ -140,5 +178,33 @@ describe("viewport session & SheenCity remote domain compatibility", () => {
     expect(body.supported).toBe(false);
     expect(body.mode).toBe("detached");
     expect(body.state).toBe("disconnected");
+
+    const slotRes = await fetch(`${baseUrl}/local-blender/v1/viewport`, {
+      method: "POST",
+      headers: {
+        Origin: baseUrl,
+        "Content-Type": "application/json",
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      },
+      body: JSON.stringify({
+        mode: "inline",
+        slot: { left: 0.5, top: 0.1, width: 0.48, height: 0.8 },
+      }),
+    });
+    expect(slotRes.status).toBe(200);
+
+    const badSlot = await fetch(`${baseUrl}/local-blender/v1/viewport`, {
+      method: "POST",
+      headers: {
+        Origin: baseUrl,
+        "Content-Type": "application/json",
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      },
+      body: JSON.stringify({
+        mode: "inline",
+        slot: { left: 0.8, top: 0, width: 0.4, height: 1 },
+      }),
+    });
+    expect(badSlot.status).toBe(400);
   });
 });

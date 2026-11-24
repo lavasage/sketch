@@ -49,6 +49,19 @@ function namedStandIn(snapshot, role) {
   return undefined;
 }
 
+function sizeNearTarget(dimensions, target) {
+  if (!Array.isArray(dimensions) || !Array.isArray(target)) return false;
+  return target.every((goal, index) => {
+    const value = dimensions[index];
+    return (
+      Number.isFinite(value) &&
+      Number.isFinite(goal) &&
+      goal !== 0 &&
+      Math.abs(value - goal) / Math.abs(goal) <= 0.35
+    );
+  });
+}
+
 export function snapshotObject(snapshot, role) {
   const added = snapshot.added?.find((object) => object.role === role);
   if (added)
@@ -85,10 +98,19 @@ export function checkSetup(setup, snapshot, { roles, fields } = {}) {
   for (const target of setupParameters(setup ?? {})) {
     const { role } = target;
     if (roles && !roles.includes(role)) continue;
-    const actual = snapshotObject(snapshot, role);
+    let actual = snapshotObject(snapshot, role);
+    const named = actual ? undefined : namedStandIn(snapshot, role);
+    const clippedButSized =
+      Boolean(named?.outOfBounds) && sizeNearTarget(named.object.dimensions, target.dimensions);
+    if (clippedButSized) {
+      actual = {
+        ...named.object,
+        primitive: named.object.primitive ?? target.primitive,
+        location: named.object.tableLocation ?? named.object.location,
+      };
+    }
     if (target.primitive && target.primitive !== actual?.primitive) {
-      const named = actual ? undefined : namedStandIn(snapshot, role);
-      const isOut = Boolean(named?.outOfBounds);
+      const isOut = Boolean(named?.outOfBounds) && !clippedButSized;
       items.push({
         role,
         field: "primitive",
