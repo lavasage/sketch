@@ -10,7 +10,8 @@ import { imageStateOf, imageUrlOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import { vanishingOverlay } from "./vanishing-lines";
-import { objectNames } from "./scene-names";
+import { asPracticeSource } from "./practice-source";
+import { recognizeSelection } from "./scene-names";
 import type {
   AnswerPayload,
   AttemptRef,
@@ -233,14 +234,16 @@ export function createLiveBackend(): ExerciseBackend {
         lessonId,
       });
       await waitForCommand(attempt.attemptId, commandId);
+      const practiceSource = asPracticeSource(attempt.practiceSource);
       const fromStudent =
-        attempt.practiceSource === "composition" ||
-        attempt.practiceSource === "previous-lesson" ||
+        practiceSource === "composition" ||
+        practiceSource === "previous-lesson" ||
         attempt.source === "student-work";
       return {
         attemptId: attempt.attemptId,
         lessonId,
         source: fromStudent ? "student-work" : "preset",
+        ...(practiceSource ? { practiceSource } : {}),
       };
     },
     async restore(lessonId: string): Promise<RestoredExercise | undefined> {
@@ -261,6 +264,7 @@ export function createLiveBackend(): ExerciseBackend {
         listHomework(lessonId).catch(() => []),
       ]);
       const foundAttempt = status?.attempt;
+      const practiceSource = asPracticeSource(foundAttempt?.practiceSource);
       const attempt: AttemptRef | undefined =
         foundAttempt &&
         (foundAttempt.state === "connected" || foundAttempt.state === "opening")
@@ -268,10 +272,10 @@ export function createLiveBackend(): ExerciseBackend {
               attemptId: foundAttempt.attemptId,
               lessonId,
               source:
-                foundAttempt.practiceSource === "composition" ||
-                foundAttempt.practiceSource === "previous-lesson"
+                practiceSource === "composition" || practiceSource === "previous-lesson"
                   ? "student-work"
                   : "preset",
+              ...(practiceSource ? { practiceSource } : {}),
             }
           : undefined;
       const latest = list[0];
@@ -329,19 +333,17 @@ export function createLiveBackend(): ExerciseBackend {
         request.lessonId === "studio-02-identify" &&
         request.stepId === "select"
       ) {
-        const names = objectNames(snapshot);
+        const recognition = recognizeSelection(snapshot);
         const score = {
-          score: 1,
-          passed: true,
+          score: recognition.selected ? 1 : 0,
+          passed: recognition.selected,
           stars: 0,
           terms: [
             {
               id: "names",
-              label: "台上的名字",
-              hit: 1,
-              advice: names.length
-                ? `大纲里应能对上：${names.join("、")}。点选一件时，亮起的就是它的名字。`
-                : "点选一件物体，大纲里亮起的就是它的名字。这一步看大纲，不另计分。",
+              label: "当前选中",
+              hit: recognition.selected ? 1 : 0,
+              advice: recognition.message,
             },
           ],
         };
@@ -350,17 +352,18 @@ export function createLiveBackend(): ExerciseBackend {
           homeworkId: commandId,
           commandId,
           lessonId: request.lessonId,
-          score: 1,
+          score: recognition.selected ? 1 : 0,
           stars: 0,
           passed: false,
-          terms: [{ id: "names", hit: 1 }],
+          terms: [{ id: "names", hit: recognition.selected ? 1 : 0 }],
           stepId: "select",
         }).catch(() => undefined);
         return {
           homeworkId: commandId,
           checkedAt: new Date().toISOString(),
           score,
-          names,
+          names: recognition.names,
+          recognition,
           image: { state: "rendering" },
         };
       }

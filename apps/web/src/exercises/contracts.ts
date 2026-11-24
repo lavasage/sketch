@@ -11,6 +11,7 @@
  */
 import type { HomeworkImageState } from "../homework-image";
 import type { IntentOption, ScoreReport, SetupReport } from "../course/practice-score";
+import type { PracticeSource } from "./practice-source";
 
 export type { HomeworkImageState, IntentOption, ScoreReport, SetupReport };
 
@@ -61,6 +62,8 @@ export type AttemptRef = {
   lessonId: string;
   /** 来源：学生上一单元的作品，还是预置台面（预置不冒充学生作品）。 */
   source: "student-work" | "preset";
+  /** 连接器给出的起点。页面用它写「承接上一关／承接构图／预置示范」。 */
+  practiceSource?: PracticeSource;
 };
 
 /** 一次检查的请求。字段与连接器协议 v0.3 的 read_scene 一致。 */
@@ -103,6 +106,8 @@ export type CheckResult = {
   imageOnly?: Array<{ id: string; label: string; view?: string }>;
   /** 「认一认」读到的物体名字，用来对照大纲。 */
   names?: string[];
+  /** 「认一认」这一次点中了哪一件。没有选中时 selected 为 false。 */
+  recognition?: { message: string; selected: boolean; names: string[] };
 };
 
 /** 图上标记：点或矩形，坐标归一化到图片宽高（0–1，左上为原点）。 */

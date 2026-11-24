@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { objectNames } from "./scene-names.js";
+import { objectNames, recognizeSelection } from "./scene-names.js";
 
 describe("objectNames", () => {
   it("收集新增物体和台外物体的名字，跳过相机和灯", () => {
@@ -14,5 +14,25 @@ describe("objectNames", () => {
         },
       }),
     ).toEqual(["立方体", "陶罐", "球体"]);
+  });
+
+  it("有选中记录时报出名字，没有选中时提示再点", () => {
+    const objects = [
+      { role: "shape-cube", name: "方体" },
+      { role: "shape-sphere", name: "球体" },
+    ];
+    expect(
+      recognizeSelection({ studioObservation: { objects, selectedRole: "shape-cube" } }).message,
+    ).toBe("当前选中：方体。");
+    expect(
+      recognizeSelection({ studioObservation: { objects, selectedRole: null } }),
+    ).toMatchObject({ selected: false, message: "还没有选中静物。可以点：方体、球体。" });
+  });
+
+  it("旧快照没有选中记录时仍给出名字提示", () => {
+    expect(recognizeSelection({ added: [{ name: "立方体" }] })).toMatchObject({
+      selected: true,
+      names: ["立方体"],
+    });
   });
 });
