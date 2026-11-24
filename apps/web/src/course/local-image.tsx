@@ -29,18 +29,28 @@ export function LocalImage({
   useEffect(() => {
     let active = true;
     let objectUrl: string | undefined;
+    let timer: number | undefined;
+    let tries = 0;
     setUrl(undefined);
-    void fetchLocalBlob(src)
-      .then((blob) => {
-        objectUrl = URL.createObjectURL(blob);
-        if (active) setUrl(objectUrl);
-        else URL.revokeObjectURL(objectUrl);
-      })
-      .catch(() => {
-        if (active) notify.current?.();
-      });
+    const load = () => {
+      void fetchLocalBlob(src)
+        .then((blob) => {
+          objectUrl = URL.createObjectURL(blob);
+          if (active) setUrl(objectUrl);
+          else URL.revokeObjectURL(objectUrl);
+        })
+        .catch(() => {
+          if (!active) return;
+          tries += 1;
+          // 拍下后 PNG 可能还没写完。失败后退避再取，避免停在空图。
+          if (tries <= 4) timer = window.setTimeout(load, 700 * tries);
+          else notify.current?.();
+        });
+    };
+    load();
     return () => {
       active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [src]);

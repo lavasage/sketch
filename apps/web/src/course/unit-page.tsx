@@ -322,6 +322,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
     : -1;
   const [active, setActive] = useState<number>();
   const [zoomed, setZoomed] = useState(false);
+  const [zoomedSrc, setZoomedSrc] = useState<string>();
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const anchoredOnce = useRef(false);
 
@@ -334,13 +335,16 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   }, [anchorIndex]);
 
   useEffect(() => {
-    if (!zoomed) return;
+    if (!zoomed && !zoomedSrc) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setZoomed(false);
+      if (event.key === "Escape") {
+        setZoomed(false);
+        setZoomedSrc(undefined);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [zoomed]);
+  }, [zoomed, zoomedSrc]);
 
   if (!compare)
     return (
@@ -472,17 +476,23 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               <div className="unit-six-row">
                 <h3 className="unit-six-row-label">Blender 示范 · 三个观察位置</h3>
                 <div className="unit-six-cells">
-                  {demonstrations.map((demonstration) => (
-                    <figure className="unit-frame course-sheet" key={demonstration.image}>
-                      <div className="unit-frame-window">
-                        <img
-                          src={imageForCourseImage(demonstration.image)}
-                          alt={`Blender 示范 · ${demonstration.title}`}
-                        />
-                      </div>
-                      <figcaption>{demonstration.title}</figcaption>
-                    </figure>
-                  ))}
+                  {demonstrations.map((demonstration) => {
+                    const src = imageForCourseImage(demonstration.image);
+                    return (
+                      <figure className="unit-frame course-sheet" key={demonstration.image}>
+                        <button
+                          type="button"
+                          className="unit-frame-window unit-frame-image"
+                          onClick={() => src && setZoomedSrc(src)}
+                          aria-label={`放大${demonstration.title}`}
+                        >
+                          <img src={src} alt={`Blender 示范 · ${demonstration.title}`} />
+                          <span className="unit-frame-zoomhint">点图放大</span>
+                        </button>
+                        <figcaption>{demonstration.title}</figcaption>
+                      </figure>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -577,11 +587,18 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             </figure>
             {compare.references.map(({ image }) => {
               const title = comparisonTitles[image] ?? "对照范例";
+              const src = imageForCourseImage(image);
               return (
                 <figure className="unit-frame course-sheet" key={image}>
-                  <div className="unit-frame-window">
-                    <img src={imageForCourseImage(image)} alt={title} />
-                  </div>
+                  <button
+                    type="button"
+                    className="unit-frame-window unit-frame-image"
+                    onClick={() => src && setZoomedSrc(src)}
+                    aria-label={`放大${title}`}
+                  >
+                    <img src={src} alt={title} />
+                    <span className="unit-frame-zoomhint">点图放大</span>
+                  </button>
                   <figcaption>{title}</figcaption>
                 </figure>
               );
@@ -618,6 +635,25 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         )}
         <CompareQuickJudge unit={unit} />
       </div>
+      {zoomedSrc && (
+        <div
+          className="frame-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="放大的对照图"
+          onClick={() => setZoomedSrc(undefined)}
+        >
+          <div className="frame-lightbox-paper course-sheet" onClick={(event) => event.stopPropagation()}>
+            <header>
+              <p>对照近图</p>
+              <button type="button" className="course-secondary" onClick={() => setZoomedSrc(undefined)}>
+                收起
+              </button>
+            </header>
+            <img src={zoomedSrc} alt="放大的对照图" />
+          </div>
+        </div>
+      )}
       {zoomed && current && !frameUnavailable(current.url) && (
         <div
           className="frame-lightbox"

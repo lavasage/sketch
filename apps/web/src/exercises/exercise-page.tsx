@@ -218,7 +218,9 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [stageTab, setStageTab] = useState<StageTab>("live");
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
-  const [beforeTerms, setBeforeTerms] = useState<Array<{ id: string; hit: number }>>([]);
+  const [beforeReadings, setBeforeReadings] = useState<
+    Record<string, string | number | boolean | null> | undefined
+  >();
   const [compareNote, setCompareNote] = useState("");
 
   // 切关重置并从连接器恢复已有练习和作业，刷新页面不丢成绩与画面。
@@ -282,15 +284,24 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
 
   useEffect(() => {
     if (plan.kind !== "annotate") return;
-    try {
-      const raw = window.localStorage.getItem(`sketch.marks.${plan.unit}:${plan.lessonId}:marks`);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as { marks?: ImageMark[] };
-      if (Array.isArray(saved.marks)) setMarks(saved.marks);
-    } catch {
-      // 读不到上次的标记时，学生可以重新标。
+    if (!attempt) {
+      setMarks([]);
+      return;
     }
-  }, [plan.kind, plan.lessonId, plan.unit]);
+    try {
+      const raw = window.localStorage.getItem(
+        `sketch.marks.${plan.unit}:${plan.lessonId}:${attempt.attemptId}:marks`,
+      );
+      if (!raw) {
+        setMarks([]);
+        return;
+      }
+      const saved = JSON.parse(raw) as { marks?: ImageMark[] };
+      setMarks(Array.isArray(saved.marks) ? saved.marks : []);
+    } catch {
+      setMarks([]);
+    }
+  }, [plan.kind, plan.lessonId, plan.unit, attempt]);
 
   async function run(label: string, task: () => Promise<void>) {
     setPending(label);
@@ -329,19 +340,16 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
       setResult(side ? { ...next, side } : next);
       setImage(next.image);
       if (side === "before") {
-        setBeforeTerms(next.score?.terms ?? []);
+        setBeforeReadings(next.readings);
         setCompareNote("");
       }
       if (side === "after") {
-        const afterTerms = next.score?.terms ?? [];
         const unchanged =
-          beforeTerms.length > 0 &&
-          afterTerms.length > 0 &&
-          afterTerms.every((term) =>
-            beforeTerms.some((item) => item.id === term.id && item.hit === term.hit),
-          );
+          beforeReadings !== undefined &&
+          next.readings !== undefined &&
+          JSON.stringify(beforeReadings) === JSON.stringify(next.readings);
         setCompareNote(
-          unchanged ? "前后这一项没有变化。先改对焦或参数，再拍对照后。" : "",
+          unchanged ? "前后参数没有变化。先改对焦或这一项的数值，再拍对照后。" : "",
         );
       }
       if (side) setPair((current) => ({ ...current, [side]: next.image }));
@@ -367,7 +375,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const saveMarks = () =>
     run("saving", async () => {
       if (!result) return;
-      await backend.saveAnswer(`${plan.unit}:${plan.lessonId}:marks`, {
+      if (!attempt) return;
+      await backend.saveAnswer(`${plan.unit}:${plan.lessonId}:${attempt.attemptId}:marks`, {
         kind: "marks",
         homeworkId: result.homeworkId,
         marks,

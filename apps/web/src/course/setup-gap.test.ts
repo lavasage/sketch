@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectSetup, setupGap } from "./practice-score";
+import { inspectSetup, setupGap, wholeLevelGaps, type GuideLevel } from "./practice-score";
 
 const setup = {
   objects: [
@@ -74,6 +74,38 @@ describe("认不出立方体时不说还没有", () => {
     );
     expect(typoZ).toContain("差了十倍");
     expect(typoZ).toContain("0.125");
+  });
+
+  it("前两步已过、第 3 步把方体挪到 X=-0.40 时，整关不过并报 X 位置差", () => {
+    const level: GuideLevel = {
+      id: "composition-00-place",
+      setup,
+    };
+    const gaps = wholeLevelGaps(level, {
+      added: [
+        {
+          name: "立方体",
+          primitive: "cube",
+          role: "subject-cube",
+          location: [-0.4, 0, 0.125],
+          tableLocation: [-0.4, 0, 0.125],
+          dimensions: [0.25, 0.25, 0.25],
+          rotationDeg: [0, 0, 0],
+        },
+        {
+          name: "球体",
+          primitive: "uv_sphere",
+          role: "subject-sphere",
+          location: [0.0875, -0.0625, 0.1],
+          tableLocation: [0.0875, -0.0625, 0.1],
+          dimensions: [0.2, 0.2, 0.2],
+          rotationDeg: [0, 0, 0],
+        },
+      ],
+    });
+    expect(gaps.length).toBeGreaterThan(0);
+    expect(gaps.join(" ")).toMatch(/X/);
+    expect(gaps.join(" ")).toContain("立方体");
   });
 
   it("场景里根本没有方体，仍说还没有", () => {
