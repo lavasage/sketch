@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 555" width="1120" height="555" role="img" aria-labelledby="t d"><title id="t">台灯接合 · 侧视近图</title><desc id="d">A、B 两组台灯骨架的侧视对照。</desc>
+<defs>
+<linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fffdf7"/><stop offset="1" stop-color="#e9e5da"/></linearGradient>
+<linearGradient id="ceramic"><stop stop-color="#efeee5"/><stop offset=".55" stop-color="#c0c3b6"/><stop offset="1" stop-color="#6a746e"/></linearGradient>
+<linearGradient id="cavity" x2="0" y2="1"><stop stop-color="#797f73"/><stop offset="1" stop-color="#202b2b"/></linearGradient>
+</defs><style>text{font-family:"Microsoft YaHei",sans-serif;fill:#253430}.title{font-size:33px;font-weight:bold}.label{font-size:23px;font-weight:bold;text-anchor:middle}.hint{font-size:20px}.ink{stroke:#253430;stroke-width:3;stroke-linejoin:round;fill:none}.a{stroke:#aa4d2b;stroke-width:4;stroke-linejoin:round;fill:none}.axis{stroke:#2b6668;stroke-width:2;stroke-dasharray:8 6;fill:none}</style>
+<rect width="1120" height="555" fill="url(#paper)"/><text class="title" x="42" y="60">台灯接合 · 侧视近图</text><path d="M43 83H1077" stroke="#bdc5b9"/><text class="label" x="277" y="135">A</text><text class="label" x="841" y="135">B</text>
+<g transform="translate(277 0)"><rect x="-138" y="337" width="276" height="60" rx="2" fill="#c0c4b7" class="ink" style="fill:#c0c4b7"/><path d="M-39 165H39V312H-39Z" fill="url(#ceramic)" stroke="#253430" stroke-width="3"/><path class="a" d="M-49 313H49 M-49 337H49"/><path class="axis" d="M0 145V411"/></g>
+<g transform="translate(841 0)"><rect x="-138" y="337" width="276" height="60" rx="2" fill="#c0c4b7" stroke="#253430" stroke-width="3"/><path d="M-39 190H39V337H-39Z" fill="url(#ceramic)" stroke="#253430" stroke-width="3"/><path class="a" d="M-39 337H39"/><path class="axis" d="M0 145V411"/></g>
+<text class="hint" x="42" y="511">侧视近图。两组中心轴重合，差别在杆底和底座顶面之间。</text></svg>

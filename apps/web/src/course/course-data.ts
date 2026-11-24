@@ -101,6 +101,12 @@ const levelAssetNames = new Set([
   "composition-small.jpg",
   "composition-fit.jpg",
   "composition-full.jpg",
+  "structure-line-and-value.svg",
+  "structure-simplification.svg",
+  "structure-lamp-contact-close.svg",
+  "structure-jar-rim-close.svg",
+  "structure-book-detail-close.svg",
+  "structure-transfer.svg",
 ]);
 
 /** 课程图：关卡图走 public 关卡目录，课件页图仍走 PPT 图片根。 */

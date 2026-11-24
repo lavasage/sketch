@@ -14,7 +14,6 @@ import {
   findSkill,
   findUnit,
   imageForCourseImage,
-  imageForSlide,
   stageOrder,
   unitAvailability,
   units,
@@ -581,7 +580,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               return (
                 <figure className="unit-frame course-sheet" key={image}>
                   <div className="unit-frame-window">
-                    <img src={imageForSlide(image)} alt={title} />
+                    <img src={imageForCourseImage(image)} alt={title} />
                   </div>
                   <figcaption>{title}</figcaption>
                 </figure>

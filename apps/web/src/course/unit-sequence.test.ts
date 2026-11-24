@@ -91,6 +91,10 @@ describe("开放名单", () => {
       "composition-00-place",
       "composition-01-how-big",
       "composition-02-where",
+      "structure-01-lamp-frame",
+      "structure-02-jar",
+      "structure-03-book",
+      "structure-04-bull",
       "light-01-shadow-tile",
     ]);
   });

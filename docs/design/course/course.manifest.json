@@ -310,7 +310,80 @@
       "minutes": 25,
       "question": "看穿形体：复杂的物体由哪些几何体组成？",
       "advancesTo": "structure",
-      "plannedSkills": ["shading.mode", "object.add", "transform.scale", "object.duplicate"]
+      "plannedSkills": ["shading.mode", "object.add", "transform.scale", "object.duplicate"],
+      "steps": {
+        "read": [
+          {
+            "slide": 6,
+            "image": "structure-line-and-value.svg",
+            "title": "看见静物的骨架",
+            "points": [
+              "结构说的是物体由哪些部分组成，以及这些部分怎样接在一起。先找大体块，再找转折和细节。",
+              "沿着罐口找中轴。罐口、罐肚和罐底围着同一根轴展开。再看书，先找它的长边和厚度。",
+              "两张画是同一组静物。线稿标出轴线和棱边，明暗图让你看到各个面怎样转折。"
+            ],
+            "review": "课程补写，待授课教师确认。"
+          },
+          {
+            "slide": 12,
+            "image": "structure-simplification.svg",
+            "title": "用少量体块概括形体",
+            "points": [
+              "观察一件静物时，先找最能认出它的整体形状。再看哪里细、哪里宽，几部分沿什么方向接起来。",
+              "瓶子可以先看成一个宽的瓶身和一个窄的瓶颈。口沿、刻纹和颜色可以等整体清楚后再看。",
+              "做最后一关时，选台面上一件静物，用一到三个新加的基本体概括它的主要体块。"
+            ],
+            "review": "课程补写，待授课教师确认。"
+          }
+        ],
+        "look": {
+          "slide": 6,
+          "image": "structure-lamp-contact-close.svg",
+          "prompt": "对照 A 和 B，哪张图里灯杆底面贴住了底座顶面？",
+          "options": ["A 图", "B 图", "两张都贴住了"],
+          "answer": 1,
+          "explain": "B 图的杆底与座顶相接。A 图两者之间有一条空隙。接实以后，从上往下再看一眼，确认灯杆也在底座正中。"
+        },
+        "do": [
+          {
+            "levels": "../levels/modeling.levels.json",
+            "level": "structure-01-lamp-frame"
+          },
+          {
+            "levels": "../levels/modeling.levels.json",
+            "level": "structure-02-jar"
+          },
+          {
+            "levels": "../levels/modeling.levels.json",
+            "level": "structure-03-book"
+          },
+          {
+            "levels": "../levels/modeling.levels.json",
+            "level": "structure-04-bull"
+          }
+        ],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "把自己的检查图与同一关的范例放在一起。先选择一项你能从图上确认的关系，再指出它在哪里。",
+          "references": [
+            {
+              "slide": 6,
+              "image": "structure-line-and-value.svg"
+            },
+            {
+              "slide": 6,
+              "image": "structure-jar-rim-close.svg"
+            },
+            {
+              "slide": 6,
+              "image": "structure-book-detail-close.svg"
+            }
+          ]
+        },
+        "gain": {
+          "skills": ["object.add", "transform.move", "transform.scale", "shading.mode"]
+        }
+      }
     },
     {
       "id": "light",
