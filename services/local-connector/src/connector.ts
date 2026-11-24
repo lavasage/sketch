@@ -11,7 +11,7 @@
  */
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
@@ -30,6 +30,9 @@ import {
   type ViewportRect,
   type ViewportSlot,
 } from "./viewport-bridge.ts";
+// score.mjs 是判分参考实现，连接器只在承接时调用，不另写一份摆放规则。
+// @ts-expect-error 该模块没有声明文件，由 Node 直接加载。
+import { checkSetup } from "../../../docs/design/levels/tools/score.mjs";
 import {
   type AttemptState,
   type AttemptView,
@@ -504,6 +507,29 @@ function parseCookies(header: string | undefined): Map<string, string> {
     if (name.length > 0) result.set(name, value);
   }
   return result;
+}
+
+let placeSetupCache: { objects: unknown[] } | null = null;
+
+function compositionPlaceSetup(): { objects: unknown[] } {
+  if (placeSetupCache) return placeSetupCache;
+  const path = join(
+    import.meta.dirname,
+    "..",
+    "..",
+    "..",
+    "docs",
+    "design",
+    "levels",
+    "modeling.levels.json",
+  );
+  const levels = JSON.parse(readFileSync(path, "utf8")) as {
+    levels: Array<{ id: string; setup?: { objects: unknown[] } }>;
+  };
+  const setup = levels.levels.find((level) => level.id === "composition-00-place")?.setup;
+  if (!setup) throw new Error("摆静物关卡没有 setup。");
+  placeSetupCache = setup;
+  return setup;
 }
 
 export class Connector {
@@ -2391,6 +2417,14 @@ export class Connector {
     return null;
   }
 
+  private compositionSnapshotReady(snapshot: Snapshot): boolean {
+    try {
+      return checkSetup(compositionPlaceSetup(), snapshot).passed === true;
+    } catch {
+      return false;
+    }
+  }
+
   private compositionSeed(): CompositionSource | null {
     const state = this.store.read();
     const homework = Object.values(state.homework)
@@ -2415,6 +2449,8 @@ export class Connector {
         !objects.some(({ role }) => role === "subject-sphere")
       )
         continue;
+      // 网页标了通过也不够：整关快照必须自己过摆放检查。较新的失败记录不能盖住上一份合格作品。
+      if (!this.compositionSnapshotReady(checked)) continue;
       const path = this.compositionCheckpoint(attempt, item.commandId);
       if (existsSync(path)) return { path, objects, sourceId: item.commandId };
       if (!legacy && existsSync(attempt.exercisePath)) {

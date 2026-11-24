@@ -39,13 +39,22 @@ export interface ViewportSlot {
   height: number;
 }
 
+export interface ViewportPixelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface ViewportDiagnostics {
   hwnd: number;
   hostHwnd: number;
+  hostClientRect: ViewportPixelRect | null;
   dpi: number;
   errorPx: number;
-  target: { x: number; y: number; w: number; h: number } | null;
-  actual: { x: number; y: number; w: number; h: number } | null;
+  target: ViewportPixelRect | null;
+  actual: ViewportPixelRect | null;
+  actualRect: ViewportPixelRect | null;
 }
 
 export interface ViewportSyncRequest {
@@ -168,6 +177,7 @@ export class ViewportBridge {
         errorPx?: number;
         target?: { x?: number; y?: number; w?: number; h?: number };
         actual?: { x?: number; y?: number; w?: number; h?: number };
+        hostClientRect?: { x?: number; y?: number; w?: number; h?: number };
       };
       if (typeof parsed.status === "string") this.hostStatus = parsed.status;
       if (typeof parsed.detail === "string") this.hostDetail = parsed.detail;
@@ -177,13 +187,16 @@ export class ViewportBridge {
         value && [value.x, value.y, value.w, value.h].every((item) => typeof item === "number")
           ? { x: value.x as number, y: value.y as number, w: value.w as number, h: value.h as number }
           : null;
+      const actual = rectOf(parsed.actual);
       this.diagnostics = {
         hwnd: typeof parsed.hwnd === "number" ? parsed.hwnd : 0,
         hostHwnd: typeof parsed.hostHwnd === "number" ? parsed.hostHwnd : 0,
+        hostClientRect: rectOf(parsed.hostClientRect),
         dpi: typeof parsed.dpi === "number" ? parsed.dpi : 0,
         errorPx: typeof parsed.errorPx === "number" ? parsed.errorPx : -1,
         target: rectOf(parsed.target),
-        actual: rectOf(parsed.actual),
+        actual,
+        actualRect: actual,
       };
     } catch {
       // 忽略非 JSON 行

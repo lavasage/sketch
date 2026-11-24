@@ -3452,6 +3452,280 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     ).toBe("上游空间");
   });
 
+  it("摆静物整关合格才承接给光影，后到的坏方体不能盖住合格作品", async () => {
+    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.27");
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, { path: null, template: null }, { addonVersion: "0.2.27" }),
+    );
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const placed = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-00-place",
+    });
+    expect(placed.status).toBe(200);
+    const attemptId = String(placed.body["attemptId"]);
+    const sessionId = String(placed.body["sessionId"]);
+    let exercisePath = "";
+    const still = (cubeX: number) => [
+      {
+        name: "立方体",
+        primitive: "cube",
+        role: "subject-cube",
+        location: [cubeX, 0, 0.125],
+        tableLocation: [cubeX, 0, 0.125],
+        rotationDeg: [0, 0, 0],
+        dimensions: [0.25, 0.25, 0.25],
+      },
+      {
+        name: "球体",
+        primitive: "uv_sphere",
+        role: "subject-sphere",
+        location: [0.0875, -0.0625, 0.1],
+        tableLocation: [0.0875, -0.0625, 0.1],
+        rotationDeg: [0, 0, 0],
+        dimensions: [0.2, 0.2, 0.2],
+      },
+    ];
+    async function check(cubeX: number, fileText: string) {
+      const opened = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+        commandId: nextId(),
+        type: "open_exercise",
+        lessonId: "composition-00-place",
+      });
+      if (opened.status === 202) {
+        const openPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+          protocolVersion: "0.2",
+          instanceId: test.instanceId,
+          document: { path: null, template: null },
+        });
+        const openCommand = openPoll.body["command"] as Record<string, unknown>;
+        exercisePath = String(openCommand["exercisePath"]);
+        const openReceipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+          protocolVersion: "0.2",
+          instanceId: test.instanceId,
+          sessionId,
+          attemptId,
+          templateId: "light",
+          templateVersion: 1,
+          commandId: String(openCommand["commandId"]),
+          leaseId: String(openCommand["leaseId"]),
+          type: "open_exercise",
+          document: {
+            path: String(openCommand["exercisePath"]),
+            template: { templateId: "light", templateVersion: 1 },
+          },
+          outcome: "succeeded",
+          result: { snapshot: snapshotFor(sessionId, attemptId) },
+        });
+        expect(openReceipt.status).toBe(200);
+      }
+      const queued = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+        commandId: nextId(),
+        type: "read_scene",
+        lessonId: "composition-00-place",
+      });
+      expect(queued.status).toBe(202);
+      const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        document: {
+          path: exercisePath,
+          template: { templateId: "light", templateVersion: 1 },
+        },
+      });
+      const command = polled.body["command"] as Record<string, unknown>;
+      expect(command["type"]).toBe("read_scene");
+      const checkpoint = String(command["checkpointPath"]);
+      await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), { recursive: true });
+      await writeFile(checkpoint, fileText, "utf8");
+      const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+        protocolVersion: "0.2",
+        instanceId: test.instanceId,
+        sessionId,
+        attemptId,
+        templateId: "light",
+        templateVersion: 1,
+        commandId: String(command["commandId"]),
+        leaseId: String(command["leaseId"]),
+        type: "read_scene",
+        document: {
+          path: String(command["exercisePath"]),
+          template: { templateId: "light", templateVersion: 1 },
+        },
+        outcome: "succeeded",
+        result: { snapshot: { ...snapshotFor(sessionId, attemptId), added: still(cubeX) } },
+      });
+      expect(receipt.status).toBe(200);
+      const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
+        homeworkId: nextId(),
+        commandId: String(command["commandId"]),
+        lessonId: "composition-00-place",
+        score: 1,
+        passed: true,
+      });
+      expect(saved.status).toBe(201);
+    }
+
+    await check(-0.1625, "合格构图");
+    test.clock.advance(1000);
+    await check(-0.4, "坏构图");
+
+    const light = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "light-04-three-planes",
+    });
+    expect(light.status).toBe(200);
+    expect(light.body["practiceSource"]).toBe("composition");
+    expect(
+      await readFile(join(test.dataDir, "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
+    ).toBe("合格构图");
+  });
+
+  it("只有改坏的方体整关时，光影不承接这幅构图", async () => {
+    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.27");
+    const attached = await desktop.call(
+      "POST",
+      "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, { path: null, template: null }, { addonVersion: "0.2.27" }),
+    );
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+    const placed = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "composition-00-place",
+    });
+    const attemptId = String(placed.body["attemptId"]);
+    const sessionId = String(placed.body["sessionId"]);
+    const opened = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId: nextId(),
+      type: "open_exercise",
+      lessonId: "composition-00-place",
+    });
+    expect(opened.status).toBe(202);
+    const openPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    const openCommand = openPoll.body["command"] as Record<string, unknown>;
+    expect(
+      (
+        await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+          protocolVersion: "0.2",
+          instanceId: test.instanceId,
+          sessionId,
+          attemptId,
+          templateId: "light",
+          templateVersion: 1,
+          commandId: String(openCommand["commandId"]),
+          leaseId: String(openCommand["leaseId"]),
+          type: "open_exercise",
+          document: {
+            path: String(openCommand["exercisePath"]),
+            template: { templateId: "light", templateVersion: 1 },
+          },
+          outcome: "succeeded",
+          result: { snapshot: snapshotFor(sessionId, attemptId) },
+        })
+      ).status,
+    ).toBe(200);
+    const queued = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId: nextId(),
+      type: "read_scene",
+      lessonId: "composition-00-place",
+    });
+    expect(queued.status).toBe(202);
+    const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: {
+        path: String(openCommand["exercisePath"]),
+        template: { templateId: "light", templateVersion: 1 },
+      },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const checkpoint = String(command["checkpointPath"]);
+    await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), { recursive: true });
+    await writeFile(checkpoint, "坏构图", "utf8");
+    expect(
+      (
+        await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+          protocolVersion: "0.2",
+          instanceId: test.instanceId,
+          sessionId,
+          attemptId,
+          templateId: "light",
+          templateVersion: 1,
+          commandId: String(command["commandId"]),
+          leaseId: String(command["leaseId"]),
+          type: "read_scene",
+          document: {
+            path: String(command["exercisePath"]),
+            template: { templateId: "light", templateVersion: 1 },
+          },
+          outcome: "succeeded",
+          result: {
+            snapshot: {
+              ...snapshotFor(sessionId, attemptId),
+              added: [
+                {
+                  name: "立方体",
+                  primitive: "cube",
+                  role: "subject-cube",
+                  location: [-0.4, 0, 0.125],
+                  tableLocation: [-0.4, 0, 0.125],
+                  rotationDeg: [0, 0, 0],
+                  dimensions: [0.25, 0.25, 0.25],
+                },
+                {
+                  name: "球体",
+                  primitive: "uv_sphere",
+                  role: "subject-sphere",
+                  location: [0.0875, -0.0625, 0.1],
+                  tableLocation: [0.0875, -0.0625, 0.1],
+                  rotationDeg: [0, 0, 0],
+                  dimensions: [0.2, 0.2, 0.2],
+                },
+              ],
+            },
+          },
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
+          homeworkId: nextId(),
+          commandId: String(command["commandId"]),
+          lessonId: "composition-00-place",
+          score: 1,
+          passed: true,
+        })
+      ).status,
+    ).toBe(201);
+    const light = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+      lessonId: "light-04-three-planes",
+    });
+    expect(light.status).toBe(200);
+    expect(light.body["practiceSource"]).toBe("preset");
+    expect(
+      await readFile(join(test.dataDir, "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
+    ).toBe("画室光影台");
+  });
+
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {
     const test = await harness();
     const { exercisePath } = await openConnectedExercise(test);

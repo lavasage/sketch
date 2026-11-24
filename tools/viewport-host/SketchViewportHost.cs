@@ -146,6 +146,10 @@ namespace SketchViewportHost {
         private int _actualY;
         private int _actualW;
         private int _actualH;
+        private int _clientX;
+        private int _clientY;
+        private int _clientW;
+        private int _clientH;
 
         public HostController() {
             _keyboardProc = OnKeyboard;
@@ -193,7 +197,8 @@ namespace SketchViewportHost {
                 { "dpi", _dpi },
                 { "errorPx", _errorPx },
                 { "target", RectPayload(_targetX, _targetY, _targetW, _targetH) },
-                { "actual", RectPayload(_actualX, _actualY, _actualW, _actualH) }
+                { "actual", RectPayload(_actualX, _actualY, _actualW, _actualH) },
+                { "hostClientRect", RectPayload(_clientX, _clientY, _clientW, _clientH) }
             };
             if (_escapePending) {
                 payload["escape"] = true;
@@ -431,6 +436,7 @@ namespace SketchViewportHost {
 
             IntPtr hostHwnd = FindClassroomHostWindow(state.HostTitle, _blenderHwnd);
             _hostHwndBits = hostHwnd.ToInt64();
+            RememberClient(hostHwnd);
             int placeX = state.X;
             int placeY = state.Y;
             int placeW = state.W;
@@ -516,6 +522,19 @@ namespace SketchViewportHost {
                 ? (blenderActive ? "input_active" : "viewport_ready")
                 : "placement_mismatch";
             Emit(state.Mode == "fullscreen" ? "fullscreen" : "inline", detail);
+        }
+
+        private void RememberClient(IntPtr hostHwnd) {
+            _clientX = _clientY = _clientW = _clientH = 0;
+            if (hostHwnd == IntPtr.Zero) return;
+            Native.RECT client;
+            if (!Native.GetClientRect(hostHwnd, out client)) return;
+            var origin = new Native.POINT();
+            if (!Native.ClientToScreen(hostHwnd, ref origin)) return;
+            _clientX = origin.X;
+            _clientY = origin.Y;
+            _clientW = client.Width;
+            _clientH = client.Height;
         }
 
         private static bool TrySlotPixels(IntPtr hostHwnd, CommandState state, out int x, out int y, out int w, out int h) {

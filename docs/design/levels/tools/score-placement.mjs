@@ -34,8 +34,10 @@ const NAME_HINTS = {
   "subject-sphere": ["球体", "球", "sphere"],
 };
 
-/** 角色没绑上，但快照里有同名物体。区分台面内非基本体与超出练习区（如默认 2 米大物体）。 */
+/** 先认已经绑上角色、但穿出练习区的物体，再认还没绑角色的同名物体。 */
 function namedStandIn(snapshot, role) {
+  const boundOutside = (snapshot.outside ?? []).find((object) => object?.role === role);
+  if (boundOutside) return { object: boundOutside, outOfBounds: true };
   const hints = NAME_HINTS[role];
   if (!hints) return undefined;
   const match = (object) => {

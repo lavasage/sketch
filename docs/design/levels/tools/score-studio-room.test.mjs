@@ -456,3 +456,36 @@ test("尺寸已接近目标但 Z 穿出台面时，仍然报出位置偏差", ()
   );
   assert.equal(oversized.items.find((item) => item.field === "primitive")?.outOfBounds, true);
 });
+
+test("第 1 步已绑定的方体穿到 Z=0.0125 时，报位置差而不是没有立方体", () => {
+  const setup = {
+    objects: [
+      {
+        role: "subject-cube",
+        primitive: "cube",
+        location: [-0.1625, 0, 0.125],
+        dimensions: [0.25, 0.25, 0.25],
+      },
+    ],
+  };
+  const report = checkSetup(setup, {
+    added: [],
+    outside: [
+      {
+        name: "立方体",
+        primitive: "cube",
+        role: "subject-cube",
+        location: [-0.1625, 0, 0.0125],
+        tableLocation: [-0.1625, 0, 0.0125],
+        dimensions: [0.25, 0.25, 0.25],
+      },
+    ],
+  });
+  assert.equal(report.items.some((item) => item.field === "primitive"), false);
+  const height = report.items.find((item) => item.field === "location" && item.axis === "z");
+  assert.equal(height.value, 0.0125);
+  assert.equal(height.target, 0.125);
+  assert.equal(height.ok, false);
+  assert.equal(report.items.find((item) => item.field === "location" && item.axis === "x").ok, true);
+  assert.equal(report.items.find((item) => item.field === "dimensions" && item.axis === "x").ok, true);
+});
