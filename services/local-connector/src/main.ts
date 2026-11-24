@@ -26,6 +26,7 @@ interface LaunchOptions {
   registryDir: string;
   updatesDir: string | null;
   packageBuild: string | null;
+  allowedOrigins: string[];
 }
 
 function argument(name: string): string | null {
@@ -80,6 +81,10 @@ function readOptions(): LaunchOptions {
     registryDir: argument("registry") ?? process.env["SKETCH_REGISTRY_DIR"] ?? defaultRegistryDir(),
     updatesDir: argument("updates") ?? process.env["SKETCH_UPDATES_DIR"] ?? null,
     packageBuild,
+    allowedOrigins: (argument("allowed-origins") ?? process.env["SKETCH_ALLOWED_ORIGINS"] ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0),
   };
 }
 
@@ -94,6 +99,7 @@ async function main(): Promise<void> {
     registryDir: options.registryDir,
     ...(options.updatesDir === null ? {} : { updatesDir: options.updatesDir }),
     ...(options.packageBuild === null ? {} : { packageBuild: options.packageBuild }),
+    ...(options.allowedOrigins.length > 0 ? { allowedOrigins: options.allowedOrigins } : {}),
   });
   try {
     await connector.listen(options.port);

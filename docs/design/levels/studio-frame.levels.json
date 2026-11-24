@@ -161,7 +161,7 @@
         "work": "素描的分类：静物、人物、风景、石膏",
         "slide": "3",
         "image": "ppt/image4.png",
-        "caption": "同一组静物，换一个位置看，形体之间的遮挡就会变。画室里每个座位的写生都不一样。"
+        "caption": "换一个观察位置，挡住的轮廓也会变。回看自己的三张图，指出哪一段边最容易说明前后。"
       },
       "promptCard": null,
       "start": {
@@ -229,7 +229,7 @@
       "courseUnit": "composition",
       "index": 2,
       "title": "主体多大",
-      "goal": "先选一种想要的画面感觉（空旷、适中或饱满），保持机位不动，只改相机的焦距，做到你选的那一种。",
+      "goal": "先选画面要空旷、适中还是饱满。保持观察位置，只调焦距，比较静物变大或变小后四边的留白。",
       "mode": "hands-on",
       "durationSec": 120,
       "skills": ["camera.view", "camera.lens"],
@@ -461,7 +461,7 @@
       "courseUnit": "composition",
       "index": 3,
       "title": "放在哪里",
-      "goal": "先选你想要的左右位置和上下留白意图，保持焦距不变，只转动相机朝向，做到你选的那一种。",
+      "goal": "先选主体的左右位置和上下留白。保持焦距，只转动相机方向，检查整组静物是否留在画框内。",
       "mode": "hands-on",
       "durationSec": 180,
       "skills": ["camera.view", "transform.rotate"],

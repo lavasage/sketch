@@ -29,8 +29,22 @@ body:has(.course-home) {
   border-bottom: var(--line) solid var(--pencil-2h);
 }
 .course-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   font: 700 22px / 32px var(--font-display);
   color: var(--pencil-8b);
+}
+.course-brand-maker {
+  font: 600 15px / 22px var(--font-body);
+  letter-spacing: 0.14em;
+  color: var(--pencil-4b);
+}
+.course-brand-divider {
+  width: 1.5px;
+  height: 16px;
+  background: var(--accent-warm, #e05224);
+  flex: none;
 }
 .course-header nav {
   display: flex;

@@ -120,29 +120,43 @@ function launcher() {
 
 function launchScript() {
   const lines = [
-    "param([int]$Port = 0)",
+    "param([int]$Port = 0, [string]$Url = '')",
     "",
-    "# Sketch 课堂启动器（P0-26）。.cmd 只负责把我叫起来：认门、起服务、开浏览器都在这里。",
+    "# Sketch 课堂启动器。支持本机离线课堂与未来自有域名服务器（通过 -Url 或 SKETCH_COURSE_URL）。",
     "# 本文件必须存成 UTF-8 **带 BOM**：Windows PowerShell 5.1 读无 BOM 的脚本会按 ANSI 解码。",
     "",
     '$ErrorActionPreference = "Stop"',
     '$ProgressPreference = "SilentlyContinue"',
     "",
+    "function Open-ClassroomWindow([string]$TargetUrl) {",
+    "  $edgeCandidates = @(",
+    '    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",',
+    '    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"',
+    "  )",
+    "  $edge = $edgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1",
+    "  if ($edge) {",
+    '    $profileDir = Join-Path $env:LOCALAPPDATA "Sketch\\AppWindowProfile"',
+    '    Start-Process -FilePath $edge -ArgumentList @("--app=$TargetUrl", "--window-size=1600,960", "--user-data-dir=$profileDir")',
+    "  } else {",
+    "    Start-Process $TargetUrl",
+    "  }",
+    "}",
+    "",
     "if ($Port -le 0) {",
     "  $Port = if ($env:SKETCH_PORT) { [int]$env:SKETCH_PORT } else { 47821 }",
     "}",
     "$root = Split-Path -Parent $PSScriptRoot",
-    '$url = "http://127.0.0.1:$Port/blender"',
+    '$url = if ($Url) { $Url } elseif ($env:SKETCH_COURSE_URL) { $env:SKETCH_COURSE_URL } else { "http://127.0.0.1:$Port/blender" }',
     '$manifestPath = Join-Path $root "产物清单.json"',
     'if (-not (Test-Path -LiteralPath $manifestPath)) { throw "课堂包缺少产物清单，请重新解压完整的课堂包。" }',
     "$packageBuild = (Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).packageBuild",
     'if ($packageBuild -cnotmatch "^[a-f0-9]{64}$") { throw "课堂包构建标识无效，请重新解压。" }',
     "",
-    "# 端口上已经有人：先问它是不是本课堂、是不是这一版，再决定开浏览器还是停下。",
+    "# 端口上已经有人：先问它是不是本课堂、是不是这一版，再决定开桌面课堂窗还是停下。",
     '$probe = & (Join-Path $PSScriptRoot "probe-classroom.ps1") -Port $Port -PackageBuild $packageBuild',
     "",
     'if ($probe -eq "classroom-ok") {',
-    "  Start-Process $url",
+    "  Open-ClassroomWindow $url",
     '  Write-Host "课堂已经在运行：$url"',
     "  exit 0",
     "}",
@@ -188,7 +202,7 @@ function launchScript() {
     'Write-Host "课堂服务已启动（进程 $($service.Id)）：$url"',
     'Write-Host "关掉那个「Sketch 课堂服务」窗口即停课。"',
     "Start-Sleep -Seconds 2",
-    "Start-Process $url",
+    "Open-ClassroomWindow $url",
     'Write-Host "插件 ZIP 在 extension\\ 目录下，Blender 里用「从磁盘安装」。"',
     'Write-Host "网页里点「启动并连接 Blender」即可，不用抄配对码。"',
     "exit 0",
@@ -292,6 +306,10 @@ async function main() {
   );
   await mkdir(join(packageDir, "runtime"), { recursive: true });
   await copyFile(nodeExe, join(packageDir, "runtime", "node.exe"));
+  const viewportHostExe = join(repoRoot, "tools", "viewport-host", "SketchViewportHost.exe");
+  if (existsSync(viewportHostExe)) {
+    await copyFile(viewportHostExe, join(packageDir, "runtime", "SketchViewportHost.exe"));
+  }
 
   if (extensionZip !== null) {
     await mkdir(join(packageDir, "extension"), { recursive: true });

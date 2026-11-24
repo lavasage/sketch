@@ -34,10 +34,10 @@
       "courseUnit": "composition",
       "index": 2,
       "title": "摆静物",
-      "goal": "按网页给的参数，把一个立方体和一个球摆到静物台上。这是手动建模的第一步：照数值把物体准确放好。",
+      "goal": "把立方体和球体摆到台面上，留出能看清两者轮廓的间隔。",
       "mode": "hands-on",
       "durationSec": 0,
-      "skills": ["object.add", "transform.move", "transform.scale"],
+      "skills": ["object.add", "transform.scale", "transform.move"],
       "interaction": {
         "operable": ["subject-cube", "subject-sphere"],
         "locked": ["key-light", "fill-light", "camera-main"],
@@ -79,35 +79,35 @@
       "steps": [
         {
           "id": "add-cube",
-          "title": "第 1 步 · 添加一个立方体",
-          "goal": "在静物台上添加一个立方体，再把它放到参数要求的位置。",
-          "skills": ["object.add", "transform.move"],
-          "setupRoles": ["subject-cube"],
-          "setupFields": ["location"],
-          "ghost": true,
-          "hint": "鼠标放在视口里，按 Shift + A → 网格 → 立方体。再按 N 打开侧栏，在「项目」页填位置的 X、Y、Z。",
-          "done": "立方体放好了。半透明的轮廓变色，说明位置对上了。"
-        },
-        {
-          "id": "size-cube",
-          "title": "第 2 步 · 改立方体的尺寸",
-          "goal": "把立方体的尺寸改成参数要求的大小。",
-          "skills": ["transform.scale"],
+          "title": "第 1 步 · 添加立方体并改成 0.25 米",
+          "goal": "确认视口左上角在「物体模式」，添加立方体后先按 N 在侧栏「尺寸」改成 0.25 米（不要改右下角「缩放」）。",
+          "skills": ["object.add", "transform.scale"],
           "setupRoles": ["subject-cube"],
           "setupFields": ["dimensions"],
           "ghost": true,
-          "hint": "在 N 侧栏的「尺寸」里直接填 X、Y、Z；也可以按 S 拖动缩放，再看数值。",
-          "done": "立方体的大小对了。"
+          "hint": "① 鼠标移进右侧视口，按 Shift+A 选「网格 → 立方体」（默认是 2 米大块）；② 按键盘 N 打开视口右侧栏「条目 / 项目」；③ 找到最下方的「尺寸」，把 X、Y、Z 都改成 0.25（不要改右下角属性栏里的「缩放」）。做错按 Ctrl+Z 撤回。",
+          "done": "立方体缩成 25 厘米正方体了，下一步放到左侧台面。"
+        },
+        {
+          "id": "size-cube",
+          "title": "第 2 步 · 把立方体放到左侧台面",
+          "goal": "在 N 侧栏顶部「位置」填入 X = -0.1625、Y = 0、Z = 0.125，让立方体贴实落到台面左侧。",
+          "skills": ["transform.move"],
+          "setupRoles": ["subject-cube"],
+          "setupFields": ["location", "dimensions"],
+          "ghost": true,
+          "hint": "保持选中立方体，在 N 侧栏顶部「位置」填入 X = -0.1625、Y = 0、Z = 0.125（注意 Z 是 0.125 不是 0.0125）。半透明目标轮廓变色，说明放准了。",
+          "done": "立方体放稳在台面左侧了。"
         },
         {
           "id": "add-sphere",
-          "title": "第 3 步 · 添加一个球，放在立方体旁边",
-          "goal": "添加一个 UV 球，按参数改好尺寸，放到立方体的右前方。",
-          "skills": ["object.add", "transform.move", "transform.scale"],
+          "title": "第 3 步 · 添加球体并摆到右前方",
+          "goal": "添加一个 UV 球，先在 N 侧栏「尺寸」改成 0.2 米，再在「位置」填入 X = 0.0875、Y = -0.0625、Z = 0.1。",
+          "skills": ["object.add", "transform.scale", "transform.move"],
           "setupRoles": ["subject-sphere"],
-          "setupFields": ["location", "dimensions"],
+          "setupFields": ["dimensions", "location"],
           "ghost": true,
-          "hint": "Shift + A → 网格 → UV 球。位置和尺寸都在 N 侧栏里填。",
+          "hint": "① 按 Shift+A 选「网格 → 经纬球 / UV 球」；② 先在 N 侧栏「尺寸」填 X=0.2、Y=0.2、Z=0.2；③ 再在「位置」填 X=0.0875、Y=-0.0625、Z=0.1。",
           "done": "两件静物都摆好了，下一关去给它们取景。"
         }
       ],
@@ -147,7 +147,7 @@
       "courseUnit": "structure",
       "index": 1,
       "title": "台灯的骨架",
-      "goal": "用立方体底座加圆柱灯杆，杆底坐在座顶正中，比例接近参考图。",
+      "goal": "用方体做底座、圆柱做灯杆。从侧面看杆底是否贴实，从上面看灯杆是否居中。",
       "mode": "hands-on",
       "skills": ["mesh.edit"],
       "scoring": {
@@ -241,10 +241,10 @@
         {
           "id": "assemble",
           "title": "收尾 · 设为父子级",
-          "goal": "让底座和灯杆能一起移动。",
+          "goal": "让底座带着灯杆一起移动，底座和灯杆仍能各自选中。",
           "terms": ["parented"],
-          "hint": "先选灯杆，再加选底座，Ctrl+P，底座当父级。灯杆的 parent 必须是 lamp-base。合并成一个网格后两个角色没了，这一步不算通过。",
-          "done": "台灯可以整组搬走了。"
+          "hint": "先点选灯杆，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
+          "done": "底座已经能带着灯杆整组移动了。"
         }
       ],
       "imageOnly": ["穿插：判分读不到有符号距离，穿进底座时只提示接缝错开，需顶视／侧视图证"],
@@ -255,7 +255,7 @@
       "courseUnit": "structure",
       "index": 2,
       "title": "陶罐",
-      "goal": "从圆柱开始，用环切加两圈边，缩放出罐肚和收口，顶面内插再向下挤出成罐口。",
+      "goal": "做出鼓起的罐肚、收窄的口沿和向内凹的罐口。",
       "mode": "hands-on",
       "skills": ["mesh.edit"],
       "scoring": {
@@ -318,10 +318,10 @@
         {
           "id": "smooth",
           "title": "收尾 · 平滑着色",
-          "goal": "去掉棱面折痕，后面的材质高光才连续。",
+          "goal": "让罐身的明暗过渡更连贯，再从斜上方看口沿和凹入。",
           "terms": ["smooth"],
-          "hint": "选中陶罐，右键，选「平滑着色」。有一个面还是平的就不算完成。",
-          "done": "罐身没有一条条棱面了。"
+          "hint": "回到物体模式（按 Tab），选中陶罐后点鼠标右键，选「平滑着色」。",
+          "done": "平滑着色已应用。再检查罐口。"
         }
       ],
       "imageOnly": [
@@ -334,7 +334,7 @@
       "courseUnit": "structure",
       "index": 3,
       "title": "一本书",
-      "goal": "立方体缩放成书的比例，书脊一侧倒角，封面内插再挤出一点做出封皮厚度。",
+      "goal": "先做出书的长、宽、厚，再找书脊一侧做小倒角，让封面边有一点高低变化。",
       "mode": "hands-on",
       "skills": ["mesh.edit"],
       "scoring": {
@@ -381,8 +381,8 @@
       "id": "structure-04-bull",
       "courseUnit": "structure",
       "index": 4,
-      "title": "公牛图",
-      "goal": "选一件台上的静物，用不超过三个基本体概括它的外框。",
+      "title": "用基本体概括静物",
+      "goal": "看《公牛图》怎样简化形体。选台上一件静物，用一到三个新加的基本体保留它最明显的形状。",
       "mode": "hands-on",
       "skills": ["object.add"],
       "scoring": {

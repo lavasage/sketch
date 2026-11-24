@@ -60,12 +60,12 @@ export type UnitPage = ReadPage | LookPage | DoPage | ComparePage | GainPage;
 /** 已有正式练习组件的单元，「做」是一页，由组件自己切关。 */
 const liveDoUnits = new Set(["studio", "composition", "structure", "light"]);
 
-/** 没有正式练习组件的单元：按练习规划逐页列出计划练习。 */
+/** 没有正式练习组件的单元：按练习规划逐页列出计划练习。走进画室已合并为单页连贯关卡，不再拆出第二页。 */
 export function plannedDoLessons(unit: Unit): string[] {
   const live = plansForUnit(unit.id as UnitId)
     .filter((plan) => plan.status === "live")
     .map((plan) => plan.lessonId);
-  if (unit.id === "light" || unit.id === "studio") return live;
+  if (unit.id === "light") return live;
   if (liveDoUnits.has(unit.id)) return [];
   return live;
 }
@@ -144,11 +144,9 @@ export function lookPages(unit: Unit): LookPage[] {
   return pages;
 }
 
-export function comparePages(unit: Unit): ComparePage[] {
-  const pages: ComparePage[] = [{ step: "compare", kind: "images" }];
-  const reflect = reflectOf(unit);
-  if (reflect) pages.push({ step: "compare", kind: "reflect", title: reflect.prompt });
-  return pages;
+/** 对照与判断统一在证据图页面直接完成，不再单拆手写句子＋自勾清单页。 */
+export function comparePages(_unit: Unit): ComparePage[] {
+  return [{ step: "compare", kind: "images" }];
 }
 
 export function gainPages(unit: Unit): GainPage[] {

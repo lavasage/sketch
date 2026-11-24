@@ -428,6 +428,7 @@ export function isPairingCode(value: unknown): value is string {
 export interface ExtensionIdentity {
   extensionSession: string | null;
   addonVersion: string | null;
+  hostPid?: number | null;
 }
 
 export function parseExtensionIdentity(body: Record<string, unknown>): ExtensionIdentity {
@@ -439,9 +440,18 @@ export function parseExtensionIdentity(body: Record<string, unknown>): Extension
   if (addonVersion !== undefined && !isSemanticVersion(addonVersion)) {
     fail(400, "invalid_request", "字段 addonVersion 必须是 x.y.z。");
   }
+  const rawPid = body["hostPid"];
+  if (
+    rawPid !== undefined &&
+    rawPid !== null &&
+    (typeof rawPid !== "number" || !Number.isInteger(rawPid) || rawPid <= 0)
+  ) {
+    fail(400, "invalid_request", "字段 hostPid 必须是正整数。");
+  }
   return {
     extensionSession: typeof session === "string" ? session : null,
     addonVersion: typeof addonVersion === "string" ? addonVersion : null,
+    ...(typeof rawPid === "number" ? { hostPid: rawPid } : {}),
   };
 }
 
@@ -483,6 +493,7 @@ export interface AttachRequest {
   instanceId: string;
   extensionSession: string;
   addonVersion: string | null;
+  hostPid?: number | null;
   blenderVersion: string;
   document: ExtensionDocument;
   confirm: boolean;
@@ -518,10 +529,19 @@ export function parseAttachRequest(value: unknown): AttachRequest {
   if (confirm !== undefined && typeof confirm !== "boolean") {
     fail(400, "invalid_request", "字段 confirm 必须是布尔值。");
   }
+  const rawPid = body["hostPid"];
+  if (
+    rawPid !== undefined &&
+    rawPid !== null &&
+    (typeof rawPid !== "number" || !Number.isInteger(rawPid) || rawPid <= 0)
+  ) {
+    fail(400, "invalid_request", "字段 hostPid 必须是正整数。");
+  }
   return {
     instanceId,
     extensionSession: session,
     addonVersion: typeof addonVersion === "string" ? addonVersion : null,
+    ...(typeof rawPid === "number" ? { hostPid: rawPid } : {}),
     blenderVersion,
     document: parseExtensionDocument(body["document"]),
     confirm: confirm === true,

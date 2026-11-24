@@ -35,11 +35,10 @@ export function openDoLevels(unit: Unit): string[] {
 export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLevels(unit));
 
 /**
- * 单元能不能进：A 期单元与结构已开放；有课程内容（steps）的 B 期单元先「建设中」开放，
- * 课件和观察能读，练习按通用练习页显示、未接入的检查会明确提示；其余未开放。
+ * 单元能不能进：01–07 全部核心教学单元开放；08 赏析与创作按规划保持待开放。
  */
 export function unitAvailability(unit: Unit): "open" | "building" | "locked" {
-  if (unit.phase === "A" || unit.id === "structure") return "open";
+  if (unit.id !== "creation") return "open";
   return unit.steps ? "building" : "locked";
 }
 

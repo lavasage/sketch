@@ -91,7 +91,10 @@ def run_command(command):
                 )
         if kind == "read_scene":
             lesson = command.get("lessonId")
-            if lesson and bpy.context.scene.get(roles.COMPOSITION_LESSON_ATTR) != lesson:
+            if (
+                lesson in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION)
+                and bpy.context.scene.get(roles.COMPOSITION_LESSON_ATTR) != lesson
+            ):
                 raise roles.RoleError("different_project", "请先在网页打开这一关，再检查。")
             _ensure_guards()
             result = {"snapshot": _as_snapshot(command)}
@@ -131,11 +134,15 @@ def _show_rendered_view():
         for area in screen.areas:
             if area.type != "VIEW_3D":
                 continue
-            shading = area.spaces.active.shading
+            space = area.spaces.active
+            shading = space.shading
             try:
                 shading.type = "RENDERED"
                 shading.use_scene_lights = True
                 shading.use_scene_world = True
+                # 关掉虚线父子关系线，避免构图和建模时画面被多余辅助线遮挡。
+                if hasattr(space, "overlay"):
+                    space.overlay.show_relationship_lines = False
             except Exception:
                 continue
 
@@ -166,7 +173,8 @@ def _raise_host_window():
         if not found:
             return
         hwnd = found[0]
-        user32.ShowWindow(hwnd, 9)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)
         foreground = user32.GetForegroundWindow()
         window_thread = user32.GetWindowThreadProcessId(hwnd, None)
         foreground_thread = user32.GetWindowThreadProcessId(foreground, None)

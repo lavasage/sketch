@@ -95,6 +95,7 @@ export function PracticeGuide({
     return next;
   });
   const [ghost, setGhost] = useState(() => readGhost(level.id));
+  const [summaryText, setSummaryText] = useState(() => readSummary(level.id));
   const [error, setError] = useState("");
   const stepIndex = steps.length ? Math.min(progress.current, steps.length - 1) : 0;
   const step = steps[stepIndex];
@@ -157,11 +158,8 @@ export function PracticeGuide({
     if (target.summary && !(target.terms?.length && level.scoring?.terms?.length)) {
       const count = basicPrimitiveCount(snapshot);
       const gaps: string[] = [];
-      if (count < 1) gaps.push("还没有用来概括的基本体。");
-      if (count > 3) gaps.push(`基本体有 ${count} 个，不能超过三个。`);
-      if (readSummary(level.id).trim().length < 8) {
-        gaps.push("写一句：用了哪几个基本体，概括的是哪件静物。");
-      }
+      if (count < 1) gaps.push("还没有用来概括的新加基本体。");
+      if (count > 3) gaps.push(`新加的基本体有 ${count} 个，不能超过三个。`);
       return { passed: gaps.length === 0, gaps, pending: [] };
     }
     if (target.imageCheck) {
@@ -198,19 +196,6 @@ export function PracticeGuide({
         ];
       });
       setScore(result);
-      if (target.summary) {
-        const sentenceGaps = readSummary(level.id).trim().length < 8
-          ? ["写一句：用了哪几个基本体，概括的是哪件静物。"]
-          : [];
-        return {
-          passed: misses.length === 0 && sentenceGaps.length === 0,
-          gaps: [...misses, ...sentenceGaps],
-          pending,
-          terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
-          score: result.score,
-          stars: result.stars,
-        };
-      }
       return {
         passed: misses.length === 0,
         gaps: misses,
@@ -392,15 +377,50 @@ export function PracticeGuide({
                   </ul>
                 )}
                 {step.summary && (
-                  <label className="practice-summary">
-                    用一句话说明
-                    <textarea
-                      maxLength={200}
-                      defaultValue={readSummary(level.id)}
-                      onChange={(event) => writeSummary(level.id, event.currentTarget.value)}
-                      placeholder="我用方块和圆柱概括了陶罐，因为它主要是一个肚子和一个口。"
-                    />
-                  </label>
+                  <div className="visual-judge-box">
+                    <p className="visual-judge-title">直接点选你用来概括的主要基本体</p>
+                    <div className="visual-chip-row">
+                      {["方体概括主体", "球体概括鼓肚", "圆柱概括瓶身/杆件", "圆锥概括收口"].map(
+                        (chip) => {
+                          const selected = summaryText.includes(chip);
+                          return (
+                            <button
+                              key={chip}
+                              type="button"
+                              className="visual-chip"
+                              data-selected={selected ? "true" : undefined}
+                              onClick={() => {
+                                const parts = summaryText
+                                  .split("、")
+                                  .map((s) => s.trim())
+                                  .filter(Boolean);
+                                const next = selected
+                                  ? parts.filter((s) => s !== chip)
+                                  : [...parts, chip];
+                                const joined = next.join("、");
+                                setSummaryText(joined);
+                                writeSummary(level.id, joined);
+                              }}
+                            >
+                              {chip}
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+                    <details className="optional-note-details">
+                      <summary>随手记一句笔记（选填，不填也不影响过关）</summary>
+                      <textarea
+                        maxLength={200}
+                        value={summaryText}
+                        onChange={(event) => {
+                          setSummaryText(event.currentTarget.value);
+                          writeSummary(level.id, event.currentTarget.value);
+                        }}
+                        placeholder="可随时补充你省略了哪些细节……"
+                      />
+                    </details>
+                  </div>
                 )}
                 {step.hint && <p className="course-note practice-step-hint">{step.hint}</p>}
                 {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}

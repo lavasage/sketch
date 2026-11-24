@@ -1,6 +1,7 @@
 """连接器 HTTP 客户端：只用标准库，超时与错误码统一收成 ApiError。"""
 
 import json
+import os
 import urllib.error
 import urllib.request
 import uuid
@@ -9,15 +10,19 @@ API_PREFIX = "/local-blender/v1"
 PROTOCOL_VERSION = "0.2"
 
 # 版本号唯一来源：`blender_manifest.toml` 的 version 与它保持一致（打包脚本按 manifest 命名 ZIP）。
-ADDON_VERSION = "0.2.25"
+ADDON_VERSION = "0.2.26"
 # 本进程的会话 ID：每个 Blender 进程启动时随机生成一次，整个运行期不变。
 # 连接器靠它区分「哪扇窗口」，两个窗口共用一份配对凭据时也只有它能分得开。
 EXTENSION_SESSION = str(uuid.uuid4())
 
 
 def identity():
-    """所有扩展请求都带上这两个字段：连接器据此把指令归到目标窗口。"""
-    return {"extensionSession": EXTENSION_SESSION, "addonVersion": ADDON_VERSION}
+    """所有扩展请求都带上会话、插件版本与宿主进程号，供连接器定向绑定视窗。"""
+    return {
+        "extensionSession": EXTENSION_SESSION,
+        "addonVersion": ADDON_VERSION,
+        "hostPid": os.getpid(),
+    }
 
 
 class ApiError(Exception):

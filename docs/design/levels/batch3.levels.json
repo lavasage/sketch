@@ -221,9 +221,9 @@
       "scoring": {
         "terms": [
           { "id": "type", "kind": "band", "quantity": "light.type", "light": "student-or-key", "target": 3, "tol": 0, "zero": 1, "weight": 0.25, "label": "灯光种类" },
-          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "student-or-key", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.25, "label": "方向与高度" },
-          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "student-or-key", "target": 40, "tol": 30, "zero": 80, "weight": 0.25, "label": "强度" },
-          { "id": "warmth", "kind": "band", "quantity": "light.warmth", "light": "student-or-key", "target": -0.05, "tol": 0.25, "zero": 0.6, "weight": 0.25, "label": "色温" }
+          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "student-or-key", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.25, "label": "来光高度" },
+          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "student-or-key", "target": 40, "tol": 30, "zero": 80, "weight": 0.25, "label": "灯光强度" },
+          { "id": "warmth", "kind": "band", "quantity": "light.warmth", "light": "student-or-key", "target": -0.05, "tol": 0.25, "zero": 0.6, "weight": 0.25, "label": "灯光冷暖" }
         ],
         "passScore": 0.75,
         "hardFloor": 0.6,

@@ -34,15 +34,19 @@ const NAME_HINTS = {
   "subject-sphere": ["球体", "球", "sphere"],
 };
 
-/** 角色没绑上，但快照里有同名物体。用来避免把「看见了」说成「还没有」。 */
+/** 角色没绑上，但快照里有同名物体。区分台面内非基本体与超出练习区（如默认 2 米大物体）。 */
 function namedStandIn(snapshot, role) {
   const hints = NAME_HINTS[role];
   if (!hints) return undefined;
-  const piles = [...(snapshot.added ?? []), ...(snapshot.outside ?? [])];
-  return piles.find((object) => {
+  const match = (object) => {
     const name = String(object?.name ?? "").toLowerCase();
     return object?.role !== role && hints.some((hint) => name.includes(hint.toLowerCase()));
-  });
+  };
+  const inside = (snapshot.added ?? []).find(match);
+  if (inside) return { object: inside, outOfBounds: false };
+  const outside = (snapshot.outside ?? []).find(match);
+  if (outside) return { object: outside, outOfBounds: true };
+  return undefined;
 }
 
 export function snapshotObject(snapshot, role) {
@@ -84,13 +88,17 @@ export function checkSetup(setup, snapshot, { roles, fields } = {}) {
     const actual = snapshotObject(snapshot, role);
     if (target.primitive && target.primitive !== actual?.primitive) {
       const named = actual ? undefined : namedStandIn(snapshot, role);
+      const isOut = Boolean(named?.outOfBounds);
       items.push({
         role,
         field: "primitive",
-        value: actual?.primitive ?? named?.primitive ?? null,
+        value: actual?.primitive ?? named?.object?.primitive ?? null,
         target: target.primitive,
         ok: false,
-        ...(named ? { standIn: true } : {}),
+        ...(isOut ? { outOfBounds: true } : named ? { standIn: true } : {}),
+        ...(Array.isArray(named?.object?.dimensions)
+          ? { actualDimensions: named.object.dimensions }
+          : {}),
       });
     }
     for (const field of ["location", "dimensions", "rotationDeg"]) {

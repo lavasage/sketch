@@ -54,22 +54,25 @@ const PLANS: Record<string, StepPlan[]> = {
   ],
   "structure-02-jar": [
     { setup: true },
-    { terms: ["profile"] },
-    { terms: ["dimensions"] },
+    {
+      setup: true,
+      pendingNote: "先确认罐身已加好两圈环切线，下一步缩放出罐肚与收口后再核对剖面。",
+    },
+    { terms: ["profile", "dimensions"] },
     {
       imageCheck: true,
-      pendingNote: "口腔待看图确认。俯斜近图要能看到口沿凹进去；外形合格的实心罐也要留下这句。",
+      pendingNote: "罐口内凹待查看。俯斜近图要能看到口沿凹进去；外形合格的实心罐也要留下这句。",
     },
   ],
   "structure-03-book": [
     { terms: ["dimensions"] },
     {
       terms: ["bevelled"],
-      pendingNote: "有倒角只说明边上圆了。书脊是不是那条边要看侧视图，这里不判书脊正确。",
+      pendingNote: "有倒角只说明边上圆了。查看书脊位置与封面高差请核对侧视图。",
     },
     {
       imageCheck: true,
-      pendingNote: "封皮阶差待看图确认。斜侧近图要能看到封面比书芯略大。",
+      pendingNote: "查看书脊位置与封面高差。斜侧近图要能看到封面比书芯略大。",
     },
   ],
 };
@@ -151,8 +154,8 @@ export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" 
       steps.push({
         id: "assemble",
         title: "第 4 步 · 灯杆设为底座的子级",
-        goal: "选中灯杆，按住 Shift 再选底座，Ctrl+P 设为子级。不要合并成一个网格。",
-        hint: "Ctrl+P → 物体。合并之后杆和底座分不开，这一步不算通过。",
+        goal: "让底座带着灯杆一起移动，底座和灯杆仍能各自选中。",
+        hint: "先点选灯杆，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
         terms: ["parented"],
         setupRoles: ["lamp-rod"],
       });
@@ -162,8 +165,8 @@ export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" 
       steps.push({
         id: "smooth",
         title: "第 4 步 · 平滑着色",
-        goal: "在物体模式右键，选平滑着色。每个面都要平滑。",
-        hint: "右键 → 平滑着色。还有平的面就不算收尾完成。",
+        goal: "让罐身的明暗过渡更连贯，再从斜上方看口沿和凹入。",
+        hint: "回到物体模式，选中陶罐后点鼠标右键，选「平滑着色」。",
         terms: ["smooth"],
         setupRoles: ["jar"],
       });
@@ -180,15 +183,15 @@ function bullLevel(): GuideLevel & { courseUnit: "structure" } {
   return {
     id: "structure-04-bull",
     courseUnit: "structure",
-    title: "《公牛图》反向练习",
-    goal: "选一件台上的静物，用不超过三个还没有角色的基本体概括它，并写一句为什么。",
+    title: "用基本体概括静物",
+    goal: "看《公牛图》怎样简化形体。选台上一件静物，用一到三个新加的基本体保留它最明显的形状。",
     scene: { groundPlaneZ: 0, objects: {} },
     scoring,
     steps: [
       {
         id: "summarize",
-        title: "用不超过三个基本体概括",
-        goal: "新加一到三个基本体，外框接近所选静物，并写明为什么。",
+        title: "用一到三个基本体概括静物",
+        goal: "新加一到三个基本体，外框接近所选静物，并点选你保留的主要体块。",
         hint: "已经有角色的台灯、陶罐、书和构图方盒不计数。",
         terms: ["count", "fit"],
         summary: true,

@@ -42,6 +42,7 @@ import {
 import { statusAfterLaunch, windowSelected } from "./prepare-launch";
 import { openLessonIds } from "./course/course-data";
 import { CourseTopbarUnit } from "./course/topbar";
+import { BlenderViewportStage } from "./course/blender-viewport";
 import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import "./sketch-paper.css";
 import "./course/course-page.css";
@@ -1026,18 +1027,19 @@ export function LiveShadowLevel({
       <nav className="game-breadcrumb" aria-label="当前位置">
         <a href="#map">光影</a> / 1 · {level.title}
       </nav>
-      <div className="game-level-grid">
-        <article className="game-task game-sheet">
+      <div className="practice-unified-spread">
+        <div className="practice-guide-column">
+          <span className="practice-kicker">光影 · {level.title}</span>
           <header>
-            <h1>{level.title}</h1>
+            <h1 className="slide-title">{level.title}</h1>
             <p>{level.goal}</p>
           </header>
-          <figure className="game-task-figure">
-            <div className="game-task-image">
-              <img src={imageFor(level, "start")} alt="立方体和球体放在地面上的起始场景" />
-            </div>
-            <figcaption>起始构图 · 在 Blender 视口观察光影变化</figcaption>
-          </figure>
+          <div className="practice-progress-track" aria-hidden="true">
+            <div
+              className="practice-progress-fill"
+              style={{ width: `${score !== undefined ? Math.max(15, score) : connected ? 35 : 10}%` }}
+            />
+          </div>
           <div className="slide-shadow-instructions">
             <fieldset className="game-live-prediction">
               <legend>先预测：主光往画面深处移，立方体的影子会往哪边伸？</legend>
@@ -1157,9 +1159,8 @@ export function LiveShadowLevel({
               ))}
             </aside>
           </div>
-        </article>
-        <aside className="game-tracker" aria-labelledby="game-tracker-title">
-          <h2 id="game-tracker-title">这次检查</h2>
+          <div className="game-tracker" aria-labelledby="game-tracker-title">
+            <h2 id="game-tracker-title">这次检查</h2>
           <div className="game-score" aria-live="polite">
             <span>命中度</span>
             <strong>{score === undefined ? "—" : `${score}%`}</strong>
@@ -1205,24 +1206,49 @@ export function LiveShadowLevel({
               </figure>
               <p className="game-annotation">{level.reveal.caption}</p>
               {!submissionId && (
-                <form
-                  className="game-live-reflection"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void save();
-                  }}
-                >
-                  <label htmlFor="light-reflection">移动主光后，影子朝哪个方向移动？</label>
-                  <input
-                    id="light-reflection"
-                    value={explanation}
-                    maxLength={240}
-                    onChange={(event) => setExplanation(event.currentTarget.value)}
-                  />
-                  <button className="game-primary" disabled={pending || !explanation.trim()}>
+                <div className="visual-judge-box">
+                  <p className="visual-judge-title">点选你的观察结论即可保存练习（无需打字）</p>
+                  <div className="visual-chip-row">
+                    {[
+                      "主光往画面深处移，影子朝背离光源的前方伸出",
+                      "投影落在红格里，影尖停在黄线前",
+                      "物体不动，只移动主光就改变了投影方向和长短",
+                    ].map((choice) => (
+                      <button
+                        key={choice}
+                        type="button"
+                        className="visual-chip"
+                        data-selected={explanation === choice || undefined}
+                        onClick={() => setExplanation(choice)}
+                      >
+                        {choice}
+                      </button>
+                    ))}
+                  </div>
+                  <details className="optional-note-details">
+                    <summary>补充一句个人笔记（选填）</summary>
+                    <input
+                      id="light-reflection"
+                      value={explanation}
+                      maxLength={240}
+                      placeholder="选填：写下你的观察"
+                      onChange={(event) => setExplanation(event.currentTarget.value)}
+                    />
+                  </details>
+                  <button
+                    type="button"
+                    className="game-primary"
+                    disabled={pending}
+                    onClick={() => {
+                      if (!explanation.trim()) {
+                        setExplanation("主光往画面深处移，影子朝背离光源的前方伸出");
+                      }
+                      void save();
+                    }}
+                  >
                     保存练习
                   </button>
-                </form>
+                </div>
               )}
             </section>
           )}
@@ -1280,7 +1306,26 @@ export function LiveShadowLevel({
               </ol>
             )}
           </section>
-        </aside>
+          </div>
+        </div>
+        <BlenderViewportStage
+          lessonTitle={`光影 · ${level.title}`}
+          connected={connected}
+          mediaContent={
+            <figure className="game-task-figure">
+              <div className="game-task-image">
+                <img src={imageFor(level, "start")} alt="立方体和球体放在地面上的起始场景" />
+              </div>
+              <figcaption>起始构图 · 移动主光让立方体投影落进红格并停在黄线前</figcaption>
+            </figure>
+          }
+          onOpenExercise={() => void open()}
+          openDisabled={pending}
+          onQuickCheck={connected && !submissionId ? () => void act("read_scene") : undefined}
+          quickCheckLabel="检查影子"
+          quickCheckDisabled={pending}
+          stepHint={level.goal}
+        />
       </div>
     </>
   );

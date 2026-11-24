@@ -24,6 +24,7 @@ import {
   pickBlenderExecutable as defaultPickBlender,
   probeBlenderVersion as defaultProbeBlender,
 } from "./blender.ts";
+import { ViewportBridge, type ViewportMode, type ViewportRect } from "./viewport-bridge.ts";
 import {
   type AttemptState,
   type AttemptView,
@@ -266,7 +267,9 @@ const lessonTemplates: Record<
     template: "studio-room-composition",
     unit: "perspective",
     slot: "perspective-00-box",
-    setup: { objects: [] },
+    setup: {
+      objects: [{ role: "subject-cube", primitive: "cube", location: [0, 0, 0.07] }],
+    },
   },
   "perspective-01-face": {
     template: "studio-room-composition",
@@ -415,6 +418,10 @@ export interface ConnectorOptions {
   updatesDir?: string;
   /** 同包复用检查使用的离线包内容标识。 */
   packageBuild?: string;
+  /** 允许跨站访问本机连接器的远程课程域名列表（兼容未来部署到自有域名服务器）。 */
+  allowedOrigins?: readonly string[];
+  /** 原生 Blender 视窗贴合助手路径；传 null 时停用（单测默认停用，避免操作真实桌面窗口）。 */
+  viewportHostPath?: string | null;
   hooks?: Partial<ConnectorHooks>;
 }
 
@@ -431,7 +438,12 @@ interface ExtensionRuntime {
    */
   sessions: Record<
     string,
-    { lastSeenAt: string; addonVersion: string | null; document: ExtensionDocument | null }
+    {
+      lastSeenAt: string;
+      addonVersion: string | null;
+      hostPid?: number | null;
+      document: ExtensionDocument | null;
+    }
   >;
 }
 
@@ -482,6 +494,7 @@ export class Connector {
     sessions: {},
   };
   private readonly blender: BlenderRuntime;
+  private readonly viewport: ViewportBridge;
   private readonly exerciseTemplateKey: string;
   private readonly courseTemplateDigest: string | null;
   private readonly roomTemplates: ReadonlySet<string>;
@@ -520,6 +533,13 @@ export class Connector {
       process: null,
       picking: false,
     };
+    const hostArg =
+      options.viewportHostPath !== undefined
+        ? options.viewportHostPath
+        : options.hooks
+          ? null
+          : undefined;
+    this.viewport = new ViewportBridge(hostArg);
     this.server = createServer((request, response) => {
       void this.handle(request, response);
     });
@@ -650,6 +670,7 @@ export class Connector {
 
   async close(): Promise<void> {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
+    await this.viewport.close().catch(() => undefined);
     await new Promise<void>((resolveClose) => this.server.close(() => resolveClose()));
     if (this.registryWritten && this.options.profile && this.options.registryDir) {
       // 只删本进程写的那一份：同 profile 已经起了新连接器时，登记归它。
@@ -734,15 +755,33 @@ export class Connector {
     return host;
   }
 
-  /** 浏览器写请求必须同源且是 JSON；扩展走 bearer，不受此限。 */
+  private isAllowedRemoteOrigin(origin: string | undefined): boolean {
+    if (!origin) return false;
+    if (/^https:\/\/([a-z0-9-]+\.)?sheencity\.(com|cn)(:\d+)?$/i.test(origin)) return true;
+    return (this.options.allowedOrigins ?? []).includes(origin);
+  }
+
+  private applyCorsHeaders(request: IncomingMessage, response: ServerResponse): void {
+    const origin = request.headers.origin;
+    if (!origin || !this.isAllowedRemoteOrigin(origin)) return;
+    response.setHeader("Access-Control-Allow-Origin", origin);
+    response.setHeader("Access-Control-Allow-Credentials", "true");
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    response.setHeader("Access-Control-Allow-Private-Network", "true");
+    response.setHeader("Vary", "Origin");
+  }
+
+  /** 浏览器写请求必须同源（或经授权的光辉城市域名）且是 JSON；扩展走 bearer，不受此限。 */
   private assertBrowserRequest(request: IncomingMessage, host: string): void {
-    if (request.headers["sec-fetch-site"] === "cross-site") {
+    const origin = request.headers.origin;
+    const remoteAllowed = this.isAllowedRemoteOrigin(origin);
+    if (request.headers["sec-fetch-site"] === "cross-site" && !remoteAllowed) {
       fail(403, "origin_forbidden", "请从本机课程页面操作。");
     }
     const method = request.method ?? "GET";
     if (method === "POST") {
-      const origin = request.headers.origin;
-      if (origin !== `http://${host}`) {
+      if (origin !== `http://${host}` && !remoteAllowed) {
         fail(403, "origin_forbidden", "请从本机课程页面操作。");
       }
       const contentType = request.headers["content-type"] ?? "";
@@ -842,6 +881,15 @@ export class Connector {
       return this.handleExtension(request, response, path, method);
     }
 
+    this.applyCorsHeaders(request, response);
+    if (method === "OPTIONS") {
+      if (this.isAllowedRemoteOrigin(request.headers.origin)) {
+        response.writeHead(204).end();
+        return;
+      }
+      fail(403, "origin_forbidden", "请从本机课程页面操作。");
+    }
+
     this.assertBrowserRequest(request, host);
 
     if (path === "/browser/session" && method === "POST") {
@@ -852,9 +900,14 @@ export class Connector {
       await this.store.mutate((state) => {
         state.sessions[sessionId] = { createdAt: iso(now), expiresAt };
       });
+      const isHttpsRemote = Boolean(
+        request.headers.origin?.startsWith("https://") &&
+          this.isAllowedRemoteOrigin(request.headers.origin),
+      );
+      const sameSite = isHttpsRemote ? "SameSite=None; Secure" : "SameSite=Strict";
       response.setHeader(
         "Set-Cookie",
-        `${COOKIE_NAME}=${sessionId}; HttpOnly; SameSite=Strict; Path=${COOKIE_PATH}; Max-Age=${Math.floor(
+        `${COOKIE_NAME}=${sessionId}; HttpOnly; ${sameSite}; Path=${COOKIE_PATH}; Max-Age=${Math.floor(
           SESSION_TTL_MS / 1000,
         )}`,
       );
@@ -872,6 +925,41 @@ export class Connector {
       // 不带 `lessonId` 时只看默认模板槽，与 v0.1 一致；带上学区就按关卡找那一份。
       this.sendJson(response, 200, this.statusView(sessionId, url.searchParams.get("lessonId")));
       await this.touchSession(sessionId);
+      return;
+    }
+
+    if (path === "/viewport" && method === "GET") {
+      this.sendJson(response, 200, this.viewport.status(this.activeBlenderPid()));
+      return;
+    }
+
+    if (path === "/viewport" && method === "POST") {
+      const body = asBody(await this.readBody(request));
+      const mode = body["mode"];
+      if (mode !== "inline" && mode !== "fullscreen" && mode !== "hidden" && mode !== "detached") {
+        fail(400, "invalid_request", "字段 mode 必须是 inline、fullscreen、hidden 或 detached。");
+      }
+      let rect: ViewportRect | undefined;
+      if (body["rect"] !== undefined) {
+        const rawRect = asBody(body["rect"]);
+        const x = Number(rawRect["x"]);
+        const y = Number(rawRect["y"]);
+        const width = Number(rawRect["width"]);
+        const height = Number(rawRect["height"]);
+        if (![x, y, width, height].every((item) => Number.isFinite(item))) {
+          fail(400, "invalid_request", "视窗坐标 rect 必须是有限数字。");
+        }
+        rect = { x, y, width, height };
+      }
+      const hostTitle = typeof body["hostTitle"] === "string" ? body["hostTitle"] : undefined;
+      const focus = body["focus"] === true;
+      const status = this.viewport.sync(this.activeBlenderPid(), {
+        mode: mode as ViewportMode,
+        ...(rect ? { rect } : {}),
+        ...(hostTitle ? { hostTitle } : {}),
+        focus,
+      });
+      this.sendJson(response, 200, status);
       return;
     }
 
@@ -1399,6 +1487,21 @@ export class Connector {
     return this.attemptForSlot(this.resolveLesson(lessonId).slot);
   }
 
+  private activeBlenderPid(): number | null {
+    if (!this.isExtensionOnline()) return null;
+    const pairing = this.store.read().pairing;
+    const targetSession = pairing?.targetSession ?? null;
+    if (targetSession !== null) {
+      const pid = this.extension.sessions[targetSession]?.hostPid;
+      if (typeof pid === "number" && pid > 0) return pid;
+    } else {
+      const legacyPid = this.extension.sessions[LEGACY_SESSION_KEY]?.hostPid;
+      if (typeof legacyPid === "number" && legacyPid > 0) return legacyPid;
+    }
+    const launchedPid = this.blender.process?.pid;
+    return typeof launchedPid === "number" && launchedPid > 0 ? launchedPid : null;
+  }
+
   private statusView(sessionId: string, lessonId?: string | null): object {
     const attempt = this.currentAttempt(lessonId);
     const state = this.store.read();
@@ -1445,6 +1548,7 @@ export class Connector {
         selection: this.selectionView(attempt),
         candidates: this.candidateViews(),
       },
+      viewport: this.viewport.status(this.activeBlenderPid()),
       attempt: attempt ? this.attemptView(attempt, sessionId, lessonId) : null,
     };
   }
@@ -1988,6 +2092,7 @@ export class Connector {
     this.extension.sessions[request.extensionSession] = {
       lastSeenAt: iso(now),
       addonVersion: request.addonVersion,
+      ...(request.hostPid ? { hostPid: request.hostPid } : {}),
       document: request.document,
     };
     this.extension.document = request.document;
@@ -2573,6 +2678,11 @@ export class Connector {
       lastSeenAt: now,
       addonVersion:
         identity.addonVersion ?? this.extension.sessions[sessionKey]?.addonVersion ?? null,
+      ...(identity.hostPid
+        ? { hostPid: identity.hostPid }
+        : this.extension.sessions[sessionKey]?.hostPid
+          ? { hostPid: this.extension.sessions[sessionKey]!.hostPid }
+          : {}),
       document,
     };
 

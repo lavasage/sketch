@@ -617,6 +617,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             这次检查的画面已不在本机（只保留最近 12 张）。分数仍然有效，上面显示的是其它检查的画面。
           </p>
         )}
+        <CompareQuickJudge unit={unit} />
       </div>
       {zoomed && current && !frameUnavailable(current.url) && (
         <div
@@ -667,53 +668,61 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   );
 }
 
-function ReflectStep({ unit }: { unit: Unit }) {
-  const reflect = reflectOf(unit);
+const COMPARE_CHOICES: Record<string, string[]> = {
+  studio: ["前面形体的完整轮廓挡住了后面的边线", "换到斜侧面后前后关系最容易看清", "不同角度下被遮住的轮廓位置会变"],
+  composition: ["主体大小与四周留白符合我选的意图", "调整视角后整组静物都稳稳留在画框里"],
+  perspective: ["退深边线在透视里收拢、在正交里平行", "转角和俯仰改变了消失点的数量"],
+  structure: ["复杂静物可以拆成基本几何体与中轴关系", "平滑着色和倒角让转折与明暗更自然"],
+  light: ["投影总是伸向背离主光的一侧", "主光方向与辅光强弱决定了三大面与暗部层次"],
+  material: ["光滑与粗糙改变了高光大小和边缘软硬", "金属反射环境、玻璃透出背景线"],
+  space: ["遮挡和近实远虚共同交代了前中后三层"],
+};
+
+function CompareQuickJudge({ unit }: { unit: Unit }) {
   const [draft, setDraft] = useState(() => readReflect(unit.id));
-  if (!reflect)
-    return (
-      <Slide label="一句话" images={[]}>
-        <p className="slide-lead">这一单元还没有要写的一句话。</p>
-      </Slide>
-    );
+  const choices = COMPARE_CHOICES[unit.id] ?? ["我从画面里看出了本单元的变化依据"];
+  const picked = draft?.selfCheck ?? [];
   const text = draft?.text ?? "";
-  const checked = new Set(draft?.selfCheck ?? []);
-  function commit(next: { text: string; selfCheck: number[] }) {
-    setDraft(writeReflect(unit.id, next));
+  function toggle(index: number) {
+    const next = picked.includes(index) ? picked.filter((v) => v !== index) : [...picked, index];
+    setDraft(writeReflect(unit.id, { text, selfCheck: next }));
   }
   return (
-    <section className="slide-solo slide-sheet slide-reflect" aria-label="写一句话">
-      <h1 className="slide-title">{reflect.prompt}</h1>
-      {reflect.template && <p className="slide-template">句式：{reflect.template}</p>}
-      <label className="slide-reflect-field">
-        你的一句话
+    <div className="visual-judge-box">
+      <p className="visual-judge-title">对照左侧画面，点选你看到的依据（无需手抄）</p>
+      <div className="visual-chip-row">
+        {choices.map((item, index) => (
+          <button
+            key={item}
+            type="button"
+            className="visual-chip"
+            data-selected={picked.includes(index) || undefined}
+            onClick={() => toggle(index)}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+      <details className="optional-note-details">
+        <summary>补充一句观察笔记（选填，不填也可继续）</summary>
         <textarea
           maxLength={200}
           value={text}
-          placeholder={reflect.template || "用一句话写下你看到的前后关系"}
-          onChange={(event) => commit({ text: event.currentTarget.value, selfCheck: [...checked] })}
+          placeholder="想补充记录可写在这里……"
+          onChange={(event) =>
+            setDraft(writeReflect(unit.id, { text: event.currentTarget.value, selfCheck: picked }))
+          }
         />
-      </label>
-      {reflect.selfCheck.length > 0 && (
-        <fieldset className="unit-choices slide-reflect-checks">
-          <legend>写完后勾一勾</legend>
-          {reflect.selfCheck.map((item, index) => (
-            <label key={item} data-selected={checked.has(index) || undefined}>
-              <input
-                type="checkbox"
-                checked={checked.has(index)}
-                onChange={() => {
-                  const selfCheck = checked.has(index)
-                    ? [...checked].filter((value) => value !== index)
-                    : [...checked, index];
-                  commit({ text, selfCheck });
-                }}
-              />
-              {item}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      </details>
+    </div>
+  );
+}
+
+function ReflectStep({ unit }: { unit: Unit }) {
+  return (
+    <section className="slide-solo slide-sheet slide-reflect" aria-label="观察判断">
+      <h1 className="slide-title">对照画面做判断</h1>
+      <CompareQuickJudge unit={unit} />
     </section>
   );
 }

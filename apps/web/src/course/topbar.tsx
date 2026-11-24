@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { localConnectorBase, localFetchCredentials } from "../blender-classroom-live";
 import { courseTitle } from "./course-data";
 import { clearReconnect, rememberReconnect } from "./resume-page";
 
@@ -40,9 +41,9 @@ function useTopbarConnection(): TopbarConnectionState {
 
     async function probe() {
       try {
-        const response = await fetch("/local-blender/v1/status", {
+        const response = await fetch(`${localConnectorBase()}/status`, {
           cache: "no-store",
-          credentials: "same-origin",
+          credentials: localFetchCredentials(),
           signal: AbortSignal.timeout(2500),
         });
         const next = response.ok && blenderConnected((await response.json()) as StatusPayload)
@@ -144,11 +145,15 @@ function SetupLink() {
   );
 }
 
-/** 首页：标题留在原位，右侧放带状态文字的准备入口。 */
+/** 首页：左上角保留素描本炭黑气质，轻联名「光辉城市 ｜ 素描场景」，右侧放状态入口。 */
 export function CourseTopbarHome() {
   return (
     <header className="course-header">
-      <span className="course-brand">{courseTitle}</span>
+      <span className="course-brand">
+        <span className="course-brand-maker">光辉城市</span>
+        <span className="course-brand-divider" aria-hidden="true" />
+        <span>{courseTitle}</span>
+      </span>
       <nav aria-label="课程导航">
         <SetupLink />
       </nav>

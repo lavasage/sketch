@@ -34,9 +34,7 @@ describe("前三单元页序", () => {
       "看:question",
       "看:predict",
       "do",
-      "do",
       "比:images",
-      "比:reflect",
       "得:tools",
       "得:knowledge",
     ]);
@@ -74,11 +72,8 @@ describe("前三单元页序", () => {
 });
 
 describe("第四批练习页", () => {
-  it("走进画室多一页认一认，空间五关都能进", () => {
-    expect(plannedDoLessons(findUnit("studio")!)).toEqual([
-      "studio-01-walk-around",
-      "studio-02-identify",
-    ]);
+  it("走进画室合为单页连贯实练，空间五关都能进", () => {
+    expect(plannedDoLessons(findUnit("studio")!)).toEqual([]);
     expect(plannedDoLessons(findUnit("space")!)).toEqual([
       "space-01-layers",
       "space-02-overlap",

@@ -5,7 +5,7 @@
   "levels": [
     {
       "id": "space-01-layers",
-      "title": "摆三层",
+      "title": "摆出前、中、后三层",
       "scoring": {
         "terms": [
           {
@@ -170,7 +170,7 @@
     },
     {
       "id": "studio-02-identify",
-      "title": "认一认台上的东西",
+      "title": "认一认静物",
       "steps": [
         { "id": "front", "terms": ["front"] },
         { "id": "side", "terms": ["side"] },

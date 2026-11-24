@@ -10,7 +10,44 @@ import type { HomeworkImageState } from "./homework-image";
 import { unshiftCarried } from "./shadow-carry";
 import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
 
-const api = "/local-blender/v1";
+const DEFAULT_LOCAL_CONNECTOR = "http://127.0.0.1:47821";
+
+/**
+ * 解析本机连接器地址：
+ * - 离线运行在 127.0.0.1 / localhost 时走同源空前缀；
+ * - 未来部署到光辉城市自有域名（如 https://sketch.sheencity.com）时，
+ *   优先读取 ?connector= 或 localStorage，否则默认连本机 http://127.0.0.1:47821。
+ */
+export function localConnectorOrigin(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const query = new URLSearchParams(window.location.search).get("connector")?.trim();
+    if (query && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/i.test(query)) {
+      window.localStorage.setItem("sketch.connector.origin", query);
+      return query;
+    }
+  } catch {
+    // ignore
+  }
+  const host = window.location.hostname;
+  if (host === "127.0.0.1" || host === "localhost") return "";
+  try {
+    const saved = window.localStorage.getItem("sketch.connector.origin")?.trim();
+    if (saved && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/i.test(saved)) return saved;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_LOCAL_CONNECTOR;
+}
+
+export function localConnectorBase(): string {
+  return `${localConnectorOrigin()}/local-blender/v1`;
+}
+
+export function localFetchCredentials(): RequestCredentials {
+  return localConnectorOrigin() ? "include" : "same-origin";
+}
+
 const level = resolveLevel(catalog, catalog.levels[0]!);
 
 /**
@@ -23,10 +60,10 @@ export function ensureSession(): Promise<boolean> {
   if (sessionInflight) return sessionInflight;
   sessionInflight = (async () => {
     try {
-      const response = await fetch(`${api}/browser/session`, {
+      const response = await fetch(`${localConnectorBase()}/browser/session`, {
         method: "POST",
         cache: "no-store",
-        credentials: "same-origin",
+        credentials: localFetchCredentials(),
         headers: { "Content-Type": "application/json" },
         body: "{}",
         signal: AbortSignal.timeout(6000),
@@ -43,7 +80,8 @@ export function ensureSession(): Promise<boolean> {
 
 /** 作业图、检查图。不用 <img src> 直连：刷新后那条请求不带新会话，会把 401 记成「画面缺失」。 */
 export async function fetchLocalBlob(url: string): Promise<Blob> {
-  const once = () => fetch(url, { credentials: "same-origin", cache: "no-store" });
+  const fullUrl = url.startsWith("/") ? `${localConnectorOrigin()}${url}` : url;
+  const once = () => fetch(fullUrl, { credentials: localFetchCredentials(), cache: "no-store" });
   let response = await once();
   if (response.status === 401) {
     const renewed = await ensureSession();
@@ -57,9 +95,9 @@ type LocalError = { code?: string; message?: string };
 type LocalResult<T> = { data: T; error?: LocalError | undefined };
 
 async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promise<LocalResult<T>> {
-  const response = await fetch(api + path, {
+  const response = await fetch(`${localConnectorBase()}${path}`, {
     cache: "no-store",
-    credentials: "same-origin",
+    credentials: localFetchCredentials(),
     ...(body === undefined
       ? {}
       : {
@@ -270,6 +308,45 @@ export async function loadShadowSubmission(submissionId: string) {
     `/submissions/${encodeURIComponent(submissionId)}`,
   );
   return { grade: gradeShadow(saved.initialSnapshot, saved.finalSnapshot), submissionId };
+}
+
+export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
+export type ViewportSessionState =
+  | "disconnected"
+  | "connected"
+  | "viewport_ready"
+  | "input_active"
+  | "fullscreen"
+  | "released";
+
+export type ViewportStatus = {
+  supported: boolean;
+  state: ViewportSessionState;
+  mode: ViewportMode;
+  docked: boolean;
+  pid: number | null;
+  detail?: string;
+};
+
+export async function getViewportStatus(): Promise<ViewportStatus | undefined> {
+  try {
+    return await requestLocal<ViewportStatus>("/viewport");
+  } catch {
+    return undefined;
+  }
+}
+
+export async function syncViewport(payload: {
+  mode: ViewportMode;
+  rect?: { x: number; y: number; width: number; height: number };
+  hostTitle?: string;
+  focus?: boolean;
+}): Promise<ViewportStatus | undefined> {
+  try {
+    return await requestLocal<ViewportStatus>("/viewport", payload);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function bestSavedShadowStars() {

@@ -1,0 +1,441 @@
+/* 右侧 16:9 实时 Blender 视窗与示范回图舞台：素描纸边 + 发布会同源高对比实机画框 */
+
+.bv-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+}
+
+.bv-stage-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: #141312;
+  padding: 0;
+  gap: 0;
+}
+
+.bv-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 4px 12px;
+  background: var(--paper);
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+}
+
+.bv-stage-fullscreen .bv-bar {
+  height: 48px;
+  padding: 0 18px;
+  background: #1c1a18;
+  border: 0;
+  border-bottom: 1px solid rgba(244, 239, 230, 0.14);
+  border-radius: 0;
+  color: #f4efe6;
+}
+
+.bv-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.bv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pencil-hb);
+  flex: none;
+}
+
+.bv-dot[data-live="on"] {
+  background: var(--accent-warm, #e05224);
+}
+
+.bv-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pencil-8b);
+  white-space: nowrap;
+}
+
+.bv-stage-fullscreen .bv-status,
+.bv-stage-fullscreen .bv-lesson {
+  color: #f4efe6;
+}
+
+.bv-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--pencil-2h);
+  flex: none;
+}
+
+.bv-lesson {
+  font-size: 13px;
+  color: var(--pencil-2b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bv-step-hint {
+  font-size: 13px;
+  color: #cfc8bb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bv-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.bv-tabs {
+  display: inline-flex;
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  overflow: hidden;
+}
+
+.bv-tab {
+  border: 0;
+  background: transparent;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--pencil-2b);
+  cursor: pointer;
+}
+
+.bv-tab[aria-selected="true"] {
+  background: var(--pencil-8b);
+  color: var(--paper);
+}
+
+.bv-btn {
+  border: 1.5px solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  border-radius: var(--radius-cut, 2px);
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bv-btn:hover:not(:disabled) {
+  border-color: var(--pencil-8b);
+}
+
+.bv-btn-primary {
+  background: var(--accent-warm, #e05224);
+  border-color: var(--accent-warm, #e05224);
+  color: #ffffff;
+}
+
+.bv-btn-light {
+  background: rgba(244, 239, 230, 0.12);
+  border-color: rgba(244, 239, 230, 0.32);
+  color: #f4efe6;
+}
+
+.bv-btn-light:hover:not(:disabled) {
+  border-color: #f4efe6;
+}
+
+.bv-stage-fullscreen .bv-btn:not(.bv-btn-primary) {
+  background: rgba(244, 239, 230, 0.1);
+  border-color: rgba(244, 239, 230, 0.28);
+  color: #f4efe6;
+}
+
+/* 16:9 暗色实机画框：嵌入真实 Blender 时的零遮挡承载槽 */
+.bv-canvas-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 440px;
+  background: #161514;
+  border: 1.5px solid var(--pencil-8b);
+  border-radius: var(--radius-cut, 2px);
+  box-shadow: 4px 4px 0 var(--paper-shade);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bv-stage-fullscreen .bv-canvas-frame {
+  flex: 1 1 auto;
+  aspect-ratio: auto;
+  height: calc(100% - 48px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.bv-placeholder {
+  text-align: center;
+  max-width: 440px;
+  padding: 24px;
+  color: #e8e1d4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.bv-placeholder-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: #f4efe6;
+}
+
+.bv-placeholder-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #cfc8bb;
+}
+
+.bv-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.bv-media-frame {
+  flex: 1 1 auto;
+  min-height: 440px;
+  background: var(--paper);
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  box-shadow: 4px 4px 0 var(--paper-shade);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: auto;
+}
+
+/* 统一全课实机双栏：左暖纸任务指引，右 16:9 实机舞台 */
+.practice-unified-spread {
+  display: grid;
+  grid-template-columns: minmax(420px, 500px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.practice-guide-column {
+  background: var(--paper);
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--paper-shade);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.practice-guide-column .practice-guide {
+  overflow: visible;
+  flex: 0 0 auto;
+}
+
+.practice-guide-column .practice-step-columns {
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+
+.practice-guide-column .practice-step-right {
+  padding-inline-start: 0;
+  padding-top: 12px;
+  border-inline-start: 0;
+  border-top: var(--line) dashed var(--pencil-2h);
+}
+
+.practice-guide-column .practice-step-rail {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.practice-guide-column .studio-level-levels {
+  margin: 0;
+  padding-bottom: 10px;
+}
+
+.practice-guide-column .studio-views {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  gap: 10px;
+}
+
+.practice-guide-column .studio-goal {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.practice-guide-column h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.3;
+}
+
+.practice-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--accent-warm, #e05224);
+}
+
+.practice-kicker::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  background: var(--accent-warm, #e05224);
+  flex: none;
+}
+
+.practice-progress-track {
+  width: 100%;
+  height: 3px;
+  background: var(--paper-shade);
+  overflow: hidden;
+}
+
+.practice-progress-fill {
+  height: 100%;
+  background: var(--accent-warm, #e05224);
+  transition: width 240ms ease-out;
+}
+
+/* 对着画面直接点选判断卡片 */
+.visual-judge-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--paper-shade);
+  border-left: 3px solid var(--accent-warm, #e05224);
+}
+
+.visual-judge-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pencil-8b);
+}
+
+.visual-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.visual-chip {
+  border: 1.5px solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  border-radius: var(--radius-cut, 2px);
+  padding: 6px 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.visual-chip[data-selected="true"] {
+  background: var(--pencil-8b);
+  border-color: var(--pencil-8b);
+  color: var(--paper);
+}
+
+.optional-note-details {
+  border-top: 1px dashed var(--pencil-2h);
+  padding-top: 10px;
+}
+
+.optional-note-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--pencil-2b);
+  user-select: none;
+}
+
+.optional-note-details textarea {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 64px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font-family: var(--font-body);
+  font-size: 14px;
+  resize: vertical;
+}
+
+.studio-photo-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.studio-photo-card {
+  border: 2px solid var(--pencil-2h);
+  background: var(--paper);
+  padding: 6px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.studio-photo-card[data-selected="true"] {
+  border-color: var(--accent-warm, #e05224);
+  box-shadow: 3px 3px 0 var(--paper-shade);
+}
+
+.studio-photo-card img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+}
+
+.studio-photo-card span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pencil-8b);
+}

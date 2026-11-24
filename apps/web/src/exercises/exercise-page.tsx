@@ -10,6 +10,7 @@ import type {
 import type { ExercisePlan } from "./plan";
 import { capabilityLabels, missingCapabilities } from "./backend";
 import { practiceSourceLabel } from "./practice-source";
+import { BlenderViewportStage, type StageTab } from "../course/blender-viewport";
 import "./exercise-page.css";
 
 export const kindLabels: Record<ExerciseKind, string> = {
@@ -112,8 +113,65 @@ function Plate({
   );
 }
 
-function TermResults({ result }: { result: CheckResult | undefined }) {
+const TERM_LABELS: Record<string, string> = {
+  front: "正前视图",
+  side: "右侧视图",
+  top: "顶视图",
+  names: "点选静物名称",
+  face: "正面正对相机",
+  corner: "看到相邻两个侧面",
+  pitch: "相机上下俯仰角",
+  ortho: "切换至正交视图",
+  size: "方盒尺寸",
+  sideLight: "主光在侧面",
+  type: "灯光种类",
+  direction: "来光高度",
+  energy: "灯光强度",
+  warmth: "灯光冷暖",
+  ratio: "主辅光强度比",
+  value: "基础色深浅",
+  roughness: "表面粗糙度",
+  metallic: "金属度",
+  transmission: "玻璃透射",
+  assigned: "三件静物配材质",
+  order: "前中后由近到远",
+  overlap: "前景与中景遮挡关系",
+  focus: "景深对焦在中景",
+  enabled: "相机景深已开启",
+  aperture: "光圈在范围内",
+  aspect: "横竖画幅比例",
+  align: "相机对齐当前视角",
+};
+
+const QUICK_JUDGMENTS: Record<
+  string,
+  Array<{ group: string; options: string[] }>
+> = {
+  "perspective-04-ortho": [
+    { group: "透视视图里，退深的那组平行边：", options: ["朝消失点收拢", "保持互相平行"] },
+    { group: "正交视图里，同一组边：", options: ["保持互相平行", "朝消失点收拢"] },
+  ],
+  "light-04-kinds": [
+    { group: "对比两种灯的投影边缘：", options: ["点光更硬、面光更软", "面光更硬、点光更软", "两者差不多"] },
+  ],
+  "material-05-assign": [
+    { group: "你主要靠哪条明暗线索认出质感？", options: ["高光大小与边缘软硬", "暗部里的环境倒影", "轮廓内透出的背景线"] },
+  ],
+  "space-04-mark-layers": [
+    { group: "图上哪条线索最能证明前后层次？", options: ["前面轮廓截断了后面的边线", "前景清晰、远景虚化", "两者共同交代了前后"] },
+  ],
+};
+
+function TermResults({
+  result,
+  plan,
+}: {
+  result: CheckResult | undefined;
+  plan: ExercisePlan;
+}) {
   if (!result?.score && !result?.imageOnly) return null;
+  const labelOf = (term: { id: string; label?: string }) =>
+    term.label ?? plan.terms?.find((item) => item.id === term.id)?.label ?? TERM_LABELS[term.id] ?? term.id;
   return (
     <section className="ex-results" aria-label="检查结果">
       {result.score && (
@@ -125,7 +183,7 @@ function TermResults({ result }: { result: CheckResult | undefined }) {
       <ul>
         {result.score?.terms.map((term) => (
           <li key={term.id} data-hit={term.hit >= 1}>
-            <strong>{term.label ?? term.id}</strong>
+            <strong>{labelOf(term)}</strong>
             <span>{term.hit >= 1 ? "已到位" : `待调整 · ${Math.round(term.hit * 100)}%`}</span>
             {term.advice && <small>{term.advice}</small>}
           </li>
@@ -133,7 +191,7 @@ function TermResults({ result }: { result: CheckResult | undefined }) {
         {result.imageOnly?.map((item) => (
           <li key={item.id} data-hit="pending">
             <strong>{item.label}</strong>
-            <span>待图证</span>
+            <span>待看图确认</span>
             <small>机器读不出这一项，请看{item.view ?? "指定视角"}的图核对。</small>
           </li>
         ))}
@@ -156,7 +214,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [prediction, setPrediction] = useState<number>();
   const [marks, setMarks] = useState<ImageMark[]>([]);
   const [reflectText, setReflectText] = useState("");
-  const [selfCheck, setSelfCheck] = useState<number[]>([]);
+  const [quickPicks, setQuickPicks] = useState<Record<string, string>>({});
+  const [stageTab, setStageTab] = useState<StageTab>("live");
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
 
@@ -170,6 +229,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
     setError("");
     setSaved("");
     setStepIndex(0);
+    setQuickPicks({});
+    setStageTab("live");
     if (!backend.restore) return;
     void backend.restore(plan.lessonId).then((restored) => {
       if (!active || !restored) return;
@@ -293,14 +354,19 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
       setSaved("标记已保存。");
     });
 
-  const saveReflect = () =>
+  const saveReflect = (picksOverride?: Record<string, string>) =>
     run("saving", async () => {
+      const picks = picksOverride ?? quickPicks;
+      const summary = Object.entries(picks)
+        .map(([k, v]) => `${k}${v}`)
+        .join("；");
+      const text = [summary, reflectText.trim()].filter(Boolean).join("｜");
       await backend.saveAnswer(`${plan.unit}:${plan.lessonId}:reflect`, {
         kind: "reflect",
-        text: reflectText,
-        selfCheck,
+        text: text || "已完成画面对照判断",
+        selfCheck: [],
       });
-      setSaved("已保存你的说明。");
+      setSaved("已记下你的判断。");
     });
 
   const savePredict = (choice: number) =>
@@ -329,52 +395,68 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
 
   const comparing = plan.kind === "param-compare" && plan.compare;
   const matching = plan.kind === "preset-match";
+  const quickGroups = QUICK_JUDGMENTS[plan.lessonId] ?? [];
+  const stepPct = plan.steps?.length
+    ? Math.round(((stepIndex + 1) / plan.steps.length) * 100)
+    : result?.score?.passed
+      ? 100
+      : attempt
+        ? 50
+        : 15;
+
+  const mediaContent = (
+    <div className="ex-plate-area">
+      {comparing ? (
+        <div className="ex-pair">
+          <Plate
+            image={pair.before}
+            caption={`对照前 · ${plan.compare?.param}：${plan.compare?.before}`}
+          />
+          <Plate
+            image={pair.after}
+            caption={`对照后 · ${plan.compare?.param}：${plan.compare?.after}`}
+          />
+        </div>
+      ) : matching ? (
+        <div className="ex-pair">
+          <figure className="ex-plate">
+            <div className="ex-plate-canvas">
+              <img src={plan.sample} alt="参考照片" />
+            </div>
+            <figcaption>
+              参考 · {plan.presets?.find((item) => item.id === preset)?.label ?? "先选一种光源"}
+            </figcaption>
+          </figure>
+          <Plate image={image} caption="你的画面" />
+        </div>
+      ) : (
+        <Plate
+          image={image ?? (plan.sample ? { state: "ready", url: plan.sample } : undefined)}
+          caption={
+            image
+              ? plan.kind === "annotate"
+                ? "在画面上点击，依次标出要求的位置"
+                : "你的画面"
+              : "参考示范图"
+          }
+          marks={marks}
+          {...(plan.kind === "annotate" && image?.state === "ready" ? { onMark: placeMark } : {})}
+        />
+      )}
+    </div>
+  );
 
   return (
-    <section className="ex-page slide-spread" aria-label={plan.title}>
-      <div className="slide-plate ex-plate-area">
-        {comparing ? (
-          <div className="ex-pair">
-            <Plate
-              image={pair.before}
-              caption={`对照前 · ${plan.compare?.param}：${plan.compare?.before}`}
-            />
-            <Plate
-              image={pair.after}
-              caption={`对照后 · ${plan.compare?.param}：${plan.compare?.after}`}
-            />
-          </div>
-        ) : matching ? (
-          <div className="ex-pair">
-            <figure className="ex-plate">
-              <div className="ex-plate-canvas">
-                <img src={plan.sample} alt="参考照片" />
-              </div>
-              <figcaption>
-                参考 · {plan.presets?.find((item) => item.id === preset)?.label ?? "先选一种光源"}
-              </figcaption>
-            </figure>
-            <Plate image={image} caption="你的画面" />
-          </div>
-        ) : (
-          <Plate
-            image={image}
-            caption={plan.kind === "annotate" ? "在画面上点击，依次标出要求的位置" : "你的画面"}
-            marks={marks}
-            {...(plan.kind === "annotate" && image?.state === "ready" ? { onMark: placeMark } : {})}
-          />
-        )}
-      </div>
-
-      <div className="slide-sheet ex-sheet">
-        <div className="ex-head-bar">
-          <p className="ex-kind">{kindLabels[plan.kind]}</p>
-          <a className="ex-prepare-link" href="#prepare">
-            连接与准备工具
-          </a>
-        </div>
+    <section className="practice-unified-spread" aria-label={plan.title}>
+      <div className="practice-guide-column">
+        <span className="practice-kicker">
+          {kindLabels[plan.kind]} · {plan.title}
+        </span>
         <h1 className="slide-title">{plan.title}</h1>
         <p className="ex-goal">{plan.goal}</p>
+        <div className="practice-progress-track" aria-hidden="true">
+          <div className="practice-progress-fill" style={{ width: `${stepPct}%` }} />
+        </div>
         {attempt?.practiceSource && (
           <p className="ex-note" data-source={attempt.practiceSource}>
             {practiceSourceLabel(attempt.practiceSource)}
@@ -471,7 +553,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         {plan.marks && (
           <p className="ex-note">
             {nextMark
-              ? `下一处：${nextMark.label}（${nextMark.kind === "rect" ? "点击区域中心" : "点击位置"}）`
+              ? `下一处：${nextMark.label}（切到右侧「示范与回图」后直接点击画面）`
               : "都标好了。"}
           </p>
         )}
@@ -482,9 +564,11 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
               type="button"
               className="course-primary"
               disabled={Boolean(pending)}
-              onClick={() => void open()}
+              onClick={() => {
+                void open().then(() => setStageTab("live"));
+              }}
             >
-              {pending === "opening" ? "正在打开……" : "打开练习"}
+              {pending === "opening" ? "正在打开……" : "打开练习并嵌入 Blender"}
             </button>
           ) : (
             <>
@@ -512,9 +596,11 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                     type="button"
                     className="course-primary"
                     disabled={Boolean(pending) || !pair.before}
-                    onClick={() => void check("after")}
+                    onClick={() => {
+                      void check("after").then(() => setStageTab("media"));
+                    }}
                   >
-                    拍对照后并检查
+                    拍对照后并对比
                   </button>
                 </>
               ) : (
@@ -523,7 +609,13 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                   className="course-primary"
                   disabled={Boolean(pending) || !intentsReady || (matching && !preset)}
                   title={!intentsReady ? "先选一个意图" : undefined}
-                  onClick={() => void check()}
+                  onClick={() => {
+                    void check().then(() => {
+                      if (plan.kind === "annotate" || plan.kind === "perspective") {
+                        setStageTab("media");
+                      }
+                    });
+                  }}
                 >
                   {pending === "checking" ? "正在检查……" : step?.scored ? "检查这一步" : "检查"}
                 </button>
@@ -548,54 +640,83 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           </p>
         )}
 
-        <TermResults result={result} />
+        <TermResults result={result} plan={plan} />
 
         {missing.length > 0 && (
           <p className="ex-note">待接入：{missing.map((id) => capabilityLabels[id]).join("、")}</p>
         )}
 
-        {plan.reflect && (
-          <fieldset className="ex-block ex-reflect">
-            <legend>{plan.reflect.prompt}</legend>
-            <textarea
-              value={reflectText}
-              placeholder={plan.reflect.template}
-              rows={2}
-              onChange={(event) => setReflectText(event.target.value)}
-            />
-            <div className="ex-checks">
-              {plan.reflect.selfCheck.map((item, index) => (
-                <label key={item}>
-                  <input
-                    type="checkbox"
-                    checked={selfCheck.includes(index)}
-                    onChange={(event) =>
-                      setSelfCheck((current) =>
-                        event.target.checked
-                          ? [...current, index]
-                          : current.filter((value) => value !== index),
-                      )
-                    }
-                  />
-                  {item}
-                </label>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="course-secondary"
-              disabled={Boolean(pending) || reflectText.trim().length === 0}
-              onClick={() => void saveReflect()}
-            >
-              保存我的说明
-            </button>
-          </fieldset>
+        {(plan.reflect || quickGroups.length > 0) && (
+          <div className="visual-judge-box">
+            <p className="visual-judge-title">
+              {plan.reflect?.prompt ?? "对照画面，直接点选你的判断"}
+            </p>
+            {quickGroups.map((group) => (
+              <div key={group.group}>
+                <p className="ex-note">{group.group}</p>
+                <div className="visual-chip-row">
+                  {group.options.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      className="visual-chip"
+                      data-selected={quickPicks[group.group] === opt || undefined}
+                      onClick={() => {
+                        const next = { ...quickPicks, [group.group]: opt };
+                        setQuickPicks(next);
+                        void saveReflect(next);
+                      }}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <details className="optional-note-details">
+              <summary>补充一句个人观察笔记（选填，不填也可过关）</summary>
+              <textarea
+                value={reflectText}
+                placeholder={plan.reflect?.template || "想补充记录可写在这里……"}
+                rows={2}
+                onChange={(event) => setReflectText(event.currentTarget.value)}
+              />
+              {reflectText.trim() && (
+                <button
+                  type="button"
+                  className="course-secondary"
+                  disabled={Boolean(pending)}
+                  onClick={() => void saveReflect()}
+                >
+                  保存补充笔记
+                </button>
+              )}
+            </details>
+          </div>
         )}
 
         <p className="ex-status" role="status">
           {error || saved}
         </p>
       </div>
+
+      <BlenderViewportStage
+        lessonTitle={plan.title}
+        connected={Boolean(attempt)}
+        activeTab={stageTab}
+        onTabChange={setStageTab}
+        mediaContent={mediaContent}
+        onOpenExercise={() => void open()}
+        openDisabled={Boolean(pending)}
+        onQuickCheck={
+          attempt && !comparing && intentsReady && (!matching || Boolean(preset))
+            ? () => void check()
+            : undefined
+        }
+        quickCheckLabel={step?.scored ? "检查这一步" : "检查当前画面"}
+        quickCheckDisabled={Boolean(pending)}
+        stepHint={step?.goal ?? plan.goal}
+      />
     </section>
   );
 }

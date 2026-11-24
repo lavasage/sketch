@@ -47,9 +47,9 @@ describe("结构三关步骤卡", () => {
     expect(levels[1]?.steps?.[3]?.terms).toEqual(["smooth"]);
     expect(levels[3]?.steps?.[0]?.summary).toBe(true);
     expect(levels[1]?.steps?.[4]?.imageCheck).toBe(true);
-    expect(levels[1]?.steps?.[4]?.pendingNote).toContain("口腔待看图确认");
-    expect(levels[2]?.steps?.[1]?.pendingNote).toContain("不判书脊正确");
-    expect(levels[2]?.steps?.[2]?.pendingNote).toContain("封皮阶差待看图确认");
+    expect(levels[1]?.steps?.[4]?.pendingNote).toContain("罐口内凹待查看");
+    expect(levels[2]?.steps?.[1]?.pendingNote).toContain("查看书脊位置与封面高差");
+    expect(levels[2]?.steps?.[2]?.pendingNote).toContain("查看书脊位置与封面高差");
   });
 
   it("台灯尺寸和接实用台面相对坐标判分，差多少写厘米", () => {
