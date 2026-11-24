@@ -312,14 +312,22 @@ export async function loadShadowSubmission(submissionId: string) {
 
 export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
 export type ViewportSessionState =
-  | "disconnected"
-  | "connected"
-  | "viewport_ready"
-  | "input_active"
-  | "fullscreen"
-  | "released";
+  "disconnected" | "connected" | "viewport_ready" | "input_active" | "fullscreen" | "released";
 
 export type ViewportSlot = { left: number; top: number; width: number; height: number };
+
+/** 宿主回报的落位诊断：句柄、客户区、目标与实际矩形、误差像素与 DPI。 */
+export type ViewportPixelRect = { x: number; y: number; w: number; h: number };
+
+export type ViewportDiagnostics = {
+  hwnd?: number;
+  hostHwnd?: number;
+  hostClientRect?: ViewportPixelRect | null;
+  dpi?: number;
+  errorPx?: number;
+  target?: ViewportPixelRect | null;
+  actual?: ViewportPixelRect | null;
+};
 
 export type ViewportStatus = {
   supported: boolean;
@@ -327,9 +335,12 @@ export type ViewportStatus = {
   mode: ViewportMode;
   docked: boolean;
   pid: number | null;
+  /** 宿主回的原样说明（英文键名），页面只用中文映射后展示。 */
   detail?: string;
+  slot?: ViewportSlot | null;
   /** 全屏且 Blender 持焦点时按下了 Esc。网页应退出全屏并改回 inline。 */
   fullscreenExitRequested?: boolean;
+  diagnostics?: ViewportDiagnostics | null;
 };
 
 export async function getViewportStatus(): Promise<ViewportStatus | undefined> {
