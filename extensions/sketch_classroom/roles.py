@@ -223,6 +223,11 @@ def snapshot(session_id, attempt_id):
                 item["tableLocation"] = [
                     round(item["location"][axis] - origin[axis], 9) for axis in range(3)
                 ]
+                if "bounds" in item:
+                    item["tableBounds"] = {
+                        "min": [round(item["bounds"]["min"][axis] - origin[axis], 6) for axis in range(3)],
+                        "max": [round(item["bounds"]["max"][axis] - origin[axis], 6) for axis in range(3)],
+                    }
             result["outside"] = [
                 {"name": obj.name, "location": _vec(obj.matrix_world.translation)}
                 for obj in outside
@@ -239,6 +244,7 @@ def snapshot(session_id, attempt_id):
             "energy": round(float(obj.data.energy), 4),
             "color": [round(float(color[channel]), 4) for channel in range(3)],
             "size": round(float(getattr(obj.data, "shadow_soft_size", getattr(obj.data, "size", 0.0))), 4),
+            "location": _vec(obj.matrix_world.translation),
         }
     if "key-light" in lights and "fill-light" not in lights:
         extras = [name for name in lights if name != "key-light"]

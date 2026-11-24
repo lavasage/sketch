@@ -188,11 +188,22 @@ def _open_exercise(command):
     current = bpy.data.filepath
     if not roles.same_path(current, target):
         if current and bpy.data.is_dirty:
-            return Outcome(
-                False,
-                code="unsaved_changes",
-                message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
-            )
+            if roles.template_identity() is not None:
+                # 当前已经是课堂练习副本时，自动先保存再切下一关，不阻断正常跨关接续。
+                try:
+                    bpy.ops.wm.save_mainfile()
+                except RuntimeError:
+                    return Outcome(
+                        False,
+                        code="unsaved_changes",
+                        message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
+                    )
+            else:
+                return Outcome(
+                    False,
+                    code="unsaved_changes",
+                    message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
+                )
         bpy.ops.wm.open_mainfile(filepath=target)
     # 结构单元第 2、3 关从上关副本接续：角色表随练习附一份 setup.json，读到就换上。
     setup_file = os.path.join(os.path.dirname(target), "setup.json")
@@ -203,8 +214,9 @@ def _open_exercise(command):
 
         apply_isolate(bpy.context.scene)
     goal_ghost.clear()
-    if command.get("lessonId"):
-        roles.activate_composition_lesson(command["lessonId"])
+    lesson_id = command.get("lessonId")
+    if lesson_id in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):
+        roles.activate_composition_lesson(lesson_id)
     source = command.get("compositionSource")
     carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
@@ -212,9 +224,13 @@ def _open_exercise(command):
     _show_rendered_view()
     if carried or roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
-    if carried:
+    snapshot = _as_snapshot(command)
+    # 开练初始化写入了角色表、守卫和视口设置，保存一次让文件保持干净，切下一关不会误报未保存。
+    try:
         bpy.ops.wm.save_mainfile()
-    return Outcome(True, {"snapshot": _as_snapshot(command)})
+    except RuntimeError:
+        pass
+    return Outcome(True, {"snapshot": snapshot})
 
 
 def _capture_view(command):

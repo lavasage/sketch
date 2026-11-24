@@ -444,8 +444,9 @@ export function quantity(name, term, ctx) {
   }
   const { snapshot, scene } = ctx;
   if (name.startsWith("mesh.")) return meshQuantity(name, term, need(snapshot, term.object));
-  const bounds = (id) => scene.objects[id]?.bounds;
-  const planeZ = scene.groundPlaneZ ?? 0;
+  const safeScene = scene ?? {};
+  const bounds = (id) => safeScene.objects?.[id]?.bounds;
+  const planeZ = safeScene.groundPlaneZ ?? 0;
   switch (name) {
     case "depth.order": {
       const camera = need(snapshot, term.camera ?? "camera-main");
@@ -516,6 +517,10 @@ export function quantity(name, term, ctx) {
       );
       if (!parts.length || !asset?.dimensions || !(asset.tableLocation ?? asset.location)) return NaN;
       const box = (object) => {
+        const explicit = object.tableBounds ?? object.bounds;
+        if (explicit?.min && explicit?.max) {
+          return [0, 1, 2].map((axis) => [explicit.min[axis], explicit.max[axis]]);
+        }
         const center = object.tableLocation ?? object.location;
         return [0, 1, 2].map((axis) => [
           center[axis] - object.dimensions[axis] / 2,
@@ -762,7 +767,11 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
     snapshot = { ...snapshot, objects };
   }
   const subjects = level.setup?.objects?.map(({ role }) => role);
-  const ctx = { snapshot, scene: level.scene, subjects: subjects?.length ? subjects : undefined };
+  const ctx = {
+    snapshot,
+    scene: level.scene ?? { groundPlaneZ: 0, objects: {} },
+    subjects: subjects?.length ? subjects : undefined,
+  };
   let scoringTerms = termsForIntent(level, intentId);
   if (stepId !== undefined) {
     const step = (level.steps ?? []).find((item) => item.id === stepId);

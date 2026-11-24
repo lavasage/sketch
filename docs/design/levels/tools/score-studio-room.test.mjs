@@ -322,3 +322,47 @@ test("灯光种类、正交和材质旋钮按快照读数", () => {
   assert.equal(read("camera.align", {}, current), 3);
   assert.equal(read("camera.aspect", {}, current), 1);
 });
+
+test("无 scene 配置的第三批关卡判分不抛 groundPlaneZ，公牛图优先使用真实 bounds", () => {
+  const current = snapshot();
+  current.added.push({
+    name: "花瓶",
+    role: null,
+    primitive: "asset-vase",
+    location: [0, 0, 0],
+    dimensions: [0.12, 0.12, 0.25],
+    bounds: { min: [-0.06, -0.06, 0], max: [0.06, 0.06, 0.25] },
+    rotationDeg: [0, 0, 0],
+  });
+  const block = current.added[0];
+  block.role = null;
+  block.location = [0, 0, 0.125];
+  block.dimensions = [0.12, 0.12, 0.25];
+  block.bounds = { min: [-0.06, -0.06, 0], max: [0.06, 0.06, 0.25] };
+  near(read("group.fit", { object: "asset-vase" }, current), 0);
+
+  current.added[2].role = "jar";
+  current.added[2].material = { value: 0.2, roughness: 0.8, metallic: 0, transmission: 0 };
+  const levelWithoutScene = {
+    id: "material-01-value",
+    scoring: {
+      passScore: 1,
+      hardFloor: 1,
+      stars: [{ stars: 1, minScore: 1, title: "调深了" }],
+      terms: [
+        {
+          id: "value",
+          kind: "atLeast",
+          quantity: "material.value",
+          object: "jar",
+          max: 0.35,
+          zero: 0.8,
+          weight: 1,
+        },
+      ],
+    },
+  };
+  const result = scoreLevel(levelWithoutScene, current);
+  assert.equal(result.passed, true);
+  assert.equal(result.score, 1);
+});

@@ -91,6 +91,13 @@ export interface WorldTransform {
   scale: Vec3;
 }
 
+/** 相机景深读数（协议 v0.3 增量）。 */
+export interface CameraDofReadback {
+  enabled: boolean;
+  focus: string | null;
+  aperture: number;
+}
+
 /** 相机内参（协议 v0.2 增量）：判分用它把静物投到画框上，不靠渲染比对。 */
 export interface CameraIntrinsics {
   /** 焦距，毫米。 */
@@ -99,6 +106,31 @@ export interface CameraIntrinsics {
   sensorWidth: number;
   /** 画幅比例（宽／高）。 */
   aspect: number;
+  /** 景深开关、对焦角色与光圈。 */
+  dof?: CameraDofReadback;
+}
+
+/** 灯光参数读数（协议 v0.3 增量）。 */
+export interface LightReadback {
+  type: string;
+  energy: number;
+  color: Vec3;
+  size: number;
+  location?: Vec3;
+}
+
+/** 原理化材质四项教学旋钮（协议 v0.3 增量）。 */
+export interface MaterialReadback {
+  value: number;
+  roughness: number;
+  metallic: number;
+  transmission: number;
+}
+
+/** 物体的真实轴对齐包围盒（世界或相对台面坐标）。 */
+export interface BoundsReadback {
+  min: Vec3;
+  max: Vec3;
 }
 
 export interface Snapshot {
@@ -116,6 +148,16 @@ export interface Snapshot {
   shadowOffset?: Vec3;
   /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
   tableOrigin?: Vec3;
+  /** 场景灯光参数（按角色或灯光名索引）。 */
+  lights?: Record<string, LightReadback>;
+  /** 当前 3D 视口投影模式（PERSP／ORTHO／CAMERA）。 */
+  viewport?: "PERSP" | "ORTHO" | "CAMERA";
+  /** 当前 3D 视口朝向四元数。 */
+  viewportRotation?: Quaternion;
+  /** 当前 3D 视口是否接近前／右／顶视图。 */
+  viewportCardinal?: "front" | "side" | "top" | "other";
+  /** 相机与当前视口的夹角（度）。 */
+  cameraAlignDeg?: number;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
@@ -124,17 +166,23 @@ export interface AddedObject {
   name: string;
   primitive: AddedPrimitive;
   role: string | null;
+  parent?: string | null;
   location: Vec3;
   /** 相对台面中心的位置。没有台面原点的旧快照不带这一段。 */
   tableLocation?: Vec3;
   rotationDeg: Vec3;
   dimensions: Vec3;
+  bounds?: BoundsReadback;
+  tableBounds?: BoundsReadback;
   mesh?: {
     vertexCount: number;
     faceCount: number;
     profile: number[];
     bevelled: boolean;
+    smooth?: boolean;
   };
+  material?: MaterialReadback;
+  edges?: Array<[Vec3, Vec3]>;
 }
 
 export interface AttemptView {
@@ -620,6 +668,27 @@ export function parseSnapshot(value: unknown): Snapshot {
   if (tableOrigin !== undefined && !isVec3(tableOrigin)) {
     fail(400, "invalid_request", "快照 tableOrigin 必须是三维坐标。");
   }
+  const lights = parseLights(value["lights"]);
+  const viewport = value["viewport"];
+  if (viewport !== undefined && !(viewPerspectives as readonly unknown[]).includes(viewport)) {
+    fail(400, "invalid_request", "快照 viewport 只能是 PERSP、ORTHO 或 CAMERA。");
+  }
+  const viewportRotation = value["viewportRotation"];
+  if (viewportRotation !== undefined && !isQuaternion(viewportRotation)) {
+    fail(400, "invalid_request", "快照 viewportRotation 必须是四元数。");
+  }
+  const viewportCardinal = value["viewportCardinal"];
+  const cardinals = ["front", "side", "top", "other"] as const;
+  if (viewportCardinal !== undefined && !(cardinals as readonly unknown[]).includes(viewportCardinal)) {
+    fail(400, "invalid_request", "快照 viewportCardinal 无效。");
+  }
+  const cameraAlignDeg = value["cameraAlignDeg"];
+  if (
+    cameraAlignDeg !== undefined &&
+    (typeof cameraAlignDeg !== "number" || !Number.isFinite(cameraAlignDeg) || cameraAlignDeg < 0)
+  ) {
+    fail(400, "invalid_request", "快照 cameraAlignDeg 必须是非负数。");
+  }
   return {
     sessionId: value["sessionId"],
     attemptId: value["attemptId"],
@@ -632,7 +701,87 @@ export function parseSnapshot(value: unknown): Snapshot {
     ...(outside === undefined ? {} : { outside }),
     ...(shadowOffset === undefined ? {} : { shadowOffset }),
     ...(tableOrigin === undefined ? {} : { tableOrigin }),
+    ...(lights === undefined ? {} : { lights }),
+    ...(viewport === undefined ? {} : { viewport: viewport as NonNullable<Snapshot["viewport"]> }),
+    ...(viewportRotation === undefined ? {} : { viewportRotation }),
+    ...(viewportCardinal === undefined
+      ? {}
+      : { viewportCardinal: viewportCardinal as NonNullable<Snapshot["viewportCardinal"]> }),
+    ...(cameraAlignDeg === undefined ? {} : { cameraAlignDeg }),
   };
+}
+
+function parseLights(value: unknown): Record<string, LightReadback> | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value)) fail(400, "invalid_request", "快照的 lights 段必须是对象。");
+  const lights: Record<string, LightReadback> = {};
+  for (const [id, raw] of Object.entries(value)) {
+    if (!isPlainObject(raw)) fail(400, "invalid_request", `灯光 ${id} 的读数不是对象。`);
+    const { type, energy, color, size, location } = raw;
+    if (
+      typeof type !== "string" ||
+      !type ||
+      typeof energy !== "number" ||
+      !Number.isFinite(energy) ||
+      !isVec3(color) ||
+      typeof size !== "number" ||
+      !Number.isFinite(size)
+    ) {
+      fail(400, "invalid_request", `灯光 ${id} 的类型、强度、颜色或大小无效。`);
+    }
+    if (location !== undefined && !isVec3(location)) {
+      fail(400, "invalid_request", `灯光 ${id} 的位置无效。`);
+    }
+    lights[id] = {
+      type,
+      energy,
+      color,
+      size,
+      ...(location === undefined ? {} : { location }),
+    };
+  }
+  return lights;
+}
+
+function parseBounds(value: unknown): BoundsReadback | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value) || !isVec3(value["min"]) || !isVec3(value["max"])) {
+    fail(400, "invalid_request", "物体包围盒必须包含三维 min 与 max。");
+  }
+  return { min: value["min"], max: value["max"] };
+}
+
+function parseMaterialReadback(value: unknown): MaterialReadback | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value)) fail(400, "invalid_request", "材质读数必须是对象。");
+  const { value: val, roughness, metallic, transmission } = value;
+  for (const [key, item] of [
+    ["value", val],
+    ["roughness", roughness],
+    ["metallic", metallic],
+    ["transmission", transmission],
+  ] as const) {
+    if (typeof item !== "number" || !Number.isFinite(item)) {
+      fail(400, "invalid_request", `材质读数的 ${key} 必须是有限数字。`);
+    }
+  }
+  return {
+    value: val as number,
+    roughness: roughness as number,
+    metallic: metallic as number,
+    transmission: transmission as number,
+  };
+}
+
+function parseEdges(value: unknown): Array<[Vec3, Vec3]> | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) fail(400, "invalid_request", "added 项的 edges 必须是数组。");
+  return value.map((segment) => {
+    if (!Array.isArray(segment) || segment.length !== 2 || !isVec3(segment[0]) || !isVec3(segment[1])) {
+      fail(400, "invalid_request", "edges 的每条棱必须是两个三维端点。");
+    }
+    return [segment[0], segment[1]];
+  });
 }
 
 function parseOutsideObjects(value: unknown): Snapshot["outside"] {
@@ -657,9 +806,26 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
   const assigned = new Set<string>();
   return value.map((item) => {
     if (!isPlainObject(item)) fail(400, "invalid_request", "added 项必须是网格对象。");
-    const { name, primitive, role, location, tableLocation, rotationDeg, dimensions, mesh } = item;
+    const {
+      name,
+      primitive,
+      role,
+      parent,
+      location,
+      tableLocation,
+      rotationDeg,
+      dimensions,
+      bounds,
+      tableBounds,
+      mesh,
+      material,
+      edges,
+    } = item;
     if (tableLocation !== undefined && !isVec3(tableLocation)) {
       fail(400, "invalid_request", "added 项的台面相对坐标无效。");
+    }
+    if (parent !== undefined && parent !== null && typeof parent !== "string") {
+      fail(400, "invalid_request", "added 项的 parent 必须是角色名或 null。");
     }
     if (
       typeof name !== "string" ||
@@ -680,15 +846,24 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
     }
     if (role !== null) assigned.add(role);
     const readback = parseMeshReadback(mesh);
+    const parsedBounds = parseBounds(bounds);
+    const parsedTableBounds = parseBounds(tableBounds);
+    const parsedMaterial = parseMaterialReadback(material);
+    const parsedEdges = parseEdges(edges);
     return {
       name,
       primitive: primitive as AddedObject["primitive"],
       role,
+      ...(parent === undefined ? {} : { parent: parent as string | null }),
       location,
       ...(tableLocation === undefined ? {} : { tableLocation }),
       rotationDeg,
       dimensions,
+      ...(parsedBounds === undefined ? {} : { bounds: parsedBounds }),
+      ...(parsedTableBounds === undefined ? {} : { tableBounds: parsedTableBounds }),
       ...(readback === undefined ? {} : { mesh: readback }),
+      ...(parsedMaterial === undefined ? {} : { material: parsedMaterial }),
+      ...(parsedEdges === undefined ? {} : { edges: parsedEdges }),
     };
   });
 }
@@ -696,7 +871,7 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
 function parseMeshReadback(value: unknown): AddedObject["mesh"] {
   if (value === undefined) return undefined;
   if (!isPlainObject(value)) fail(400, "invalid_request", "网格读数必须是对象。");
-  const { vertexCount, faceCount, profile, bevelled } = value;
+  const { vertexCount, faceCount, profile, bevelled, smooth } = value;
   if (
     typeof vertexCount !== "number" ||
     !Number.isSafeInteger(vertexCount) ||
@@ -709,11 +884,18 @@ function parseMeshReadback(value: unknown): AddedObject["mesh"] {
     profile.some(
       (radius) => typeof radius !== "number" || !Number.isFinite(radius) || radius < 0,
     ) ||
-    typeof bevelled !== "boolean"
+    typeof bevelled !== "boolean" ||
+    (smooth !== undefined && typeof smooth !== "boolean")
   ) {
     fail(400, "invalid_request", "网格读数缺少有效的计数、17 个半径或倒角状态。");
   }
-  return { vertexCount, faceCount, profile, bevelled };
+  return {
+    vertexCount,
+    faceCount,
+    profile,
+    bevelled,
+    ...(smooth === undefined ? {} : { smooth }),
+  };
 }
 
 /** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */
@@ -730,6 +912,21 @@ export function parseCameras(value: unknown): Record<string, CameraIntrinsics> |
         fail(400, "invalid_request", `相机 ${id} 的 ${key} 必须是正数。`);
       }
       entry[key] = item;
+    }
+    const rawDof = raw["dof"];
+    if (rawDof !== undefined) {
+      if (!isPlainObject(rawDof)) fail(400, "invalid_request", `相机 ${id} 的景深读数不是对象。`);
+      const { enabled, focus, aperture } = rawDof;
+      if (
+        typeof enabled !== "boolean" ||
+        (focus !== null && typeof focus !== "string") ||
+        typeof aperture !== "number" ||
+        !Number.isFinite(aperture) ||
+        aperture <= 0
+      ) {
+        fail(400, "invalid_request", `相机 ${id} 的景深读数无效。`);
+      }
+      entry.dof = { enabled, focus, aperture };
     }
     cameras[id] = entry as CameraIntrinsics;
   }

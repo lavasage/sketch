@@ -130,6 +130,13 @@ export type LightPreset = {
   reference?: string;
 };
 
+/** 刷新页面时从连接器恢复的练习与最近一次作业。 */
+export type RestoredExercise = {
+  attempt?: AttemptRef;
+  result?: CheckResult;
+  pair?: { before?: ExerciseImage; after?: ExerciseImage };
+};
+
 /**
  * 练习后端。蓝图用样例实现，开发接入时实现同一接口。
  * 所有方法失败时抛 Error，message 是给学生看的中文。
@@ -139,6 +146,8 @@ export interface ExerciseBackend {
   /** 后端已具备的能力。页面对缺失的能力显示「待接入」。 */
   readonly capabilities: ReadonlySet<BackendCapability>;
   open(lessonId: string): Promise<AttemptRef>;
+  /** 刷新或切回页面时恢复已有连接尝试与归档作业。 */
+  restore?(lessonId: string): Promise<RestoredExercise | undefined>;
   check(request: CheckRequest): Promise<CheckResult>;
   /** 渲染中的作业图，轮询直到 ready 或 preview。 */
   refreshImage(homeworkId: string): Promise<ExerciseImage>;

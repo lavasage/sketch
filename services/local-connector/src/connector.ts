@@ -2097,7 +2097,9 @@ export class Connector {
       ownerSessionId: sessionId,
       templateId: TEMPLATE_ID,
       templateVersion: TEMPLATE_VERSION,
-      ...(lesson.templateKey === COMPOSITION_ROOM ? { sharedComposition: true } : {}),
+      ...(lesson.lessonId !== null && isCompositionLesson(lesson.lessonId)
+        ? { sharedComposition: true }
+        : {}),
       ...(compositionSource ? { compositionSource } : {}),
       ...(practiceSource === undefined ? {} : { practiceSource }),
       ...(lesson.lessonId === null

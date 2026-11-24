@@ -90,10 +90,41 @@ def object_dimensions(obj, scale):
     ]
 
 
+FIXTURE_ROLES = {
+    "ground",
+    "backdrop",
+    "wall-left",
+    "wall-right",
+    "support",
+    "table",
+    "table-base",
+    "drape",
+    "key-light",
+    "fill-light",
+    "camera-main",
+    "shape-cube",
+    "shape-sphere",
+    "shape-cylinder",
+    "shape-cone",
+    "target-tile",
+    "limit-line",
+}
+
+
+def object_world_bounds(obj):
+    from mathutils import Vector
+
+    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    return {
+        "min": [round(float(min(point[axis] for point in corners)), 6) for axis in range(3)],
+        "max": [round(float(max(point[axis] for point in corners)), 6) for axis in range(3)],
+    }
+
+
 def is_room_fixture(obj):
-    """灯座、桌面、衬布这些建场时就有角色，不能来抢学生新加的立方体。"""
+    """灯座、桌面、衬布这些建场时就固定的模板件不能算学生新加物体；学生角色（含续关带入）必须保留。"""
     role = obj.get(ROLE_ATTR)
-    return isinstance(role, str) and not role.startswith("subject-")
+    return isinstance(role, str) and role in FIXTURE_ROLES
 
 
 def _input(node, names):
@@ -142,7 +173,7 @@ def cube_edges(obj):
     return edges
 
 
-STUDENT_ROLES = {"jar", "book"}
+STUDENT_ROLES = {"jar", "book", "cup", "front", "middle", "back"}
 
 
 def apply_isolate(scene):
@@ -184,6 +215,22 @@ def added_objects(scene, included, excluded):
         if role in RESERVED_ROLES or role in by_role or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", role):
             continue
         by_role[role] = requirement
+    # 先保留从上一关承接来的学生角色（不在本关 by_role 里的），防止跨关检查被清掉或被本关角色抢占。
+    carried_roles = set()
+    for obj in list(remaining):
+        existing = obj.get(ROLE_ATTR)
+        if (
+            isinstance(existing, str)
+            and existing not in by_role
+            and existing not in RESERVED_ROLES
+            and existing not in FIXTURE_ROLES
+            and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", existing)
+            and existing not in carried_roles
+        ):
+            assigned[obj] = existing
+            carried_roles.add(existing)
+            remaining.remove(obj)
+
     for role in by_role:
         bound = bindings.get(role)
         if bound in remaining and bound.get(ROLE_ATTR) == role:
@@ -223,9 +270,9 @@ def added_objects(scene, included, excluded):
         role = assigned.get(obj)
         if role is not None and obj.get(ROLE_ATTR) != role:
             obj[ROLE_ATTR] = role
-        elif role is None and ROLE_ATTR in obj:
+        elif role is None and obj.get(ROLE_ATTR) in by_role:
             del obj[ROLE_ATTR]
-    updated_bindings = {**preserved, **{role: obj for obj, role in assigned.items()}}
+    updated_bindings = {**preserved, **{role: obj for obj, role in assigned.items() if role in by_role}}
     if dict(bindings.items()) != updated_bindings:
         scene[BINDINGS_ATTR] = updated_bindings
 
@@ -241,6 +288,7 @@ def added_objects(scene, included, excluded):
             "location": [round(float(value), 9) for value in location],
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
+            "bounds": object_world_bounds(obj),
             "mesh": mesh_readback(obj, scale),
         }
         material = material_readback(obj)

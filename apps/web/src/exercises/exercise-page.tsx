@@ -159,17 +159,53 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
 
-  // 作业图异步：渲染中就轮询一次，换成正式图或预览图。
+  // 切关重置并从连接器恢复已有练习和作业，刷新页面不丢成绩与画面。
   useEffect(() => {
-    if (!result || result.image.state !== "rendering") return;
     let active = true;
-    const side = result.side;
-    void backend.refreshImage(result.homeworkId).then((next) => {
-      if (side) setPair((current) => ({ ...current, [side]: next }));
-      if (active) setImage(next);
+    setAttempt(undefined);
+    setResult(undefined);
+    setImage(undefined);
+    setPair({});
+    setError("");
+    setSaved("");
+    setStepIndex(0);
+    if (!backend.restore) return;
+    void backend.restore(plan.lessonId).then((restored) => {
+      if (!active || !restored) return;
+      if (restored.attempt) setAttempt(restored.attempt);
+      if (restored.result) {
+        setResult(restored.result);
+        setImage(restored.result.image);
+      }
+      if (restored.pair) setPair(restored.pair);
     });
     return () => {
       active = false;
+    };
+  }, [backend, plan.lessonId]);
+
+  // 作业图异步：渲染中持续轮询，直到出正式图或预览图（最多 30 秒）。
+  useEffect(() => {
+    if (!result || result.image.state !== "rendering") return;
+    let active = true;
+    let timer: number | undefined;
+    let tries = 0;
+    const side = result.side;
+    const poll = () => {
+      void backend.refreshImage(result.homeworkId).then((next) => {
+        if (!active) return;
+        if (side) setPair((current) => ({ ...current, [side]: next }));
+        setImage(next);
+        tries += 1;
+        if (next.state === "rendering" && tries < 25) {
+          timer = window.setTimeout(poll, 1200);
+        }
+      });
+    };
+    poll();
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [backend, result]);
 

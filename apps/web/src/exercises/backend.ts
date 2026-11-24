@@ -20,6 +20,7 @@ import type {
   ExerciseBackend,
   ExerciseImage,
   OverlayLine,
+  RestoredExercise,
 } from "./contracts";
 import { findPlan, type ExercisePlan } from "./plan";
 
@@ -157,7 +158,10 @@ export function createMockBackend(): ExerciseBackend {
   };
 }
 
-async function waitForSnapshot(attemptId: string, commandId: string): Promise<unknown> {
+async function waitForCommand(
+  attemptId: string,
+  commandId: string,
+): Promise<{ snapshot?: unknown }> {
   const deadline = Date.now() + 20_000;
   let receipt = await requestLocal<{
     state: string;
@@ -167,11 +171,18 @@ async function waitForSnapshot(attemptId: string, commandId: string): Promise<un
   while (receipt.state === "queued" || receipt.state === "running") {
     if (Date.now() >= deadline) throw new Error("仍在等待 Blender。请查看 Blender 窗口后重试。");
     await wait(400);
-    receipt = await requestLocal(`/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`);
+    receipt = await requestLocal(
+      `/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`,
+    );
   }
-  if (receipt.state !== "succeeded") throw new Error(receipt.error?.message ?? "没有读到场景。");
-  if (!receipt.result?.snapshot) throw new Error("回执里没有场景快照。");
-  return receipt.result.snapshot;
+  if (receipt.state !== "succeeded") throw new Error(receipt.error?.message ?? "Blender 执行失败。");
+  return receipt.result ?? {};
+}
+
+async function waitForSnapshot(attemptId: string, commandId: string): Promise<unknown> {
+  const result = await waitForCommand(attemptId, commandId);
+  if (!result.snapshot) throw new Error("回执里没有场景快照。");
+  return result.snapshot;
 }
 
 // ---------- 真机后端 ----------
@@ -182,11 +193,17 @@ class PendingCapability extends Error {
   }
 }
 
-type ScorableLevel = { id: string; steps?: Array<{ id: string }> };
+type ScorableLevel = {
+  id: string;
+  scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
+  steps?: Array<{ id: string }>;
+};
 
 function lessonLevel(lessonId: string): ScorableLevel | undefined {
   const levels = [...batch3.levels, ...batch4.levels] as ScorableLevel[];
-  return levels.find((item) => item.id === lessonId);
+  const found = levels.find((item) => item.id === lessonId);
+  if (!found) return undefined;
+  return found.scene ? found : { ...found, scene: { groundPlaneZ: 0, objects: {} } };
 }
 
 /**
@@ -200,15 +217,100 @@ export function createLiveBackend(): ExerciseBackend {
     capabilities: LIVE_CAPABILITIES,
     async open(lessonId: string): Promise<AttemptRef> {
       await requestLocal("/browser/session", {});
-      const attempt = await requestLocal<{ attemptId: string; source?: string }>("/attempts", {
+      const attempt = await requestLocal<{
+        attemptId: string;
+        practiceSource?: string;
+        source?: string;
+      }>("/attempts", {
         requestId: crypto.randomUUID(),
         templateId: "light",
         lessonId,
       });
+      const commandId = crypto.randomUUID();
+      await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
+        type: "open_exercise",
+        commandId,
+        lessonId,
+      });
+      await waitForCommand(attempt.attemptId, commandId);
+      const fromStudent =
+        attempt.practiceSource === "composition" ||
+        attempt.practiceSource === "previous-lesson" ||
+        attempt.source === "student-work";
       return {
         attemptId: attempt.attemptId,
         lessonId,
-        source: attempt.source === "student-work" ? "student-work" : "preset",
+        source: fromStudent ? "student-work" : "preset",
+      };
+    },
+    async restore(lessonId: string): Promise<RestoredExercise | undefined> {
+      try {
+        await requestLocal("/browser/session", {});
+      } catch {
+        return undefined;
+      }
+      const [status, list] = await Promise.all([
+        requestLocal<{
+          attempt?: {
+            attemptId: string;
+            lessonId?: string;
+            state?: string;
+            practiceSource?: string;
+          } | null;
+        }>(`/status?lessonId=${encodeURIComponent(lessonId)}`).catch(() => undefined),
+        listHomework(lessonId).catch(() => []),
+      ]);
+      const foundAttempt = status?.attempt;
+      const attempt: AttemptRef | undefined =
+        foundAttempt &&
+        (foundAttempt.state === "connected" || foundAttempt.state === "opening")
+          ? {
+              attemptId: foundAttempt.attemptId,
+              lessonId,
+              source:
+                foundAttempt.practiceSource === "composition" ||
+                foundAttempt.practiceSource === "previous-lesson"
+                  ? "student-work"
+                  : "preset",
+            }
+          : undefined;
+      const latest = list[0];
+      if (latest) lessons.set(latest.homeworkId, lessonId);
+      const toImage = (entry: (typeof list)[number] | undefined): ExerciseImage | undefined => {
+        if (!entry) return undefined;
+        const state = imageStateOf(entry);
+        const url = imageUrlOf(entry);
+        return { state, ...(url ? { url } : {}) };
+      };
+      const beforeEntry = list.find((entry) => entry.stepId === "before");
+      const afterEntry = list.find((entry) => entry.stepId !== "before");
+      const beforeImg = toImage(beforeEntry);
+      const afterImg = toImage(afterEntry);
+      const pair =
+        beforeImg || afterImg
+          ? {
+              ...(beforeImg ? { before: beforeImg } : {}),
+              ...(afterImg ? { after: afterImg } : {}),
+            }
+          : undefined;
+      const result: CheckResult | undefined = latest
+        ? {
+            homeworkId: latest.homeworkId,
+            checkedAt: latest.savedAt,
+            score: {
+              score: latest.score,
+              passed: latest.passed,
+              stars: latest.stars,
+              terms: (latest.terms ?? []).map((term) => ({ id: term.id, hit: term.hit })),
+            },
+            image: toImage(latest) ?? { state: "missing" },
+          }
+        : undefined;
+      if (!attempt && !result) return undefined;
+      return {
+        ...(attempt ? { attempt } : {}),
+        ...(result ? { result } : {}),
+        ...(pair ? { pair } : {}),
       };
     },
     async check(request: CheckRequest): Promise<CheckResult> {
@@ -243,6 +345,7 @@ export function createLiveBackend(): ExerciseBackend {
             },
           ],
         };
+        lessons.set(commandId, request.lessonId);
         await archiveHomework(request.attemptId, {
           homeworkId: commandId,
           commandId,
@@ -272,15 +375,17 @@ export function createLiveBackend(): ExerciseBackend {
       const overlay = vanishingOverlay(snapshot);
       if (overlay.length > 0) overlays.set(commandId, overlay);
       lessons.set(commandId, request.lessonId);
+      const archiveStepId = request.side === "before" ? "before" : stepId;
       const saved = await archiveHomework(request.attemptId, {
         homeworkId: commandId,
         commandId,
         lessonId: request.lessonId,
         score: score.score,
         stars: score.stars,
-        passed: score.passed,
+        passed: request.side === "before" ? false : score.passed,
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
-        ...(stepId ? { stepId } : {}),
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(archiveStepId ? { stepId: archiveStepId } : {}),
       }).catch(() => undefined);
       return {
         homeworkId: commandId,

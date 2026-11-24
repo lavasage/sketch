@@ -143,7 +143,9 @@ function levelReveal(
 }
 
 function feedbackFor(level: LevelConfig, score: number): string {
-  const tiers = [...level.feedback].sort((a, b) => b.minScore - a.minScore);
+  const list = Array.isArray(level.feedback) ? level.feedback : [];
+  if (list.length === 0) return "";
+  const tiers = [...list].sort((a, b) => b.minScore - a.minScore);
   return tiers.find((tier) => score >= tier.minScore)?.text ?? tiers.at(-1)?.text ?? "";
 }
 
