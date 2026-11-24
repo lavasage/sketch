@@ -13,6 +13,7 @@ import {
   intentTermLabel,
   scorePractice,
   setupGap,
+  wholeLevelGaps,
   stepItems,
   writeGhost,
   writeIntent,
@@ -271,17 +272,26 @@ export function PracticeGuide({
         gaps: result.gaps,
         ...(result.pending.length > 0 ? { pending: result.pending } : {}),
       };
-      const nextProgress = markStep(progress, step.id, check);
-      keep(nextProgress);
-      const levelPassed = steps
+      const cachedAllPassed = steps
         .filter((item) => !item.imageCheck)
-        .every((item) => nextProgress.checks[item.id]?.passed === true);
+        .every((item) =>
+          item.id === step.id ? result.passed : progress.checks[item.id]?.passed === true,
+        );
+      const wholeGaps =
+        cachedAllPassed && result.passed
+          ? wholeLevelGaps(level, read.snapshot, initialSnapshot, selectedIds, catalog)
+          : [];
+      const gaps = [...result.gaps, ...wholeGaps];
+      const confirmed: StepCheck = { ...check, gaps };
+      const nextProgress = markStep(progress, step.id, confirmed);
+      keep(nextProgress);
+      const levelPassed = cachedAllPassed && result.passed && wholeGaps.length === 0;
       await onStepChecked?.({
         stepId: step.id,
         passed: result.passed,
         levelPassed,
         commandId: read.commandId,
-        gaps: result.gaps,
+        gaps,
         ...(result.pending.length > 0 ? { pending: result.pending } : {}),
         ...(result.terms ? { terms: result.terms } : {}),
         ...(result.score === undefined ? {} : { score: result.score }),
@@ -475,9 +485,11 @@ export function PracticeGuide({
                   <p>
                     {step?.imageCheck && stepCheck.pending?.[0]
                       ? stepCheck.pending[0]
-                      : stepCheck.passed
-                        ? "这一步到位了。"
-                        : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
+                      : stepCheck.passed && (stepCheck.gaps?.length ?? 0) > 0
+                        ? "这一步的新物体到位了，但整关还没过。请按下面把先前的物体调回去。"
+                        : stepCheck.passed
+                          ? "这一步到位了。"
+                          : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
                   </p>
                   {stepCheck.gaps && stepCheck.gaps.length > 0 && (
                     <ul className="practice-gaps">

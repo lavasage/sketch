@@ -219,6 +219,37 @@ export function stepItems(
   });
 }
 
+/**
+ * 各步缓存都显示通过时，用这一次的完整快照再验整关。
+ * 先前已经摆好的物体若被改坏，这里会列出偏差，整关不能过。
+ */
+export function wholeLevelGaps(
+  level: GuideLevel,
+  snapshot: unknown,
+  initialSnapshot?: unknown,
+  intentIds: readonly string[] = [],
+  catalog?: unknown,
+): string[] {
+  const gaps: string[] = [];
+  if (level.setup?.objects?.length) {
+    const report = inspectSetup(level.setup, snapshot);
+    for (const item of report.items) {
+      const text = setupGap(item, roleLabel(level, item.role));
+      if (text) gaps.push(text);
+    }
+  }
+  if (level.scoring?.terms?.length) {
+    const result = scorePractice(level, snapshot, initialSnapshot, intentIds, catalog);
+    if (!result.passed) {
+      for (const term of result.terms) {
+        if (term.hit >= 1) continue;
+        gaps.push(term.advice ?? term.label ?? term.id);
+      }
+    }
+  }
+  return gaps;
+}
+
 /** 没到位的一项，给出零基础可直接照做的精准纠错。到位的不单列。 */
 export function setupGap(item: SetupItem, label: string): string | undefined {
   if (item.ok) return undefined;

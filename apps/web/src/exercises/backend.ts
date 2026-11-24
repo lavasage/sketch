@@ -11,7 +11,7 @@ import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import { vanishingOverlay } from "./vanishing-lines";
 import { asPracticeSource } from "./practice-source";
-import { recognizeSelection } from "./scene-names";
+import { recognizeSelection, sceneReadings } from "./scene-names";
 import type {
   AnswerPayload,
   AttemptRef,
@@ -398,6 +398,7 @@ export function createLiveBackend(): ExerciseBackend {
         homeworkId: commandId,
         checkedAt: new Date().toISOString(),
         score: reported,
+        readings: sceneReadings(snapshot),
         image: {
           state: saved ? "rendering" : "missing",
           ...(overlays.get(commandId) ? { overlay: overlays.get(commandId)! } : {}),
