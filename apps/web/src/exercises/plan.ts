@@ -22,6 +22,8 @@ export type ExerciseStep = {
   goal: string;
   /** 快捷键与菜单路径，写给零基础学生。 */
   keys: string;
+  /** 这一步要交给判分。没标的步骤只是操作说明，检查时看整关。 */
+  scored?: boolean;
 };
 
 export type ExercisePlan = {
@@ -81,24 +83,43 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "modeling-steps",
     title: "认一认台上的东西",
     goal: "点选台上的每件物体，在大纲里认出它的名字；再从前、侧、顶三个方向各看一眼。",
-    status: "blueprint",
+    status: "live",
     steps: [
       {
         id: "select",
         title: "点选每件物体",
         goal: "依次点选台上的方体、球、圆柱、圆锥，看大纲里亮起的是哪一项。",
         keys: "鼠标左键点选；大纲在右上角",
+        scored: true,
       },
-      { id: "front", title: "前视图", goal: "从正前方看整组静物。", keys: "小键盘 1" },
-      { id: "side", title: "侧视图", goal: "从右侧看，比较哪件物体在前。", keys: "小键盘 3" },
+      {
+        id: "front",
+        title: "前视图",
+        goal: "从正前方看整组静物。",
+        keys: "小键盘 1",
+        scored: true,
+      },
+      {
+        id: "side",
+        title: "侧视图",
+        goal: "从右侧看，比较哪件物体在前。",
+        keys: "小键盘 3",
+        scored: true,
+      },
       {
         id: "top",
         title: "顶视图",
         goal: "从上往下看，找出各件物体在台面上的位置。",
         keys: "小键盘 7",
+        scored: true,
       },
     ],
-    needs: ["ledger.selection"],
+    terms: [
+      { id: "front", label: "正前方" },
+      { id: "side", label: "右侧" },
+      { id: "top", label: "上方" },
+    ],
+    needs: [],
     sample: `${levels}studio-view-front.jpg`,
   },
 
@@ -438,7 +459,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "modeling-steps",
     title: "摆三层",
     goal: "按参数在台面上放前、中、后三件静物。",
-    status: "blueprint",
+    status: "live",
     steps: [
       {
         id: "front",
@@ -459,7 +480,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "setup-adjust",
     title: "遮挡",
     goal: "只横移前景物体，按你选的关系做出分离、相切或重叠。",
-    status: "blueprint",
+    status: "live",
     intents: [
       {
         group: "关系",
@@ -481,7 +502,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "param-compare",
     title: "近实远虚",
     goal: "打开景深，对焦到中景，再对照对焦到前景时的画面。",
-    status: "blueprint",
+    status: "live",
     compare: { param: "对焦物体", before: "前景", after: "中景" },
     terms: [{ id: "focus", label: "对焦物体与光圈在范围内" }],
     needs: ["snapshot.dof", "image.pairs"],
@@ -493,7 +514,7 @@ export const exercisePlans: ExercisePlan[] = [
     kind: "annotate",
     title: "标出三层",
     goal: "在自己的画面上标出前、中、后，再写一句哪一处边线让你读出了前后。",
-    status: "blueprint",
+    status: "live",
     marks: [
       { label: "前", kind: "rect" },
       { label: "中", kind: "rect" },
@@ -506,6 +527,30 @@ export const exercisePlans: ExercisePlan[] = [
     },
     needs: ["answer.marks"],
     sample: `${refs}spc-01-web.jpg`,
+  },
+  {
+    lessonId: "space-05-finish",
+    unit: "space",
+    kind: "setup-adjust",
+    title: "交成图",
+    goal: "把相机对齐你现在的视角，再按所选画幅改成横幅 16:9 或竖幅 9:16。正式出图用 F12，自己保存图片和工程。",
+    status: "live",
+    intents: [
+      {
+        group: "画幅",
+        prompt: "这张成图用哪种画幅？",
+        options: [
+          { id: "landscape", label: "横幅 16:9", description: "宽比高，约 16:9" },
+          { id: "portrait", label: "竖幅 9:16", description: "高比宽，约 9:16" },
+        ],
+      },
+    ],
+    terms: [
+      { id: "aspect", label: "画幅比例" },
+      { id: "aligned", label: "相机对齐当前视角" },
+    ],
+    needs: [],
+    sample: `${levels}still-life-finish.jpg`,
   },
 ];
 

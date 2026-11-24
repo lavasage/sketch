@@ -1119,6 +1119,25 @@ body:has(.course-home) {
   font: 500 14px / 22px var(--font-body);
 }
 
+.studio-reward {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.studio-reward h3 {
+  margin: 0;
+  font: 600 16px / 24px var(--font-body);
+}
+.studio-reward img {
+  width: 100%;
+  height: auto;
+}
+.studio-reward p {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 14px / 22px var(--font-body);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tool-card-demo-draw {
     animation: none;

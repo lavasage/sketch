@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findUnit, openLessonIds } from "./course-data";
-import { lookPages, pagesForUnit, predictOf, readPages } from "./unit-sequence";
+import { lookPages, pagesForUnit, plannedDoLessons, predictOf, readPages } from "./unit-sequence";
 
 function titles(unitId: string) {
   return pagesForUnit(findUnit(unitId)!).map((page) => {
@@ -33,6 +33,7 @@ describe("前三单元页序", () => {
       "读:在画室里找一个观察位置",
       "看:question",
       "看:predict",
+      "do",
       "do",
       "比:images",
       "比:reflect",
@@ -69,6 +70,22 @@ describe("前三单元页序", () => {
     const order = titles("light");
     const lookAt = order.indexOf("看:question");
     expect(order[lookAt + 1]).toBe("do");
+  });
+});
+
+describe("第四批练习页", () => {
+  it("走进画室多一页认一认，空间五关都能进", () => {
+    expect(plannedDoLessons(findUnit("studio")!)).toEqual([
+      "studio-01-walk-around",
+      "studio-02-identify",
+    ]);
+    expect(plannedDoLessons(findUnit("space")!)).toEqual([
+      "space-01-layers",
+      "space-02-overlap",
+      "space-03-depth-of-field",
+      "space-04-mark-layers",
+      "space-05-finish",
+    ]);
   });
 });
 

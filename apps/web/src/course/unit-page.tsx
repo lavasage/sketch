@@ -41,6 +41,7 @@ import {
   stepPages,
   type StepId,
 } from "./unit-sequence";
+import { clearReconnect, resumeHash, writeResume, type ResumeStep } from "./resume-page";
 import { StudioLevel } from "./studio-level";
 import { UnitProgressBar } from "./unit-progress-bar";
 import { LocalImage } from "./local-image";
@@ -803,13 +804,15 @@ function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; pa
 export function UnitPage({
   unitId,
   initialStep = "read",
+  initialPage = 0,
 }: {
   unitId: string;
   initialStep?: StepId;
+  initialPage?: number;
 }) {
   const unit = findUnit(unitId);
   const [step, setStep] = useState<StepId>(initialStep);
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(initialPage);
   const [progress, setProgress] = useState<Progress | undefined>();
   const [liveBackend] = useState(createLiveBackend);
   // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
@@ -840,6 +843,31 @@ export function UnitPage({
   useEffect(() => {
     document.title = unit ? `${unit.title} · 素描场景` : "素描场景";
   }, [unit]);
+
+  useEffect(() => {
+    if (!unit) return;
+    const place = { unitId: unit.id, step: step as ResumeStep, page };
+    writeResume(place);
+    clearReconnect();
+    const hash = resumeHash(place);
+    if (window.location.hash !== hash) {
+      const url = new URL(window.location.href);
+      url.hash = hash;
+      window.history.replaceState(null, "", url);
+    }
+  }, [unit, step, page]);
+
+  useEffect(() => {
+    const sync = () => {
+      const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(window.location.hash);
+      if (!match || match[1] !== unitId) return;
+      const nextStep = steps.find((item) => item.id === match[2])?.id;
+      if (nextStep) setStep(nextStep);
+      setPage(Number(match[3] ?? 0) || 0);
+    };
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, [unitId]);
 
   if (!unit) {
     return (
@@ -898,10 +926,10 @@ export function UnitPage({
             <section className="slide-do" aria-label="Blender 实练">
               {liveLevel && page === 0 ? (
                 <LiveShadowLevel sound={false} onSaved={() => undefined} />
+              ) : studioLevel && (page === 0 || !plannedPlan) ? (
+                <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
               ) : plannedPlan ? (
                 <ExercisePage key={plannedPlan.lessonId} plan={plannedPlan} backend={liveBackend} />
-              ) : studioLevel ? (
-                <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
               ) : (
                 <Slide label="Blender 实练" images={[]}>
                   <p className="slide-lead">

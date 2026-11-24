@@ -8,7 +8,9 @@ import { archiveHomework, listHomework, requestLocal } from "../blender-classroo
 import { scoreLevel } from "../course/score-reference.js";
 import { imageStateOf, imageUrlOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
+import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import { vanishingOverlay } from "./vanishing-lines";
+import { objectNames } from "./scene-names";
 import type {
   AnswerPayload,
   AttemptRef,
@@ -21,8 +23,20 @@ import type {
 } from "./contracts";
 import { findPlan, type ExercisePlan } from "./plan";
 
-/** 真机后端目前已具备的新能力。开发接入一项就加一项，蓝图页的「待接入」会随之消失。 */
-export const LIVE_CAPABILITIES: ReadonlySet<BackendCapability> = new Set<BackendCapability>([]);
+/**
+ * 真机后端目前已具备的新能力。开发接入一项就加一项，练习页的「待接入」会随之消失。
+ * 棱、灯光、材质、景深、基本体个数都从 read_scene 快照判分；
+ * 图上标记存在本机；前后两张对照图由同一次练习的两次检查留在页面上。
+ */
+export const LIVE_CAPABILITIES: ReadonlySet<BackendCapability> = new Set<BackendCapability>([
+  "snapshot.edges",
+  "snapshot.lights",
+  "snapshot.materials",
+  "snapshot.dof",
+  "snapshot.primitives",
+  "answer.marks",
+  "image.pairs",
+]);
 
 /** 这一页在真机上还缺哪些能力。 */
 export function missingCapabilities(plan: ExercisePlan): BackendCapability[] {
@@ -168,10 +182,15 @@ class PendingCapability extends Error {
   }
 }
 
+type ScorableLevel = { id: string; steps?: Array<{ id: string }> };
+
+function lessonLevel(lessonId: string): ScorableLevel | undefined {
+  const levels = [...batch3.levels, ...batch4.levels] as ScorableLevel[];
+  return levels.find((item) => item.id === lessonId);
+}
+
 /**
- * 真机后端。已实现：打开练习（按 lessonId）、保存作答。
- * 待接入：检查（各类练习的读场景与判分仍由现有页面 studio-level、blender-classroom 承担，
- * 迁移到这里时按 CheckRequest/CheckResult 返回），以及 BackendCapability 里的新能力。
+ * 真机后端。打开练习、读场景、按第三批和第四批关卡判分、归档作业、保存作答。
  */
 export function createLiveBackend(): ExerciseBackend {
   const overlays = new Map<string, ExerciseImage["overlay"]>();
@@ -202,13 +221,53 @@ export function createLiveBackend(): ExerciseBackend {
         ...(request.stepId ? { stepId: request.stepId } : {}),
       });
       const snapshot = await waitForSnapshot(request.attemptId, commandId);
-      const level = (batch3.levels as Array<{ id: string }>).find(
-        (item) => item.id === request.lessonId,
-      );
+      const level = lessonLevel(request.lessonId);
       if (!level) throw new Error("这一关还没有判分配置。");
+      if (
+        request.lessonId === "studio-02-identify" &&
+        request.stepId === "select"
+      ) {
+        const names = objectNames(snapshot);
+        const score = {
+          score: 1,
+          passed: true,
+          stars: 0,
+          terms: [
+            {
+              id: "names",
+              label: "台上的名字",
+              hit: 1,
+              advice: names.length
+                ? `大纲里应能对上：${names.join("、")}。点选一件时，亮起的就是它的名字。`
+                : "点选一件物体，大纲里亮起的就是它的名字。这一步看大纲，不另计分。",
+            },
+          ],
+        };
+        await archiveHomework(request.attemptId, {
+          homeworkId: commandId,
+          commandId,
+          lessonId: request.lessonId,
+          score: 1,
+          stars: 0,
+          passed: false,
+          terms: [{ id: "names", hit: 1 }],
+          stepId: "select",
+        }).catch(() => undefined);
+        return {
+          homeworkId: commandId,
+          checkedAt: new Date().toISOString(),
+          score,
+          names,
+          image: { state: "rendering" },
+        };
+      }
+      const stepId =
+        request.stepId && level.steps?.some((step) => step.id === request.stepId)
+          ? request.stepId
+          : undefined;
       const score = scoreLevel(level, snapshot, {
         ...(request.intentId ? { intentId: request.intentId } : {}),
-        ...(request.stepId ? { stepId: request.stepId } : {}),
+        ...(stepId ? { stepId } : {}),
       });
       const overlay = vanishingOverlay(snapshot);
       if (overlay.length > 0) overlays.set(commandId, overlay);
@@ -221,7 +280,7 @@ export function createLiveBackend(): ExerciseBackend {
         stars: score.stars,
         passed: score.passed,
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
-        ...(request.stepId ? { stepId: request.stepId } : {}),
+        ...(stepId ? { stepId } : {}),
       }).catch(() => undefined);
       return {
         homeworkId: commandId,
