@@ -101,6 +101,8 @@ export type CheckResult = {
   image: ExerciseImage;
   /** 机器读不出、要看图核对的项，例如陶罐口腔、书脊倒角。页面显示「待图证」，不算通过。 */
   imageOnly?: Array<{ id: string; label: string; view?: string }>;
+  /** 「认一认」读到的物体名字，用来对照大纲。 */
+  names?: string[];
 };
 
 /** 图上标记：点或矩形，坐标归一化到图片宽高（0–1，左上为原点）。 */

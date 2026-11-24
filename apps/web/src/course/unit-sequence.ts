@@ -65,7 +65,7 @@ export function plannedDoLessons(unit: Unit): string[] {
   const live = plansForUnit(unit.id as UnitId)
     .filter((plan) => plan.status === "live")
     .map((plan) => plan.lessonId);
-  if (unit.id === "light") return live;
+  if (unit.id === "light" || unit.id === "studio") return live;
   if (liveDoUnits.has(unit.id)) return [];
   return live;
 }

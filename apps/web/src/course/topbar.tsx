@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { courseTitle } from "./course-data";
+import { clearReconnect, rememberReconnect } from "./resume-page";
 
 const topbarRoot = "/blender-lessons/topbar";
 
@@ -32,6 +33,7 @@ export function blenderConnected(data: StatusPayload | undefined): boolean {
  */
 function useTopbarConnection(): TopbarConnectionState {
   const [state, setState] = useState<TopbarConnectionState>("checking");
+  const previous = useRef<TopbarConnectionState>("checking");
 
   useEffect(() => {
     let active = true;
@@ -43,13 +45,17 @@ function useTopbarConnection(): TopbarConnectionState {
           credentials: "same-origin",
           signal: AbortSignal.timeout(2500),
         });
-        if (!response.ok) {
-          if (active) setState("disconnected");
-          return;
+        const next = response.ok && blenderConnected((await response.json()) as StatusPayload)
+          ? "connected"
+          : "disconnected";
+        if (previous.current === "connected" && next === "disconnected") {
+          rememberReconnect(window.location.hash);
         }
-        const data = (await response.json()) as StatusPayload;
-        if (active) setState(blenderConnected(data) ? "connected" : "disconnected");
+        previous.current = next;
+        if (active) setState(next);
       } catch {
+        if (previous.current === "connected") rememberReconnect(window.location.hash);
+        previous.current = "disconnected";
         if (active) setState("disconnected");
       }
     }
@@ -95,7 +101,12 @@ function BackArrowIcon() {
  */
 function StudioLink() {
   return (
-    <a className="topbar-action-link topbar-studio" href="#/" aria-label="返回素描工作室">
+    <a
+      className="topbar-action-link topbar-studio"
+      href="#/"
+      aria-label="返回素描工作室"
+      onClick={() => clearReconnect()}
+    >
       <BackArrowIcon />
       <img src={`${topbarRoot}/studio.png`} alt="" aria-hidden="true" width={24} height={24} />
       <span className="topbar-action-label">画室</span>
