@@ -108,14 +108,14 @@ export function BlenderViewportStage({
       }
       const element = slotRef.current;
       if (!element) return;
-      const rect = measureSlotRatio(element);
-      if (rect.width < 0.05 || rect.height < 0.05) return;
-      const key = `${mode}:${rect.left.toFixed(4)},${rect.top.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)}`;
+      const slot = measureSlotRatio(element);
+      if (slot.width < 0.05 || slot.height < 0.05) return;
+      const key = `${mode}:${slot.left.toFixed(4)},${slot.top.toFixed(4)},${slot.width.toFixed(4)},${slot.height.toFixed(4)}`;
       if (!focus && key === lastRectKey.current) return;
       lastRectKey.current = key;
       void syncViewport({
         mode,
-        rect,
+        slot,
         hostTitle: document.title || "素描场景",
         focus,
       }).then((next) => {
@@ -174,13 +174,13 @@ export function BlenderViewportStage({
       if (!fullscreen) return;
       void getViewportStatus().then((status) => {
         if (!status) return;
-        if (status.mode === "fullscreen" || status.state === "fullscreen") {
-          sawHostFullscreen.current = true;
-          return;
-        }
-        if (sawHostFullscreen.current) {
+        if (status.fullscreenExitRequested) {
           sawHostFullscreen.current = false;
           setFullscreen(false);
+          return;
+        }
+        if (status.mode === "fullscreen" || status.state === "fullscreen") {
+          sawHostFullscreen.current = true;
         }
       });
     }, 450);

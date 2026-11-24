@@ -319,6 +319,8 @@ export type ViewportSessionState =
   | "fullscreen"
   | "released";
 
+export type ViewportSlot = { left: number; top: number; width: number; height: number };
+
 export type ViewportStatus = {
   supported: boolean;
   state: ViewportSessionState;
@@ -326,6 +328,8 @@ export type ViewportStatus = {
   docked: boolean;
   pid: number | null;
   detail?: string;
+  /** 全屏且 Blender 持焦点时按下了 Esc。网页应退出全屏并改回 inline。 */
+  fullscreenExitRequested?: boolean;
 };
 
 export async function getViewportStatus(): Promise<ViewportStatus | undefined> {
@@ -338,8 +342,8 @@ export async function getViewportStatus(): Promise<ViewportStatus | undefined> {
 
 export async function syncViewport(payload: {
   mode: ViewportMode;
-  /** 槽位相对浏览器客户区的比例，0–1。物理像素和 DPI 由宿主按窗口句柄换算。 */
-  rect?: { left: number; top: number; width: number; height: number };
+  /** 槽位相对课堂浏览器客户区的比例，0–1。物理像素由宿主按窗口句柄换算。 */
+  slot?: ViewportSlot;
   hostTitle?: string;
   focus?: boolean;
 }): Promise<ViewportStatus | undefined> {
