@@ -136,7 +136,7 @@ function launchScript() {
     "  $edge = $edgeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1",
     "  if ($edge) {",
     '    $profileDir = Join-Path $env:LOCALAPPDATA "Sketch\\AppWindowProfile"',
-    '    Start-Process -FilePath $edge -ArgumentList @("--app=$TargetUrl", "--window-size=1600,960", "--user-data-dir=$profileDir")',
+    '    Start-Process -FilePath $edge -ArgumentList @("--app=$TargetUrl", "--start-maximized", "--user-data-dir=$profileDir")',
     "  } else {",
     "    Start-Process $TargetUrl",
     "  }",
@@ -298,6 +298,24 @@ async function main() {
     join(packageDir, "app", "connector"),
     (name) => !SKIP.has(name) && !name.endsWith(".test.ts"),
   );
+  // 随包打入判分参考脚本，并把包内 connector.ts 的跨仓相对导入改写为包内路径，
+  // 确保脱离代码仓独立双击启动时不会报 ERR_MODULE_NOT_FOUND。
+  const scoringSrcDir = join(repoRoot, "docs", "design", "levels", "tools");
+  const scoringDstDir = join(packageDir, "app", "scoring");
+  await copyTree(
+    scoringSrcDir,
+    scoringDstDir,
+    (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
+  );
+  const packagedConnectorPath = join(packageDir, "app", "connector", "connector.ts");
+  const connectorSource = await readFile(packagedConnectorPath, "utf8");
+  const rewrittenConnector = connectorSource.replace(
+    /["']\.\.\/\.\.\/\.\.\/docs\/design\/levels\/tools\/score\.mjs["']/g,
+    '"../scoring/score.mjs"',
+  );
+  if (rewrittenConnector !== connectorSource) {
+    await writeFile(packagedConnectorPath, rewrittenConnector, "utf8");
+  }
   await copyTree(webDir, join(packageDir, "app", "web"));
   await copyTree(
     templatesDir,
