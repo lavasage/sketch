@@ -338,7 +338,8 @@ export async function getViewportStatus(): Promise<ViewportStatus | undefined> {
 
 export async function syncViewport(payload: {
   mode: ViewportMode;
-  rect?: { x: number; y: number; width: number; height: number };
+  /** 槽位相对浏览器客户区的比例，0–1。物理像素和 DPI 由宿主按窗口句柄换算。 */
+  rect?: { left: number; top: number; width: number; height: number };
   hostTitle?: string;
   focus?: boolean;
 }): Promise<ViewportStatus | undefined> {

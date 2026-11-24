@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   archiveHomework,
   listHomework,
@@ -26,6 +26,7 @@ import {
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
 import { BlenderViewportStage, type StageTab } from "./blender-viewport";
+import { LocalImage } from "./local-image";
 import { recognizeSelection } from "../exercises/scene-names";
 import { PracticeGuide, type StepCheckInput } from "./practice-guide";
 import { structureLevels } from "./structure-levels";
@@ -209,6 +210,46 @@ export function StudioLevel({
   /** P0-38：/status 的连接增量（commands／target／legacy／conflict），用来在发指令前诊断。 */
   const [connection, setConnection] = useState<ConnectionStatus>();
   const [block, setBlock] = useState<Diagnosis>();
+  const quickCheck = useRef<() => void>(() => undefined);
+  const judgeKey = "sketch.judge.studio-01-walk-around";
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(judgeKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        photo?: number;
+        front?: string;
+        cue?: string;
+        note?: string;
+        feedback?: string;
+      };
+      if (typeof saved.photo === "number") setPickedPhoto(saved.photo);
+      if (typeof saved.front === "string") setPickedFront(saved.front);
+      if (typeof saved.cue === "string") setPickedCue(saved.cue);
+      if (typeof saved.note === "string") setOptionalNote(saved.note);
+      if (typeof saved.feedback === "string") setIdentifyFeedback(saved.feedback);
+    } catch {
+      // 读不到上次判断时，学生可以重新点选。
+    }
+  }, [judgeKey]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        judgeKey,
+        JSON.stringify({
+          photo: pickedPhoto,
+          front: pickedFront,
+          cue: pickedCue,
+          note: optionalNote,
+          feedback: identifyFeedback,
+        }),
+      );
+    } catch {
+      // 写不进时，这一页上的选择仍然在。
+    }
+  }, [judgeKey, pickedPhoto, pickedFront, pickedCue, optionalNote, identifyFeedback]);
 
   const state = (level && byLevel[level.id]) || emptyState;
   const attempt = level ? attempts[level.id] : undefined;
@@ -610,8 +651,18 @@ export function StudioLevel({
         score: input.score ?? (input.passed ? 1 : 0),
         stars: input.stars ?? 0,
         passed: input.passed && input.levelPassed === true,
-        // 单步取证标上步骤：连接器据此只让「整关通过」的作品成为下一单元来源。
-        stepId: input.stepId,
+        // 摆静物最后一步整关通过时不带步骤号，下一单元才能承接这份作品。
+        // 其余单步仍标 stepId，连接器不会拿它当来源。
+        ...((() => {
+          const steps = (level.steps ?? []) as Array<{ id: string; imageCheck?: boolean }>;
+          const lastId = steps.filter((item) => !item.imageCheck).at(-1)?.id;
+          const whole =
+            level.id === "composition-00-place" &&
+            input.levelPassed === true &&
+            input.passed &&
+            input.stepId === lastId;
+          return whole ? {} : { stepId: input.stepId };
+        })()),
         ...(terms.length > 0 ? { terms } : {}),
       });
       // 契约里没有步骤字段：本机记一份回执→步骤标题，给「我的作业」补一句说明。
@@ -771,10 +822,14 @@ export function StudioLevel({
                 data-selected={pickedPhoto === idx || undefined}
                 onClick={() => setPickedPhoto(idx)}
               >
-                <img
-                  src={`${localConnectorBase()}/attempts/${encodeURIComponent(attempt?.attemptId ?? "")}/frames/${encodeURIComponent(cap.commandId)}`}
-                  alt={`第 ${idx + 1} 张观察画面`}
-                />
+                {attempt?.attemptId ? (
+                  <LocalImage
+                    src={`${localConnectorBase()}/attempts/${encodeURIComponent(attempt.attemptId)}/frames/${encodeURIComponent(cap.commandId)}.png`}
+                    alt={`第 ${idx + 1} 张观察画面`}
+                  />
+                ) : (
+                  <span>画面地址还没到</span>
+                )}
                 <span>
                   第 {idx + 1} 张{pickedPhoto === idx ? " · 我选最清楚" : ""}
                 </span>
@@ -1041,6 +1096,9 @@ export function StudioLevel({
             onRead={readScene}
             onScored={keepScore}
             onStepChecked={saveStepHomework}
+            onBindQuickCheck={(fn) => {
+              quickCheck.current = fn;
+            }}
           />
         )}
 
@@ -1057,15 +1115,15 @@ export function StudioLevel({
 
         {hasToolSkill && !guided && <ToolHintList skills={level.skills ?? []} />}
 
-        {level.hints.length > 0 && (
+        {(level.hints ?? []).length > 0 && (
           <details
             className="optional-note-details"
             open={hintIndex > 0}
             onToggle={(e) => setHintIndex(e.currentTarget.open ? 1 : 0)}
           >
-            <summary>翻看操作提示（共 {level.hints.length} 条）</summary>
+            <summary>翻看操作提示（共 {(level.hints ?? []).length} 条）</summary>
             <ol className="studio-hint-list">
-              {level.hints.map((hint, index) => (
+              {(level.hints ?? []).map((hint, index) => (
                 <li key={hint.text}>
                   <span className="studio-hint-step">第 {index + 1} 步</span>
                   {hint.text}
@@ -1141,11 +1199,13 @@ export function StudioLevel({
         mediaContent={mediaContent}
         onOpenExercise={() => void openExercise()}
         openDisabled={pending !== undefined}
-        {...(walkAround
-          ? { onQuickCheck: () => void capture() }
-          : !guided
-            ? { onQuickCheck: () => void check() }
-            : {})}
+        onQuickCheck={
+          walkAround
+            ? () => void capture()
+            : guided
+              ? () => quickCheck.current()
+              : () => void check()
+        }
         quickCheckLabel={walkAround ? `拍一张 (${state.captures.length}/3)` : "检查当前画面"}
         quickCheckDisabled={pending !== undefined || gate !== undefined}
         stepHint={level.goal}

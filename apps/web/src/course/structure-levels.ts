@@ -120,7 +120,9 @@ const officialScoring = new Map(
     .map((level) => [level.id, level.scoring]),
 );
 
-export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" }> {
+export function structureLevels(): Array<
+  GuideLevel & { courseUnit: "structure"; hints: Array<{ text: string }> }
+> {
   const levels = (spec.levels as RawLevel[]).map((level) => {
     const scoring = officialScoring.get(level.id);
     if (!scoring?.terms) throw new Error(`缺少 ${level.id} 的判分配置`);
@@ -174,7 +176,10 @@ export function structureLevels(): Array<GuideLevel & { courseUnit: "structure" 
     }
     return { ...level, steps };
   });
-  return [...levels, bullLevel()] as Array<GuideLevel & { courseUnit: "structure" }>;
+  return [...levels, bullLevel()].map((level) => ({
+    ...level,
+    hints: [] as Array<{ text: string }>,
+  }));
 }
 
 function bullLevel(): GuideLevel & { courseUnit: "structure" } {

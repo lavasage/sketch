@@ -78,6 +78,8 @@ export type CheckRequest = {
   goalGhost?: { roles: string[] };
   /** param-compare：这一张是对照的哪一边。 */
   side?: "before" | "after";
+  /** 标三层：三处标记都点完才允许把这一关记成通过。 */
+  marksReady?: boolean;
 };
 
 /** 作业图：分数先回，图片异步渲染。 */

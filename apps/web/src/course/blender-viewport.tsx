@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { syncViewport, type ViewportMode, type ViewportStatus } from "../blender-classroom-live";
+import {
+  getViewportStatus,
+  syncViewport,
+  type ViewportMode,
+  type ViewportStatus,
+} from "../blender-classroom-live";
 import "./blender-viewport.css";
 
 export type StageTab = "live" | "media";
@@ -28,24 +33,24 @@ type Props = {
   stepHint?: string;
 };
 
-/**
- * 计算某个 DOM 槽位在 Windows 物理屏幕坐标系里的精确位置。
- * 兼容 100% / 125% / 150% / 200% 高分屏缩放与 Edge 桌面应用模式无地址栏窗口。
- */
-function measureScreenRect(element: HTMLElement) {
-  const box = element.getBoundingClientRect();
-  const dpr = window.devicePixelRatio || 1;
-  // 浏览器窗口边框与标题栏高度：outerHeight - innerHeight 包含顶栏与底边；左右各分一半外框。
-  const chromeX = Math.max(0, (window.outerWidth - window.innerWidth) / 2);
-  const chromeY = Math.max(0, window.outerHeight - window.innerHeight - chromeX);
-  const screenLeft = typeof window.screenX === "number" ? window.screenX : window.screenLeft;
-  const screenTop = typeof window.screenY === "number" ? window.screenY : window.screenTop;
+/** 槽位相对当前浏览器客户区的比例。宿主再用窗口句柄换成物理像素。 */
+export function slotRatio(
+  box: { left: number; top: number; width: number; height: number },
+  viewport: { width: number; height: number },
+) {
+  const width = viewport.width || 1;
+  const height = viewport.height || 1;
   return {
-    x: Math.round((screenLeft + chromeX + box.left) * dpr),
-    y: Math.round((screenTop + chromeY + box.top) * dpr),
-    width: Math.max(0, Math.round(box.width * dpr)),
-    height: Math.max(0, Math.round(box.height * dpr)),
+    left: box.left / width,
+    top: box.top / height,
+    width: box.width / width,
+    height: box.height / height,
   };
+}
+
+function measureSlotRatio(element: HTMLElement) {
+  const box = element.getBoundingClientRect();
+  return slotRatio(box, { width: window.innerWidth, height: window.innerHeight });
 }
 
 const stateLabels: Record<string, string> = {
@@ -90,6 +95,7 @@ export function BlenderViewportStage({
   const [vpStatus, setVpStatus] = useState<ViewportStatus>();
   const slotRef = useRef<HTMLDivElement>(null);
   const lastRectKey = useRef("");
+  const sawHostFullscreen = useRef(false);
 
   const pushSync = useCallback(
     (mode: ViewportMode, focus = false) => {
@@ -102,9 +108,9 @@ export function BlenderViewportStage({
       }
       const element = slotRef.current;
       if (!element) return;
-      const rect = measureScreenRect(element);
-      if (rect.width < 120 || rect.height < 90) return;
-      const key = `${mode}:${rect.x},${rect.y},${rect.width},${rect.height}`;
+      const rect = measureSlotRatio(element);
+      if (rect.width < 0.05 || rect.height < 0.05) return;
+      const key = `${mode}:${rect.left.toFixed(4)},${rect.top.toFixed(4)},${rect.width.toFixed(4)},${rect.height.toFixed(4)}`;
       if (!focus && key === lastRectKey.current) return;
       lastRectKey.current = key;
       void syncViewport({
@@ -150,16 +156,34 @@ export function BlenderViewportStage({
       }
     };
     const onVisibility = () => {
-      if (document.hidden) pushSync("hidden");
-      else pushSync(desiredMode);
+      if (document.hidden) {
+        pushSync("hidden");
+        return;
+      }
+      pushSync(desiredMode);
     };
 
     window.addEventListener("resize", onWindowChange);
     window.addEventListener("scroll", onWindowChange, true);
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener("visibilitychange", onVisibility);
-    // 窗口被拖动时浏览器没有原生 move 事件，轻量周期对齐屏幕坐标。
-    const timer = window.setInterval(() => pushSync(desiredMode), 450);
+    // 窗口被拖动时没有 move 事件。页面藏起时不再把视窗同步回 inline。
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      pushSync(desiredMode);
+      if (!fullscreen) return;
+      void getViewportStatus().then((status) => {
+        if (!status) return;
+        if (status.mode === "fullscreen" || status.state === "fullscreen") {
+          sawHostFullscreen.current = true;
+          return;
+        }
+        if (sawHostFullscreen.current) {
+          sawHostFullscreen.current = false;
+          setFullscreen(false);
+        }
+      });
+    }, 450);
 
     return () => {
       observer?.disconnect();
@@ -178,11 +202,14 @@ export function BlenderViewportStage({
     };
   }, []);
 
+  const docked = vpStatus?.docked === true;
   const badgeText = !connected
     ? "未连接 Blender"
     : detached
       ? "独立窗口模式"
-      : (stateLabels[vpStatus?.state ?? ""] ?? "实时视窗就绪");
+      : !docked
+        ? "视窗还没贴上"
+        : (stateLabels[vpStatus?.state ?? ""] ?? "实时视窗就绪");
 
   return (
     <div
@@ -282,9 +309,13 @@ export function BlenderViewportStage({
                 </>
               ) : (
                 <>
-                  <p className="bv-placeholder-title">本机 Blender 实时视窗</p>
+                  <p className="bv-placeholder-title">
+                    {docked ? "本机 Blender 实时视窗" : "视窗还没贴上槽位"}
+                  </p>
                   <p className="bv-placeholder-sub">
-                    真实 Blender 画面直接贴合在此区域，鼠标、滚轮与快捷键零延迟原生操作。
+                    {docked
+                      ? "真实 Blender 画面直接贴合在此区域，鼠标、滚轮与快捷键零延迟原生操作。"
+                      : "连接还在，但原生窗口没有落进这个槽。点下面重试；仍不行就改用独立窗口。"}
                   </p>
                   <div className="bv-placeholder-actions">
                     <button
