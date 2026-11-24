@@ -4272,3 +4272,226 @@ describe("状态写入失败后回滚", () => {
     await rm(dir, { recursive: true, force: true });
   });
 });
+
+/**
+ * 实机截图与视窗唤起（0.2.28）。
+ *
+ * 上一轮共测暴露两件事：检查回图是「场景相机渲染 + 灰度」，不是学生看到的画面；
+ * 窗口的可见性没人负责上报。这里钉住三件事：回执带截图来源与状态、原图地址固定、
+ * 取不到图时如实报出来而不是静默丢图。
+ */
+describe("实机截图 v0.2.28", () => {
+  async function openWithModernWindow(test: Harness): Promise<{
+    sessionId: string;
+    attemptId: string;
+    exercisePath: string;
+  }> {
+    // 复用 harness 的会话身份，只把插件版本抬到 0.2.28：检查要正式作品图那张租约。
+    test.extension.identity = {
+      session: "aaaa0000-0000-4000-8000-00000000000a",
+      addonVersion: "0.2.28",
+    };
+    await test.browser.bootstrap();
+    const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+    expect(pairing.status).toBe(200);
+    const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      code: String(pairing.body["code"]),
+      blenderVersion: "4.5.16",
+      addonVersion: "0.2.28",
+      hostPid: 4242,
+    });
+    expect(paired.status).toBe(200);
+    test.extension.bearer = String(paired.body["accessToken"]);
+
+    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(),
+      templateId: "light",
+    });
+    expect(created.status).toBe(200);
+    const attemptId = String(created.body["attemptId"]);
+    const sessionId = String(created.body["sessionId"]);
+
+    const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    expect(heartbeat.status).toBe(200);
+
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId: nextId(),
+      type: "open_exercise",
+    });
+    await settle();
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const exercisePath = String(command["exercisePath"]);
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      attemptId,
+      sessionId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "open_exercise",
+      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(sessionId, attemptId) },
+    });
+    expect(receipt.status).toBe(200);
+    return { sessionId, attemptId, exercisePath };
+  }
+
+  it("检查回执带截图来源与状态，正式渲染不会顶替实机原图", async () => {
+    const test = await harness();
+    const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId: nextId(),
+      type: "read_scene",
+    });
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    // 检查仍然同时要正式作品图（作业归档用），这张不参与「我的画面」。
+    expect(typeof command["renderPath"]).toBe("string");
+    const framePath = String(command["framePath"]);
+    const renderPath = String(command["renderPath"]);
+    const shot = grayPng(1280, 720);
+    await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+    await writeFile(framePath, shot);
+
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      attemptId,
+      sessionId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document,
+      outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(sessionId, attemptId),
+        renderState: "rendering",
+        frame: {
+          path: framePath,
+          width: 1280,
+          height: 720,
+          bytes: shot.length,
+          captureMs: 42,
+          source: "viewport_area",
+          status: "ok",
+          viewport: { x: 320, y: 96, width: 1280, height: 720 },
+        },
+        frameState: { status: "ok", reason: null, source: "viewport_area" },
+      },
+    });
+    expect(receipt.status).toBe(200);
+
+    // 检查回执当场就能拿到「这一刻的原图」，不用再等一次轮询。
+    const ack = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/commands/${String(command["commandId"])}`,
+    );
+    const result = ack.body["result"] as Record<string, unknown>;
+    const frame = result["frame"] as Record<string, unknown>;
+    expect(frame["source"]).toBe("viewport_area");
+    expect(frame["status"]).toBe("ok");
+    expect(String(frame["frameUrl"]).endsWith("?image=frame")).toBe(true);
+    expect(result["frameState"]).toMatchObject({ status: "ok", source: "viewport_area" });
+
+    // 正式渲染就绪后，普通地址给作品图，`?image=frame` 仍给实机原图。
+    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    const render = grayPng(1200, 900);
+    await writeFile(renderPath, render);
+    const url = `/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png`;
+    const pick = async (query: string) => {
+      const response = await fetch(`${test.base}${url}${query}`, {
+        headers: { cookie: test.browser.cookie ?? "" },
+      });
+      expect(response.status).toBe(200);
+      return Buffer.from(await response.arrayBuffer());
+    };
+    expect((await pick("")).equals(render)).toBe(true);
+    expect((await pick("?image=frame")).equals(shot)).toBe(true);
+  });
+
+  it("截图取不到时如实回 unavailable 并记一条问题，不假装有图", async () => {
+    const test = await harness();
+    const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+
+    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+      commandId: nextId(),
+      type: "read_scene",
+    });
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document,
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      attemptId,
+      sessionId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: String(command["commandId"]),
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document,
+      outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(sessionId, attemptId),
+        renderState: "preview",
+        frameState: { status: "unavailable", reason: "headless_no_window" },
+      },
+    });
+    // 判分照常收下，只是这张图没有。
+    expect(receipt.status).toBe(200);
+    const ack = await test.browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${attemptId}/commands/${String(command["commandId"])}`,
+    );
+    expect((ack.body["result"] as Record<string, unknown>)["frameState"]).toMatchObject({
+      status: "unavailable",
+      reason: "headless_no_window",
+    });
+
+    const attempt = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    expect(attempt.body["problem"]).toMatchObject({ code: "frame_unavailable" });
+    expect(String((attempt.body["problem"] as Record<string, unknown>)["message"])).toContain(
+      "实机画面",
+    );
+
+    // 这张「回图」如实标成没有：不给地址、不报假尺寸，网页据此显示「重拍」。
+    const frames = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}/frames`);
+    const listed = frames.body["frames"] as Record<string, unknown>[];
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ available: false, status: "unavailable", bytes: 0 });
+    expect(listed[0]?.["frameUrl"]).toBeUndefined();
+    const missing = await fetch(
+      `${test.base}/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png?image=frame`,
+      { headers: { cookie: test.browser.cookie ?? "" } },
+    );
+    expect(missing.status).toBe(404);
+  });
+});

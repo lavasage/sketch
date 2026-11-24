@@ -86,6 +86,10 @@ export interface FrameRecord {
   /** 出图耗时（毫秒），用来盯 1 秒预算。 */
   captureMs: number;
   capturedAt: string;
+  /** 实机截图的取图方式：区域截图／整窗裁切。老记录没有这一项。 */
+  source?: string;
+  /** ok：原图；fallback：退一级仍拿到原图。 */
+  status?: string;
   render?: { until: string | null };
 }
 

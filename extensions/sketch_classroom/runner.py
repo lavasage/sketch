@@ -15,14 +15,20 @@ import uuid
 
 import bpy
 
-from . import api, composition_carry, detect, frame, goal_ghost, render_queue, roles
+from . import api, composition_carry, detect, frame, goal_ghost, render_queue, roles, window_control
 
 POLL_INTERVAL = 1.0
+# 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
+WINDOW_PROBE_INTERVAL = 1.0
 # 能力事件按批上报：攒够 8 条或过了 2 秒就送，既不用每条一个请求，也不会让账本落后太多。
 CAPABILITY_BATCH = 8
 CAPABILITY_INTERVAL = 2.0
 # 连接器暂时不在时留住最近这些事件重试，再多就丢最旧的：账本不该把内存吃光。
 CAPABILITY_PENDING_MAX = 600
+
+# 最近一个 Runner：指令里的窗口动作要把实测状态记回它，下一条心跳带出去。
+# 用模块级引用而不是 import 回来，免得 __init__ ↔ runner 循环引用。
+_current = None
 
 
 def _iso(seconds):
@@ -52,6 +58,11 @@ def _ensure_guards():
 
 
 def _add_image(result, command, view=None):
+    """检查／拍一张都要留一张「当时那块视窗的实机画面」。
+
+    `view` 只用于「拍一张」判观察角度，图本身一律取当前视窗原图：
+    学生看到什么，回执里就是什么。取不到就只回状态码，绝不拿渲染图冒充。
+    """
     frame_path = command.get("framePath")
     render_path = command.get("renderPath")
     if isinstance(render_path, str) and render_path:
@@ -64,16 +75,27 @@ def _add_image(result, command, view=None):
     if not isinstance(frame_path, str) or not frame_path:
         return
     try:
+        # 参考体积的虚线只当堂提示用，不进回图：截屏前先让它别画。
         with goal_ghost.hide_during_capture():
-            report = (
-                frame.capture_view(frame_path, view["view"], view["lens"], view["frameAspect"])
-                if view else frame.capture(frame_path, preview_only=bool(render_path))
-            )
+            report = frame.capture_viewport(frame_path)
     except Exception:
         traceback.print_exc()
+        report = None
+    if not report:
+        result["frameState"] = {"status": frame.STATUS_UNAVAILABLE, "reason": "capture_failed"}
         return
-    if report:
-        result["frame"] = report
+    if report.get("status") == frame.STATUS_UNAVAILABLE:
+        result["frameState"] = {
+            "status": frame.STATUS_UNAVAILABLE,
+            "reason": report.get("reason"),
+        }
+        return
+    result["frame"] = report
+    result["frameState"] = {
+        "status": report.get("status"),
+        "reason": None,
+        "source": report.get("source"),
+    }
 
 
 def run_command(command):
@@ -173,45 +195,26 @@ def _show_rendered_view():
 
 
 def _raise_host_window():
-    """把正在执行指令的这扇 Blender 拉到前面。网页点「打开练习」时学生不用自己去找窗口。"""
-    if os.name != "nt":
-        return
+    """把正在执行指令的这扇 Blender 拉到前面。网页点「打开练习」时学生不用自己去找窗口。
+
+    窗口操作整体交给 `window_control`：本进程自己的主窗口，还原显示、恢复标题栏、
+    置顶抢前台，并把实测结果留给心跳上报。
+    """
+    restore_frame = _current.window_mode in (None, "detached") if _current else True
+    return _reveal_window(focus=True, restore_frame=restore_frame)
+
+
+def _reveal_window(focus, restore_frame):
+    """做窗口动作并把实测状态记到最近的 Runner 上，下一条心跳带出去。"""
     try:
-        import ctypes
-        from ctypes import wintypes
-
-        user32 = ctypes.windll.user32
-        pid = os.getpid()
-        found = []
-
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def visit(hwnd, _lparam):
-            if not user32.IsWindowVisible(hwnd):
-                return True
-            owner = wintypes.DWORD()
-            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-            if owner.value == pid:
-                found.append(hwnd)
-            return True
-
-        user32.EnumWindows(visit, 0)
-        if not found:
-            return
-        hwnd = found[0]
-        if user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, 9)
-        foreground = user32.GetForegroundWindow()
-        window_thread = user32.GetWindowThreadProcessId(hwnd, None)
-        foreground_thread = user32.GetWindowThreadProcessId(foreground, None)
-        attached = False
-        if foreground_thread and window_thread and foreground_thread != window_thread:
-            attached = bool(user32.AttachThreadInput(foreground_thread, window_thread, True))
-        user32.BringWindowToTop(hwnd)
-        user32.SetForegroundWindow(hwnd)
-        if attached:
-            user32.AttachThreadInput(foreground_thread, window_thread, False)
+        report = window_control.reveal(focus=focus, restore_frame=restore_frame)
     except Exception:
         traceback.print_exc()
+        return None
+    if _current is not None:
+        _current.window_report = report
+        _current.window_probed_at = time.time()
+    return report
 
 
 def _open_exercise(command):
@@ -304,6 +307,7 @@ class Runner(object):
     """一个 Blender 实例一条轮询线程；未配对时线程空转但不发请求。"""
 
     def __init__(self):
+        global _current
         self.queue = queue.Queue()
         self.outbox = queue.Queue()
         self.document = {"path": None, "template": None}
@@ -327,6 +331,13 @@ class Runner(object):
         self._thread = None
         self._stop = threading.Event()
         self._generation = 0
+        # 视窗：网页要的显示方式（inline／fullscreen／detached／hidden）与实测窗口状态。
+        self.window_mode = None
+        self.window_acted_mode = None
+        self.window_report = None
+        self.window_probed_at = 0.0
+        self.window_hint_revision = 0
+        _current = self
 
     # ------------------------------------------------------------- 生命周期
 
@@ -365,7 +376,11 @@ class Runner(object):
             if self.token and self.instance_id:
                 try:
                     response = api.poll(
-                        self.base_url, self.token, self.instance_id, dict(self.document)
+                        self.base_url,
+                        self.token,
+                        self.instance_id,
+                        dict(self.document),
+                        self.window_report,
                     )
                     if generation == self._generation:
                         self.queue.put(("poll", response))
@@ -419,10 +434,70 @@ class Runner(object):
             self.last_error = ""
             self.last_poll_at = time.time()
             self.superseded = bool(payload.get("superseded"))
+            hint = payload.get("windowHint")
+            if isinstance(hint, dict):
+                self._apply_window_hint(hint)
             if payload.get("command"):
                 executed += 1
                 self._handle_command(payload["command"])
+        self._probe_window()
         return executed
+
+    # ------------------------------------------------------------- 视窗唤起
+
+    def _apply_window_hint(self, hint):
+        """网页点了「独立窗口」／「嵌回网页」：按新请求把窗口摆到该有的样子。
+
+        网页内嵌时每 450ms 会重发同一种模式，所以不能「见到请求就抢一次窗口」：
+        只在换了显示方式、或窗口现在确实不可用（被藏、被最小化、跑出屏幕）时才动手。
+        """
+        try:
+            revision = int(hint.get("revision") or 0)
+        except (TypeError, ValueError):
+            revision = 0
+        mode = hint.get("mode")
+        if mode not in ("inline", "fullscreen", "detached", "hidden"):
+            return
+        self.window_mode = mode
+        if revision <= self.window_hint_revision:
+            return
+        self.window_hint_revision = revision
+        if mode == "hidden":
+            # 停泊由宿主做（隐藏窗口）；这里只把状态缓存清掉，下一条心跳重新测。
+            self.window_probed_at = 0.0
+            return
+        if mode == self.window_acted_mode and not self._window_unusable():
+            return
+        self.window_acted_mode = mode
+        # 独立窗口要抢前台并把标题栏还给学生；嵌回/全屏只还原显示，焦点留给宿主贴合。
+        focus = bool(hint.get("focus")) and mode == "detached"
+        restore_frame = mode == "detached"
+        _reveal_window(focus=focus, restore_frame=restore_frame)
+
+    def _window_unusable(self):
+        """实测结果说明窗口现在看不见／动不了：这时同一种模式也要再摆一次。"""
+        report = self.window_report
+        if not isinstance(report, dict):
+            return True
+        return (
+            not report.get("visible")
+            or bool(report.get("minimized"))
+            or not report.get("onScreen")
+        )
+
+    def _probe_window(self):
+        """每秒实测一次本窗口状态，随心跳带给连接器。没有请求过就不测。"""
+        if self.window_mode is None:
+            return
+        now = time.time()
+        if self.window_report is not None and now - self.window_probed_at < WINDOW_PROBE_INTERVAL:
+            return
+        try:
+            self.window_report = window_control.describe()
+        except Exception:
+            traceback.print_exc()
+            return
+        self.window_probed_at = now
 
     def _handle_command(self, command):
         self.last_command = command.get("type")
