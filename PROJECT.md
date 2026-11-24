@@ -1,7 +1,16 @@
-# 素描场景
+# 素描场景（Sketch）
 
-面向零 3D 基础设计类学生的浏览器创作工坊，覆盖形体构成、光影材质与构图练习，并为课程互动、导出和作品归档提供基础。Phase 0 聚焦工程环境、契约、编辑逻辑、三项技术验证和服务端持久化切片。
+面向泛设计系学生的桌面网页素描课。网页课件与学生本机真实 Blender 通信：网页发题、回读场景、按参数判分并归档作业，学生在 Blender 里亲手完成观察与建模练习。
 
-产品与技术的权威依据为[根目录方案书](产品设计与技术方案书.md)。现有行为与候选接口见 [README](README.md)，待确认语义见 [确认清单](docs/phase-0-confirmations.md)，任务入口见 [TASKS](TASKS.md)。
+- **主线**：以学素描为主线教会建模。
+- **原则**：只教理论、观察方法与工具，不教审美（涉及画面效果的练习让学生自选意图，判分只看是否做到所选意图）。不设课时和练习时长。
+- **当前范围**：单元 01（走进画室）至单元 07（空间）连贯打通与产品化落地；单元 08（赏析与创作）待前七单元定型后推进。
 
-工程基线为 pnpm workspace、Node.js 24、pnpm 11.25.0。现有场景、HTTP 和 WS 三份契约均为草案，冻结由项目负责人审阅批准。
+## 核心入口
+
+- 席位、地盘、分支与开工口令：[TEAM.md](TEAM.md)
+- 当前看板与活跃任务卡：[TASKS.md](TASKS.md)
+- 教学方案与五批验收边界：[units-02-07-teaching-plan.md](docs/design/units-02-07-teaching-plan.md)
+- 单元技术框架与快照契约：[unit-framework.md](docs/design/unit-framework.md)
+- 风格选题模板（四类 27 卡与自定义）：[style-themes.md](docs/design/course/style-themes.md)
+- 团队动态（唯一交流记录）：[团队动态.md](../../../Workspace/Coordination/Sketch/团队动态.md)

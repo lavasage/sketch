@@ -1,7 +1,7 @@
 {
   "version": 1,
   "status": "draft",
-  "note": "风格选题模板：把主题词（形容词、动词、心情、时间、星座）翻译成可测的视觉旋钮。每个主题只锁 2～4 个旋钮，其余放开。数值是设计惯例的起点，不是审美标准；待 Sage 审定。",
+  "note": "风格选题模板：把主题词（形容词、动词、心情、时间）翻译成可测的视觉旋钮。每个主题只锁 2～4 个旋钮，其余放开。数值是设计惯例的起点，不是审美标准；星座类已按 2026-11-23 裁决不纳入，其余待 Sage 审定。",
   "knobs": [
     {
       "id": "size",
@@ -410,103 +410,6 @@
       "feeling": "时间慢慢流过",
       "knobs": { "aspect": "landscape", "axis": "horizontal", "spacing": "loose" },
       "hint": "形体沿水平线一个个排开。"
-    },
-
-    {
-      "id": "star-aries",
-      "category": "星座",
-      "name": "白羊座",
-      "trait": "冲劲",
-      "knobs": { "axis": "diagonal", "tilt": "tilted", "lens": "wide" },
-      "hint": "像往前冲的一撞。"
-    },
-    {
-      "id": "star-taurus",
-      "category": "星座",
-      "name": "金牛座",
-      "trait": "稳重",
-      "knobs": { "vspace": "topTight", "size": "large", "tilt": "upright" },
-      "hint": "厚实、落地、不动。"
-    },
-    {
-      "id": "star-gemini",
-      "category": "星座",
-      "name": "双子座",
-      "trait": "两面",
-      "knobs": { "scale": "even", "overlap": "touch", "hpos": "center" },
-      "hint": "两个相近的形体并肩。"
-    },
-    {
-      "id": "star-cancer",
-      "category": "星座",
-      "name": "巨蟹座",
-      "trait": "庇护",
-      "knobs": { "scale": "contrast", "overlap": "touch", "contrast": "soft" },
-      "hint": "大的护住小的。"
-    },
-    {
-      "id": "star-leo",
-      "category": "星座",
-      "name": "狮子座",
-      "trait": "张扬",
-      "knobs": { "hpos": "center", "size": "large", "pitch": "up" },
-      "hint": "居中、放大、往上看。"
-    },
-    {
-      "id": "star-virgo",
-      "category": "星座",
-      "name": "处女座",
-      "trait": "秩序",
-      "knobs": { "axis": "horizontal", "scale": "even", "tilt": "upright" },
-      "hint": "整齐排开，大小一致。"
-    },
-    {
-      "id": "star-libra",
-      "category": "星座",
-      "name": "天秤座",
-      "trait": "平衡",
-      "knobs": { "hpos": "center", "scale": "even", "vspace": "even" },
-      "hint": "左右对称地摆。"
-    },
-    {
-      "id": "star-scorpio",
-      "category": "星座",
-      "name": "天蝎座",
-      "trait": "神秘",
-      "knobs": { "lightSide": "back", "contrast": "strong", "edge": "touch" },
-      "hint": "剪影，藏一半在画外。"
-    },
-    {
-      "id": "star-sagittarius",
-      "category": "星座",
-      "name": "射手座",
-      "trait": "远方",
-      "knobs": { "axis": "diagonal", "lens": "wide", "size": "small" },
-      "hint": "沿对角线指向远处。"
-    },
-    {
-      "id": "star-capricorn",
-      "category": "星座",
-      "name": "摩羯座",
-      "trait": "攀登",
-      "knobs": { "aspect": "portrait", "axis": "vertical", "pitch": "up" },
-      "hint": "竖着叠高，往上看。"
-    },
-    {
-      "id": "star-aquarius",
-      "category": "星座",
-      "name": "水瓶座",
-      "trait": "不羁",
-      "knobs": { "lift": "floating", "tilt": "tilted", "spacing": "loose" },
-      "hint": "不守规矩地飘散。"
-    },
-    {
-      "id": "star-pisces",
-      "category": "星座",
-      "name": "双鱼座",
-      "trait": "梦幻",
-      "knobs": { "lift": "floating", "contrast": "soft", "overlap": "touch" },
-      "hint": "柔光里两个形体轻轻相依。"
     }
   ],
   "custom": {

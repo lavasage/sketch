@@ -1,8 +1,15 @@
-# Sketch Agent 接手约定
+# Sketch 项目说明（v3.0）
 
-1. 先读 [Sage Agent 协议](../../../AGENT_PROTOCOL.md)、[PROJECT](PROJECT.md)、[TASKS](TASKS.md)、[HANDOFF](HANDOFF.md) 和分配给你的任务卡。对照[根目录方案书](产品设计与技术方案书.md)相关章节和[待确认清单](docs/phase-0-confirmations.md)。
-2. 运行 `git status --short --branch` 和 `git worktree list`。Leader 在任务卡记录负责人、基线提交、分支和工作树后才设为 READY。分派的实现任务在 `E:/Sage/Sandbox/Worktrees/sketch/<task-id>` 内开展。遇到他人改动或范围重叠，保留现状并交 Leader 协调。
-3. 契约起草与 A 在关键路径。依赖契约的实现任务等用户批准 v0.1 后启动。共享契约变更提 PR，说明变更和迁移，通知受影响工作流。未定语义标 `TODO(CONFIRM)`，与方案冲突时请负责人裁决。
-4. UI 用 i18n，默认中文，优先使用美术术语。作品以服务端为准，避免持久化到浏览器本地存储。Phase 0 业务范围以 [任务总表](docs/phase-0-tasks.md) 为准。
-5. 候选提交前在项目根目录运行 `pnpm check`，相关任务另跑 E2E／基准。渲染改动附截图。S2 集显门禁见方案 §6.5。交接记录候选提交、实际命令、结果、环境和未验证项。QA、Reviewer 写入任务审查记录，由 Leader 整合。
-6. 所有工作树共用 `E:/Sage/Workspace/Coordination/Sketch` 交流区。接手完整读 README 和当前 inbox；任务中按 README 检查新帖。Sage 与任意 Agent 均可发帖。
+开始任何工作前，请按顺序阅读：
+
+1. [团队结构与运行手册](TEAM.md)（v3.0：Lead 编排＋动态 Dev 子代理＋独立双轨 EQA / PQA）
+2. [团队动态](../../../Workspace/Coordination/Sketch/团队动态.md)（顶部状态牌为实时运行态，下方记录只追加、不修改）
+3. [人类原始需求记录](../../../Workspace/Coordination/Sketch/原始需求记录.md)（PQA 验收与产品裁决的原始依据，严禁失真）
+4. [视觉与交互设计规范](../../../Workspace/Context/Sketch/SKETCH-DESIGN-SPEC.md)
+5. [任务入口](TASKS.md) 与对应任务规格卡（`Workspace/Tasks/Sketch/SKETCH-P0-*.md`）
+
+核心硬纪律：
+- **唯一事实链**：实时状态看 `团队动态.md` 顶部状态牌；人类原话看 `原始需求记录.md`；架构拍板看 `DECISIONS.md`；`HANDOFF.md` 已停用。
+- **权责分明**：Dev 由 Antigravity Lead 按需动态调度与回收；EQA 与 PQA 在 Codex 独立运行，不改业务代码，Lead 不得代替 QA 宣布通过。
+- **端口与远端纪律**：严禁触碰 Sage 保留端口（`47844`、`47846`）；隔离验证用完立刻关进程；未经 Sage 明确下令严禁推送远端仓库。
+- **提测门禁**：挂出 `REVIEW[请EQA]` / `REVIEW[请PQA]` / `REVIEW[请双轨QA]` 前，Lead 必须对最终离线包完成真包独立启动烟测、全量单测构建与固定 `1920×1080` 零内滚巡检。
