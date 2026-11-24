@@ -90,7 +90,17 @@ import { skillStatus, type LedgerEntry } from "./progress";
  * 一关常常要连用几个动作（构图的「放在哪里」要先转相机再对齐视图），
  * 所以按 skills 顺序把本关要用的动作全部列出，不只显示第一个。
  */
-export function ToolHint({ skill }: { skill: Skill }) {
+export function ToolHint({ skill, compact }: { skill: Skill; compact?: boolean | undefined }) {
+  if (compact) {
+    return (
+      <div className="tool-hint tool-hint-compact">
+        <p className="tool-hint-title">
+          {skill.name} · <kbd>{skill.keys}</kbd>
+        </p>
+        <p className="tool-hint-menu">{skill.menu}</p>
+      </div>
+    );
+  }
   return (
     <div className="tool-hint">
       <p className="tool-hint-title">怎么操作：{skill.name}</p>
@@ -112,7 +122,13 @@ export function ToolHint({ skill }: { skill: Skill }) {
 }
 
 /** 一关的全部操作动作，按 skills 顺序；找不到的技能跳过。 */
-export function ToolHintList({ skills: list }: { skills: readonly string[] }) {
+export function ToolHintList({
+  skills: list,
+  compact,
+}: {
+  skills: readonly string[];
+  compact?: boolean | undefined;
+}) {
   const items = list.flatMap((id) => {
     const skill = findSkill(id);
     return skill ? [skill] : [];
@@ -121,7 +137,7 @@ export function ToolHintList({ skills: list }: { skills: readonly string[] }) {
   return (
     <div className="tool-hint-list">
       {items.map((skill) => (
-        <ToolHint key={skill.id} skill={skill} />
+        <ToolHint key={skill.id} skill={skill} compact={compact} />
       ))}
     </div>
   );

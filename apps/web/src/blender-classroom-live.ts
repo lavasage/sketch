@@ -184,6 +184,14 @@ export type HomeworkEntry = {
   /** P0-51：图异步渲染，先回分数；旧连接器只会给 ready／missing。 */
   imageState: HomeworkImageState;
   image: { url: string; width: number; height: number; bytes: number } | null;
+  /** 0.2.28：永远指向按下检查那一刻的实机原图（渲染图只顶替 `image.url`）。 */
+  frameUrl?: string | null;
+  /** 0.2.28：这次到底有没有取到图；false 时没有 `frameUrl`，要提示重新截图。 */
+  available?: boolean;
+  /** 0.2.28：取图来源，`viewport_area`／`viewport_window_crop`。 */
+  source?: string | null;
+  /** 0.2.28：取图结果，`ok`／`fallback`／`unavailable`。 */
+  status?: string | null;
   /** 判分项明细（P0-25 接口变更）；旧作业没有，为 null 或省略。 */
   terms?: HomeworkTerm[] | null;
   /** 这次检查所选意图。一组是字符串，两组是左右、上下。旧作业没有。 */
@@ -312,14 +320,34 @@ export async function loadShadowSubmission(submissionId: string) {
 
 export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
 export type ViewportSessionState =
-  | "disconnected"
-  | "connected"
-  | "viewport_ready"
-  | "input_active"
-  | "fullscreen"
-  | "released";
+  "disconnected" | "connected" | "viewport_ready" | "input_active" | "fullscreen" | "released";
 
 export type ViewportSlot = { left: number; top: number; width: number; height: number };
+
+/** 宿主回报的落位诊断：句柄、客户区、目标与实际矩形、误差像素与 DPI。 */
+export type ViewportPixelRect = { x: number; y: number; w: number; h: number };
+
+export type ViewportDiagnostics = {
+  hwnd?: number;
+  hostHwnd?: number;
+  hostClientRect?: ViewportPixelRect | null;
+  dpi?: number;
+  errorPx?: number;
+  target?: ViewportPixelRect | null;
+  actual?: ViewportPixelRect | null;
+};
+
+/** 0.2.28：插件实测的独立窗口状态，`desktopReady` 只在实测可用时为 true。 */
+export type ViewportDesktop = {
+  hwnd?: number;
+  pid?: number;
+  visible?: boolean;
+  minimized?: boolean;
+  foreground?: boolean;
+  onScreen?: boolean;
+  rect?: ViewportPixelRect | null;
+  failure?: string | null;
+};
 
 export type ViewportStatus = {
   supported: boolean;
@@ -327,9 +355,20 @@ export type ViewportStatus = {
   mode: ViewportMode;
   docked: boolean;
   pid: number | null;
+  /** 宿主回的原样说明（英文键名），页面只用中文映射后展示。 */
   detail?: string;
+  /** 0.2.28：独立窗口实测可用（可见、没最小化、在屏幕内）。 */
+  desktopReady?: boolean;
+  /** 0.2.28：失败码（如 window_minimized／focus_denied），无失败为 null。 */
+  failure?: string | null;
+  /** 0.2.28：后端给的中文状态句，可直接显示给学生。 */
+  message?: string | null;
+  /** 0.2.28：独立窗口实测明细。 */
+  desktop?: ViewportDesktop | null;
+  slot?: ViewportSlot | null;
   /** 全屏且 Blender 持焦点时按下了 Esc。网页应退出全屏并改回 inline。 */
   fullscreenExitRequested?: boolean;
+  diagnostics?: ViewportDiagnostics | null;
 };
 
 export async function getViewportStatus(): Promise<ViewportStatus | undefined> {

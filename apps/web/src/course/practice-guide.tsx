@@ -1,6 +1,4 @@
 import { useEffect, useState } from "react";
-import type { HomeworkEntry } from "../blender-classroom-live";
-import { imageDetail, imageLabel, imageStateOf, imageUrlOf } from "../homework-image";
 import { findSkill } from "./course-data";
 import {
   inspectSetup,
@@ -34,6 +32,18 @@ import {
 
 type ReadResult = { snapshot: unknown; commandId: string };
 
+/**
+ * 左栏只留一句状态：一处偏差直接写出来，多处只报数量并指到右栏回图，
+ * 免得清单把固定画布撑爆。完整清单在右栏「我的回图」里。
+ */
+function stepStatusText(check: StepCheck): string {
+  const gaps = check.gaps ?? [];
+  if (gaps.length === 0) {
+    return check.pending?.[0] ?? "这一步到位了。";
+  }
+  return gaps.length === 1 ? `还差 1 处：${gaps[0]}` : `还差 ${gaps.length} 处：${gaps[0]}`;
+}
+
 /** 一步的检查结果。作业与知识证据由外层按它归档，面板只负责显示。 */
 export type StepCheckInput = {
   stepId: string;
@@ -51,8 +61,9 @@ export type StepCheckInput = {
 /**
  * 摆放清单、目标轮廓开关、意图、分项建议，以及关卡自带 steps 时的步骤卡。
  *
- * 步骤卡是通用面板：左边是当前步骤和工具卡，右边是这一步的检查结果和「下一步」。
- * 做完一步才解锁下一步；已完成的步骤可以点回去看当时的偏差和那一步的图。
+ * 步骤卡是通用面板：顶部一行步次指示（序号 + 进度），下面一次只呈现当前步骤的完整
+ * 标题、目标、要点与「检查这一步」。做完一步才解锁下一步；已完成的步骤可以点回去。
+ * 面板不内滚：内容按固定 1920×1080 画布排版，装不下就是版面没排好。
  * 关卡没有这些字段时不挂上，原来的取景和三拍检查照旧。
  */
 export function PracticeGuide({
@@ -62,11 +73,11 @@ export function PracticeGuide({
   ready,
   initialSnapshot,
   catalog,
-  homework,
   onRead,
   onScored,
   onStepChecked,
   onBindQuickCheck,
+  onShowReceipt,
 }: {
   unitId: string;
   level: GuideLevel;
@@ -74,13 +85,13 @@ export function PracticeGuide({
   ready: boolean;
   initialSnapshot?: unknown;
   catalog?: unknown;
-  /** 本关已归档的作业，用来给每一步配「这一步的图」。 */
-  homework?: readonly HomeworkEntry[];
   onRead: (request: { intentIds: string[]; ghostRoles?: string[] }) => Promise<ReadResult>;
   onScored: (result: ScoreReport, commandId: string) => void;
   onStepChecked?: (input: StepCheckInput) => Promise<void> | void;
   /** 全屏顶栏要能触发当前这一步的检查。 */
   onBindQuickCheck?: (fn: () => void) => void;
+  /** 翻到右栏的「我的回图」，看这一次检查的实机原图与全部偏差。 */
+  onShowReceipt?: () => void;
 }) {
   const steps = level.steps ?? [];
   const stepIds = steps.map((step) => step.id);
@@ -101,6 +112,8 @@ export function PracticeGuide({
   const [ghost, setGhost] = useState(() => readGhost(level.id));
   const [summaryText, setSummaryText] = useState(() => readSummary(level.id));
   const [error, setError] = useState("");
+  /** 这一步检查是否同时让整关通过（整关作业由外层归档）。 */
+  const [wholePassed, setWholePassed] = useState(false);
   const stepIndex = steps.length ? Math.min(progress.current, steps.length - 1) : 0;
   const step = steps[stepIndex];
   const roles = step?.setupRoles;
@@ -286,6 +299,7 @@ export function PracticeGuide({
       const nextProgress = markStep(progress, step.id, confirmed);
       keep(nextProgress);
       const levelPassed = cachedAllPassed && result.passed && wholeGaps.length === 0;
+      setWholePassed(levelPassed);
       await onStepChecked?.({
         stepId: step.id,
         passed: result.passed,
@@ -330,10 +344,6 @@ export function PracticeGuide({
   }
 
   const stepCheck = step ? progress.checks[step.id] : undefined;
-  const stepImage = stepCheck
-    ? homework?.find((entry) => entry.commandId === stepCheck.commandId)
-    : undefined;
-  const stepImageUrl = imageUrlOf(stepImage);
   const nextIndex = stepIndex + 1;
   const canNext = stepCheck?.passed === true && nextIndex < steps.length;
   const targetObjects = roles
@@ -346,205 +356,214 @@ export function PracticeGuide({
     <div className="practice-guide">
       {steps.length > 0 && step && (
         <div className="practice-step-panel">
-          <ol className="practice-step-rail" aria-label="步骤">
-            {steps.map((item, index) => {
-              const done = progress.checks[item.id]?.passed === true;
-              const open = stepUnlocked(progress, stepIds, index);
-              const current = index === stepIndex;
-              return (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-current={current ? "step" : undefined}
-                    data-state={done ? "done" : current ? "current" : open ? "open" : "locked"}
-                    disabled={!open}
-                    onClick={() => keep(goToStep(progress, stepIds, index))}
-                  >
-                    <span className="practice-step-no">{done ? "✓" : index + 1}</span>
-                    <span className="practice-step-name">{item.title}</span>
-                    <span className="practice-step-state">
-                      {done ? "完成" : current ? "当前" : open ? "可回看" : "待解锁"}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-
-          <div className="practice-step-columns">
-            <div className="practice-step-left">
-              <div className="practice-step-body">
-                <p className="practice-kicker">
-                  步骤 {stepIndex + 1} / {steps.length}
-                </p>
-                <h2>{step.title}</h2>
-                {step.goal && <p className="practice-step-goal">{step.goal}</p>}
-                {(step.skills ?? []).length > 0 && (
-                  <ul className="practice-tools">
-                    {(step.skills ?? []).map((id) => {
-                      const skill = findSkill(id);
-                      return skill ? (
-                        <li key={id}>
-                          <div className="practice-tool-head">
-                            <strong>{skill.name}</strong>
-                            <kbd className="practice-tool-keys">{skill.keys}</kbd>
-                          </div>
-                          {skill.menu && <span className="practice-tool-menu">{skill.menu}</span>}
-                        </li>
-                      ) : null;
-                    })}
-                  </ul>
-                )}
-                {step.summary && (
-                  <div className="visual-judge-box">
-                    <p className="visual-judge-title">直接点选你用来概括的主要基本体</p>
-                    <div className="visual-chip-row">
-                      {["方体概括主体", "球体概括鼓肚", "圆柱概括瓶身/杆件", "圆锥概括收口"].map(
-                        (chip) => {
-                          const selected = summaryText.includes(chip);
-                          return (
-                            <button
-                              key={chip}
-                              type="button"
-                              className="visual-chip"
-                              data-selected={selected ? "true" : undefined}
-                              onClick={() => {
-                                const parts = summaryText
-                                  .split("、")
-                                  .map((s) => s.trim())
-                                  .filter(Boolean);
-                                const next = selected
-                                  ? parts.filter((s) => s !== chip)
-                                  : [...parts, chip];
-                                const joined = next.join("、");
-                                setSummaryText(joined);
-                                writeSummary(level.id, joined);
-                              }}
-                            >
-                              {chip}
-                            </button>
-                          );
-                        },
-                      )}
-                    </div>
-                    <details className="optional-note-details">
-                      <summary>随手记一句笔记（选填，不填也不影响过关）</summary>
-                      <textarea
-                        maxLength={200}
-                        value={summaryText}
-                        onChange={(event) => {
-                          setSummaryText(event.currentTarget.value);
-                          writeSummary(level.id, event.currentTarget.value);
-                        }}
-                        placeholder="可随时补充你省略了哪些细节……"
-                      />
-                    </details>
-                  </div>
-                )}
-                {step.hint && <p className="course-note practice-step-hint">{step.hint}</p>}
-                {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}
-              </div>
-            </div>
-
-            <div className="practice-step-right">
-              {ghostCapable && (
-                <label className="practice-ghost">
-                  <input
-                    type="checkbox"
-                    checked={ghost}
-                    onChange={(event) => {
-                      setGhost(event.currentTarget.checked);
-                      writeGhost(level.id, event.currentTarget.checked);
-                    }}
-                  />
-                  显示目标轮廓
-                </label>
-              )}
-              {showTargetList && (
-                <ul className="practice-targets">
-                  {targetObjects.map((item) => (
-                    <li key={item.role}>
-                      <strong>{item.label ?? item.role}</strong>
-                      {item.location ? ` · 位置 ${item.location.join(", ")}` : ""}
-                      {item.dimensions ? ` · 尺寸 ${item.dimensions.join(", ")}` : ""}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <button
-                type="button"
-                className="course-primary"
-                disabled={!ready || busy || !intentsReady}
-                title={!ready ? "先到准备工具页把 Blender 连上，再查这一步。" : undefined}
-                onClick={() => void checkStep()}
-              >
-                检查这一步
-              </button>
-              {stepCheck && (
-                <div className="practice-step-result" role="status" data-passed={stepCheck.passed}>
-                  <p>
-                    {step?.imageCheck && stepCheck.pending?.[0]
-                      ? stepCheck.pending[0]
-                      : stepCheck.passed && (stepCheck.gaps?.length ?? 0) > 0
-                        ? "这一步的新物体到位了，但整关还没过。请按下面把先前的物体调回去。"
-                        : stepCheck.passed
-                          ? "这一步到位了。"
-                          : `还差 ${stepCheck.gaps?.length ?? 0} 处。`}
-                  </p>
-                  {stepCheck.gaps && stepCheck.gaps.length > 0 && (
-                    <ul className="practice-gaps">
-                      {stepCheck.gaps.map((gap) => (
-                        <li key={gap}>{gap}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {stepCheck.pending && stepCheck.pending.length > 0 && (
-                    <ul className="practice-pending">
-                      {stepCheck.pending.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {stepImageUrl ? (
-                    <a href={stepImageUrl} target="_blank" rel="noopener">
-                      {imageStateOf(stepImage) === "preview" ? "看这一步的预览图" : "看这一步的图"}
-                    </a>
-                  ) : stepImage && imageLabel(imageStateOf(stepImage)) ? (
-                    <p className="course-note">
-                      {imageLabel(imageStateOf(stepImage))} {imageDetail(imageStateOf(stepImage))}
-                    </p>
-                  ) : null}
-                </div>
-              )}
-              <div className="practice-step-nav">
-                <button
-                  type="button"
-                  className="course-secondary"
-                  disabled={stepIndex === 0}
-                  onClick={() => keep(goToStep(progress, stepIds, stepIndex - 1))}
-                >
-                  上一步
-                </button>
-                <button
-                  type="button"
-                  className="course-primary"
-                  disabled={!canNext}
-                  title={
-                    canNext
-                      ? undefined
-                      : stepCheck
-                        ? "这一步还没到位，先按上面的偏差调好"
-                        : "先检查这一步，到位后才能进下一步"
-                  }
-                  onClick={() => keep(goToStep(progress, stepIds, nextIndex))}
-                >
-                  {nextIndex >= steps.length ? "这是最后一步" : "下一步"}
-                </button>
-              </div>
-              {allStepsPassed && <p className="course-note">每一步都到位了，可以检查整组。</p>}
-              {step.done && stepCheck?.passed && <p>{step.done}</p>}
-            </div>
+          {/* 步次指示：只放序号与进度，当前步骤的完整标题在下面单独一行，永不截断。 */}
+          <div className="practice-step-pager">
+            <button
+              type="button"
+              className="practice-step-arrow"
+              aria-label={
+                stepIndex === 0 ? "已经是第一步" : `上一步：${steps[stepIndex - 1]?.title ?? ""}`
+              }
+              disabled={stepIndex === 0}
+              onClick={() => keep(goToStep(progress, stepIds, stepIndex - 1))}
+            >
+              ‹
+            </button>
+            <ol className="practice-step-dots" aria-label="步次">
+              {steps.map((item, index) => {
+                const done = progress.checks[item.id]?.passed === true;
+                const open = stepUnlocked(progress, stepIds, index);
+                const current = index === stepIndex;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="practice-step-dot"
+                      aria-current={current ? "step" : undefined}
+                      aria-label={`第 ${index + 1} 步，${item.title}，${
+                        done ? "已完成" : current ? "当前" : open ? "可回看" : "待解锁"
+                      }`}
+                      title={item.title}
+                      data-state={done ? "done" : current ? "current" : open ? "open" : "locked"}
+                      disabled={!open}
+                      onClick={() => keep(goToStep(progress, stepIds, index))}
+                    >
+                      <span className="practice-step-mark" aria-hidden="true">
+                        {done ? "✓" : index + 1}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            <span className="practice-step-count">
+              第 {stepIndex + 1} / {steps.length} 步
+            </span>
+            <details className="practice-step-all">
+              <summary aria-label="展开全部步骤标题">全部步骤</summary>
+              <ol>
+                {steps.map((item, index) => (
+                  <li key={item.id} data-current={index === stepIndex ? "true" : undefined}>
+                    {index + 1}. {item.title}
+                  </li>
+                ))}
+              </ol>
+            </details>
+            <button
+              type="button"
+              className="practice-step-arrow"
+              aria-label={
+                canNext ? `下一步：${steps[nextIndex]?.title ?? ""}` : "这一步到位后才能进下一步"
+              }
+              title={
+                canNext
+                  ? undefined
+                  : stepCheck
+                    ? "这一步还没到位，先按偏差调好"
+                    : "先检查这一步，到位后才能进下一步"
+              }
+              disabled={!canNext}
+              onClick={() => keep(goToStep(progress, stepIds, nextIndex))}
+            >
+              ›
+            </button>
           </div>
+
+          <div className="practice-step-card">
+            <h2>{step.title}</h2>
+            {step.goal && <p className="practice-step-goal">{step.goal}</p>}
+            {(step.skills ?? []).length > 0 && (
+              <ul className="practice-tools">
+                {(step.skills ?? []).map((id) => {
+                  const skill = findSkill(id);
+                  return skill ? (
+                    // 菜单路径悬停可见：左栏按固定画布收紧，一步一步的快捷键必须留在画布内。
+                    <li key={id} title={skill.menu}>
+                      <div className="practice-tool-head">
+                        <strong>{skill.name}</strong>
+                        <kbd className="practice-tool-keys">{skill.keys}</kbd>
+                      </div>
+                      {skill.menu && <span className="practice-tool-menu">{skill.menu}</span>}
+                    </li>
+                  ) : null;
+                })}
+              </ul>
+            )}
+            {step.summary && (
+              <div className="visual-judge-box">
+                <p className="visual-judge-title">直接点选你用来概括的主要基本体</p>
+                <div className="visual-chip-row">
+                  {["方体概括主体", "球体概括鼓肚", "圆柱概括瓶身/杆件", "圆锥概括收口"].map(
+                    (chip) => {
+                      const selected = summaryText.includes(chip);
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          className="visual-chip"
+                          data-selected={selected ? "true" : undefined}
+                          onClick={() => {
+                            const parts = summaryText
+                              .split("、")
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            const next = selected
+                              ? parts.filter((s) => s !== chip)
+                              : [...parts, chip];
+                            const joined = next.join("、");
+                            setSummaryText(joined);
+                            writeSummary(level.id, joined);
+                          }}
+                        >
+                          {chip}
+                        </button>
+                      );
+                    },
+                  )}
+                </div>
+                <details className="optional-note-details">
+                  <summary>随手记一句笔记（选填，不填也不影响过关）</summary>
+                  <textarea
+                    maxLength={200}
+                    value={summaryText}
+                    onChange={(event) => {
+                      setSummaryText(event.currentTarget.value);
+                      writeSummary(level.id, event.currentTarget.value);
+                    }}
+                    placeholder="可随时补充你省略了哪些细节……"
+                  />
+                </details>
+              </div>
+            )}
+            {step.hint && <p className="course-note practice-step-hint">{step.hint}</p>}
+            {step.pendingNote && <p className="course-note">{step.pendingNote}</p>}
+            {ghostCapable && (
+              <label className="practice-ghost">
+                <input
+                  type="checkbox"
+                  checked={ghost}
+                  onChange={(event) => {
+                    setGhost(event.currentTarget.checked);
+                    writeGhost(level.id, event.currentTarget.checked);
+                  }}
+                />
+                显示目标轮廓
+              </label>
+            )}
+            {showTargetList && (
+              <ul className="practice-targets">
+                {targetObjects.map((item) => (
+                  <li key={item.role}>
+                    <strong>{item.label ?? item.role}</strong>
+                    {item.location ? ` · 位置 ${item.location.join(", ")}` : ""}
+                    {item.dimensions ? ` · 尺寸 ${item.dimensions.join(", ")}` : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="practice-step-actions">
+            <button
+              type="button"
+              className="course-primary"
+              disabled={!ready || busy || !intentsReady}
+              title={!ready ? "先到准备工具页把 Blender 连上，再查这一步。" : undefined}
+              onClick={() => void checkStep()}
+            >
+              检查这一步
+            </button>
+            {stepCheck && (
+              <p className="practice-step-status" role="status" data-passed={stepCheck.passed}>
+                {stepStatusText(stepCheck)}
+                {onShowReceipt && (
+                  <>
+                    {" "}
+                    <a
+                      href="#receipt"
+                      onClick={(event) => {
+                        event.preventDefault();
+                        onShowReceipt();
+                      }}
+                    >
+                      看实机回图
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+            {!stepCheck && (
+              <p className="practice-step-status">
+                {ready
+                  ? "在右侧视窗做完这一步，再点检查。"
+                  : "还没连上 Blender，先在右侧打开练习。"}
+              </p>
+            )}
+          </div>
+          {wholePassed && (
+            <p className="course-note">每一步都到位了，整关作业已归档，可以进入下一关。</p>
+          )}
+          {step.done && stepCheck?.passed && <p className="course-note">{step.done}</p>}
         </div>
       )}
 
@@ -631,16 +650,14 @@ export function PracticeGuide({
         </section>
       )}
 
-      {level.scoring?.terms?.length ? (
+      {/* 有关卡的步骤卡时，整关核对就在「检查这一步」里做，不再另放一个整关检查按钮。 */}
+      {steps.length === 0 && level.scoring?.terms?.length ? (
         <section aria-label="检查">
           <button
             type="button"
             className="course-primary"
             disabled={
-              !ready ||
-              busy ||
-              !intentsReady ||
-              (Boolean(level.setup) && !legacySetupPassed && steps.length === 0)
+              !ready || busy || !intentsReady || (Boolean(level.setup) && !legacySetupPassed)
             }
             onClick={() => void check("score")}
           >

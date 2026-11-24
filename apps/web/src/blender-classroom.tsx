@@ -853,6 +853,8 @@ export function LiveShadowLevel({
   const [shadowTold, setShadowTold] = useState(() => shadowResultRevealed());
   const [homework, setHomework] = useState<HomeworkEntry[]>([]);
   const [homeworkNote, setHomeworkNote] = useState("");
+  /** 左栏两页翻：操作指引 / 这次检查。固定画布装不下两段，就按页翻，不内滚。 */
+  const [panel, setPanel] = useState<"guide" | "check">("guide");
   const homeworkIds = useRef(new Map<string, string>());
   const coverage = grade?.terms.find(({ id }) => id === "cover");
   const tip = grade?.terms.find(({ id }) => id === "tip-band");
@@ -947,6 +949,8 @@ export function LiveShadowLevel({
       }
       const next = gradeShadow(attempt.initialSnapshot, result?.snapshot);
       setGrade(next);
+      // 检查完把左栏翻到「这次检查」：分数、覆盖与作业图都在那一页，不用自己找。
+      setPanel("check");
       // 判分项即知识证据：同一次检查（attempt + command）重复保存不增加记录。
       recordScoreEvidence({
         lessonId: shadowLessonId,
@@ -1037,276 +1041,304 @@ export function LiveShadowLevel({
           <div className="practice-progress-track" aria-hidden="true">
             <div
               className="practice-progress-fill"
-              style={{ width: `${score !== undefined ? Math.max(15, score) : connected ? 35 : 10}%` }}
+              style={{
+                width: `${score !== undefined ? Math.max(15, score) : connected ? 35 : 10}%`,
+              }}
             />
           </div>
-          <div className="slide-shadow-instructions">
-            <fieldset className="game-live-prediction">
-              <legend>先预测：主光往画面深处移，立方体的影子会往哪边伸？</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="shadow-direction"
-                  checked={prediction === "front"}
-                  disabled={prediction !== undefined}
-                  onChange={() => setPrediction(saveShadowPrediction("front"))}
-                />
-                往画面前方
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="shadow-direction"
-                  checked={prediction === "back"}
-                  disabled={prediction !== undefined}
-                  onChange={() => setPrediction(saveShadowPrediction("back"))}
-                />
-                往画面深处
-              </label>
-            </fieldset>
-            {prediction && (grade?.passed || shadowTold) && (
-              <p className="game-annotation" role="status">
-                {shadowPredictionSentence(prediction)}
-              </p>
-            )}
-            <ol className="game-live-steps">
-              <li>打开个人练习，定位主光。</li>
-              <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
-              <li>确认移动后，回此页检查影子落点。</li>
-            </ol>
-            <p className="game-live-note">
-              这一关要动的动作：
-              <strong>G</strong> 移动 → <strong>Y</strong> 限定在前后方向 → <strong>Enter</strong>{" "}
-              确认；改错了按 <strong>Esc</strong> 取消，或用 <strong>Ctrl + Z</strong> 撤销。
-            </p>{" "}
-            <div className="game-support tool-hint">
-              <p className="tool-hint-title">怎么操作：沿 Y 轴移动主光</p>
-              <div className="tool-hint-body">
-                <p>
-                  左侧工具栏选「移动（Move）」，拖动绿色箭头。看不到箭头时按 N 打开侧栏，改「项目 →
-                  变换 → 位置 Y」。熟悉后可按 G、Y，再按 Enter 确认。
+          <div className="shadow-page-flip" role="tablist" aria-label="左栏翻页">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === "guide"}
+              onClick={() => setPanel("guide")}
+            >
+              操作指引
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === "check"}
+              onClick={() => setPanel("check")}
+            >
+              这次检查{score === undefined ? "" : ` · 命中度 ${score}%`}
+            </button>
+          </div>
+          {panel === "guide" && (
+            <div className="slide-shadow-instructions">
+              <fieldset className="game-live-prediction">
+                <legend>先预测：主光往画面深处移，立方体的影子会往哪边伸？</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="shadow-direction"
+                    checked={prediction === "front"}
+                    disabled={prediction !== undefined}
+                    onChange={() => setPrediction(saveShadowPrediction("front"))}
+                  />
+                  往画面前方
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="shadow-direction"
+                    checked={prediction === "back"}
+                    disabled={prediction !== undefined}
+                    onChange={() => setPrediction(saveShadowPrediction("back"))}
+                  />
+                  往画面深处
+                </label>
+              </fieldset>
+              {prediction && (grade?.passed || shadowTold) && (
+                <p className="game-annotation" role="status">
+                  {shadowPredictionSentence(prediction)}
                 </p>
-                <dl>
-                  <div>
-                    <dt>快捷键</dt>
-                    <dd>G → Y → Enter（Esc 取消）</dd>
-                  </div>
-                  <div>
-                    <dt>菜单路径</dt>
-                    <dd>物体 → 变换 → 移动</dd>
-                  </div>
-                </dl>
+              )}
+              <ol className="game-live-steps">
+                <li>打开个人练习，定位主光。</li>
+                <li>在 Blender 用「移动」工具沿绿色 Y 轴拖动主光，观察立方体的影子往哪边伸。</li>
+                <li>确认移动后，回此页检查影子落点。</li>
+              </ol>
+              <p className="game-live-note">
+                这一关要动的动作：
+                <strong>G</strong> 移动 → <strong>Y</strong> 限定在前后方向 → <strong>Enter</strong>{" "}
+                确认；改错了按 <strong>Esc</strong> 取消，或用 <strong>Ctrl + Z</strong> 撤销。
+              </p>{" "}
+              <div className="game-support tool-hint">
+                <p className="tool-hint-title">怎么操作：沿 Y 轴移动主光</p>
+                <div className="tool-hint-body">
+                  <p>
+                    左侧工具栏选「移动（Move）」，拖动绿色箭头。看不到箭头时按 N 打开侧栏，改「项目
+                    → 变换 → 位置 Y」。熟悉后可按 G、Y，再按 Enter 确认。
+                  </p>
+                  <dl>
+                    <div>
+                      <dt>快捷键</dt>
+                      <dd>G → Y → Enter（Esc 取消）</dd>
+                    </div>
+                    <div>
+                      <dt>菜单路径</dt>
+                      <dd>物体 → 变换 → 移动</dd>
+                    </div>
+                  </dl>
+                </div>
               </div>
-            </div>
-            <div className="game-actions">
-              <button
-                type="button"
-                className="game-primary"
-                disabled={pending}
-                onClick={() => void open()}
+              <div className="game-actions">
+                <button
+                  type="button"
+                  className="game-primary"
+                  disabled={pending}
+                  onClick={() => void open()}
+                >
+                  {submissionId ? "查看已保存练习" : connected ? "重新连接练习" : "打开练习"}
+                </button>
+                <button
+                  type="button"
+                  className="game-secondary"
+                  disabled={pending || !connected || Boolean(submissionId)}
+                  onClick={() => void act("select_key_light")}
+                >
+                  定位主光
+                </button>
+                <button
+                  type="button"
+                  className="game-secondary"
+                  disabled={pending || !connected || Boolean(submissionId)}
+                  onClick={() => void act("read_scene")}
+                >
+                  检查影子
+                </button>
+                <button
+                  type="button"
+                  className="game-text-button"
+                  aria-expanded={hint}
+                  onClick={() => setHint(!hint)}
+                >
+                  {hint ? "合上提示" : "翻看提示"}
+                </button>
+                <a href="#prepare">准备工具</a>
+              </div>
+              {submissionId && (
+                <button
+                  className="game-secondary"
+                  disabled={pending}
+                  onClick={() => void open(true)}
+                >
+                  再练一次
+                </button>
+              )}
+              {(pending || notice) && (
+                <p className="game-annotation" role="status">
+                  {pending ? "正在与 Blender 通信…" : notice}
+                </p>
+              )}
+              {error && (
+                <p className="game-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <aside
+                className="game-hints game-annotation"
+                aria-label="提示卡"
+                aria-hidden={!hint}
+                data-open={hint || undefined}
               >
-                {submissionId ? "查看已保存练习" : connected ? "重新连接练习" : "打开练习"}
-              </button>
-              <button
-                type="button"
-                className="game-secondary"
-                disabled={pending || !connected || Boolean(submissionId)}
-                onClick={() => void act("select_key_light")}
-              >
-                定位主光
-              </button>
-              <button
-                type="button"
-                className="game-secondary"
-                disabled={pending || !connected || Boolean(submissionId)}
-                onClick={() => void act("read_scene")}
-              >
-                检查影子
-              </button>
-              <button
-                type="button"
-                className="game-text-button"
-                aria-expanded={hint}
-                onClick={() => setHint(!hint)}
-              >
-                {hint ? "合上提示" : "翻看提示"}
-              </button>
-              <a href="#prepare">准备工具</a>
-            </div>
-            {submissionId && (
-              <button className="game-secondary" disabled={pending} onClick={() => void open(true)}>
-                再练一次
-              </button>
-            )}
-            {(pending || notice) && (
-              <p className="game-annotation" role="status">
-                {pending ? "正在与 Blender 通信…" : notice}
-              </p>
-            )}
-            {error && (
-              <p className="game-error" role="alert">
-                {error}
-              </p>
-            )}
-            <aside
-              className="game-hints game-annotation"
-              aria-label="提示卡"
-              aria-hidden={!hint}
-              data-open={hint || undefined}
-            >
-              {level.hints.map(({ text }) => (
-                <p key={text}>{text}</p>
-              ))}
-            </aside>
-          </div>
-          <div className="game-tracker" aria-labelledby="game-tracker-title">
-            <h2 id="game-tracker-title">这次检查</h2>
-          <div className="game-score" aria-live="polite">
-            <span>命中度</span>
-            <strong>{score === undefined ? "—" : `${score}%`}</strong>
-          </div>
-          {score !== undefined && (
-            <div
-              className="game-hatch-meter"
-              role="progressbar"
-              aria-label="命中度"
-              aria-valuenow={score}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              <span style={{ width: `${score}%` }} />
+                {level.hints.map(({ text }) => (
+                  <p key={text}>{text}</p>
+                ))}
+              </aside>
             </div>
           )}
-          {coverage && tip && (
-            <dl className="game-run-stats">
-              <div>
-                <dt>红格覆盖</dt>
-                <dd>{Math.round(coverage.value * 100)}%</dd>
+          {panel === "check" && (
+            <div className="game-tracker" aria-labelledby="game-tracker-title">
+              <h2 id="game-tracker-title">这次检查</h2>
+              <div className="game-score" aria-live="polite">
+                <span>命中度</span>
+                <strong>{score === undefined ? "—" : `${score}%`}</strong>
               </div>
-              <div>
-                <dt>立方体影尖</dt>
-                <dd>
-                  {coverage.value < 0.05
-                    ? "影子尚未进格"
-                    : yellowLine !== undefined && tip.value < yellowLine
-                      ? "已越过黄线"
-                      : "在黄线内"}
-                </dd>
-              </div>
-            </dl>
-          )}
-          {grade && <p>{feedbackFor(level, grade.score)}</p>}
-          {grade?.passed && (
-            <section className="game-reward game-sheet" aria-labelledby="game-reward-title">
-              <h3 id="game-reward-title">过关</h3>
-              <Stamp count={grade.stars} />
-              <figure>
-                <img src={`${assets}/${level.reveal.image}`} alt={level.reveal.work} />
-                <figcaption>{level.reveal.work}</figcaption>
-              </figure>
-              <p className="game-annotation">{level.reveal.caption}</p>
-              {!submissionId && (
-                <div className="visual-judge-box">
-                  <p className="visual-judge-title">点选你的观察结论即可保存练习（无需打字）</p>
-                  <div className="visual-chip-row">
-                    {[
-                      "主光往画面深处移，影子朝背离光源的前方伸出",
-                      "投影落在红格里，影尖停在黄线前",
-                      "物体不动，只移动主光就改变了投影方向和长短",
-                    ].map((choice) => (
-                      <button
-                        key={choice}
-                        type="button"
-                        className="visual-chip"
-                        data-selected={explanation === choice || undefined}
-                        onClick={() => setExplanation(choice)}
-                      >
-                        {choice}
-                      </button>
-                    ))}
-                  </div>
-                  <details className="optional-note-details">
-                    <summary>补充一句个人笔记（选填）</summary>
-                    <input
-                      id="light-reflection"
-                      value={explanation}
-                      maxLength={240}
-                      placeholder="选填：写下你的观察"
-                      onChange={(event) => setExplanation(event.currentTarget.value)}
-                    />
-                  </details>
-                  <button
-                    type="button"
-                    className="game-primary"
-                    disabled={pending}
-                    onClick={() => {
-                      if (!explanation.trim()) {
-                        setExplanation("主光往画面深处移，影子朝背离光源的前方伸出");
-                      }
-                      void save();
-                    }}
-                  >
-                    保存练习
-                  </button>
+              {score !== undefined && (
+                <div
+                  className="game-hatch-meter"
+                  role="progressbar"
+                  aria-label="命中度"
+                  aria-valuenow={score}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <span style={{ width: `${score}%` }} />
                 </div>
               )}
-            </section>
-          )}
-          {homeworkNote && (
-            <p className="game-annotation" role="status">
-              {homeworkNote}
-            </p>
-          )}
-          <section className="game-homework" aria-labelledby="game-homework-title">
-            <h3 id="game-homework-title">我的作业</h3>
-            {homework.length === 0 ? (
-              <p className="game-annotation">
-                检查并得到分数后，这里会留下这一次的画面与成绩；刷新、断网、重开都能查。
-              </p>
-            ) : (
-              <ol>
-                {homework.map((entry) => {
-                  const state = imageStateOf(entry);
-                  const src = imageUrlOf(entry);
-                  return (
-                    <li key={entry.homeworkId}>
-                      {src ? (
-                        <a
-                          href={src}
-                          target="_blank"
-                          rel="noopener"
-                          aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
-                        >
-                          <LocalImage
-                            src={src}
-                            alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
-                          />
-                          {state === "preview" && (
-                            <span className="game-homework-badge">预览图</span>
+              {coverage && tip && (
+                <dl className="game-run-stats">
+                  <div>
+                    <dt>红格覆盖</dt>
+                    <dd>{Math.round(coverage.value * 100)}%</dd>
+                  </div>
+                  <div>
+                    <dt>立方体影尖</dt>
+                    <dd>
+                      {coverage.value < 0.05
+                        ? "影子尚未进格"
+                        : yellowLine !== undefined && tip.value < yellowLine
+                          ? "已越过黄线"
+                          : "在黄线内"}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {grade && <p>{feedbackFor(level, grade.score)}</p>}
+              {grade?.passed && (
+                <section className="game-reward game-sheet" aria-labelledby="game-reward-title">
+                  <h3 id="game-reward-title">过关</h3>
+                  <Stamp count={grade.stars} />
+                  <figure>
+                    <img src={`${assets}/${level.reveal.image}`} alt={level.reveal.work} />
+                    <figcaption>{level.reveal.work}</figcaption>
+                  </figure>
+                  <p className="game-annotation">{level.reveal.caption}</p>
+                  {!submissionId && (
+                    <div className="visual-judge-box">
+                      <p className="visual-judge-title">点选你的观察结论即可保存练习（无需打字）</p>
+                      <div className="visual-chip-row">
+                        {[
+                          "主光往画面深处移，影子朝背离光源的前方伸出",
+                          "投影落在红格里，影尖停在黄线前",
+                          "物体不动，只移动主光就改变了投影方向和长短",
+                        ].map((choice) => (
+                          <button
+                            key={choice}
+                            type="button"
+                            className="visual-chip"
+                            data-selected={explanation === choice || undefined}
+                            onClick={() => setExplanation(choice)}
+                          >
+                            {choice}
+                          </button>
+                        ))}
+                      </div>
+                      <details className="optional-note-details">
+                        <summary>补充一句个人笔记（选填）</summary>
+                        <input
+                          id="light-reflection"
+                          value={explanation}
+                          maxLength={240}
+                          placeholder="选填：写下你的观察"
+                          onChange={(event) => setExplanation(event.currentTarget.value)}
+                        />
+                      </details>
+                      <button
+                        type="button"
+                        className="game-primary"
+                        disabled={pending}
+                        onClick={() => {
+                          if (!explanation.trim()) {
+                            setExplanation("主光往画面深处移，影子朝背离光源的前方伸出");
+                          }
+                          void save();
+                        }}
+                      >
+                        保存练习
+                      </button>
+                    </div>
+                  )}
+                </section>
+              )}
+              {homeworkNote && (
+                <p className="game-annotation" role="status">
+                  {homeworkNote}
+                </p>
+              )}
+              <section className="game-homework" aria-labelledby="game-homework-title">
+                <h3 id="game-homework-title">我的作业</h3>
+                {homework.length === 0 ? (
+                  <p className="game-annotation">
+                    检查并得到分数后，这里会留下这一次的画面与成绩；刷新、断网、重开都能查。
+                  </p>
+                ) : (
+                  <ol>
+                    {homework.map((entry) => {
+                      const state = imageStateOf(entry);
+                      const src = imageUrlOf(entry);
+                      return (
+                        <li key={entry.homeworkId}>
+                          {src ? (
+                            <a
+                              href={src}
+                              target="_blank"
+                              rel="noopener"
+                              aria-label={`打开 ${new Date(entry.savedAt).toLocaleString("zh-CN")} 的作业大图`}
+                            >
+                              <LocalImage
+                                src={src}
+                                alt={`作业画面 · 命中度 ${Math.round(entry.score * 100)}%`}
+                              />
+                              {state === "preview" && (
+                                <span className="game-homework-badge">预览图</span>
+                              )}
+                            </a>
+                          ) : (
+                            <div className="game-homework-missing">
+                              <span>{imageLabel(state)}</span>
+                              <p>{imageDetail(state)}</p>
+                            </div>
                           )}
-                        </a>
-                      ) : (
-                        <div className="game-homework-missing">
-                          <span>{imageLabel(state)}</span>
-                          <p>{imageDetail(state)}</p>
-                        </div>
-                      )}
-                      <p>
-                        <strong>
-                          {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
-                        </strong>
-                        {entry.stars > 0 && <span> · {entry.stars} 星</span>}
-                      </p>
-                      <time dateTime={entry.savedAt}>
-                        {new Date(entry.savedAt).toLocaleString("zh-CN")}
-                      </time>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </section>
-          </div>
+                          <p>
+                            <strong>
+                              {entry.passed ? "通过" : "未通过"} · {Math.round(entry.score * 100)}%
+                            </strong>
+                            {entry.stars > 0 && <span> · {entry.stars} 星</span>}
+                          </p>
+                          <time dateTime={entry.savedAt}>
+                            {new Date(entry.savedAt).toLocaleString("zh-CN")}
+                          </time>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+            </div>
+          )}
         </div>
         <BlenderViewportStage
           lessonTitle={`光影 · ${level.title}`}

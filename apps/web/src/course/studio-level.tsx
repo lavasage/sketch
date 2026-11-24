@@ -6,8 +6,16 @@ import {
   requestLocal,
   submitOutcome,
   type HomeworkEntry,
+  type ViewportStatus,
 } from "../blender-classroom-live";
-import { anyRendering, imageStateOf, imageUrlOf, savedNote } from "../homework-image";
+import {
+  anyRendering,
+  imageDetail,
+  imageLabel,
+  originalShotOf,
+  savedNote,
+  shotSourceLabel,
+} from "../homework-image";
 import { useRenderWatch } from "../render-watch";
 import {
   blockingDiagnosis,
@@ -25,7 +33,7 @@ import {
   type FrameSnapshot,
 } from "../frame-scoring";
 import { findSkill, imageForCourseImage, type Unit } from "./course-data";
-import { BlenderViewportStage, type StageTab } from "./blender-viewport";
+import { BlenderViewportStage, viewportStatusLine, type StageTab } from "./blender-viewport";
 import { LocalImage } from "./local-image";
 import { recognizeSelection } from "../exercises/scene-names";
 import { PracticeGuide, type StepCheckInput } from "./practice-guide";
@@ -38,7 +46,7 @@ import {
   type ScoreReport,
 } from "./practice-score";
 import { recordScoreEvidence } from "./knowledge";
-import { rememberStepHomework, stepHomeworkTitles } from "./step-progress";
+import { rememberStepHomework } from "./step-progress";
 import { ToolHintList } from "./tool-tray";
 
 /**
@@ -199,9 +207,9 @@ export function StudioLevel({
   const [byLevel, setByLevel] = useState<Record<string, LevelState>>({});
   const [attempts, setAttempts] = useState<Record<string, LessonAttempt>>({});
   const [pending, setPending] = useState<"opening" | "capturing" | undefined>();
-  const [hintIndex, setHintIndex] = useState(0);
   const [structureNote, setStructureNote] = useState("");
-  const [stageTab, setStageTab] = useState<StageTab>("live");
+  // 独立窗口主架构：右侧默认停在「示范与回图」，学生自己的画面优先。
+  const [stageTab, setStageTab] = useState<StageTab>("media");
   const [identifyFeedback, setIdentifyFeedback] = useState("");
   const [pickedPhoto, setPickedPhoto] = useState<number>();
   const [pickedFront, setPickedFront] = useState<string>();
@@ -210,6 +218,24 @@ export function StudioLevel({
   /** P0-38：/status 的连接增量（commands／target／legacy／conflict），用来在发指令前诊断。 */
   const [connection, setConnection] = useState<ConnectionStatus>();
   const [block, setBlock] = useState<Diagnosis>();
+  /** 右栏「我的画面」用：这一次检查的实机原图与偏差，刷新后仍在作业条里。 */
+  const [receipt, setReceipt] = useState<{
+    stepId: string;
+    passed: boolean;
+    levelPassed: boolean;
+    commandId: string;
+    gaps: string[];
+    pending: string[];
+  }>();
+  /** 右栏面板：对照示范 / 我的画面。 */
+  const [mediaPanel, setMediaPanel] = useState<"demo" | "mine">("demo");
+  /** 视窗回执：左栏状态句与右栏顶栏读同一份。 */
+  const [viewReport, setViewReport] = useState<{
+    status?: ViewportStatus | undefined;
+    detached: boolean;
+    docked: boolean;
+  }>({ detached: false, docked: false });
+  const [shotRetry, setShotRetry] = useState<Record<string, number>>({});
   const quickCheck = useRef<() => void>(() => undefined);
   const judgeKey = "sketch.judge.studio-01-walk-around";
 
@@ -277,8 +303,10 @@ export function StudioLevel({
   }
 
   useEffect(() => {
-    setHintIndex(0);
     setBlock(undefined);
+    setReceipt(undefined);
+    // 右栏默认停在「我的画面」：这一课的主线是学生的实机画面，没有记录时才退回示范。
+    setMediaPanel((state.homework ?? []).length > 0 ? "mine" : "demo");
     if (!level) return;
     onLessonChange?.(level.id);
     let active = true;
@@ -414,10 +442,11 @@ export function StudioLevel({
         captures: savedCaptures(created.views),
         grade: undefined,
         snapshot: initialSnapshot ?? undefined,
+        // 不写「已嵌入」这类断语：贴没贴上只认视窗回执，左栏按回执显示真实状态。
         notice:
           level.courseUnit === "studio"
-            ? "练习已嵌入右侧视窗。先点选台上静物认一认，再绕静物拍下 3 个观察角度。"
-            : "练习已嵌入右侧视窗。直接按左侧步骤在右侧 Blender 中操作，完成后点检查。",
+            ? "练习已打开。先点选台上静物认一认，再绕静物拍下 3 个观察角度。"
+            : "练习已打开。按左侧步骤在右侧 Blender 中操作，每一步做完再点检查。",
       });
       setStageTab("live");
     } catch (cause) {
@@ -623,7 +652,7 @@ export function StudioLevel({
     saved ??= homework.find(
       (entry) => entry.commandId === commandId && entry.attemptId === attemptId,
     );
-    const homeworkNote = !saved ? failure : savedNote(imageStateOf(saved));
+    const homeworkNote = !saved ? failure : savedNote(originalShotOf(saved).state);
     patch({ homeworkNote, homework });
   }
 
@@ -633,6 +662,15 @@ export function StudioLevel({
    */
   async function saveStepHomework(input: StepCheckInput) {
     if (!level || !attempt) return;
+    // 这一步的回执：左栏只用一句话，右栏「我的画面」给原图、完整偏差与重试。
+    setReceipt({
+      stepId: input.stepId,
+      passed: input.passed,
+      levelPassed: input.levelPassed === true,
+      commandId: input.commandId,
+      gaps: input.gaps,
+      pending: input.pending ?? [],
+    });
     const terms = input.terms ?? [];
     if (terms.length > 0) {
       recordScoreEvidence({
@@ -653,7 +691,7 @@ export function StudioLevel({
         passed: input.passed && input.levelPassed === true,
         // 摆静物最后一步整关通过时不带步骤号，下一单元才能承接这份作品。
         // 其余单步仍标 stepId，连接器不会拿它当来源。
-        ...((() => {
+        ...(() => {
           const steps = (level.steps ?? []) as Array<{ id: string; imageCheck?: boolean }>;
           const lastId = steps.filter((item) => !item.imageCheck).at(-1)?.id;
           const whole =
@@ -662,7 +700,7 @@ export function StudioLevel({
             input.passed &&
             input.stepId === lastId;
           return whole ? {} : { stepId: input.stepId };
-        })()),
+        })(),
         ...(terms.length > 0 ? { terms } : {}),
       });
       // 契约里没有步骤字段：本机记一份回执→步骤标题，给「我的作业」补一句说明。
@@ -754,8 +792,6 @@ export function StudioLevel({
   /** §9 起开练也要求先选定窗口；掉线时不排队、不拉新进程。 */
   const openGate = blockingDiagnosis(connection, "open_exercise");
   const issue = block ?? gate;
-  /** 步骤检查归档的作业在本机有「回执 → 步骤」说明；没有的（整组检查）不显示。 */
-  const stepTitles = stepHomeworkTitles(level.id);
   const reward =
     (unit.id === "studio" || unit.id === "composition") &&
     (state.grade?.passed || state.homework?.some((item) => item.passed && !item.stepId))
@@ -806,132 +842,316 @@ export function StudioLevel({
         : "composition-fit.jpg",
   );
 
+  const shots = (state.homework ?? []).slice(0, 3);
+  /** 本步回执：优先用作业里带回来的实机原图地址（`frameUrl`），没归档到才回退到帧接口。 */
+  const receiptEntry = receipt
+    ? (state.homework ?? []).find((entry) => entry.commandId === receipt.commandId)
+    : undefined;
+  const receiptFallbackUrl =
+    receipt && attempt?.attemptId
+      ? `${localConnectorBase()}/attempts/${encodeURIComponent(attempt.attemptId)}/frames/${encodeURIComponent(receipt.commandId)}.png`
+      : undefined;
+  const receiptShot = receipt
+    ? receiptEntry
+      ? originalShotOf(receiptEntry)
+      : receiptFallbackUrl
+        ? { state: "ready" as const, url: receiptFallbackUrl }
+        : { state: "missing" as const, reason: "还没打开练习，取不到实机画面。" }
+    : undefined;
+  const receiptStepTitle =
+    (level.steps as Array<{ id: string; title: string }> | undefined)?.find(
+      (item) => item.id === receipt?.stepId,
+    )?.title ?? "这一步";
+  const viewLine = viewportStatusLine({
+    connected: attemptReady && gate === undefined,
+    detached: viewReport.detached,
+    fullscreen: false,
+    status: viewReport.status,
+  });
+
   const mediaContent = (
-    <div className="studio-media-stage">
-      {walkAround && state.captures.length > 0 ? (
-        <div className="visual-judge-box">
-          <p className="visual-judge-title">
-            对着刚拍的 {state.captures.length} 张图直接判断（点选即可，无需手抄）
-          </p>
-          <div className="studio-photo-strip">
-            {state.captures.map((cap, idx) => (
-              <button
-                key={cap.commandId}
-                type="button"
-                className="studio-photo-card"
-                data-selected={pickedPhoto === idx || undefined}
-                onClick={() => setPickedPhoto(idx)}
-              >
-                {attempt?.attemptId ? (
-                  <LocalImage
-                    src={`${localConnectorBase()}/attempts/${encodeURIComponent(attempt.attemptId)}/frames/${encodeURIComponent(cap.commandId)}.png`}
-                    alt={`第 ${idx + 1} 张观察画面`}
-                  />
-                ) : (
-                  <span>画面地址还没到</span>
-                )}
-                <span>
-                  第 {idx + 1} 张{pickedPhoto === idx ? " · 我选最清楚" : ""}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="visual-chip-row" role="group" aria-label="哪个形体在前面">
-            {["立方体在前", "球体在前", "圆柱在前", "并排无遮挡"].map((item) => (
-              <button
-                key={item}
-                type="button"
-                className="visual-chip"
-                data-selected={pickedFront === item || undefined}
-                onClick={() => setPickedFront(item)}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-          <div className="visual-chip-row" role="group" aria-label="观察依据">
-            {["前面形体的完整轮廓截断了后面的边线", "换了视角后被挡住的轮廓露出来了", "阴影和底面位置分出了前后"].map(
-              (cue) => (
-                <button
-                  key={cue}
-                  type="button"
-                  className="visual-chip"
-                  data-selected={pickedCue === cue || undefined}
-                  onClick={() => setPickedCue(cue)}
-                >
-                  {cue}
-                </button>
-              ),
-            )}
-          </div>
-          {pickedPhoto !== undefined && pickedFront && pickedCue && (
-            <p className="course-note" role="status">
-              已记下你的观察判断：第 {pickedPhoto + 1} 张最清楚 · {pickedFront} · {pickedCue}。
-            </p>
+    <div className="studio-media-panel">
+      <div className="studio-media-tabs" role="tablist" aria-label="右栏内容">
+        <button
+          type="button"
+          role="tab"
+          className="studio-media-tab"
+          aria-selected={mediaPanel === "demo"}
+          onClick={() => setMediaPanel("demo")}
+        >
+          对照示范
+        </button>
+        <button
+          type="button"
+          role="tab"
+          className="studio-media-tab"
+          aria-selected={mediaPanel === "mine"}
+          onClick={() => setMediaPanel("mine")}
+        >
+          我的画面{state.homework?.length ? `（${state.homework.length}）` : ""}
+        </button>
+        <span className="studio-media-count">课程图只作对照，评分只看你的实机画面</span>
+      </div>
+
+      {mediaPanel === "demo" ? (
+        <div className="studio-media-body">
+          {walkAround && state.captures.length > 0 ? (
+            <div className="studio-media-figure">
+              <div className="studio-photo-strip">
+                {state.captures.map((cap, idx) => (
+                  <button
+                    key={cap.commandId}
+                    type="button"
+                    className="studio-photo-card"
+                    data-selected={pickedPhoto === idx || undefined}
+                    onClick={() => setPickedPhoto(idx)}
+                  >
+                    {attempt?.attemptId ? (
+                      <LocalImage
+                        src={`${localConnectorBase()}/attempts/${encodeURIComponent(attempt.attemptId)}/frames/${encodeURIComponent(cap.commandId)}.png`}
+                        alt={`第 ${idx + 1} 张观察画面`}
+                      />
+                    ) : (
+                      <span>画面地址还没到</span>
+                    )}
+                    <span>
+                      第 {idx + 1} 张{pickedPhoto === idx ? " · 我选最清楚" : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <figcaption>实机原图 · 你刚拍的 {state.captures.length} 个观察位置</figcaption>
+            </div>
+          ) : (
+            <figure className="studio-media-figure">
+              <img
+                src={demoImageSrc}
+                alt={
+                  unit.id === "structure"
+                    ? "体块结构与中轴示意"
+                    : walkAround
+                      ? "从斜侧面观察静物台"
+                      : "Blender 静物取景示范"
+                }
+              />
+              <figcaption>
+                {unit.id === "structure"
+                  ? "对照范例 · 体块结构与中轴示范"
+                  : walkAround
+                    ? "对照范例 · 从斜侧面观察静物台"
+                    : "对照范例 · 静物取景示范"}
+              </figcaption>
+            </figure>
           )}
-          <details className="optional-note-details">
-            <summary>记一句自己的观察笔记（选填，不填也可过关）</summary>
-            <textarea
-              value={optionalNote}
-              placeholder="想补充记录可写在这里……"
-              onChange={(event) => setOptionalNote(event.currentTarget.value)}
-            />
-          </details>
+          {walkAround && state.captures.length > 0 && (
+            <>
+              <div className="visual-chip-row" role="group" aria-label="哪个形体在前面">
+                {["立方体在前", "球体在前", "圆柱在前", "并排无遮挡"].map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className="visual-chip"
+                    data-selected={pickedFront === item || undefined}
+                    onClick={() => setPickedFront(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+              <div className="visual-chip-row" role="group" aria-label="观察依据">
+                {[
+                  "前面形体的完整轮廓截断了后面的边线",
+                  "换了视角后被挡住的轮廓露出来了",
+                  "阴影和底面位置分出了前后",
+                ].map((cue) => (
+                  <button
+                    key={cue}
+                    type="button"
+                    className="visual-chip"
+                    data-selected={pickedCue === cue || undefined}
+                    onClick={() => setPickedCue(cue)}
+                  >
+                    {cue}
+                  </button>
+                ))}
+              </div>
+              {pickedPhoto !== undefined && pickedFront && pickedCue && (
+                <p className="studio-media-notes" role="status">
+                  已记下你的观察判断：第 {pickedPhoto + 1} 张最清楚 · {pickedFront} · {pickedCue}。
+                </p>
+              )}
+            </>
+          )}
+          {hasToolSkill && <ToolHintList skills={level.skills ?? []} compact />}
+          {(level.hints ?? []).length > 0 && (
+            <ul className="studio-media-notes">
+              {(level.hints ?? []).map((hint) => (
+                <li key={hint.text}>{hint.text}</li>
+              ))}
+            </ul>
+          )}
+          {reward && (
+            <section className="studio-reward" aria-label="过关名画">
+              <h3>过关 · {reward.work}</h3>
+              <img src={`/blender-lessons/${reward.image}`} alt={reward.work} />
+              {reward.caption && <p>{reward.caption}</p>}
+            </section>
+          )}
         </div>
       ) : (
-        <figure className="studio-task-example">
-          <img
-            src={demoImageSrc}
-            alt={
-              unit.id === "structure"
-                ? "体块结构与中轴示意"
-                : walkAround
-                  ? "从斜侧面观察静物台"
-                  : "Blender 静物取景示范"
-            }
-          />
-          <figcaption>
-            {unit.id === "structure"
-              ? "体块结构与中轴示范"
-              : walkAround
-                ? "从斜侧面观察静物台示范"
-                : "静物取景示范"}
-          </figcaption>
-        </figure>
-      )}
-      {reward && (
-        <section className="studio-reward" aria-label="过关名画">
-          <h3>过关 · {reward.work}</h3>
-          <img src={`/blender-lessons/${reward.image}`} alt={reward.work} />
-          {reward.caption && <p>{reward.caption}</p>}
-        </section>
+        <div className="studio-media-body">
+          {receipt ? (
+            <div className="studio-receipt">
+              <figure className="studio-receipt-figure">
+                {receiptShot?.url ? (
+                  <LocalImage
+                    key={`${receipt.commandId}:${shotRetry[receipt.commandId] ?? 0}`}
+                    src={receiptShot.url}
+                    alt={`${receiptStepTitle} 的实机原图`}
+                  />
+                ) : (
+                  <div className="studio-receipt-empty">
+                    {receiptShot?.reason ?? "这次没有留下画面。"}
+                  </div>
+                )}
+                <figcaption>实机原图 · 按下检查那一刻的 Blender 画面</figcaption>
+              </figure>
+              <div className="studio-receipt-body">
+                <p className="studio-receipt-verdict" data-passed={receipt.passed}>
+                  {receipt.passed
+                    ? receipt.levelPassed
+                      ? "这一步到位，整关也过了。"
+                      : "这一步到位了。"
+                    : `还差 ${receipt.gaps.length} 处`}
+                </p>
+                {receipt.gaps.length > 0 && (
+                  <ul className="studio-receipt-list">
+                    {receipt.gaps.slice(0, 4).map((gap) => (
+                      <li key={gap}>{gap}</li>
+                    ))}
+                    {receipt.gaps.length > 4 && (
+                      <li>另有 {receipt.gaps.length - 4} 处，先按上面这几条调。</li>
+                    )}
+                  </ul>
+                )}
+                {receipt.pending.length > 0 && (
+                  <ul className="studio-receipt-list">
+                    {receipt.pending.slice(0, 2).map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="studio-receipt-actions">
+                  <button
+                    type="button"
+                    className="course-secondary"
+                    onClick={() =>
+                      setShotRetry((prev) => ({
+                        ...prev,
+                        [receipt.commandId]: (prev[receipt.commandId] ?? 0) + 1,
+                      }))
+                    }
+                  >
+                    重新取这张图
+                  </button>
+                  <button
+                    type="button"
+                    className="course-secondary"
+                    onClick={() => setStageTab("live")}
+                  >
+                    回到实时视窗
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="studio-media-notes">
+              还没有检查记录。做完一步点「检查这一步」，这里会显示那一刻的实机原图与偏差。
+            </p>
+          )}
+          <div className="studio-shot-strip" data-empty={shots.length === 0 ? "true" : undefined}>
+            {shots.length === 0 ? (
+              <div className="studio-shot">
+                <div className="studio-shot-empty">检查后这里出现你的实机画面</div>
+                <p className="studio-shot-meta">成绩与画面都存在本机，刷新、重开都能查。</p>
+              </div>
+            ) : (
+              shots.map((item) => {
+                const shot = originalShotOf(item);
+                const state_ = shot.state;
+                const src = shot.url;
+                return (
+                  <div className="studio-shot" key={item.homeworkId}>
+                    {src ? (
+                      <LocalImage
+                        key={`${item.homeworkId}:${shotRetry[item.homeworkId] ?? 0}`}
+                        src={src}
+                        alt={`作业实机画面 · 命中度 ${Math.round(item.score * 100)}%`}
+                      />
+                    ) : (
+                      <div className="studio-shot-empty">
+                        {imageLabel(state_) ?? "没有画面"}
+                        <br />
+                        {shot.reason ?? imageDetail(state_)}
+                      </div>
+                    )}
+                    <p className="studio-shot-meta">
+                      <strong>
+                        {item.passed ? "过关" : "未过关"} · {Math.round(item.score * 100)}%
+                      </strong>
+                      {state_ === "preview" ? " · 预览图" : ""}
+                      {shotSourceLabel(item.source) ? ` · ${shotSourceLabel(item.source)}` : ""}
+                      {item.stepId ? " · 单步" : " · 整关"}
+                    </p>
+                    {!src && (
+                      <button
+                        type="button"
+                        className="studio-shot-retry"
+                        onClick={() =>
+                          setShotRetry((prev) => ({
+                            ...prev,
+                            [item.homeworkId]: (prev[item.homeworkId] ?? 0) + 1,
+                          }))
+                        }
+                      >
+                        重新取图
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
 
   return (
-    <section
-      className="practice-unified-spread"
-      aria-labelledby="studio-level-title"
-    >
+    <section className="practice-unified-spread" aria-labelledby="studio-level-title">
       <div className="practice-guide-column">
-        <span className="practice-kicker">
-          {unit.title} · {level.title}
-        </span>
-        {levels.length > 1 && (
-          <nav className="studio-level-levels" aria-label="选择练习">
-            {levels.map((item, index) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={index === levelIndex ? "step" : undefined}
-                onClick={() => setLevelIndex(index)}
-              >
-                {index + 1}. {item.title}
-              </button>
-            ))}
-          </nav>
-        )}
+        <div className="studio-level-head">
+          <span className="practice-kicker">
+            {unit.title} · {level.title}
+          </span>
+          {levels.length > 1 && (
+            <nav className="studio-level-levels" aria-label="选择练习">
+              <span className="studio-level-levels-label">关卡</span>
+              {levels.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-current={index === levelIndex ? "step" : undefined}
+                  aria-label={`第 ${index + 1} 关：${item.title}`}
+                  title={item.title}
+                  onClick={() => setLevelIndex(index)}
+                >
+                  {index + 1}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
 
         <header>
           <h1 id="studio-level-title" className="slide-title">
@@ -948,6 +1168,18 @@ export function StudioLevel({
         <div className="practice-progress-track" aria-hidden="true">
           <div className="practice-progress-fill" style={{ width: `${stageProgress}%` }} />
         </div>
+
+        {/* 视窗状态只报回执里的事实：贴没贴上、在独立窗口还是视窗里。 */}
+        {attemptReady && (
+          <p className="studio-viewport-line" data-docked={viewLine.docked}>
+            <span>视窗：{viewLine.label}</span>
+            {!viewLine.docked && (
+              <span className="studio-viewport-hint">
+                在右侧点「打开或切到 Blender 独立窗口」即可把窗口唤到前面。
+              </span>
+            )}
+          </p>
+        )}
 
         {issue && (
           <div className="course-diagnosis" data-kind={issue.kind} role="status">
@@ -966,34 +1198,31 @@ export function StudioLevel({
         <div className="studio-views">
           {attemptReady ? (
             <>
-              {walkAround ? (
+              {walkAround && (
                 <>
-                  <div className="visual-judge-box">
-                    <p className="visual-judge-title">第 1 步 · 认一认静物与正／侧／顶视角</p>
-                    <p className="course-note">
-                      在右侧 Blender 里点选一件静物（或按小键盘 1／3／7 换视角），再点下面核对。
-                    </p>
-                    <div className="visual-chip-row">
-                      <button
-                        type="button"
-                        className="course-secondary"
-                        disabled={pending !== undefined || gate !== undefined}
-                        onClick={() => void checkStudioIdentify()}
-                      >
-                        认一认当前选中物体
-                      </button>
-                    </div>
-                    {identifyFeedback && (
-                      <p className="course-note" role="status">
-                        {identifyFeedback}
-                      </p>
-                    )}
+                  <div className="studio-inline-step">
+                    <span className="studio-inline-step-no">1</span>
+                    <p>在右侧点选一件静物（小键盘 1／3／7 换视角），核对你选中了哪件。</p>
+                    <button
+                      type="button"
+                      className="course-secondary"
+                      disabled={pending !== undefined || gate !== undefined}
+                      onClick={() => void checkStudioIdentify()}
+                    >
+                      认一认
+                    </button>
                   </div>
-                  <p>
-                    第 2 步 · 绕静物拍三张：已拍下 {state.captures.length}/3 个观察位置
-                    {state.captures.length === 0 && " · 鼠标中键拖动环绕后点「拍一张」"}
-                  </p>
-                  <div className="visual-chip-row">
+                  {identifyFeedback && (
+                    <p className="course-note" role="status">
+                      {identifyFeedback}
+                    </p>
+                  )}
+                  <div className="studio-inline-step">
+                    <span className="studio-inline-step-no">2</span>
+                    <p>
+                      绕静物拍三张：已拍下 {state.captures.length}/3
+                      {state.captures.length === 0 && " · 中键拖动环绕后点「拍一张」"}
+                    </p>
                     <button
                       type="button"
                       className="course-secondary"
@@ -1004,35 +1233,30 @@ export function StudioLevel({
                       }
                       onClick={() => void capture()}
                     >
-                      {state.captures.length >= MAX_CAPTURES ? "已拍满三个位置" : "拍一张"}
+                      {state.captures.length >= MAX_CAPTURES ? "已拍满" : "拍一张"}
                     </button>
+                  </div>
+                  <div className="studio-inline-step">
+                    <span className="studio-inline-step-no">3</span>
+                    <p>对着右侧三张实机图，点选哪个形体在前、凭什么判断。</p>
                     <button
                       type="button"
                       className="course-primary"
                       disabled={
-                        pending !== undefined ||
-                        state.captures.length === 0 ||
-                        gate !== undefined
+                        pending !== undefined || state.captures.length === 0 || gate !== undefined
                       }
                       onClick={() => {
                         void check().then(() => setStageTab("media"));
                       }}
                     >
-                      检查画面并对比三张图
+                      检查并对比
                     </button>
-                    {state.captures.length > 0 && (
-                      <button
-                        type="button"
-                        className="course-secondary"
-                        onClick={() => setStageTab(stageTab === "media" ? "live" : "media")}
-                      >
-                        {stageTab === "media" ? "回到实时视窗" : "对着三张图判断"}
-                      </button>
-                    )}
                   </div>
                 </>
-              ) : guided ? null : (
-                <div className="visual-chip-row">
+              )}
+              {!walkAround && !guided && (
+                <div className="studio-inline-step">
+                  <p>调好取景后点检查。</p>
                   <button
                     type="button"
                     className="course-primary"
@@ -1043,36 +1267,45 @@ export function StudioLevel({
                   </button>
                 </div>
               )}
-              <button
-                type="button"
-                className="course-secondary"
-                disabled={pending !== undefined}
-                onClick={() => void openExercise(true)}
-              >
-                重新开始这个练习
-              </button>
-            </>
-          ) : (
-            <div className="visual-judge-box">
-              {walkAround && (
-                <>
-                  <p className="visual-judge-title">本关三步合在一页完成（无需来回切页、无需手打）</p>
-                  <p className="course-note">
-                    第 1 步：点选静物认出名称并看正／侧／顶视角 · 第 2 步：绕静物拍下 3 个角度 · 第 3 步：右侧并排 3 张实拍图直接点选判断。
-                  </p>
-                </>
-              )}
-              <div className="visual-chip-row">
+              <div className="studio-actions-row">
                 <button
                   type="button"
-                  className="course-primary"
+                  className="course-secondary"
                   disabled={pending !== undefined}
-                  title={openGate?.title}
-                  onClick={() => void openExercise()}
+                  onClick={() => void openExercise(true)}
                 >
-                  {pending === "opening" ? "正在打开……" : "打开练习并嵌入 Blender"}
+                  重新开始这个练习
                 </button>
+                {guided && (
+                  <button
+                    type="button"
+                    className="course-secondary"
+                    onClick={() => {
+                      setMediaPanel("mine");
+                      setStageTab("media");
+                    }}
+                  >
+                    看我的实机画面
+                  </button>
+                )}
               </div>
+            </>
+          ) : (
+            <div className="studio-inline-step">
+              <p>
+                {walkAround
+                  ? "本关三步同页完成：认静物、绕静物拍三张、对着三张图点选判断。"
+                  : "打开练习后，Blender 会用独立窗口开在桌面上，右边留着示范图和你的实机画面。"}
+              </p>
+              <button
+                type="button"
+                className="course-primary"
+                disabled={pending !== undefined}
+                title={openGate?.title}
+                onClick={() => void openExercise()}
+              >
+                {pending === "opening" ? "正在打开……" : "打开练习"}
+              </button>
             </div>
           )}
         </div>
@@ -1092,45 +1325,25 @@ export function StudioLevel({
                   ? placeDoc
                   : studioDoc
             }
-            homework={state.homework ?? []}
             onRead={readScene}
             onScored={keepScore}
             onStepChecked={saveStepHomework}
             onBindQuickCheck={(fn) => {
               quickCheck.current = fn;
             }}
+            onShowReceipt={() => {
+              setMediaPanel("mine");
+              setStageTab("media");
+            }}
           />
         )}
 
-        {unit.id === "structure" && guided?.imageNotes && guided.imageNotes.length > 0 && (
-          <div className="studio-structure-notes">
-            <strong>看图核对要点</strong>
-            <ul>
-              {guided.imageNotes.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {hasToolSkill && !guided && <ToolHintList skills={level.skills ?? []} />}
-
-        {(level.hints ?? []).length > 0 && (
-          <details
-            className="optional-note-details"
-            open={hintIndex > 0}
-            onToggle={(e) => setHintIndex(e.currentTarget.open ? 1 : 0)}
-          >
-            <summary>翻看操作提示（共 {(level.hints ?? []).length} 条）</summary>
-            <ol className="studio-hint-list">
-              {(level.hints ?? []).map((hint, index) => (
-                <li key={hint.text}>
-                  <span className="studio-hint-step">第 {index + 1} 步</span>
-                  {hint.text}
-                </li>
-              ))}
-            </ol>
-          </details>
+        {guided?.imageNotes && guided.imageNotes.length > 0 && (
+          <ul className="studio-media-notes studio-guide-notes">
+            {guided.imageNotes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
         )}
 
         {state.grade && !guided && (
@@ -1144,39 +1357,6 @@ export function StudioLevel({
           <p className="course-note" role="status">
             {state.homeworkNote}
           </p>
-        )}
-
-        {state.homework && state.homework.length > 0 && (
-          <details className="optional-note-details">
-            <summary>本关作业记录（共 {state.homework.length} 份）</summary>
-            <div className="studio-homework">
-              <ul>
-                {state.homework.slice(0, 3).map((item) => (
-                  <li key={item.homeworkId}>
-                    {stepTitles[item.commandId] && (
-                      <span className="studio-homework-step">{stepTitles[item.commandId]}</span>
-                    )}
-                    命中度 {Math.round(item.score * 100)}% ·{" "}
-                    {stepTitles[item.commandId] && !item.passed && item.score >= 1
-                      ? "这一步到位"
-                      : item.passed
-                        ? "过关"
-                        : "未过关"}{" "}
-                    ·{" "}
-                    {imageUrlOf(item) ? (
-                      <a href={imageUrlOf(item)} target="_blank" rel="noopener">
-                        {imageStateOf(item) === "preview" ? "查看预览图" : "查看作业图"}
-                      </a>
-                    ) : imageStateOf(item) === "rendering" ? (
-                      "正在渲染"
-                    ) : (
-                      "成绩已存"
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </details>
         )}
 
         {state.notice && (
@@ -1194,11 +1374,14 @@ export function StudioLevel({
       <BlenderViewportStage
         lessonTitle={`${unit.title} · ${level.title}`}
         connected={attemptReady && gate === undefined}
+        defaultTab="media"
+        openLabel="打开练习并启动 Blender"
         activeTab={stageTab}
         onTabChange={setStageTab}
         mediaContent={mediaContent}
         onOpenExercise={() => void openExercise()}
         openDisabled={pending !== undefined}
+        onStatusChange={setViewReport}
         onQuickCheck={
           walkAround
             ? () => void capture()

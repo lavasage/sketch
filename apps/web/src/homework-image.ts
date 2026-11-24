@@ -66,3 +66,41 @@ export function savedNote(state: HomeworkImageState): string {
   if (state === "missing") return "本次成绩已存为作业；画面没取到，成绩仍然有效。";
   return "本次成绩已存为作业，可在下面「我的作业」查看。";
 }
+
+/**
+ * 0.2.28 起，检查回图与作业归档都会带 `frameUrl`——它永远指向按下检查那一刻的
+ * 实机视窗原图；正式渲染图只顶替 `image.url`，顶不掉原图。`available === false`
+ * 表示这次没取到图（后台无头、窗口不在前台），要明说原因并让人重拍，不拿空图糊过去。
+ */
+export type OriginalShot = { url?: string; state: HomeworkImageState; reason?: string };
+
+type ShotEntry = ImageEntry & {
+  frameUrl?: string | null;
+  available?: boolean;
+  source?: string | null;
+  status?: string | null;
+};
+
+/** 学生自己的画面：原图优先，没有原图才退回渲染图／预览图。 */
+export function originalShotOf(entry: ShotEntry | null | undefined): OriginalShot {
+  if (!entry) return { state: "missing", reason: "这次没有留下画面。" };
+  if (entry.available === false) {
+    return {
+      state: "missing",
+      reason: "这次没取到实机画面：截图没成功，或 Blender 窗口当时不在前台。",
+    };
+  }
+  if (typeof entry.frameUrl === "string" && entry.frameUrl) {
+    return { state: "ready", url: entry.frameUrl };
+  }
+  const url = imageUrlOf(entry);
+  if (url) return { state: imageStateOf(entry), url };
+  return { state: imageStateOf(entry), reason: imageDetail(imageStateOf(entry)) };
+}
+
+/** 截图来源的一句说明；只在能确认来源时说，不猜。 */
+export function shotSourceLabel(source: string | null | undefined): string {
+  if (source === "viewport_area") return "实机 3D 视窗原图";
+  if (source === "viewport_window_crop") return "实机窗口截图裁切";
+  return "";
+}

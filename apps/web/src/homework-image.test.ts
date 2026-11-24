@@ -5,7 +5,9 @@ import {
   imageLabel,
   imageStateOf,
   imageUrlOf,
+  originalShotOf,
   savedNote,
+  shotSourceLabel,
 } from "./homework-image";
 
 const url = "/local-blender/v1/homework/hw-1/image.png?image=ready";
@@ -59,5 +61,38 @@ describe("P0-51 作业图三态", () => {
     expect(savedNote("preview")).toContain("预览");
     expect(savedNote("missing")).toContain("成绩仍然有效");
     expect(savedNote("ready")).toContain("我的作业");
+  });
+});
+
+describe("实机原图（0.2.28 frameUrl）", () => {
+  const frameUrl = "/local-blender/v1/attempts/a1/frames/c1.png?image=frame";
+
+  it("带 frameUrl 时一律用原图，不用渲染图", () => {
+    const shot = originalShotOf({ imageState: "ready", image: { url }, frameUrl });
+    expect(shot.url).toBe(frameUrl);
+    expect(shot.state).toBe("ready");
+  });
+
+  it("没取到图（available:false）时说清原因，不给死链", () => {
+    const shot = originalShotOf({ imageState: "ready", image: { url }, available: false });
+    expect(shot.url).toBeUndefined();
+    expect(shot.state).toBe("missing");
+    expect(shot.reason).toContain("没取到实机画面");
+  });
+
+  it("老作业没有 frameUrl 时退回渲染图地址", () => {
+    const shot = originalShotOf({ imageState: "preview", image: { url } });
+    expect(shot.url).toBe(url);
+    expect(shot.state).toBe("preview");
+  });
+
+  it("没有条目时如实说没有画面", () => {
+    expect(originalShotOf(undefined).reason).toContain("没有留下画面");
+  });
+
+  it("截图来源能认出时才写出来源", () => {
+    expect(shotSourceLabel("viewport_area")).toContain("3D 视窗");
+    expect(shotSourceLabel("viewport_window_crop")).toContain("裁切");
+    expect(shotSourceLabel(null)).toBe("");
   });
 });

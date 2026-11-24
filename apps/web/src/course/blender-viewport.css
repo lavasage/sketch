@@ -5,7 +5,9 @@
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
   height: 100%;
+  overflow: hidden;
 }
 
 .bv-stage-fullscreen {
@@ -171,12 +173,16 @@
   color: #f4efe6;
 }
 
-/* 16:9 暗色实机画框：嵌入真实 Blender 时的零遮挡承载槽 */
+/* 16:9 实机画框：嵌入真实 Blender 时的零遮挡承载槽。
+   与「示范与回图」共用同一套盒模型，切页签时 x/y/w/h 一丝不动。 */
 .bv-canvas-frame {
   position: relative;
+  box-sizing: border-box;
+  flex: 0 1 auto;
   width: 100%;
   aspect-ratio: 16 / 9;
-  min-height: 440px;
+  max-height: 100%;
+  min-height: 0;
   background: #161514;
   border: 1.5px solid var(--pencil-8b);
   border-radius: var(--radius-cut, 2px);
@@ -187,13 +193,46 @@
   justify-content: center;
 }
 
+/* 没贴真实画面时用纸色虚线框：学生看得见「这里将来放什么」，也不做暗色。 */
+.bv-canvas-frame[data-desktop="true"] {
+  background: var(--paper-shade);
+  border: 1.5px dashed var(--pencil-hb);
+  box-shadow: none;
+}
+
+.bv-canvas-frame[data-desktop="true"] .bv-placeholder {
+  color: var(--pencil-4b);
+}
+
+.bv-canvas-frame[data-desktop="true"] .bv-placeholder-title {
+  color: var(--pencil-8b);
+}
+
+.bv-canvas-frame[data-desktop="true"] .bv-placeholder-sub {
+  color: var(--pencil-2b);
+}
+
+/* 纸色占位上的次要按钮要回到纸面配色，浅色字在白纸上等于看不见。 */
+.bv-canvas-frame[data-desktop="true"] .bv-btn-light,
+.bv-canvas-frame[data-desktop="true"] a.bv-btn-light {
+  background: var(--paper);
+  border-color: var(--pencil-2h);
+  color: var(--pencil-8b);
+}
+
+.bv-canvas-frame[data-desktop="true"] .bv-btn-light:hover {
+  border-color: var(--pencil-8b);
+}
+
 .bv-stage-fullscreen .bv-canvas-frame {
   flex: 1 1 auto;
   aspect-ratio: auto;
+  max-height: none;
   height: calc(100% - 48px);
   border: 0;
   border-radius: 0;
   box-shadow: none;
+  background: #161514;
 }
 
 .bv-placeholder {
@@ -230,8 +269,12 @@
 }
 
 .bv-media-frame {
-  flex: 1 1 auto;
-  min-height: 440px;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  min-height: 0;
   background: var(--paper);
   border: 1.5px solid var(--pencil-2h);
   border-radius: var(--radius-cut, 2px);
@@ -239,8 +282,15 @@
   padding: 16px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  overflow: auto;
+  justify-content: flex-start;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* 回图面板不撑高双栏：内容按画布内剩下的高度排，不把整页顶出 1080。 */
+.bv-media-frame > * {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* 统一全课实机双栏：左暖纸任务指引，右 16:9 实机舞台 */
@@ -254,27 +304,34 @@
   min-height: 0;
 }
 
+/**
+ * 左栏任务纸：固定 1920×1080 画布内一次呈现，绝不内滚。
+ * 内容按「页」组织（步骤翻页／子页翻页），每页都要装得下；
+ * 装不下就是版面没排好，route-audit 会以 scrollHeight > clientHeight 直接拦下。
+ */
 .practice-guide-column {
   background: var(--paper);
   border: 1.5px solid var(--pencil-2h);
   border-radius: 0;
   box-shadow: 4px 4px 0 var(--paper-shade);
-  padding: 20px 22px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
   height: 100%;
   box-sizing: border-box;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
+.slide-stage .practice-guide-column .practice-guide,
 .practice-guide-column .practice-guide,
 .practice-guide-column .slide-shadow-instructions,
 .practice-guide-column .game-tracker {
   overflow: visible;
   flex: 0 0 auto;
+  min-height: 0;
 }
 
 .practice-guide-column .game-tracker {
@@ -285,45 +342,258 @@
   box-shadow: none;
 }
 
-.practice-guide-column .practice-step-columns {
-  grid-template-columns: 1fr;
-  gap: 14px;
+/* 关卡切换：一行紧凑序号，当前关名完整显示在下方标题里，不折行、不截断。 */
+.studio-level-head {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  flex: 0 0 auto;
 }
 
-.practice-guide-column .practice-step-right {
-  padding-inline-start: 0;
-  padding-top: 12px;
-  border-inline-start: 0;
-  border-top: var(--line) dashed var(--pencil-2h);
-}
-
-.practice-guide-column .practice-step-rail {
-  grid-auto-flow: row;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+.practice-guide-column .studio-level-head .practice-kicker {
+  min-width: 0;
+  white-space: normal;
 }
 
 .practice-guide-column .studio-level-levels {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
   margin: 0;
-  padding-bottom: 10px;
+  padding: 0;
+  border: 0;
+}
+
+.practice-guide-column .studio-level-levels-label {
+  color: var(--pencil-2b);
+  font: 400 12px / 1 var(--font-body);
+}
+
+.slide-stage .practice-guide-column .studio-level-levels button {
+  flex: 0 0 auto;
+  min-width: 24px;
+  min-height: 0;
+  padding: 4px 0;
+  font-size: 13px;
+  line-height: 20px;
+  box-shadow: none;
+}
+
+.slide-stage .practice-guide-column .studio-level-levels button[aria-current="step"] {
+  border-color: var(--accent-warm, #e05224);
+  background: var(--accent-warm, #e05224);
+  color: #ffffff;
 }
 
 .practice-guide-column .studio-views {
-  margin-top: 0;
-  padding-top: 0;
+  margin: 0;
+  padding: 0;
   border-top: 0;
-  gap: 10px;
+  gap: 8px;
+  flex: 0 0 auto;
 }
 
 .practice-guide-column .studio-goal {
   margin: 0;
-  font-size: 16px;
-  line-height: 1.65;
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .practice-guide-column h1 {
   margin: 0;
-  font-size: 28px;
-  line-height: 1.3;
+  font-size: 24px;
+  line-height: 1.35;
+  overflow: visible;
+}
+
+/* 左栏里的说明句一律贴紧上一条，行距按画布预算收紧。 */
+.slide-stage .practice-guide-column .course-note,
+.practice-guide-column .course-note {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.slide-stage .practice-guide-column .unit-feedback,
+.practice-guide-column .unit-feedback {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* 步骤卡：一行步次指示 + 本步完整标题与要点 + 一行主操作，都在画布内。 */
+.practice-step-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.practice-step-pager {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding-bottom: 6px;
+  border-bottom: var(--line) dashed var(--pencil-2h);
+}
+
+.practice-step-dots {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-step-dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-dot);
+  background: var(--paper);
+  color: var(--pencil-4b);
+  font: 600 13px / 1 var(--font-note);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.practice-step-dot[data-state="done"] {
+  border-color: var(--pencil-8b);
+  background: var(--pencil-8b);
+  color: var(--paper);
+}
+
+.practice-step-dot[data-state="current"] {
+  border-color: var(--accent-warm, #e05224);
+  color: var(--accent-warm, #e05224);
+  font-weight: 700;
+}
+
+.practice-step-dot[data-state="locked"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.practice-step-arrow {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 600 16px / 1 var(--font-body);
+  cursor: pointer;
+}
+
+.practice-step-arrow:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.practice-step-count {
+  margin-left: auto;
+  color: var(--pencil-2b);
+  font: 500 13px / 1.2 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 全部步骤：悬停或展开时以浮层列出完整标题，浮层不改版面尺寸。 */
+.practice-step-all {
+  position: static;
+  flex: 0 0 auto;
+}
+
+.practice-step-all summary {
+  cursor: pointer;
+  color: var(--blue-pencil);
+  font: 500 13px / 26px var(--font-body);
+  white-space: nowrap;
+  list-style: none;
+}
+
+.practice-step-all summary::-webkit-details-marker {
+  display: none;
+}
+
+.practice-step-all ol {
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: calc(100% + 4px);
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border: var(--line) solid var(--pencil-8b);
+  background: var(--paper);
+  box-shadow: 4px 4px 0 var(--paper-shade);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.practice-step-all li[data-current="true"] {
+  color: var(--accent-warm, #e05224);
+  font-weight: 600;
+}
+
+.practice-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.practice-step-card h2 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.4;
+}
+
+.practice-step-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.practice-step-actions .course-primary,
+.practice-step-actions .course-secondary {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.practice-step-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--pencil-4b);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.practice-step-status[data-passed="true"] {
+  color: var(--pencil-8b);
+}
+
+.practice-step-status a {
+  color: var(--blue-pencil);
 }
 
 .practice-kicker {
@@ -455,4 +725,602 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--pencil-8b);
+}
+
+/* ---------- 右栏「示范／我的画面」面板：都在画布内，不内滚 ---------- */
+
+.studio-media-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.studio-media-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.studio-media-tabs .studio-media-tab {
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  background: var(--paper);
+  color: var(--pencil-2b);
+  padding: 4px 12px;
+  font: 500 13px / 20px var(--font-body);
+  cursor: pointer;
+}
+
+.studio-media-tabs .studio-media-tab[aria-selected="true"] {
+  background: var(--pencil-8b);
+  border-color: var(--pencil-8b);
+  color: var(--paper);
+}
+
+.studio-media-tabs .studio-media-count {
+  margin-left: auto;
+  min-width: 0;
+  text-align: right;
+  color: var(--pencil-2b);
+  font: 400 13px / 20px var(--font-note);
+}
+
+.studio-media-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-media-figure {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-height: 0;
+}
+
+.studio-media-figure img {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: var(--paper-shade);
+  border: 1px solid var(--pencil-2h);
+}
+
+.studio-media-figure figcaption {
+  flex: 0 0 auto;
+  color: var(--pencil-2b);
+  font: 400 13px / 20px var(--font-note);
+}
+
+.studio-media-notes {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px 12px 8px 26px;
+  border: 1px solid var(--pencil-2h);
+  background: var(--paper-shade);
+  color: var(--pencil-4b);
+  font: 400 13px / 1.5 var(--font-body);
+}
+
+.studio-media-notes li + li {
+  margin-top: 2px;
+}
+
+/* 看图要点贴着当前步骤放在左栏底部：检查前抬头就能看到。 */
+.practice-guide-column .studio-guide-notes {
+  margin-top: auto;
+}
+
+/* 本步回执：左实机原图、右偏差与重试，两栏都在画布内。 */
+.studio-receipt {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.studio-receipt-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-height: 0;
+}
+
+.studio-receipt-figure img {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #161514;
+  border: 1px solid var(--pencil-8b);
+}
+
+.studio-receipt-figure .studio-receipt-empty {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  padding: 16px;
+  border: 1px dashed var(--pencil-hb);
+  background: var(--paper-shade);
+  color: var(--pencil-2b);
+  font: 400 13px / 1.55 var(--font-body);
+  text-align: center;
+}
+
+.studio-receipt-figure figcaption {
+  flex: 0 0 auto;
+  color: var(--pencil-2b);
+  font: 400 13px / 20px var(--font-note);
+}
+
+.studio-receipt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.studio-receipt-verdict {
+  margin: 0;
+  color: var(--pencil-8b);
+  font: 600 16px / 1.4 var(--font-body);
+}
+
+.studio-receipt-verdict[data-passed="false"] {
+  color: var(--vermilion);
+}
+
+.studio-receipt-list {
+  margin: 0;
+  padding-left: 1.15em;
+  color: var(--pencil-4b);
+  font: 400 13px / 1.5 var(--font-body);
+}
+
+.studio-receipt-list li + li {
+  margin-top: 3px;
+}
+
+.studio-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 作业条：横向三张实机原图，缺图时说清原因并给重试。 */
+.studio-shot-strip {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* 还没有作业时占位铺满一行，不留三格空格子。 */
+.studio-shot-strip[data-empty="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 只有占位时别铺满整块：一块高 180 的纸色提示就够，画面留给示范。 */
+.studio-shot-strip[data-empty="true"] .studio-shot-empty {
+  aspect-ratio: auto;
+  height: 150px;
+}
+
+.studio-shot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  border: 1.5px solid var(--pencil-2h);
+  background: var(--paper);
+  padding: 5px;
+}
+
+.studio-shot img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+  background: #161514;
+}
+
+.studio-shot-empty {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  padding: 6px;
+  border: 1px dashed var(--pencil-hb);
+  background: var(--paper-shade);
+  color: var(--pencil-2b);
+  font: 400 12px / 1.45 var(--font-body);
+  text-align: center;
+}
+
+.studio-shot-meta {
+  color: var(--pencil-2b);
+  font: 400 12px / 1.4 var(--font-note);
+}
+
+.studio-shot-meta strong {
+  color: var(--pencil-8b);
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+
+.studio-shot-retry {
+  align-self: flex-start;
+  border: 0;
+  border-bottom: 1px solid currentColor;
+  background: none;
+  padding: 0;
+  color: var(--blue-pencil);
+  font: 500 12px / 18px var(--font-body);
+  cursor: pointer;
+}
+
+/* 05 光影页：左栏按「操作指引 / 这次检查」两页翻，翻页条不折行。 */
+.shadow-page-flip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: var(--line) dashed var(--pencil-2h);
+}
+
+.shadow-page-flip button {
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  background: var(--paper);
+  color: var(--pencil-2b);
+  padding: 4px 12px;
+  font: 500 13px / 20px var(--font-body);
+  cursor: pointer;
+}
+
+.shadow-page-flip button[aria-selected="true"] {
+  background: var(--pencil-8b);
+  border-color: var(--pencil-8b);
+  color: var(--paper);
+}
+
+/* 视窗诊断：没贴上时可以展开看句柄与落位误差，帮老师判断是窗还是屏。 */
+.bv-diagnostics {
+  max-width: 460px;
+  width: 100%;
+  text-align: left;
+  color: #e8e1d4;
+}
+
+.bv-diagnostics summary {
+  cursor: pointer;
+  color: #cfc8bb;
+  font: 500 13px / 24px var(--font-body);
+}
+
+.bv-diagnostics dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(244, 239, 230, 0.22);
+  font: 400 12px / 1.5 var(--font-body);
+}
+
+.bv-diagnostics dt {
+  color: #cfc8bb;
+}
+
+.bv-diagnostics dd {
+  margin: 0;
+  color: #f4efe6;
+  font-variant-numeric: tabular-nums;
+}
+
+.bv-diagnostics-note {
+  margin: 6px 0 0;
+  color: #cfc8bb;
+  font: 400 12px / 1.5 var(--font-note);
+}
+
+/* 左栏里的紧凑「怎么操作」：只留动作名、快捷键与菜单路径，正文留在工具卡里。 */
+.studio-media-body .tool-hint-list {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.practice-guide-column .tool-hint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.practice-guide-column .tool-hint.tool-hint-compact {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.practice-guide-column .tool-hint-compact .tool-hint-title {
+  margin: 0;
+  color: var(--pencil-8b);
+  font: 500 13px / 1.5 var(--font-body);
+}
+
+.practice-guide-column .tool-hint-compact kbd {
+  padding: 0 5px;
+  border: 1px solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
+  background: var(--paper);
+  color: var(--blue-pencil);
+  font: 500 12px / 1.5 var(--font-body);
+}
+
+.practice-guide-column .tool-hint-compact .tool-hint-menu {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 12px / 1.45 var(--font-note);
+}
+
+/* 左栏的紧凑行：序号 + 一句要求 + 一个按钮，三行以内说完一步。 */
+.studio-inline-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.studio-inline-step p {
+  flex: 1 1 150px;
+  margin: 0;
+  min-width: 0;
+  color: var(--pencil-4b);
+  font: 400 13px / 1.5 var(--font-body);
+}
+
+.studio-inline-step-no {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: var(--line) solid var(--accent-warm, #e05224);
+  border-radius: var(--radius-dot);
+  color: var(--accent-warm, #e05224);
+  font: 600 12px / 1 var(--font-note);
+}
+
+.slide-stage .practice-guide-column .studio-inline-step .course-primary,
+.slide-stage .practice-guide-column .studio-inline-step .course-secondary {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 6px 16px;
+  font-size: 15px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.slide-stage .practice-guide-column .studio-inline-step .course-secondary {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+
+.studio-actions-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.studio-actions-row .course-secondary {
+  min-height: 30px;
+  padding: 2px 0;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* 视窗状态一行：只写回执里的事实，不写「已嵌入」这种断语。 */
+.studio-viewport-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  flex: 0 0 auto;
+  color: var(--pencil-2b);
+  font: 400 13px / 1.45 var(--font-body);
+}
+
+.studio-viewport-line[data-docked="true"] span:first-child {
+  color: var(--pencil-8b);
+}
+
+.studio-viewport-hint {
+  color: var(--blue-pencil);
+}
+
+/* 左栏标题与步骤正文按画布收紧：48px 的版面标题不适合 439px 的任务纸。 */
+.slide-stage .practice-guide-column .slide-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.42;
+  height: auto;
+  overflow: visible;
+}
+
+.practice-guide-column .practice-step-goal {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.practice-guide-column .practice-step-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.practice-guide-column .practice-tools {
+  gap: 6px;
+}
+
+.slide-stage .practice-guide-column .practice-tools li {
+  gap: 2px;
+  padding: 6px 10px;
+}
+
+.practice-guide-column .practice-tools .practice-tool-head strong {
+  font-size: 14px;
+}
+
+.practice-guide-column .practice-tools .practice-tool-keys {
+  font-size: 12px;
+}
+
+/* 左栏里一关常要连做三个动作：菜单路径收到悬停提示，画布内只留动作与快捷键。 */
+.practice-guide-column .practice-tools .practice-tool-menu {
+  display: none;
+}
+
+.practice-guide-column .practice-tools li {
+  cursor: help;
+}
+
+.practice-guide-column .practice-targets {
+  gap: 2px;
+  padding: 6px 10px 6px 24px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.practice-guide-column .practice-ghost {
+  font-size: 13px;
+}
+
+.practice-guide-column .visual-judge-box {
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+/* 取窗请求没回音时的提示：贴在舞台下方一行，不挤占槽位。 */
+.bv-action-note {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--vermilion);
+  font: 400 14px / 1.5 var(--font-body);
+}
+
+/* ---------- A4：练习页签与步次条各占单行 44px，圆标 28px 但点击区 44×44 ---------- */
+
+.slide-stage .practice-guide-column .studio-level-levels button {
+  min-width: 30px;
+  min-height: 32px;
+  padding: 5px 8px;
+}
+
+.practice-step-pager {
+  min-height: 44px;
+  padding-bottom: 0;
+  position: relative;
+}
+
+.practice-step-dots {
+  gap: 0;
+}
+
+.practice-step-dot {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.practice-step-dot .practice-step-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-dot);
+  background: var(--paper);
+  color: var(--pencil-4b);
+  font: 600 13px / 1 var(--font-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.practice-step-dot[data-state="done"] .practice-step-mark {
+  border-color: var(--pencil-8b);
+  background: var(--pencil-8b);
+  color: var(--paper);
+}
+
+.practice-step-dot[data-state="current"] .practice-step-mark {
+  border-color: var(--accent-warm, #e05224);
+  color: var(--accent-warm, #e05224);
+  font-weight: 700;
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 4px var(--accent-warm, #e05224);
+}
+
+.practice-step-dot[data-state="locked"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.practice-step-arrow {
+  width: 44px;
+  height: 44px;
+}
+
+/* 舞台槽里的示范图必须等比装进 16:9 框，不能按宽度撑高把框顶破。 */
+.bv-media-frame .game-task-figure,
+.bv-media-frame .studio-media-figure {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-height: 0;
+}
+
+.bv-media-frame .game-task-figure img,
+.bv-media-frame .game-task-image img {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.bv-media-frame .game-task-figure figcaption {
+  flex: 0 0 auto;
+}
+
+.bv-media-frame .game-task-image {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
 }

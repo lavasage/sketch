@@ -143,35 +143,38 @@ const TERM_LABELS: Record<string, string> = {
   align: "相机对齐当前视角",
 };
 
-const QUICK_JUDGMENTS: Record<
-  string,
-  Array<{ group: string; options: string[] }>
-> = {
+const QUICK_JUDGMENTS: Record<string, Array<{ group: string; options: string[] }>> = {
   "perspective-04-ortho": [
     { group: "透视视图里，退深的那组平行边：", options: ["朝消失点收拢", "保持互相平行"] },
     { group: "正交视图里，同一组边：", options: ["保持互相平行", "朝消失点收拢"] },
   ],
   "light-04-kinds": [
-    { group: "对比两种灯的投影边缘：", options: ["点光更硬、面光更软", "面光更硬、点光更软", "两者差不多"] },
+    {
+      group: "对比两种灯的投影边缘：",
+      options: ["点光更硬、面光更软", "面光更硬、点光更软", "两者差不多"],
+    },
   ],
   "material-05-assign": [
-    { group: "你主要靠哪条明暗线索认出质感？", options: ["高光大小与边缘软硬", "暗部里的环境倒影", "轮廓内透出的背景线"] },
+    {
+      group: "你主要靠哪条明暗线索认出质感？",
+      options: ["高光大小与边缘软硬", "暗部里的环境倒影", "轮廓内透出的背景线"],
+    },
   ],
   "space-04-mark-layers": [
-    { group: "图上哪条线索最能证明前后层次？", options: ["前面轮廓截断了后面的边线", "前景清晰、远景虚化", "两者共同交代了前后"] },
+    {
+      group: "图上哪条线索最能证明前后层次？",
+      options: ["前面轮廓截断了后面的边线", "前景清晰、远景虚化", "两者共同交代了前后"],
+    },
   ],
 };
 
-function TermResults({
-  result,
-  plan,
-}: {
-  result: CheckResult | undefined;
-  plan: ExercisePlan;
-}) {
+function TermResults({ result, plan }: { result: CheckResult | undefined; plan: ExercisePlan }) {
   if (!result?.score && !result?.imageOnly) return null;
   const labelOf = (term: { id: string; label?: string }) =>
-    term.label ?? plan.terms?.find((item) => item.id === term.id)?.label ?? TERM_LABELS[term.id] ?? term.id;
+    term.label ??
+    plan.terms?.find((item) => item.id === term.id)?.label ??
+    TERM_LABELS[term.id] ??
+    term.id;
   return (
     <section className="ex-results" aria-label="检查结果">
       {result.score && (
@@ -215,7 +218,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [marks, setMarks] = useState<ImageMark[]>([]);
   const [reflectText, setReflectText] = useState("");
   const [quickPicks, setQuickPicks] = useState<Record<string, string>>({});
-  const [stageTab, setStageTab] = useState<StageTab>("live");
+  // 独立窗口主架构：右侧默认停在「示范与回图」。
+  const [stageTab, setStageTab] = useState<StageTab>("media");
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
   const [beforeReadings, setBeforeReadings] = useState<
@@ -348,9 +352,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           beforeReadings !== undefined &&
           next.readings !== undefined &&
           JSON.stringify(beforeReadings) === JSON.stringify(next.readings);
-        setCompareNote(
-          unchanged ? "前后参数没有变化。先改对焦或这一项的数值，再拍对照后。" : "",
-        );
+        setCompareNote(unchanged ? "前后参数没有变化。先改对焦或这一项的数值，再拍对照后。" : "");
       }
       if (side) setPair((current) => ({ ...current, [side]: next.image }));
       if (step?.scored && next.score?.passed && plan.steps && stepIndex < plan.steps.length - 1)
@@ -670,10 +672,9 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           </p>
         )}
 
-        {plan.lessonId === "space-04-mark-layers" &&
-          marks.length < (plan.marks?.length ?? 0) && (
-            <p className="ex-note">先在画面上标出前、中、后三处，这一关才记通过。</p>
-          )}
+        {plan.lessonId === "space-04-mark-layers" && marks.length < (plan.marks?.length ?? 0) && (
+          <p className="ex-note">先在画面上标出前、中、后三处，这一关才记通过。</p>
+        )}
         {compareNote && (
           <p className="ex-note" role="status">
             {compareNote}
