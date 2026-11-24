@@ -218,6 +218,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [stageTab, setStageTab] = useState<StageTab>("live");
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
+  const [beforeTerms, setBeforeTerms] = useState<Array<{ id: string; hit: number }>>([]);
+  const [compareNote, setCompareNote] = useState("");
 
   // 切关重置并从连接器恢复已有练习和作业，刷新页面不丢成绩与画面。
   useEffect(() => {
@@ -320,9 +322,28 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         ...(!matching && intentGroups.length > 1 ? { intentId } : {}),
         ...(step?.scored ? { stepId: step.id } : {}),
         ...(side ? { side } : {}),
+        ...(plan.lessonId === "space-04-mark-layers"
+          ? { marksReady: marks.length >= (plan.marks?.length ?? 0) }
+          : {}),
       });
       setResult(side ? { ...next, side } : next);
       setImage(next.image);
+      if (side === "before") {
+        setBeforeTerms(next.score?.terms ?? []);
+        setCompareNote("");
+      }
+      if (side === "after") {
+        const afterTerms = next.score?.terms ?? [];
+        const unchanged =
+          beforeTerms.length > 0 &&
+          afterTerms.length > 0 &&
+          afterTerms.every((term) =>
+            beforeTerms.some((item) => item.id === term.id && item.hit === term.hit),
+          );
+        setCompareNote(
+          unchanged ? "前后这一项没有变化。先改对焦或参数，再拍对照后。" : "",
+        );
+      }
       if (side) setPair((current) => ({ ...current, [side]: next.image }));
       if (step?.scored && next.score?.passed && plan.steps && stepIndex < plan.steps.length - 1)
         setStepIndex(stepIndex + 1);
@@ -637,6 +658,16 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         {result?.recognition && (
           <p className="ex-note" data-selected={result.recognition.selected ? "yes" : "no"}>
             {result.recognition.message}
+          </p>
+        )}
+
+        {plan.lessonId === "space-04-mark-layers" &&
+          marks.length < (plan.marks?.length ?? 0) && (
+            <p className="ex-note">先在画面上标出前、中、后三处，这一关才记通过。</p>
+          )}
+        {compareNote && (
+          <p className="ex-note" role="status">
+            {compareNote}
           </p>
         )}
 

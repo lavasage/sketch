@@ -379,13 +379,17 @@ export function createLiveBackend(): ExerciseBackend {
       if (overlay.length > 0) overlays.set(commandId, overlay);
       lessons.set(commandId, request.lessonId);
       const archiveStepId = request.side === "before" ? "before" : stepId;
+      const marksBlocked =
+        request.lessonId === "space-04-mark-layers" && request.marksReady !== true;
+      const passed = request.side === "before" ? false : score.passed && !marksBlocked;
+      const reported = marksBlocked ? { ...score, passed: false } : score;
       const saved = await archiveHomework(request.attemptId, {
         homeworkId: commandId,
         commandId,
         lessonId: request.lessonId,
         score: score.score,
         stars: score.stars,
-        passed: request.side === "before" ? false : score.passed,
+        passed,
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
         ...(archiveStepId ? { stepId: archiveStepId } : {}),
@@ -393,7 +397,7 @@ export function createLiveBackend(): ExerciseBackend {
       return {
         homeworkId: commandId,
         checkedAt: new Date().toISOString(),
-        score,
+        score: reported,
         image: {
           state: saved ? "rendering" : "missing",
           ...(overlays.get(commandId) ? { overlay: overlays.get(commandId)! } : {}),

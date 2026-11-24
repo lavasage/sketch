@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { HomeworkEntry } from "../blender-classroom-live";
 import { imageDetail, imageLabel, imageStateOf, imageUrlOf } from "../homework-image";
 import { findSkill } from "./course-data";
@@ -65,6 +65,7 @@ export function PracticeGuide({
   onRead,
   onScored,
   onStepChecked,
+  onBindQuickCheck,
 }: {
   unitId: string;
   level: GuideLevel;
@@ -77,6 +78,8 @@ export function PracticeGuide({
   onRead: (request: { intentIds: string[]; ghostRoles?: string[] }) => Promise<ReadResult>;
   onScored: (result: ScoreReport, commandId: string) => void;
   onStepChecked?: (input: StepCheckInput) => Promise<void> | void;
+  /** 全屏顶栏要能触发当前这一步的检查。 */
+  onBindQuickCheck?: (fn: () => void) => void;
 }) {
   const steps = level.steps ?? [];
   const stepIds = steps.map((step) => step.id);
@@ -288,6 +291,12 @@ export function PracticeGuide({
       setError(cause instanceof Error ? cause.message : "没有读到场景。");
     }
   }
+
+  useEffect(() => {
+    onBindQuickCheck?.(() => {
+      void checkStep();
+    });
+  }, [onBindQuickCheck, step?.id]);
 
   async function check(kind: "setup" | "score") {
     setError("");
