@@ -98,6 +98,7 @@ def run_command(command):
             if lesson == roles.COMPOSITION_PLACE:
                 goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
             composition_carry.save_checkpoint(command.get("checkpointPath"), result["snapshot"])
+            composition_carry.save_space_checkpoint(command.get("spaceCheckpointPath"), result["snapshot"])
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             _add_image(result, command)
             return Outcome(True, result)
@@ -209,10 +210,13 @@ def _open_exercise(command):
     setup_file = os.path.join(os.path.dirname(target), "setup.json")
     if os.path.isfile(setup_file):
         with open(setup_file, encoding="utf-8") as handle:
-            bpy.context.scene["sketch_setup"] = handle.read()
+            setup = handle.read()
+        if bpy.context.scene.get("sketch_setup") != setup:
+            bpy.context.scene["sketch_setup"] = setup
         from .student_objects import apply_isolate
 
         apply_isolate(bpy.context.scene)
+    roles.set_practice_lesson(command.get("practiceLessonId"))
     goal_ghost.clear()
     lesson_id = command.get("lessonId")
     if lesson_id in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):

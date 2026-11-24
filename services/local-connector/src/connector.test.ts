@@ -3231,9 +3231,9 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(await readFile(join(test.dataDir, "attempts", faceId, "exercise.blend"), "utf8")).toBe(
       "方盒正对",
     );
-    expect(
-      await readFile(join(test.dataDir, "attempts", cornerId, "exercise.blend"), "utf8"),
-    ).toBe("方盒正对");
+    expect(await readFile(join(test.dataDir, "attempts", cornerId, "exercise.blend"), "utf8")).toBe(
+      "方盒正对",
+    );
 
     const kinds = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
@@ -3278,6 +3278,40 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       ),
     ) as { objects: { role: string }[] };
     expect(spaceSetup.objects.map((item) => item.role)).toEqual(["front", "middle", "back"]);
+  });
+
+  it("认物用预置画室，空间没有已归档的通过作品时跳讲用预置起点", async () => {
+    const test = await harness({ withRoomTemplates: true, withStructureTemplates: true });
+    await test.browser.bootstrap();
+    async function begin(lessonId: string) {
+      const response = await test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(),
+        templateId: "light",
+        lessonId,
+      });
+      expect(response.status).toBe(200);
+      return response.body;
+    }
+    const observe = await begin("studio-02-identify");
+    expect(observe["practiceSource"]).toBe("preset");
+
+    const layers = await begin("space-01-layers");
+    const layersPath = join(test.dataDir, "attempts", String(layers["attemptId"]));
+    await writeFile(join(layersPath, "exercise.blend"), "未归档的临时摆位");
+    const overlap = await begin("space-02-overlap");
+    expect(overlap["practiceSource"]).toBe("preset");
+    const overlapPath = join(test.dataDir, "attempts", String(overlap["attemptId"]));
+    const setup = JSON.parse(await readFile(join(overlapPath, "setup.json"), "utf8")) as {
+      objects: Array<{ role: string; allowAssets: boolean }>;
+    };
+    expect(setup.objects.map(({ role, allowAssets }) => [role, allowAssets])).toEqual([
+      ["front", true],
+      ["middle", true],
+      ["back", true],
+    ]);
+    expect(await readFile(join(overlapPath, "exercise.blend"), "utf8")).not.toBe(
+      "未归档的临时摆位",
+    );
   });
 
   it("已有别的选定窗口时换窗要 confirm：旧窗口保留、只掉出选定", async () => {

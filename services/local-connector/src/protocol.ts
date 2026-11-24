@@ -158,6 +158,12 @@ export interface Snapshot {
   viewportCardinal?: "front" | "side" | "top" | "other";
   /** 相机与当前视口的夹角（度）。 */
   cameraAlignDeg?: number;
+  studioObservation?: StudioObservation;
+}
+
+interface StudioObservation {
+  objects: Array<{ role: string; name: string }>;
+  selectedRole: string | null;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
@@ -266,6 +272,7 @@ export interface ExtensionCommandView {
   leaseExpiresAt: string;
   type: CommandType;
   exercisePath: string;
+  practiceLessonId?: "studio-02-identify" | "space-05-finish";
   artifactPath?: string;
   lessonId?: string;
   goalGhost?: { roles: string[] };
@@ -274,6 +281,7 @@ export interface ExtensionCommandView {
   framePath?: string;
   renderPath?: string;
   checkpointPath?: string;
+  spaceCheckpointPath?: string;
   compositionSource?: CompositionSource;
   practiceSource?: "preset" | "composition" | "previous-lesson";
 }
@@ -637,6 +645,7 @@ export function parseSnapshot(value: unknown): Snapshot {
   if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
   const added = parseAddedObjects(value["added"]);
   const outside = parseOutsideObjects(value["outside"]);
+  const studioObservation = parseStudioObservation(value["studioObservation"]);
   const shadowOffset = value["shadowOffset"];
   if (shadowOffset !== undefined && (!isVec3(shadowOffset) || shadowOffset[2] !== 0)) {
     fail(400, "invalid_request", "影子进格的标记只沿台面平移。");
@@ -679,7 +688,10 @@ export function parseSnapshot(value: unknown): Snapshot {
   }
   const viewportCardinal = value["viewportCardinal"];
   const cardinals = ["front", "side", "top", "other"] as const;
-  if (viewportCardinal !== undefined && !(cardinals as readonly unknown[]).includes(viewportCardinal)) {
+  if (
+    viewportCardinal !== undefined &&
+    !(cardinals as readonly unknown[]).includes(viewportCardinal)
+  ) {
     fail(400, "invalid_request", "快照 viewportCardinal 无效。");
   }
   const cameraAlignDeg = value["cameraAlignDeg"];
@@ -708,6 +720,7 @@ export function parseSnapshot(value: unknown): Snapshot {
       ? {}
       : { viewportCardinal: viewportCardinal as NonNullable<Snapshot["viewportCardinal"]> }),
     ...(cameraAlignDeg === undefined ? {} : { cameraAlignDeg }),
+    ...(studioObservation === undefined ? {} : { studioObservation }),
   };
 }
 
@@ -777,11 +790,44 @@ function parseEdges(value: unknown): Array<[Vec3, Vec3]> | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) fail(400, "invalid_request", "added 项的 edges 必须是数组。");
   return value.map((segment) => {
-    if (!Array.isArray(segment) || segment.length !== 2 || !isVec3(segment[0]) || !isVec3(segment[1])) {
+    if (
+      !Array.isArray(segment) ||
+      segment.length !== 2 ||
+      !isVec3(segment[0]) ||
+      !isVec3(segment[1])
+    ) {
       fail(400, "invalid_request", "edges 的每条棱必须是两个三维端点。");
     }
     return [segment[0], segment[1]];
   });
+}
+
+function parseStudioObservation(value: unknown): StudioObservation | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value) || !Array.isArray(value["objects"])) {
+    fail(400, "invalid_request", "认一认必须提供台上静物清单。");
+  }
+  const roles = new Set(["shape-cube", "shape-sphere", "shape-cylinder", "shape-cone"]);
+  const objects = value["objects"].map((item): StudioObservation["objects"][number] => {
+    if (
+      !isPlainObject(item) ||
+      typeof item["role"] !== "string" ||
+      !roles.delete(item["role"]) ||
+      typeof item["name"] !== "string" ||
+      !item["name"].trim()
+    ) {
+      fail(400, "invalid_request", "台上静物的名称或角色无效。");
+    }
+    return { role: item["role"], name: item["name"] };
+  });
+  const selectedRole = value["selectedRole"];
+  if (
+    selectedRole !== null &&
+    (typeof selectedRole !== "string" || !objects.some(({ role }) => role === selectedRole))
+  ) {
+    fail(400, "invalid_request", "当前点选对象不在台上静物清单。");
+  }
+  return { objects, selectedRole };
 }
 
 function parseOutsideObjects(value: unknown): Snapshot["outside"] {
