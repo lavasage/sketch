@@ -213,6 +213,7 @@ def _reveal_window(focus, restore_frame):
         return None
     if _current is not None:
         _current.window_report = report
+        _current.window_hwnd = int(report.get("hwnd") or 0)
         _current.window_probed_at = time.time()
     return report
 
@@ -335,6 +336,7 @@ class Runner(object):
         self.window_mode = None
         self.window_acted_mode = None
         self.window_report = None
+        self.window_hwnd = 0
         self.window_probed_at = 0.0
         self.window_hint_revision = 0
         _current = self
@@ -486,17 +488,23 @@ class Runner(object):
         )
 
     def _probe_window(self):
-        """每秒实测一次本窗口状态，随心跳带给连接器。没有请求过就不测。"""
+        """每秒实测一次本窗口状态，随心跳带给连接器。没有请求过就不测。
+
+        认到过主窗口就记住句柄，之后只读矩形：每秒枚举一遍全系统的窗口没必要。
+        句柄失效（关窗、换文件重开）时下一次自然会重新认。
+        """
         if self.window_mode is None:
             return
         now = time.time()
         if self.window_report is not None and now - self.window_probed_at < WINDOW_PROBE_INTERVAL:
             return
         try:
-            self.window_report = window_control.describe()
+            report = window_control.describe(hwnd=self.window_hwnd or None)
         except Exception:
             traceback.print_exc()
             return
+        self.window_hwnd = int(report.get("hwnd") or 0)
+        self.window_report = report
         self.window_probed_at = now
 
     def _handle_command(self, command):
