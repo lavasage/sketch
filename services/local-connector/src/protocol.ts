@@ -54,6 +54,7 @@ export type ErrorCode =
   | "save_failed"
   | "viewport_missing"
   | "answer_not_found"
+  | "frame_unavailable"
   | "startup_timeout";
 
 export type BrowserCommandType =
@@ -306,6 +307,81 @@ export interface FrameReport {
   height: number;
   bytes: number;
   captureMs: number;
+  /** 实机截图的取图方式：区域截图／整窗裁切。 */
+  source?: FrameSource;
+  /** ok：原图；fallback：退了一级仍拿到原图；unavailable 不出 frame，另走 frameState。 */
+  status?: FrameStatus;
+  reason?: string | null;
+  viewport?: { x: number; y: number; width: number; height: number };
+}
+
+export type FrameSource = "viewport_area" | "viewport_window_crop";
+export type FrameStatus = "ok" | "fallback" | "unavailable";
+
+/** 截图没能出图时的状态回执：网页据此显示「重新截图」，不静默丢图。 */
+export interface FrameState {
+  status: FrameStatus;
+  reason: string | null;
+  source?: FrameSource | null;
+}
+
+const frameSources: readonly FrameSource[] = ["viewport_area", "viewport_window_crop"];
+const frameStatuses: readonly FrameStatus[] = ["ok", "fallback", "unavailable"];
+
+export function parseFrameState(value: unknown): FrameState | null {
+  if (!isPlainObject(value)) return null;
+  const status = value["status"];
+  if (typeof status !== "string" || !(frameStatuses as readonly string[]).includes(status)) {
+    return null;
+  }
+  const reason = value["reason"];
+  const source = value["source"];
+  return {
+    status: status as FrameStatus,
+    reason: typeof reason === "string" && reason !== "" ? reason : null,
+    source:
+      typeof source === "string" && (frameSources as readonly string[]).includes(source)
+        ? (source as FrameSource)
+        : null,
+  };
+}
+
+/** 扩展心跳里带的窗口实测状态。字段缺一眼就当没报，不许猜。 */
+export interface WindowReport {
+  hwnd: number;
+  pid: number;
+  visible: boolean;
+  minimized: boolean;
+  foreground: boolean;
+  onScreen: boolean;
+  rect: { x: number; y: number; w: number; h: number } | null;
+  failure: string | null;
+}
+
+export function parseWindowReport(value: unknown): WindowReport | null {
+  if (!isPlainObject(value)) return null;
+  const flag = (key: string) => value[key] === true;
+  const hwnd = value["hwnd"];
+  if (typeof hwnd !== "number" || !Number.isFinite(hwnd)) return null;
+  const rectValue = value["rect"];
+  const rect = isPlainObject(rectValue)
+    ? {
+        x: Math.round(Number(rectValue["x"])),
+        y: Math.round(Number(rectValue["y"])),
+        w: Math.round(Number(rectValue["w"])),
+        h: Math.round(Number(rectValue["h"])),
+      }
+    : null;
+  return {
+    hwnd: Math.round(hwnd),
+    pid: typeof value["pid"] === "number" ? Math.round(value["pid"] as number) : 0,
+    visible: flag("visible"),
+    minimized: flag("minimized"),
+    foreground: flag("foreground"),
+    onScreen: flag("onScreen"),
+    rect: rect !== null && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite) ? rect : null,
+    failure: typeof value["failure"] === "string" && value["failure"] !== "" ? (value["failure"] as string) : null,
+  };
 }
 
 export function parseFrameReport(value: unknown): FrameReport {
@@ -330,12 +406,31 @@ export function parseFrameReport(value: unknown): FrameReport {
   if (typeof captureMs !== "number" || !Number.isFinite(captureMs) || captureMs < 0) {
     fail(400, "invalid_request", "视口图的 captureMs 必须是非负数。");
   }
+  const source = value["source"];
+  const status = value["status"];
+  const reason = value["reason"];
+  const viewport = isPlainObject(value["viewport"])
+    ? {
+        x: Math.round(Number(value["viewport"]["x"])),
+        y: Math.round(Number(value["viewport"]["y"])),
+        width: Math.round(Number(value["viewport"]["width"])),
+        height: Math.round(Number(value["viewport"]["height"])),
+      }
+    : undefined;
   return {
     path,
     width: width as number,
     height: height as number,
     bytes: bytes as number,
     captureMs,
+    ...(typeof source === "string" && (frameSources as readonly string[]).includes(source)
+      ? { source: source as FrameSource }
+      : {}),
+    ...(typeof status === "string" && (frameStatuses as readonly string[]).includes(status)
+      ? { status: status as FrameStatus }
+      : {}),
+    ...(typeof reason === "string" && reason !== "" ? { reason } : {}),
+    ...(viewport ? { viewport } : {}),
   };
 }
 

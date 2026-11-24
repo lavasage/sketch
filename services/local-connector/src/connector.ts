@@ -63,7 +63,9 @@ import {
   parseCapabilityEvents,
   parseExtensionIdentity,
   parseFrameReport,
+  parseFrameState,
   parseHomeworkBody,
+  parseWindowReport,
   supportsCaptureView,
   compareVersions,
   BROWSER_COMMAND_TYPES,
@@ -1023,13 +1025,14 @@ export class Connector {
         slot = { left, top, width, height };
       }
       const hostTitle = typeof body["hostTitle"] === "string" ? body["hostTitle"] : undefined;
-      const focus = body["focus"] === true;
+      // 缺省和显式 false 要分开：「独立窗口」不带 focus 时按「叫到前面」处理。
+      const focus = body["focus"] === undefined ? undefined : body["focus"] === true;
       const status = this.viewport.sync(this.activeBlenderPid(), {
         mode: mode as ViewportMode,
         ...(slot ? { slot } : {}),
         ...(rect ? { rect } : {}),
         ...(hostTitle ? { hostTitle } : {}),
-        focus,
+        ...(focus === undefined ? {} : { focus }),
       });
       this.sendJson(response, 200, status);
       return;
@@ -1138,6 +1141,15 @@ export class Connector {
         const commandId = fileName.endsWith(".png") ? fileName.slice(0, -4) : "";
         const frame = attempt.frames.find((item) => item.commandId === commandId);
         if (!frame) fail(404, "frame_not_found", "没有这张画面。");
+        // `image=frame` 固定取「点击检查那一刻的实机原图」，不让随后的正式渲染顶替它。
+        if (url.searchParams.get("image") === "frame") {
+          const info = await stat(frame.filePath).catch(() => null);
+          if (!info?.isFile() || info.size === 0) {
+            fail(404, "frame_not_found", "这次检查的实机画面不在本机了，重新点一次检查即可重拍。");
+          }
+          await this.sendFrameFile(response, frame.filePath);
+          return;
+        }
         const picture = await this.picture(attemptId, commandId, frame.filePath, frame.render);
         if (!picture.path) fail(404, "frame_not_found", "这张画面仍在生成或已不在本机。");
         await this.sendFrameFile(response, picture.path);
@@ -2810,8 +2822,18 @@ export class Connector {
     this.extension.document = document;
     await this.sweep();
 
+    // 选定窗口的实测窗口状态：可见性、最小化、矩形与失败原因，直接进 /viewport。
+    const windowReport = parseWindowReport(body["window"]);
+    if (windowReport !== null) this.viewport.noteDesktop(windowReport);
+
     const command = await this.dispatch(document);
-    return { protocolVersion: PROTOCOL_VERSION, command, superseded: false };
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      command,
+      superseded: false,
+      // 网页点「独立窗口」／「嵌回网页」时，插件按这条把窗口摆好。
+      windowHint: this.viewport.pendingHint(),
+    };
   }
 
   /**
@@ -3233,10 +3255,17 @@ export class Connector {
         await this.finishCommand(commandId, {
           view: record,
           ...(stored === null ? {} : { frame: await this.frameView(attempt.attemptId, stored) }),
+          ...(parseFrameState(resultRecord["frameState"]) === null
+            ? {}
+            : { frameState: parseFrameState(resultRecord["frameState"]) }),
         });
         return;
       }
-      await this.finishCommand(commandId, { view: record });
+      const viewFrameState = parseFrameState(resultRecord["frameState"]);
+      await this.finishCommand(commandId, {
+        view: record,
+        ...(viewFrameState === null ? {} : { frameState: viewFrameState }),
+      });
       return;
     }
 
@@ -3277,21 +3306,35 @@ export class Connector {
     if (command.type === "read_scene") {
       const frameReport = resultRecord["frame"];
       const frame = frameReport === undefined ? null : parseFrameReport(frameReport);
+      const frameState = parseFrameState(resultRecord["frameState"]);
       await this.store.mutate((next) => {
         const record = next.attempts[attempt.attemptId];
         if (!record) return;
         record.lastSnapshot = snapshot;
         record.updatedAt = iso(this.hooks.now());
       });
+      let stored = null;
       if (frame || command.renderRequested) {
-        await this.recordFrame(
+        stored = await this.recordFrame(
           attempt,
           commandId,
           frame,
           command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
         );
       }
-      await this.finishCommand(commandId, { snapshot });
+      if (frame === null) {
+        // 没取到实机画面：如实记一条（后台无头、窗口抓不到都走这里），别让网页
+        // 以为「有图但没加载出来」。判分照常，学生再点一次检查就是重拍。
+        await this.markAttemptProblem(attempt.attemptId, {
+          code: "frame_unavailable",
+          message: `这次检查没能取到实机画面：${frameState?.reason ?? "原因未知"}。判分照常，可再点一次检查重拍。`,
+        });
+      }
+      await this.finishCommand(commandId, {
+        snapshot,
+        ...(stored === null ? {} : { frame: await this.frameView(attempt.attemptId, stored) }),
+        ...(frameState === null ? {} : { frameState }),
+      });
       return;
     }
 
@@ -3379,12 +3422,22 @@ export class Connector {
     const picture = frame.render
       ? await this.picture(attemptId, frame.commandId, frame.filePath, frame.render)
       : null;
+    const available = frame.bytes > 0 && frame.status !== "unavailable";
     return {
       commandId: frame.commandId,
       url:
         `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png` +
         (picture ? `?image=${picture.state}` : ""),
+      // 实机原图固定地址：即时回图、比页、判分对照都用这一张，正式渲染另行归档。
+      ...(available
+        ? {
+            frameUrl: `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png?image=frame`,
+          }
+        : {}),
+      available,
       ...(picture ? { imageState: picture.state } : {}),
+      ...(frame.source ? { source: frame.source } : {}),
+      ...(frame.status ? { status: frame.status } : {}),
       width: picture?.width ?? frame.width,
       height: picture?.height ?? frame.height,
       bytes: picture?.bytes ?? frame.bytes,
@@ -3469,7 +3522,8 @@ export class Connector {
     }
     const info = await stat(expected).catch(() => null);
     const size = info && info.isFile() ? await this.readPngSize(expected) : null;
-    if ((!info?.isFile() || info.size === 0 || size === null) && renderRequested === undefined) {
+    const hasFile = info?.isFile() === true && info.size > 0 && size !== null;
+    if (!hasFile && renderRequested === undefined) {
       await this.markAttemptProblem(attempt.attemptId, {
         code: "storage_failed",
         message: "检查画面没能落盘，判分照常，但这张「我的画面」缺了。",
@@ -3479,11 +3533,14 @@ export class Connector {
     const frame: FrameRecord = {
       commandId,
       filePath: expected,
-      width: size?.width ?? 1200,
-      height: size?.height ?? 900,
-      bytes: info?.size ?? 0,
+      // 没取到图就如实记 0，别拿 1200×900 的假尺寸冒充一张图。
+      width: size?.width ?? 0,
+      height: size?.height ?? 0,
+      bytes: hasFile ? (info?.size ?? 0) : 0,
       captureMs: Math.round(report?.captureMs ?? 0),
       capturedAt: iso(this.hooks.now()),
+      ...(report?.source ? { source: report.source } : {}),
+      ...(report?.status ? { status: report.status } : !hasFile ? { status: "unavailable" } : {}),
       ...(renderRequested === undefined
         ? {}
         : {

@@ -79,6 +79,165 @@ describe("viewport session state", () => {
   });
 });
 
+describe("视窗唤起：插件实测窗口状态与网页请求对齐", () => {
+  const SESSION = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0001";
+  const HOST_PID = 4242;
+
+  async function openDesktop(baseUrl: string) {
+    // 先立浏览器会话，再把桌面上已开的窗口「接入此窗口」。
+    const boot = await fetch(`${baseUrl}/local-blender/v1/browser/session`, {
+      method: "POST",
+      headers: { Origin: baseUrl, "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const cookie = (boot.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    const attached = await fetch(`${baseUrl}/local-blender/v1/extension/attach`, {
+      method: "POST",
+      headers: { Origin: baseUrl, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        protocolVersion: "0.2",
+        instanceId: "00000000-0000-4000-8000-00000000ffff",
+        extensionSession: SESSION,
+        addonVersion: "0.2.28",
+        hostPid: HOST_PID,
+        blenderVersion: "4.5.16",
+        document: { path: null, template: null },
+      }),
+    });
+    expect(attached.status).toBe(200);
+    const token = String((await attached.json())["accessToken"]);
+    return {
+      cookie,
+      poll: (extra: Record<string, unknown>) =>
+        fetch(`${baseUrl}/local-blender/v1/extension/poll`, {
+          method: "POST",
+          headers: {
+            Origin: baseUrl,
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            protocolVersion: "0.2",
+            instanceId: "00000000-0000-4000-8000-00000000ffff",
+            extensionSession: SESSION,
+            addonVersion: "0.2.28",
+            hostPid: HOST_PID,
+            document: { path: null, template: null },
+            ...extra,
+          }),
+        }),
+      viewport: (body: Record<string, unknown>) =>
+        fetch(`${baseUrl}/local-blender/v1/viewport`, {
+          method: "POST",
+          headers: {
+            Origin: baseUrl,
+            "Content-Type": "application/json",
+            Cookie: cookie,
+          },
+          body: JSON.stringify(body),
+        }),
+      status: () =>
+        fetch(`${baseUrl}/local-blender/v1/viewport`, {
+          headers: { Origin: baseUrl, Cookie: cookie },
+        }),
+    };
+  }
+
+  const visibleWindow = {
+    hwnd: 991122,
+    pid: HOST_PID,
+    visible: true,
+    minimized: false,
+    foreground: true,
+    onScreen: true,
+    rect: { x: 120, y: 80, w: 1280, h: 720 },
+    failure: null,
+  };
+
+  it("独立窗口默认要求抢前台，并只按新请求唤起一次", async () => {
+    const { baseUrl } = await openTestConnector();
+    const desktop = await openDesktop(baseUrl);
+
+    // 网页老版本点「独立窗口」不带 focus：仍要按「叫到前面」处理。
+    const synced = await desktop.viewport({ mode: "detached" });
+    expect(synced.status).toBe(200);
+    const first = (await synced.json()) as { message: string; desktopReady: boolean };
+    expect(first.desktopReady).toBe(false);
+    expect(first.message).toContain("叫到前面");
+
+    const polled = await desktop.poll({});
+    expect(polled.status).toBe(200);
+    const hint = (await polled.json())["windowHint"] as Record<string, unknown>;
+    expect(hint["mode"]).toBe("detached");
+    expect(hint["focus"]).toBe(true);
+    expect(typeof hint["revision"]).toBe("number");
+
+    // 明确说不要抢焦点时，照办。
+    await desktop.viewport({ mode: "detached", focus: false });
+    const quiet = (await (await desktop.poll({})).json())["windowHint"] as Record<string, unknown>;
+    expect(quiet["focus"]).toBe(false);
+    expect(Number(quiet["revision"])).toBeGreaterThan(Number(hint["revision"]));
+  });
+
+  it("把插件实测的可见性与失败原因原样给网页", async () => {
+    const { baseUrl } = await openTestConnector();
+    const desktop = await openDesktop(baseUrl);
+    await desktop.viewport({ mode: "detached" });
+    expect((await desktop.poll({ window: visibleWindow })).status).toBe(200);
+
+    const ready = (await (await desktop.status()).json()) as {
+      desktopReady: boolean;
+      failure: string | null;
+      message: string;
+      desktop: { visible: boolean; hwnd: number } | null;
+    };
+    expect(ready.desktopReady).toBe(true);
+    expect(ready.failure).toBeNull();
+    expect(ready.desktop?.visible).toBe(true);
+    expect(ready.desktop?.hwnd).toBe(991122);
+    expect(ready.message).toContain("独立窗口");
+
+    // 窗口被隐藏：不报就绪，并给出可读原因。
+    await desktop.poll({
+      window: { ...visibleWindow, visible: false, onScreen: false, failure: "window_hidden" },
+    });
+    const hidden = (await (await desktop.status()).json()) as {
+      desktopReady: boolean;
+      failure: string | null;
+      message: string;
+    };
+    expect(hidden.desktopReady).toBe(false);
+    expect(hidden.failure).toBe("window_hidden");
+    expect(hidden.message).toBe("Blender 窗口被隐藏了");
+
+    // 最小化同样不算可操作。
+    await desktop.poll({ window: { ...visibleWindow, minimized: true, failure: "window_minimized" } });
+    const minimized = (await (await desktop.status()).json()) as {
+      desktopReady: boolean;
+      failure: string | null;
+    };
+    expect(minimized.desktopReady).toBe(false);
+    expect(minimized.failure).toBe("window_minimized");
+  });
+
+  it("嵌回网页时没贴上就报 connected 并说清还没贴合，绝不假装就绪", async () => {
+    const { baseUrl } = await openTestConnector();
+    const desktop = await openDesktop(baseUrl);
+    await desktop.viewport({ mode: "inline", slot: { left: 0.5, top: 0.1, width: 0.48, height: 0.8 } });
+    await desktop.poll({ window: visibleWindow });
+    const inline = (await (await desktop.status()).json()) as {
+      state: string;
+      docked: boolean;
+      desktopReady: boolean;
+      message: string;
+    };
+    expect(inline.state).toBe("connected");
+    expect(inline.docked).toBe(false);
+    expect(inline.desktopReady).toBe(false);
+    expect(inline.message).toContain("没贴上");
+  });
+});
+
 describe("viewport session & SheenCity remote domain compatibility", () => {
   it("reports viewport state and allows SheenCity HTTPS origins while blocking untrusted origins", async () => {
     const { baseUrl } = await openTestConnector();

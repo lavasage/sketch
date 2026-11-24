@@ -57,6 +57,33 @@ export interface ViewportDiagnostics {
   actualRect: ViewportPixelRect | null;
 }
 
+/** 插件在自己进程里实测到的窗口状态（可见性、是否最小化、矩形、失败原因）。 */
+export interface ViewportDesktopView {
+  hwnd: number;
+  pid: number;
+  visible: boolean;
+  minimized: boolean;
+  foreground: boolean;
+  onScreen: boolean;
+  rect: ViewportPixelRect | null;
+  failure: string | null;
+}
+
+/** 失败码统一在这里翻成平实中文，网页不用自己拼句子。 */
+export const DESKTOP_FAILURE_TEXT: Record<string, string> = {
+  blender_window_missing: "没找到 Blender 主窗口",
+  window_minimized: "Blender 窗口还是最小化状态",
+  window_hidden: "Blender 窗口被隐藏了",
+  window_offscreen: "Blender 窗口跑到屏幕外面了",
+  focus_denied: "系统没让 Blender 抢到前台",
+  unsupported_platform: "这台机器不是 Windows，没法挪动原生窗口",
+  host_window_missing: "没找到课堂窗口（浏览器那扇）",
+  host_minimized: "课堂窗口被最小化了",
+  slot_too_small: "右侧视窗槽位太小，贴不上",
+  placement_mismatch: "窗口没贴准，误差超过 8 像素",
+  blender_window_borderless_failed: "没能去掉窗口边框",
+};
+
 export interface ViewportSyncRequest {
   mode: ViewportMode;
   /** 有 slot 时忽略 rect。rect 只留给还没改完的旧页面。 */
@@ -75,8 +102,22 @@ export interface ViewportSessionView {
   rect: ViewportRect | null;
   slot: ViewportSlot | null;
   detail: string;
+  /** 中文可读状态句，给网页直接显示。 */
+  message: string;
+  /** 失败码；没有失败为 null。 */
+  failure: string | null;
+  /** 独立窗口模式下，插件实测「窗口可见且没最小化、在屏幕内」。 */
+  desktopReady: boolean;
+  desktop: ViewportDesktopView | null;
   fullscreenExitRequested: boolean;
   diagnostics: ViewportDiagnostics | null;
+}
+
+/** 连接器发给插件的视窗请求：插件据此把自己的窗口摆到该有的样子。 */
+export interface ViewportHint {
+  revision: number;
+  mode: ViewportMode;
+  focus: boolean;
 }
 
 export function deriveViewportState(input: {
@@ -120,6 +161,8 @@ export class ViewportBridge {
   private fullscreenExitRequested = false;
   private diagnostics: ViewportDiagnostics | null = null;
   private buffer = "";
+  private desktop: ViewportDesktopView | null = null;
+  private hint: ViewportHint | null = null;
 
   constructor(executable?: string | null) {
     this.executable = executable === null ? null : resolveViewportHostExecutable(executable);
@@ -219,10 +262,18 @@ export class ViewportBridge {
     if (request.rect) this.rect = request.rect;
     if (request.slot) this.slot = request.slot;
     if (request.mode !== "fullscreen") this.fullscreenExitRequested = false;
+    // 每次网页同步都算一次新请求：插件按 revision 只执行一次，不做无谓的抢焦点。
+    this.hint = {
+      revision: Date.now(),
+      mode: request.mode,
+      // 「独立窗口」默认要把窗口叫到前台：网页老版本不带 focus，学生点了却什么都看不见。
+      focus: request.mode === "detached" ? request.focus !== false : request.focus === true,
+    };
 
     if (pid === null || pid <= 0) {
       if (this.child) this.send({ cmd: "detach" });
       this.docked = false;
+      this.desktop = null;
       return this.status(null);
     }
 
@@ -261,6 +312,49 @@ export class ViewportBridge {
     }
   }
 
+  /** 插件心跳里带的窗口实测状态。只收选定窗口的，别被别的窗口刷掉。 */
+  noteDesktop(report: ViewportDesktopView | null): void {
+    this.desktop = report;
+  }
+
+  /** 给插件的下一次轮询带上的视窗请求；插件按 revision 去重。 */
+  pendingHint(): ViewportHint | null {
+    return this.hint;
+  }
+
+  private desktopFailure(): string | null {
+    if (this.desktop?.failure) return this.desktop.failure;
+    if (this.mode === "detached" || this.mode === "hidden") return null;
+    if (this.docked) return null;
+    // 宿主没贴上：按宿主自报的阶段给一个能指认原因的码，不留「什么都没发生」。
+    if (this.hostDetail === "placement_mismatch") return "placement_mismatch";
+    if (this.hostDetail === "minimized") return "host_minimized";
+    if (this.hostDetail.startsWith("waiting for classroom client rect")) return "host_window_missing";
+    if (this.hostDetail.startsWith("waiting for blender main window")) return "blender_window_missing";
+    return null;
+  }
+
+  private messageFor(state: ViewportSessionState, failure: string | null): string {
+    if (state === "disconnected") return "Blender 尚未连接";
+    if (this.mode === "hidden") return "视窗已停泊";
+    if (this.mode === "detached") {
+      if (this.desktopReady()) return "已切到独立窗口，可以直接操作";
+      return failure ? DESKTOP_FAILURE_TEXT[failure] ?? "独立窗口没起来" : "正在把 Blender 窗口叫到前面";
+    }
+    if (this.docked) return state === "input_active" ? "正在视窗里操作" : "已嵌入右侧视窗";
+    return failure ? DESKTOP_FAILURE_TEXT[failure] ?? "视窗还没贴上槽位" : "视窗还没贴上槽位";
+  }
+
+  private desktopReady(): boolean {
+    return (
+      this.mode === "detached" &&
+      this.desktop !== null &&
+      this.desktop.visible &&
+      !this.desktop.minimized &&
+      this.desktop.onScreen
+    );
+  }
+
   status(activePid: number | null): ViewportSessionView {
     const state = deriveViewportState({
       activePid,
@@ -268,6 +362,7 @@ export class ViewportBridge {
       docked: this.docked,
       hostDetail: this.hostDetail,
     });
+    const failure = state === "disconnected" ? null : this.desktopFailure();
     return {
       supported: this.supported,
       state,
@@ -277,6 +372,10 @@ export class ViewportBridge {
       rect: this.rect,
       slot: this.slot,
       detail: activePid === null || activePid <= 0 ? "Blender 尚未连接" : this.hostDetail || state,
+      message: this.messageFor(state, failure),
+      failure,
+      desktopReady: this.desktopReady(),
+      desktop: this.desktop,
       fullscreenExitRequested: this.fullscreenExitRequested,
       diagnostics: this.diagnostics,
     };

@@ -1,15 +1,22 @@
 /**
- * 离线包烟测：空数据目录拉起连接器，串开 01–07 的关键练习，并用后台 Blender 打开一份模板。
+ * 离线包烟测：**用课堂包自己的 Node 与自己的连接器**串开 01–07 的关键练习。
  *
- *   node services/local-connector/scripts/package-smoke.mjs --package <课堂包目录>
+ *   node services/local-connector/scripts/package-smoke.mjs --package <课堂包根目录> [--port 47839]
  *
- * 默认端口 47839，不碰 47844 / 47846。连的是当前工作区的连接器源码，模板和网页用课堂包里的。
+ * 为什么要这么跑（团队动态 2026-11-24 17:16 裁决）：以前拿仓库源码里的连接器去测包，
+ * 包里的连接器坏了也照样"通过"——Design-UX 报的「离线包起不来」就是这么漏过去的。
+ * 现在一律 `<包>/runtime/node.exe <包>/app/connector/main.ts`，工作目录是包根，
+ * 参数与 `tools/launch.ps1` 对齐；不碰 47844 与 47846。
+ *
+ * 除了能开练，这里还核两件随包一致性：插件版本与下载清单、清单摘要与 ZIP 摘要。
+ * 脚本本身跑在仓库里（它是开发工具），但被测的东西全部来自包内。
  */
 
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
 
 const lessons = [
@@ -35,27 +42,91 @@ function argument(name) {
   return value && !value.startsWith("--") ? value : undefined;
 }
 
-const packageRoot =
-  argument("package") ??
-  "E:\\Sage\\Sandbox\\Verify\\Sketch\\release-v1-42a1bea\\Sketch课堂-42a1bea";
+const RESERVED_PORTS = [47844, 47846];
 const port = Number(argument("port") ?? 47839);
-const blender =
-  argument("blender") ??
-  "E:\\Sage\\Environment\\Sketch\\Blender\\blender-4.5.16-windows-x64\\blender.exe";
-const repoRoot = join(import.meta.dirname, "..", "..", "..");
-
-if (port === 47844 || port === 47846) {
-  throw new Error("47844 和 47846 留给 Sage / QA，烟测请换端口。");
+if (RESERVED_PORTS.includes(port)) {
+  throw new Error("47844 与 47846 留给 Sage / QA，烟测请换端口。");
+}
+if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+  throw new Error(`端口不合法：${port}`);
 }
 
-const root = await mkdtemp(join(tmpdir(), "sketch-package-smoke-"));
-const dataDir = join(root, "data");
-const registryDir = join(root, "registry");
-const base = `http://127.0.0.1:${port}`;
-const connector = spawn(
-  process.execPath,
-  [
-    join(repoRoot, "services", "local-connector", "src", "main.ts"),
+const packageRoot = resolve(
+  argument("package") ??
+    "E:\\Sage\\Sandbox\\Verify\\Sketch\\release-v1-ce03f9c\\Sketch课堂-ce03f9c",
+);
+const failures = [];
+const note = (ok, text) => {
+  console.log(`${ok ? "OK   " : "FAIL "} ${text}`);
+  if (!ok) failures.push(text);
+};
+
+async function exists(path) {
+  return (await stat(path).catch(() => null))?.isFile() === true;
+}
+
+async function sha256(path) {
+  return createHash("sha256").update(await readFile(path)).digest("hex");
+}
+
+/** 包内四件必须先齐：自己的 Node、自己的连接器、网页、模板。 */
+async function inspectPackage() {
+  const node = join(packageRoot, "runtime", "node.exe");
+  const entry = join(packageRoot, "app", "connector", "main.ts");
+  const web = join(packageRoot, "app", "web", "index.html");
+  const templates = join(packageRoot, "app", "templates");
+  note(await exists(node), `包内运行时 ${node}`);
+  note(await exists(entry), `包内连接器 ${entry}`);
+  note(await exists(web), `包内网页 ${web}`);
+  note(await exists(join(templates, "studio-room-structure.blend")), `包内结构模板目录 ${templates}`);
+
+  const manifestPath = join(packageRoot, "产物清单.json");
+  let packageBuild = null;
+  try {
+    packageBuild = JSON.parse(await readFile(manifestPath, "utf8")).packageBuild ?? null;
+  } catch {
+    note(await exists(manifestPath), `产物清单 ${manifestPath}`);
+  }
+  note(
+    typeof packageBuild === "string" && /^[a-f0-9]{64}$/.test(packageBuild),
+    `产物清单构建标识 ${packageBuild ?? "缺失"}`,
+  );
+
+  // 插件版本与下载清单必须对得上，下载清单的摘要必须就是那个 ZIP 的摘要。
+  const downloadDir = join(packageRoot, "app", "web", "downloads");
+  const updateManifest = join(downloadDir, "sketch_classroom-update.json");
+  const zip = join(downloadDir, "sketch_classroom.zip");
+  try {
+    const declared = JSON.parse(await readFile(updateManifest, "utf8"));
+    const actual = await sha256(zip);
+    note(
+      declared.sha256 === actual,
+      `下载清单摘要与 ZIP 一致（${declared.version} / ${actual.slice(0, 16)}…）`,
+    );
+  } catch (error) {
+    note(false, `下载清单或 ZIP 读不出来：${error.message}`);
+  }
+  return { node, entry, web, templates, packageBuild, downloadDir };
+}
+
+async function main() {
+  const parts = await inspectPackage();
+  if (failures.length > 0) {
+    throw new Error("课堂包不完整，先重新出包再烟测：\n  " + failures.join("\n  "));
+  }
+
+  const root = await mkdtemp(join(tmpdir(), "sketch-package-smoke-"));
+  const dataDir = join(root, "data");
+  const registryDir = join(root, "registry");
+  const base = `http://127.0.0.1:${port}`;
+  const blenderFile = join(packageRoot, "blender-path.txt");
+  const blender =
+    argument("blender") ??
+    (await readFile(blenderFile, "utf8").catch(() => "")).split("\n")[0]?.trim() ??
+    "";
+
+  const args = [
+    parts.entry,
     "--port",
     String(port),
     "--data-dir",
@@ -63,79 +134,113 @@ const connector = spawn(
     "--web",
     join(packageRoot, "app", "web"),
     "--templates",
-    join(packageRoot, "app", "templates"),
+    parts.templates,
+    "--updates",
+    parts.downloadDir,
     "--profile",
     "smoke",
     "--registry",
     registryDir,
-  ],
-  { cwd: repoRoot, stdio: ["ignore", "pipe", "pipe"] },
-);
+    "--package-build",
+    parts.packageBuild,
+  ];
+  if (blender) args.push("--blender", blender);
 
-let log = "";
-connector.stdout.on("data", (chunk) => {
-  log += chunk;
-});
-connector.stderr.on("data", (chunk) => {
-  log += chunk;
-});
+  // 关键：可执行文件是包内 runtime/node.exe，工作目录是包根，与 launch.ps1 一致。
+  const connector = spawn(parts.node, args, {
+    cwd: packageRoot,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  connector.stdout.on("data", (chunk) => {
+    log += chunk;
+  });
+  connector.stderr.on("data", (chunk) => {
+    log += chunk;
+  });
 
-async function stop() {
-  if (connector.exitCode === null) connector.kill();
-  await rm(root, { recursive: true, force: true });
-}
+  async function stop() {
+    if (connector.exitCode === null) connector.kill();
+    await rm(root, { recursive: true, force: true });
+  }
 
-try {
-  const deadline = Date.now() + 15000;
-  let ready = false;
-  while (Date.now() < deadline) {
-    try {
-      const probe = await fetch(`${base}/blender`);
-      if (probe.status === 200) {
-        ready = true;
-        break;
+  try {
+    const deadline = Date.now() + 20000;
+    let ready = false;
+    while (Date.now() < deadline) {
+      try {
+        const probe = await fetch(`${base}/blender`);
+        if (probe.status === 200) {
+          ready = true;
+          break;
+        }
+      } catch {
+        // 端口还没起来时会拒绝连接。
       }
-    } catch {
-      // 进程还在听端口之前会拒绝连接。
+      await new Promise((done) => setTimeout(done, 200));
     }
-    await new Promise((done) => setTimeout(done, 200));
-  }
-  if (!ready) throw new Error(`连接器没有在 ${port} 起来。\n${log}`);
+    note(ready, `包内连接器在 ${port} 起来并返回 200`);
+    if (!ready) throw new Error(`包内连接器没有起来。\n${log}`);
 
-  const session = await fetch(`${base}/local-blender/v1/browser/session`, {
-    method: "POST",
-    headers: { Origin: base, "Content-Type": "application/json" },
-    body: "{}",
-  });
-  if (session.status !== 200) throw new Error(`会话失败 ${session.status}`);
-  const cookie = (session.headers.get("set-cookie") ?? "").split(";")[0];
-
-  for (const lessonId of lessons) {
-    const response = await fetch(`${base}/local-blender/v1/attempts`, {
+    const session = await fetch(`${base}/local-blender/v1/browser/session`, {
       method: "POST",
-      headers: { Origin: base, Cookie: cookie, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        requestId: crypto.randomUUID(),
-        templateId: "light",
-        lessonId,
-      }),
+      headers: { Origin: base, "Content-Type": "application/json" },
+      body: "{}",
     });
-    const body = await response.json();
-    if (response.status !== 200) {
-      throw new Error(`${lessonId} 开练失败 ${response.status} ${JSON.stringify(body)}`);
-    }
-    console.log(`${lessonId} ${body.practiceSource ?? "default"} ${body.attemptId}`);
-  }
+    note(session.status === 200, "浏览器会话建立");
+    if (session.status !== 200) throw new Error(`会话失败 ${session.status}\n${log}`);
+    const cookie = (session.headers.get("set-cookie") ?? "").split(";")[0];
 
-  await new Promise((resolve, reject) => {
+    for (const lessonId of lessons) {
+      const response = await fetch(`${base}/local-blender/v1/attempts`, {
+        method: "POST",
+        headers: { Origin: base, Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: crypto.randomUUID(),
+          templateId: "light",
+          lessonId,
+        }),
+      });
+      const body = await response.json().catch(() => ({}));
+      const ok = response.status === 200 && Boolean(body.attemptId);
+      note(ok, `${lessonId}（${body.practiceSource ?? "default"}）`);
+      if (!ok) throw new Error(`${lessonId} 开练失败 ${response.status} ${JSON.stringify(body)}`);
+      // 副本必须真的在包外的数据目录里落盘，不能只在响应里说成功。
+      const copy = join(dataDir, "attempts", String(body.attemptId), "exercise.blend");
+      if (!(await exists(copy))) {
+        note(false, `${lessonId} 的练习副本没有落盘 ${copy}`);
+      }
+    }
+
     const probe = spawn(
-      blender,
-      ["-b", join(packageRoot, "app", "templates", "studio-room-structure.blend"), "--python-expr", "import bpy; assert bpy.data.filepath; print('blender', '.'.join(map(str, bpy.app.version[:3])))"],
-      { stdio: ["ignore", "inherit", "inherit"] },
+      blender || "blender",
+      [
+        "-b",
+        join(parts.templates, "studio-room-structure.blend"),
+        "--python-expr",
+        "import bpy; assert bpy.data.filepath; print('blender', '.'.join(map(str, bpy.app.version[:3])))",
+      ],
+      { stdio: ["ignore", "pipe", "pipe"] },
     );
-    probe.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`后台 Blender 退出 ${code}`))));
-  });
-  console.log("package smoke passed");
-} finally {
-  await stop();
+    let blenderLog = "";
+    probe.stdout.on("data", (chunk) => {
+      blenderLog += chunk;
+    });
+    probe.stderr.on("data", (chunk) => {
+      blenderLog += chunk;
+    });
+    const code = await new Promise((done) => probe.on("exit", done));
+    note(code === 0, `后台 Blender 打开包内结构模板（${blender || "系统 blender"}）`);
+    if (code !== 0) throw new Error(`后台 Blender 退出 ${code}\n${blenderLog}`);
+
+    if (failures.length > 0) throw new Error("烟测有未通过项：\n  " + failures.join("\n  "));
+    console.log("package smoke passed");
+  } finally {
+    await stop();
+  }
 }
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
