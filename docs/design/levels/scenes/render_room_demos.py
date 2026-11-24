@@ -130,7 +130,48 @@ def shadow():
     render_to(scene, OUT / "light-01-shadow-tile-solved.jpg")
 
 
+def _subject(material):
+    bpy.ops.mesh.primitive_cube_add(size=0.24, location=(-0.3, 0.105, 0.12))
+    cube = bpy.context.active_object
+    cube.data.materials.append(material)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.15, location=(0.083, 0.023, 0.15))
+    sphere = bpy.context.active_object
+    sphere.data.materials.append(material)
+    for polygon in sphere.data.polygons:
+        polygon.use_smooth = True
+
+
+def _lights(key_location, key_energy, fill_location, fill_energy):
+    key = by_role("key-light")
+    fill = by_role("fill-light")
+    if key is None or fill is None:
+        raise SystemExit("画室缺少主光或辅光")
+    key.location = key_location
+    fill.location = fill_location
+    key.data.energy = key_energy
+    fill.data.energy = fill_energy
+
+
+def light_levels():
+    """光影第 2、3 关的起止图。坐标按新画室（台面附近 1 米内），不用旧灰棚的数米灯位。"""
+    scene = load("studio-room-light.blend")
+    _subject(plaster("示范石膏"))
+    shots = (
+        ("light-02-rembrandt-key-start.jpg", (0.0, -1.15, 0.95), 40, (0.55, -0.85, 0.7), 36),
+        ("light-02-rembrandt-key-solved.jpg", (-1.05, -0.35, 1.35), 80, (0.7, -0.9, 0.5), 8),
+        ("light-03-ask-the-agent-start.jpg", (0.0, -1.4, 0.55), 55, (0.3, -0.4, 0.35), 1),
+        ("light-03-ask-the-agent-solved.jpg", (0.7, 0.15, 1.05), 48, (-0.45, -1.1, 0.5), 8),
+    )
+    for name, key_location, key_energy, fill_location, fill_energy in shots:
+        _lights(key_location, key_energy, fill_location, fill_energy)
+        render_to(scene, OUT / name)
+
+
 if __name__ == "__main__":
-    views()
-    composition()
-    shadow()
+    only = parsed.get("only")
+    if only == "lights":
+        light_levels()
+    else:
+        views()
+        composition()
+        shadow()
