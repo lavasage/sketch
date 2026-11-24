@@ -384,6 +384,27 @@ function lightEnergy(snapshot, id) {
   throw new Error(`快照缺少 ${id} 的能量（lights.${id}.energy）`);
 }
 
+const ROOM_LIGHT_IDS = new Set(["key-light", "fill-light"]);
+
+/** 真实光源关：学生新加了灯就读那盏，否则退回主光。 */
+function scoredLightId(snapshot, requested) {
+  if (requested && requested !== "student-or-key") return requested;
+  const added = Object.keys(snapshot.lights ?? {}).filter((id) => !ROOM_LIGHT_IDS.has(id));
+  return added[0] ?? "key-light";
+}
+
+function lightObject(snapshot, id) {
+  const placed = snapshotObject(snapshot, id);
+  if (placed?.location) return placed;
+  const record = snapshot.lights?.[id];
+  if (!Array.isArray(record?.location)) return placed ?? null;
+  return {
+    location: record.location,
+    rotationQuaternion: [1, 0, 0, 0],
+    scale: [1, 1, 1],
+  };
+}
+
 /**
  * 把关卡与单元模板合成一份自足配置：模板给出包围盒与地面高度，
  * 关卡给出可操作对象、判分项与覆盖值。
@@ -539,17 +560,17 @@ export function quantity(name, term, ctx) {
       );
     }
     case "light.type": {
-      const record = snapshot.lights?.[term.light ?? term.object];
+      const record = snapshot.lights?.[scoredLightId(snapshot, term.light ?? term.object)];
       return { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 }[record?.type] ?? NaN;
     }
     case "light.energy":
-      return lightEnergy(snapshot, term.light ?? term.object);
+      return lightEnergy(snapshot, scoredLightId(snapshot, term.light ?? term.object));
     case "light.size": {
-      const size = snapshot.lights?.[term.light ?? term.object]?.size;
+      const size = snapshot.lights?.[scoredLightId(snapshot, term.light ?? term.object)]?.size;
       return typeof size === "number" ? size : NaN;
     }
     case "light.warmth": {
-      const color = snapshot.lights?.[term.light ?? term.object]?.color;
+      const color = snapshot.lights?.[scoredLightId(snapshot, term.light ?? term.object)]?.color;
       return Array.isArray(color) ? color[0] - color[2] : NaN;
     }
     case "material.value":
@@ -614,8 +635,11 @@ export function quantity(name, term, ctx) {
     }
     case "key.azimuth":
     case "key.elevation": {
+      const lightId = scoredLightId(snapshot, term.light);
+      const light = lightObject(snapshot, lightId);
+      if (!light) throw new MissingObject(lightId);
       const { azimuth, elevation } = azimuthElevation(
-        need(snapshot, term.light).location,
+        light.location,
         need(snapshot, term.subject).location,
         need(snapshot, term.camera ?? "camera-main"),
       );
