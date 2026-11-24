@@ -9,6 +9,7 @@ import type {
 } from "./contracts";
 import type { ExercisePlan } from "./plan";
 import { capabilityLabels, missingCapabilities } from "./backend";
+import { practiceSourceLabel } from "./practice-source";
 import "./exercise-page.css";
 
 export const kindLabels: Record<ExerciseKind, string> = {
@@ -374,6 +375,11 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         </div>
         <h1 className="slide-title">{plan.title}</h1>
         <p className="ex-goal">{plan.goal}</p>
+        {attempt?.practiceSource && (
+          <p className="ex-note" data-source={attempt.practiceSource}>
+            {practiceSourceLabel(attempt.practiceSource)}
+          </p>
+        )}
 
         {plan.predict && (
           <fieldset className="ex-block">
@@ -536,8 +542,10 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           )}
         </div>
 
-        {result?.names && result.names.length > 0 && (
-          <p className="ex-note">大纲里应能对上：{result.names.join("、")}</p>
+        {result?.recognition && (
+          <p className="ex-note" data-selected={result.recognition.selected ? "yes" : "no"}>
+            {result.recognition.message}
+          </p>
         )}
 
         <TermResults result={result} />

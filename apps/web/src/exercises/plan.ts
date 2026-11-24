@@ -88,7 +88,7 @@ export const exercisePlans: ExercisePlan[] = [
       {
         id: "select",
         title: "点选每件物体",
-        goal: "依次点选台上的方体、球、圆柱、圆锥，看大纲里亮起的是哪一项。",
+        goal: "点选方体、球体、圆柱或圆锥。检查后，网页报出当前选中的名字。",
         keys: "鼠标左键点选；大纲在右上角",
         scored: true,
       },
@@ -388,7 +388,7 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "material",
     kind: "param-compare",
     title: "深浅",
-    goal: "把陶罐的基础色调深。这一关先看读数，复制对照件的目标值以后再收紧。",
+    goal: "保持光线和取景不变，只把陶罐的底色调深。对照同一处，看看整体深浅和暗部层次怎样变化。",
     status: "live",
     compare: { param: "基础色明度", before: "浅", after: "深" },
     terms: [{ id: "value", label: "只改了基础色明度" }],
