@@ -99,11 +99,26 @@ def role_index():
     return found
 
 
+ROLE_LABELS = {
+    "subject-cube": "练习方盒",
+    "subject-sphere": "球体",
+    "key-light": "主光",
+    "fill-light": "辅光",
+    "camera-main": "相机",
+    "shape-cube": "参考方体",
+    "shape-sphere": "参考球体",
+}
+
+
+def _role_label(role):
+    return ROLE_LABELS.get(role, role)
+
+
 def find_role(role):
     index = role_index()
     obj = index.get(role)
     if obj is None:
-        raise RoleError("object_missing", "场景里找不到 %s，请确认打开的是课堂练习文件。" % role)
+        raise RoleError("object_missing", "场景里找不到%s，请确认打开的是课堂练习文件。" % _role_label(role))
     return obj
 
 
@@ -197,7 +212,7 @@ def snapshot(session_id, attempt_id):
         if obj is not None:
             objects[role] = world_transform(obj)
         elif members is None or role in ("key-light", "camera-main"):
-            raise RoleError("object_missing", "场景里找不到 %s。" % role)
+            raise RoleError("object_missing", "场景里找不到%s。" % _role_label(role))
     result = {
         "sessionId": str(uuid.UUID(session_id)),
         "attemptId": str(uuid.UUID(attempt_id)),
@@ -252,12 +267,13 @@ def snapshot(session_id, attempt_id):
 
             result["outside"] = []
             for obj in outside:
-                _location, _rotation, scale = obj.matrix_world.decompose()
+                _location, rotation, scale = obj.matrix_world.decompose()
                 world = _vec(obj.matrix_world.translation)
                 item = {
                     "name": obj.name,
                     "location": world,
                     "primitive": primitive_type(obj),
+                    "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
                     "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
                     "tableLocation": [
                         round(world[axis] - origin[axis], 9) for axis in range(3)

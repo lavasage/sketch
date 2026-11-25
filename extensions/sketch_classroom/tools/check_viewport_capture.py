@@ -24,7 +24,7 @@ import bpy
 import numpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from sketch_classroom import frame, runner, window_control  # noqa: E402
+from sketch_classroom import api, frame, guides_overlay, runner, student_objects, window_control  # noqa: E402
 
 checks = []
 
@@ -183,12 +183,77 @@ def main():
     check("空句柄 describe 安全返回缺失码", window_control.describe(hwnd=0).get("failure") in ("blender_window_missing", "unsupported_platform"))
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
+    # 7. REQ-010: guides_overlay 无头安全导入、注册/注销与透视/光影辅助线几何计算，以及 P3 自动补参考方盒。
+    check("插件版本已升至 0.2.31", api.ADDON_VERSION == "0.2.31", api.ADDON_VERSION)
+    check(
+        "guides_overlay 关卡模式路由正确",
+        guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
+        and guides_overlay.mode_for_lesson("light-01-shadow-tile") == guides_overlay.MODE_LIGHT
+        and guides_overlay.mode_for_lesson("structure-01-lamp-frame") is None,
+    )
+    scene = bpy.context.scene
+    # 清空默认立方体以便测 P3 自动补盒
+    for obj in list(scene.objects):
+        if obj.type == "MESH":
+            bpy.data.objects.remove(obj, do_unlink=True)
+    student_objects.ensure_requested_subjects(scene, "perspective-00-box")
+    check(
+        "perspective-00-box 不自动生成参考方盒",
+        not any(obj.get(student_objects.ROLE_ATTR) == "subject-cube" for obj in scene.objects),
+    )
+    student_objects.ensure_requested_subjects(scene, "perspective-01-face")
+    auto_box = next(
+        (obj for obj in scene.objects if obj.get(student_objects.ROLE_ATTR) == "subject-cube"),
+        None,
+    )
+    bpy.context.view_layer.update()
+    check(
+        "perspective-01-face 缺方盒时自动补 0.24×0.16×0.14 位置 (0,0,0.07) 的 subject-cube",
+        auto_box is not None
+        and all(abs(a - b) < 1e-4 for a, b in zip(auto_box.dimensions, (0.24, 0.16, 0.14)))
+        and all(abs(a - b) < 1e-4 for a, b in zip(auto_box.location, (0.0, 0.0, 0.07))),
+        "" if auto_box is None else "dims=%s loc=%s" % (tuple(round(v, 3) for v in auto_box.dimensions), tuple(round(v, 3) for v in auto_box.location)),
+    )
+    # 后台注册/注销幂等，不挂 GPU handler
+    check(
+        "无头开启透视辅助线返回 perspective 且不挂 GPU handler",
+        guides_overlay.activate("perspective-01-face", scene) == guides_overlay.MODE_PERSPECTIVE
+        and guides_overlay.is_active()
+        and guides_overlay._handler is None,
+    )
+    persp_batches = guides_overlay.compute_perspective_lines(scene)
+    check(
+        "透视辅助线产出 4 组线段（纵深/横边/竖直/视平）",
+        len(persp_batches) == 4 and all(len(batch[2]) >= 2 for batch in persp_batches),
+        "batches=%d" % len(persp_batches),
+    )
+    check(
+        "无头切换到光影辅助线返回 light",
+        guides_overlay.activate("light-01-shadow-tile", scene) == guides_overlay.MODE_LIGHT
+        and guides_overlay.current_mode() == guides_overlay.MODE_LIGHT,
+    )
+    # 确保场景里有一盏在台面上方的主光
+    key_light = next((obj for obj in scene.objects if obj.type == "LIGHT"), None)
+    if key_light is not None:
+        key_light[student_objects.ROLE_ATTR] = "key-light"
+        key_light.location = (-1.2, -1.0, 1.8)
+        bpy.context.view_layer.update()
+    light_batches = guides_overlay.compute_light_lines(scene)
+    check(
+        "光影辅助线产出主射线、光锥与投影方向 3 组线段",
+        len(light_batches) == 3 and all(len(batch[2]) >= 2 for batch in light_batches),
+        "batches=%d" % len(light_batches),
+    )
+    guides_overlay.clear()
+    guides_overlay.clear()
+    check("guides_overlay.clear 幂等注销无异常", not guides_overlay.is_active())
+
     failed = [name for name, ok, _ in checks if not ok]
     print("\n%d/%d checks passed" % (len(checks) - len(failed), len(checks)))
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.30 headless checks passed")
+    print("viewport capture 0.2.31 headless checks passed")
 
 
 main()

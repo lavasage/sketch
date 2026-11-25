@@ -167,8 +167,21 @@
             "dimensions": [0.24, 0.16, 0.14],
             "max": 0.02,
             "zero": 0.08,
-            "weight": 1,
+            "weight": 0.5,
+            "hard": true,
             "label": "木箱约 24×16×14 厘米"
+          },
+          {
+            "id": "location",
+            "kind": "atLeast",
+            "quantity": "object.location",
+            "object": "subject-cube",
+            "location": [0, 0, 0.07],
+            "max": 0.02,
+            "zero": 0.12,
+            "weight": 0.5,
+            "hard": true,
+            "label": "放在台面中央（X=0、Y=0、Z=0.07）"
           }
         ],
         "passScore": 1,
