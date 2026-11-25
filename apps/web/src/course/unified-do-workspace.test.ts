@@ -186,8 +186,10 @@ describe("REQ-012 重置学习进度", () => {
   it("准备工具页提供页内两步确认，不使用 window.confirm", () => {
     expect(prepareToolsTsx).toContain("学习进度与本地缓存");
     expect(prepareToolsTsx).toContain("重置学习进度");
-    expect(prepareToolsTsx).toContain("确认清空本机课堂进度吗");
+    expect(prepareToolsTsx).toContain("确认清空全部学习进度、答题记录与本机作业画面缓存吗");
     expect(prepareToolsTsx).toContain("resetProgress");
     expect(prepareToolsTsx).not.toContain("window.confirm");
+    expect(prepareToolsTsx).not.toContain("作业画面不受影响");
+    expect(prepareToolsTsx).not.toContain("MCP");
   });
 });

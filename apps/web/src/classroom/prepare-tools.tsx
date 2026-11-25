@@ -84,7 +84,7 @@ export function PrepareTools({
           <dl className="game-status-list">
             <div>
               <dt>连接器</dt>
-              <dd>{status ? `协议 ${status.protocolVersion}` : "未检测"}</dd>
+              <dd>{status ? "运行正常" : "未检测"}</dd>
             </div>
             <div>
               <dt>Blender</dt>
@@ -327,24 +327,11 @@ export function PrepareTools({
         </section>
         <section className="game-preflight game-sheet" aria-labelledby="game-progress-title">
           <h2 id="game-progress-title">学习进度与本地缓存</h2>
-          <p>
-            重置会清空本机保存的课件阅读、看图判断、实练步骤与图上标注，下次从第一课重新开始。
-            已经存进连接器的作业画面不受影响。
-          </p>
-          {resetStage === "idle" && (
-            <div className="game-actions">
-              <button
-                type="button"
-                className="game-secondary"
-                onClick={() => setResetStage("confirm")}
-              >
-                重置学习进度
-              </button>
-            </div>
-          )}
-          {resetStage === "confirm" && (
+          {resetStage === "confirm" ? (
             <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
-              <p>确认清空本机课堂进度吗？这一步不能撤销。</p>
+              <p>
+                确认清空全部学习进度、答题记录与本机作业画面缓存吗？Blender 路径与窗口配对会保留，此操作不可撤销。
+              </p>
               <button type="button" className="game-primary" onClick={() => void runReset()}>
                 确认重置
               </button>
@@ -356,18 +343,32 @@ export function PrepareTools({
                 取消
               </button>
             </div>
-          )}
-          {resetStage === "working" && <p role="status">正在重置学习进度……</p>}
-          {resetStage === "done" && (
-            <p role="status" className="game-annotation">
-              {resetMessage}
-            </p>
+          ) : (
+            <>
+              <p>
+                重置会清空全部学习进度、答题记录与本机已保存的作业画面缓存，下次从第一课重新开始；Blender 路径与窗口配对会保留。
+              </p>
+              {resetStage === "idle" && (
+                <div className="game-actions">
+                  <button
+                    type="button"
+                    className="game-secondary"
+                    onClick={() => setResetStage("confirm")}
+                  >
+                    重置学习进度
+                  </button>
+                </div>
+              )}
+              {resetStage === "working" && <p role="status">正在重置学习进度与本地缓存……</p>}
+              {resetStage === "done" && (
+                <p role="status" className="game-annotation">
+                  {resetMessage}
+                </p>
+              )}
+            </>
           )}
         </section>
       </div>
-      <p className="game-support">
-        外部 AI 工具（MCP）：先启用课堂插件并配对，服务发布后由连接器提供配置。
-      </p>
     </>
   );
 }

@@ -88,12 +88,28 @@ export async function picture(
     : { state: "missing", path: null };
 }
 
+/** 解析一张画面的真实归属关卡：优先 frame.lessonId，再回查旧版指令记录（含 composition.lessonId），避免共用副本旧图误归首关。 */
+export function resolveFrameLessonId(
+  ctx: ConnectorContext,
+  attempt: AttemptRecord,
+  frame: FrameRecord,
+): string | undefined {
+  if (frame.lessonId) return frame.lessonId;
+  const cmd = ctx.store.read().commands[frame.commandId];
+  const fromCommand = cmd?.lessonId ?? cmd?.composition?.lessonId;
+  if (fromCommand) return fromCommand;
+  // 共用构图副本如果既无 frame.lessonId 也无指令归属，绝不能盲目归到首关。
+  return attempt.sharedComposition ? undefined : attempt.lessonId;
+}
+
 /** 一张画面的对外视图：只给回执 ID 与可取回的地址，不暴露本机落盘路径。 */
 export async function frameView(
   ctx: ConnectorContext,
   attemptId: string,
   frame: FrameRecord,
 ): Promise<Record<string, unknown>> {
+  const attempt = ctx.store.read().attempts[attemptId];
+  const resolvedLessonId = attempt ? resolveFrameLessonId(ctx, attempt, frame) : frame.lessonId;
   const originalUrl = `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png?image=frame`;
   const pic =
     frame.render && !frame.source && frame.status !== "unavailable"
@@ -102,7 +118,7 @@ export async function frameView(
   const available = frame.bytes > 0 && frame.status !== "unavailable";
   return {
     frameId: frame.frameId ?? frame.commandId,
-    ...(frame.lessonId ? { lessonId: frame.lessonId } : {}),
+    ...(resolvedLessonId ? { lessonId: resolvedLessonId } : {}),
     commandId: frame.commandId,
     url:
       frame.source || frame.status === "unavailable"

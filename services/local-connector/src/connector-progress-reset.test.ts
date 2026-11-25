@@ -403,4 +403,145 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     expect(imgResponse.status).toBe(200);
     expect(imgResponse.headers.get("content-type")).toBe("image/png");
   });
+
+  it("共用构图副本的旧版无 lessonId 回图按指令归属精确隔离，未知归属旧图不误归首关", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    await test.browser.bootstrap();
+    await test.connector.close();
+
+    const sharedAttemptId = "44444444-4444-4444-8444-444444444444";
+    const cmdFirst = "55555555-5555-4555-8555-555555555555";
+    const cmdSecond = "66666666-6666-4666-8666-666666666666";
+    const cmdOrphan = "77777777-7777-4777-8777-777777777777";
+    const pngBytes = grayPng(120, 90);
+    const legacyDir = join(test.dataDir, "frames", sharedAttemptId);
+    await mkdir(legacyDir, { recursive: true });
+    for (const cid of [cmdFirst, cmdSecond, cmdOrphan]) {
+      await writeFile(join(legacyDir, `${cid}.png`), pngBytes);
+    }
+
+    const statePath = join(test.dataDir, "state.json");
+    const existingState = JSON.parse(await readFile(statePath, "utf8")) as Record<string, unknown>;
+    existingState["attempts"] = {
+      [sharedAttemptId]: {
+        attemptId: sharedAttemptId,
+        ownerSessionId: "session-legacy",
+        templateId: "light",
+        templateVersion: 1,
+        lessonId: "composition-00-place",
+        sharedComposition: true,
+        state: "created",
+        exercisePath: join(test.dataDir, "attempts", sharedAttemptId, "exercise.blend"),
+        templateDigest: "legacy-shared",
+        artifactPath: null,
+        initialSnapshot: null,
+        lastSnapshot: null,
+        submissionId: null,
+        problem: null,
+        commands: [cmdFirst, cmdSecond, cmdOrphan],
+        capabilityUsage: {},
+        capabilityEventIds: [],
+        achievedAt: null,
+        outcomes: [],
+        frames: [
+          {
+            commandId: cmdFirst,
+            filePath: join(legacyDir, `${cmdFirst}.png`),
+            width: 1,
+            height: 1,
+            bytes: pngBytes.length,
+            captureMs: 10,
+            capturedAt: "2026-11-24T08:00:00.000Z",
+          },
+          {
+            commandId: cmdSecond,
+            filePath: join(legacyDir, `${cmdSecond}.png`),
+            width: 1,
+            height: 1,
+            bytes: pngBytes.length,
+            captureMs: 10,
+            capturedAt: "2026-11-24T08:01:00.000Z",
+          },
+          {
+            commandId: cmdOrphan,
+            filePath: join(legacyDir, `${cmdOrphan}.png`),
+            width: 1,
+            height: 1,
+            bytes: pngBytes.length,
+            captureMs: 10,
+            capturedAt: "2026-11-24T08:02:00.000Z",
+          },
+        ],
+        views: [],
+        createdAt: "2026-11-24T08:00:00.000Z",
+        updatedAt: "2026-11-24T08:02:00.000Z",
+        launchStartedAt: null,
+      },
+    };
+    existingState["commands"] = {
+      [cmdFirst]: {
+        commandId: cmdFirst,
+        attemptId: sharedAttemptId,
+        type: "read_scene",
+        composition: { lessonId: "composition-00-place" },
+        explanation: null,
+        state: "succeeded",
+        queuedAt: "2026-11-24T08:00:00.000Z",
+        dispatchedAt: null,
+        leaseId: null,
+        leaseExpiresAt: null,
+        result: {},
+        error: null,
+        submissionId: null,
+      },
+      [cmdSecond]: {
+        commandId: cmdSecond,
+        attemptId: sharedAttemptId,
+        type: "read_scene",
+        composition: { lessonId: "composition-02-where" },
+        explanation: null,
+        state: "succeeded",
+        queuedAt: "2026-11-24T08:01:00.000Z",
+        dispatchedAt: null,
+        leaseId: null,
+        leaseExpiresAt: null,
+        result: {},
+        error: null,
+        submissionId: null,
+      },
+    };
+    await writeFile(statePath, JSON.stringify(existingState, null, 2), "utf8");
+
+    const reopened = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: test.webRoot,
+      templatesDir: test.templatesDir,
+      viewportHostPath: null,
+    });
+    const port = await reopened.listen(0);
+    cleanups.push(async () => {
+      await reopened.close();
+    });
+
+    const browser = new HttpClient(`http://127.0.0.1:${port}`);
+    await browser.bootstrap();
+
+    const firstRes = await browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${sharedAttemptId}/frames?lessonId=composition-00-place`,
+    );
+    expect(firstRes.status).toBe(200);
+    const firstFrames = firstRes.body["frames"] as Array<Record<string, unknown>>;
+    expect(firstFrames.map((f) => f["commandId"])).toEqual([cmdFirst]);
+    expect(firstFrames[0]?.["lessonId"]).toBe("composition-00-place");
+
+    const secondRes = await browser.call(
+      "GET",
+      `/local-blender/v1/attempts/${sharedAttemptId}/frames?lessonId=composition-02-where`,
+    );
+    expect(secondRes.status).toBe(200);
+    const secondFrames = secondRes.body["frames"] as Array<Record<string, unknown>>;
+    expect(secondFrames.map((f) => f["commandId"])).toEqual([cmdSecond]);
+    expect(secondFrames[0]?.["lessonId"]).toBe("composition-02-where");
+  });
 });

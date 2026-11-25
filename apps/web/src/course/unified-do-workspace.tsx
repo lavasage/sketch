@@ -299,11 +299,22 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(48, 42, 44, 30)}
-          <line x1="20" y1="30" x2="48" y2="42" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
-          <line x1="140" y1="30" x2="108" y2="42" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
-          {text(8, 18, "两个侧面都看见", blue, 9)}
+          {/* 视平线与左右消失点 */}
+          <line x1="6" y1="24" x2="154" y2="24" stroke="#575148" strokeWidth="1.1" />
+          <circle cx="14" cy="24" r="2.6" fill={red} />
+          <circle cx="146" cy="24" r="2.6" fill={red} />
+          {/* 左右两组棱边分别向左右消失点收敛 */}
+          <line x1="14" y1="24" x2="80" y2="48" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
+          <line x1="14" y1="24" x2="80" y2="82" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
+          <line x1="146" y1="24" x2="80" y2="48" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
+          <line x1="146" y1="24" x2="80" y2="82" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
+          {/* 成角立方体（前棱居中，左右两个侧面均向各自消失点收拢） */}
+          <polygon points="80,48 52,38 80,30 108,38" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
+          <polygon points="52,38 80,48 80,82 52,66" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
+          <polygon points="80,48 108,38 108,66 80,82" fill="#dcd3c4" stroke={ink} strokeWidth="1.5" />
+          {text(8, 16, "左消失点", red, 8)}
+          {text(114, 16, "右消失点", red, 8)}
+          {text(44, 96, "两组棱双向收敛", blue, 9)}
         </>
       );
       break;
@@ -403,10 +414,10 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
               <rect x="52" y="44" width="14" height="32" fill="#f3ede2" stroke="none" />
               <rect x="66" y="44" width="12" height="32" fill="#cfc6b6" stroke="none" />
               <rect x="78" y="44" width="18" height="32" fill="#8f887c" stroke="none" />
-              {text(46, 40, "亮", red, 9)}
-              {text(68, 40, "灰", blue, 9)}
-              {text(86, 40, "暗", ink, 9)}
-              {text(96, 96, "投影", blue, 9)}
+              {text(36, 40, "亮面", red, 9)}
+              {text(62, 40, "灰面", blue, 9)}
+              {text(86, 40, "暗面", ink, 9)}
+              {text(100, 96, "投影", blue, 9)}
             </>
           )}
           {kind === "light-kind" ? (
@@ -611,6 +622,55 @@ export function UnifiedDoWorkspace({
   const [notice, setNotice] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
   const [zoom, setZoom] = useState<{ title: string; step?: DoStep; image?: string }>();
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement>(null);
+  const lightboxOpenerRef = useRef<HTMLElement | null>(null);
+
+  function openZoom(next: { title: string; step?: DoStep; image?: string }, trigger?: HTMLElement | null) {
+    lightboxOpenerRef.current = trigger ?? (document.activeElement as HTMLElement | null);
+    setZoom(next);
+  }
+
+  function closeZoom() {
+    setZoom(undefined);
+  }
+
+  useEffect(() => {
+    const dialog = lightboxRef.current;
+    if (!zoom || !dialog) return;
+    const opener = lightboxOpenerRef.current;
+    lightboxCloseRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeZoom();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusables = [
+        ...dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ];
+      if (focusables.length === 0) return;
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const inside = dialog.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      lightboxOpenerRef.current = null;
+      if (opener && document.contains(opener)) opener.focus();
+    };
+  }, [zoom]);
 
   const current = steps[Math.min(stepIndex, Math.max(0, steps.length - 1))];
 
@@ -688,12 +748,22 @@ export function UnifiedDoWorkspace({
   }
 
   async function openBlender() {
+    if (!current) return;
+    setError("");
     setNotice("");
     try {
-      await requestLocal("/setup/blender-launch", {});
-      setNotice("已请求切到 Blender 独立窗口；没反应时请从任务栏切过去。");
+      // 优先先为当前步骤建立/打开对应的练习副本，再切到 Blender 独立窗口，避免第一次点检查才打开练习。
+      const attempt = await backend.open(current.lessonId);
+      attempts.current.set(current.lessonId, attempt);
+      await requestLocal("/viewport", { mode: "detached", focus: true }).catch(() => undefined);
+      setNotice("已在 Blender 独立窗口打开本步练习，请直接动手操作后再点「检查这一步」。");
     } catch {
-      setNotice("没找到 Blender 窗口，请到准备工具页启动并连接。");
+      try {
+        await requestLocal("/setup/blender-launch", {});
+        setNotice("已启动 Blender 独立窗口；连上后再点一次此按钮即可打开本步练习。");
+      } catch {
+        setNotice("没找到 Blender 窗口，请先到准备工具页启动并连接。");
+      }
     }
   }
 
@@ -789,6 +859,7 @@ export function UnifiedDoWorkspace({
                 tabIndex={0}
                 onClick={() => setStepIndex(index)}
                 onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     setStepIndex(index);
@@ -808,7 +879,7 @@ export function UnifiedDoWorkspace({
                   aria-label={`放大第 ${index + 1} 步参考示范图`}
                   onClick={(event) => {
                     event.stopPropagation();
-                    setZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step });
+                    openZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step }, event.currentTarget);
                   }}
                 >
                   <StepDiagram kind={step.diagram} />
@@ -869,7 +940,7 @@ export function UnifiedDoWorkspace({
                     placeMark(event);
                     return;
                   }
-                  setZoom({ title: "学生实机作业大图", image: shotUrl });
+                  openZoom({ title: "学生实机作业大图", image: shotUrl }, event.currentTarget);
                 }}
                 aria-label={current.annotate ? "在实机画面上点出本步标记" : "放大本步学生实机作业大图"}
               >
@@ -959,12 +1030,18 @@ export function UnifiedDoWorkspace({
           role="dialog"
           aria-modal="true"
           aria-label={zoom.title}
-          onClick={() => setZoom(undefined)}
+          ref={lightboxRef}
+          onClick={closeZoom}
         >
           <div className="udo-lightbox-card" onClick={(event) => event.stopPropagation()}>
             <div className="udo-lightbox-head">
               <strong>{zoom.title}</strong>
-              <button type="button" className="udo-secondary" onClick={() => setZoom(undefined)}>
+              <button
+                type="button"
+                className="udo-secondary"
+                ref={lightboxCloseRef}
+                onClick={closeZoom}
+              >
                 收起
               </button>
             </div>

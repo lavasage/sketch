@@ -40,6 +40,7 @@ import {
   homeworkView,
   homeworkViews,
   picture,
+  resolveFrameLessonId,
   sendFrameFile,
   sendHomeworkFile,
   sendSubmissionFile,
@@ -373,7 +374,7 @@ async function handleAttemptRoutes(
     const requestedLessonId = url.searchParams.get("lessonId");
     const matchingFrames = requestedLessonId
       ? attempt.frames.filter(
-          (frame) => (frame.lessonId ?? attempt.lessonId) === requestedLessonId,
+          (frame) => resolveFrameLessonId(ctx, attempt, frame) === requestedLessonId,
         )
       : attempt.frames;
     sendJson(response, 200, {
