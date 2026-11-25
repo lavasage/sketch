@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Connector } from "./connector.ts";
-import { deriveViewportState } from "./viewport-bridge.ts";
+import { ViewportBridge, deriveViewportState } from "./viewport-bridge.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
 
@@ -43,7 +43,9 @@ async function openTestConnector() {
 }
 
 describe("viewport session state", () => {
-  it("does not report ready or fullscreen until the host confirms docked", () => {
+  it("always reports connected for any active Blender pid and never enters docked/borderless states", () => {
+    expect(deriveViewportState({ activePid: null })).toBe("disconnected");
+    expect(deriveViewportState({ activePid: 0 })).toBe("disconnected");
     expect(
       deriveViewportState({
         activePid: 4242,
@@ -56,26 +58,35 @@ describe("viewport session state", () => {
       deriveViewportState({
         activePid: 4242,
         mode: "fullscreen",
-        docked: false,
-        hostDetail: "placement_mismatch",
+        docked: true,
+        hostDetail: "input_active",
       }),
     ).toBe("connected");
     expect(
       deriveViewportState({
         activePid: 4242,
-        mode: "inline",
+        mode: "docked",
         docked: true,
         hostDetail: "viewport_ready",
       }),
-    ).toBe("viewport_ready");
+    ).toBe("connected");
     expect(
       deriveViewportState({
         activePid: 4242,
-        mode: "fullscreen",
-        docked: true,
-        hostDetail: "input_active",
+        mode: "hidden",
       }),
-    ).toBe("fullscreen");
+    ).toBe("connected");
+  });
+
+  it("ignores any explicit viewportHostPath and never reports native docking support", () => {
+    const bridge = new ViewportBridge("C:/nonexistent/SketchViewportHost.exe");
+    expect(bridge.supported).toBe(false);
+    const status = bridge.sync(4242, { mode: "docked", focus: true });
+    expect(status.supported).toBe(false);
+    expect(status.mode).toBe("detached");
+    expect(status.docked).toBe(false);
+    expect(status.state).toBe("connected");
+    expect(bridge.pendingHint()?.mode).toBe("detached");
   });
 });
 
@@ -220,21 +231,35 @@ describe("视窗唤起：插件实测窗口状态与网页请求对齐", () => {
     expect(minimized.failure).toBe("window_minimized");
   });
 
-  it("嵌回网页时没贴上就报 connected 并说清还没贴合，绝不假装就绪", async () => {
+  it("收到任何旧内嵌/隐藏/docked 请求一律降级为 detached 独立窗口，绝不隐藏或改无边框", async () => {
     const { baseUrl } = await openTestConnector();
     const desktop = await openDesktop(baseUrl);
-    await desktop.viewport({ mode: "inline", slot: { left: 0.5, top: 0.1, width: 0.48, height: 0.8 } });
-    await desktop.poll({ window: visibleWindow });
-    const inline = (await (await desktop.status()).json()) as {
-      state: string;
-      docked: boolean;
-      desktopReady: boolean;
-      message: string;
-    };
-    expect(inline.state).toBe("connected");
-    expect(inline.docked).toBe(false);
-    expect(inline.desktopReady).toBe(false);
-    expect(inline.message).toContain("没贴上");
+    for (const legacyMode of ["inline", "fullscreen", "hidden", "docked"]) {
+      const synced = await desktop.viewport({
+        mode: legacyMode,
+        slot: { left: 0.5, top: 0.1, width: 0.48, height: 0.8 },
+      });
+      expect(synced.status).toBe(200);
+      const polled = await desktop.poll({ window: visibleWindow });
+      expect(polled.status).toBe(200);
+      const hint = (await polled.json())["windowHint"] as Record<string, unknown>;
+      expect(hint["mode"]).toBe("detached");
+
+      const current = (await (await desktop.status()).json()) as {
+        state: string;
+        mode: string;
+        docked: boolean;
+        supported: boolean;
+        desktopReady: boolean;
+        message: string;
+      };
+      expect(current.state).toBe("connected");
+      expect(current.mode).toBe("detached");
+      expect(current.docked).toBe(false);
+      expect(current.supported).toBe(false);
+      expect(current.desktopReady).toBe(true);
+      expect(current.message).toContain("独立窗口");
+    }
   });
 
   it("聚焦失败能重试，前一次回执不能确认本次请求", async () => {

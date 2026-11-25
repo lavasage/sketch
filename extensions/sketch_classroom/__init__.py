@@ -15,7 +15,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, goal_ghost, render_queue, roles, runner, still_life, updates
+from . import api, goal_ghost, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -778,7 +778,6 @@ def unregister():
     _stop_timer()
     _runner.stop()
     goal_ghost.clear()
-    render_queue.stop()
     try:
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:

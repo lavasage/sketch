@@ -54,7 +54,13 @@ SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 SWP_FRAMECHANGED = 0x0020
 SWP_SHOWWINDOW = 0x0040
-HWND_TOP = 0
+HWND_TOP = None
+_UINTPTR_MASK = (1 << (ctypes.sizeof(ctypes.c_void_p) * 8)) - 1
+_WNDENUMPROC = (
+    ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    if IS_WINDOWS
+    else None
+)
 
 # 判「有没有落在屏幕里」用工作区，标题栏被任务栏吃掉也算不可操作。
 _ON_SCREEN_MIN_VISIBLE = 0.25
@@ -95,7 +101,10 @@ def _user32():
         user32.IsIconic.restype = wintypes.BOOL
         user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user32.ShowWindow.restype = wintypes.BOOL
+        user32.GetForegroundWindow.argtypes = []
         user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.EnumWindows.argtypes = [_WNDENUMPROC, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
         user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
         user32.GetWindow.restype = wintypes.HWND
         user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
@@ -159,6 +168,8 @@ def _rect_payload(rect):
 
 
 def _work_area(hwnd):
+    if not hwnd:
+        return None
     user32 = _user32()
     info = MONITORINFO()
     info.cbSize = ctypes.sizeof(MONITORINFO)
@@ -185,19 +196,30 @@ def visible_ratio(rect, work):
 
 def _enumerate_top_level():
     """本进程的全部顶层窗口句柄。隐藏的也列出来——隐藏的才更需要被叫回来。"""
+    if not IS_WINDOWS or _WNDENUMPROC is None:
+        return []
     user32 = _user32()
     handles = []
-    proc_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
     def _visit(hwnd, _lparam):
-        handles.append(hwnd)
+        try:
+            if hwnd:
+                handles.append(int(hwnd))
+        except Exception:
+            pass
         return True
 
-    user32.EnumWindows(proc_type(_visit), 0)
+    callback = _WNDENUMPROC(_visit)
+    try:
+        user32.EnumWindows(callback, 0)
+    except (OSError, ValueError, ctypes.ArgumentError):
+        return []
     return handles
 
 
 def _window_pid(hwnd):
+    if not hwnd:
+        return 0
     user32 = _user32()
     owner = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
@@ -205,12 +227,16 @@ def _window_pid(hwnd):
 
 
 def _class_name(hwnd):
+    if not hwnd:
+        return ""
     buffer = ctypes.create_unicode_buffer(256)
     _user32().GetClassNameW(hwnd, buffer, len(buffer))
     return buffer.value
 
 
 def _title(hwnd):
+    if not hwnd:
+        return ""
     length = _user32().GetWindowTextLengthW(hwnd)
     if length <= 0:
         return ""
@@ -261,52 +287,58 @@ def describe(hwnd=None, pid=None):
     """只读状态快照：不做任何改动，给「现在到底怎么样」一个实测答案。"""
     if not IS_WINDOWS:
         return _report(None, pid, failure="unsupported_platform")
-    user32 = _user32()
-    handle = hwnd
-    if handle is None:
-        handle = find_main_window(pid)
-    if not handle or not user32.IsWindow(handle):
+    try:
+        user32 = _user32()
+        handle = hwnd
+        if handle is None:
+            handle = find_main_window(pid)
+        if not handle or not user32.IsWindow(handle):
+            return _report(None, pid, failure="blender_window_missing")
+        rect = RECT()
+        if not user32.GetWindowRect(handle, ctypes.byref(rect)):
+            return _report(None, pid, failure="blender_window_missing")
+        payload = _rect_payload(rect)
+        work = _work_area(handle)
+        visible = bool(user32.IsWindowVisible(handle))
+        minimized = bool(user32.IsIconic(handle))
+        foreground = user32.GetForegroundWindow() == handle
+        ratio = visible_ratio(payload, work)
+        on_screen = ratio >= _ON_SCREEN_MIN_VISIBLE
+        failure = None
+        if minimized:
+            failure = "window_minimized"
+        elif not visible:
+            failure = "window_hidden"
+        elif not on_screen:
+            failure = "window_offscreen"
+        return _report(
+            handle,
+            pid,
+            rect=payload,
+            visible=visible,
+            minimized=minimized,
+            foreground=foreground,
+            on_screen=on_screen,
+            work_area=_rect_payload(work) if work is not None else None,
+            failure=failure,
+        )
+    except (OSError, ValueError, ctypes.ArgumentError):
         return _report(None, pid, failure="blender_window_missing")
-    rect = RECT()
-    user32.GetWindowRect(handle, ctypes.byref(rect))
-    payload = _rect_payload(rect)
-    work = _work_area(handle)
-    visible = bool(user32.IsWindowVisible(handle))
-    minimized = bool(user32.IsIconic(handle))
-    foreground = user32.GetForegroundWindow() == handle
-    ratio = visible_ratio(payload, work)
-    on_screen = ratio >= _ON_SCREEN_MIN_VISIBLE
-    failure = None
-    if minimized:
-        failure = "window_minimized"
-    elif not visible:
-        failure = "window_hidden"
-    elif not on_screen:
-        failure = "window_offscreen"
-    return _report(
-        handle,
-        pid,
-        rect=payload,
-        visible=visible,
-        minimized=minimized,
-        foreground=foreground,
-        on_screen=on_screen,
-        work_area=_rect_payload(work) if work is not None else None,
-        failure=failure,
-    )
 
 
 def ensure_frame_style(hwnd):
     """恢复标题栏与边框：无边框样式还留着的话，学生既拖不动也看不到标题。"""
+    if not hwnd:
+        return False
     user32 = _user32()
     style = user32.GetWindowLongPtrW(hwnd, GWL_STYLE) or 0
-    style = int(style)
+    style = int(style) & _UINTPTR_MASK
     if style & WS_CAPTION and style & WS_THICKFRAME:
         return False
-    restored = style | (WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU)
+    restored = (style | (WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU)) & _UINTPTR_MASK
     user32.SetWindowLongPtrW(hwnd, GWL_STYLE, ctypes.c_void_p(restored))
-    style_ex = int(user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) or 0)
-    style_ex = (style_ex | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW
+    style_ex = int(user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) or 0) & _UINTPTR_MASK
+    style_ex = ((style_ex | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW) & _UINTPTR_MASK
     user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ctypes.c_void_p(style_ex))
     user32.SetWindowPos(
         hwnd,
@@ -322,6 +354,8 @@ def ensure_frame_style(hwnd):
 
 def clamp_into_work_area(hwnd, rect):
     """整块落在屏幕外时挪回工作区（保留尺寸，只挪位置）。"""
+    if not hwnd or not rect:
+        return False
     user32 = _user32()
     work = _work_area(hwnd)
     if work is None:
@@ -344,6 +378,8 @@ def clamp_into_work_area(hwnd, rect):
 
 def _focus(hwnd):
     """置顶并抢前台。返回是否真的拿到前台（系统可能礼貌地拒绝）。"""
+    if not hwnd:
+        return False
     user32 = _user32()
     foreground = user32.GetForegroundWindow()
     user32.BringWindowToTop(hwnd)
@@ -366,43 +402,42 @@ def _focus(hwnd):
 
 
 def reveal(pid=None, focus=True, restore_frame=True):
-    """把 Blender 主窗口叫到学生眼前，并回传实测结果。
-
-    `focus=False` 用于「嵌回网页」：只还原显示、不抢前台，
-    免得学生刚点完网页，焦点又被 Blender 抢走。
-    """
+    """把 Blender 主窗口叫到学生眼前，并回传实测结果。"""
     if not IS_WINDOWS:
         return _report(None, pid, failure="unsupported_platform")
-    user32 = _user32()
-    hwnd = find_main_window(pid)
-    if not hwnd or not user32.IsWindow(hwnd):
+    try:
+        user32 = _user32()
+        hwnd = find_main_window(pid)
+        if not hwnd or not user32.IsWindow(hwnd):
+            return _report(None, pid, failure="blender_window_missing")
+
+        if restore_frame:
+            ensure_frame_style(hwnd)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        elif not user32.IsWindowVisible(hwnd):
+            user32.ShowWindow(hwnd, SW_SHOWNORMAL)
+
+        rect = RECT()
+        if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            clamp_into_work_area(hwnd, _rect_payload(rect))
+        if focus:
+            got_focus = _focus(hwnd)
+        else:
+            got_focus = user32.GetForegroundWindow() == hwnd
+            if not got_focus:
+                user32.SetWindowPos(
+                    hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                )
+
+        report = describe(hwnd, pid)
+        if focus and not got_focus and report["failure"] is None:
+            report["failure"] = "focus_denied"
+            report["failureText"] = FAILURE_TEXT["focus_denied"]
+        report["actedAt"] = _now()
+        return report
+    except (OSError, ValueError, ctypes.ArgumentError):
         return _report(None, pid, failure="blender_window_missing")
-
-    if restore_frame:
-        ensure_frame_style(hwnd)
-    if user32.IsIconic(hwnd):
-        user32.ShowWindow(hwnd, SW_RESTORE)
-    elif not user32.IsWindowVisible(hwnd):
-        user32.ShowWindow(hwnd, SW_SHOWNORMAL)
-
-    rect = RECT()
-    user32.GetWindowRect(hwnd, ctypes.byref(rect))
-    clamp_into_work_area(hwnd, _rect_payload(rect))
-    if focus:
-        got_focus = _focus(hwnd)
-    else:
-        got_focus = user32.GetForegroundWindow() == hwnd
-        if not got_focus:
-            user32.SetWindowPos(
-                hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-            )
-
-    report = describe(hwnd, pid)
-    if focus and not got_focus and report["failure"] is None:
-        report["failure"] = "focus_denied"
-        report["failureText"] = FAILURE_TEXT["focus_denied"]
-    report["actedAt"] = _now()
-    return report
 
 
 def _report(

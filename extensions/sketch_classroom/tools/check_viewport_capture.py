@@ -153,7 +153,7 @@ def main():
         == 0.5,
     )
 
-    # 5. 视窗请求处理在无头下也不炸（网页点「独立窗口」时代码会走到这里）。
+    # 5. 视窗请求处理在无头下也不炸（旧内嵌/隐藏请求一律降级为 detached）。
     probe_runner = runner.Runner()
     probe_runner._apply_window_hint({"revision": 1, "mode": "detached", "focus": True})
     first = probe_runner.window_report
@@ -161,14 +161,34 @@ def main():
     probe_runner._apply_window_hint({"revision": 1, "mode": "detached", "focus": True})
     check("同一条请求不会重复执行", probe_runner.window_hint_revision == 1)
     probe_runner._apply_window_hint({"revision": 2, "mode": "inline", "focus": False})
-    check("新请求会更新模式", probe_runner.window_mode == "inline")
+    check("旧 inline 请求一律降级为 detached", probe_runner.window_mode == "detached")
+    probe_runner._apply_window_hint({"revision": 3, "mode": "docked", "focus": False})
+    check("旧 docked 请求一律降级为 detached", probe_runner.window_mode == "detached")
+
+    # 6. REQ-009 防回归：render_queue 彻底移除，Win32 签名完整。
+    addon_dir = Path(__file__).resolve().parents[1]
+    check("render_queue.py 已移除", not (addon_dir / "render_queue.py").exists())
+    check("render_worker.py 已移除", not (addon_dir / "render_worker.py").exists())
+    check("runner 不再引用 render_queue", not hasattr(runner, "render_queue"))
+    if window_control.IS_WINDOWS:
+        u32 = window_control._user32()
+        check(
+            "EnumWindows 已声明 argtypes/restype",
+            u32.EnumWindows.argtypes is not None and u32.EnumWindows.restype is not None,
+        )
+        check(
+            "GetForegroundWindow 已声明 argtypes/restype",
+            u32.GetForegroundWindow.argtypes == [] and u32.GetForegroundWindow.restype is not None,
+        )
+    check("空句柄 describe 安全返回缺失码", window_control.describe(hwnd=0).get("failure") in ("blender_window_missing", "unsupported_platform"))
+    check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     failed = [name for name, ok, _ in checks if not ok]
     print("\n%d/%d checks passed" % (len(checks) - len(failed), len(checks)))
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.28 headless checks passed")
+    print("viewport capture 0.2.30 headless checks passed")
 
 
 main()

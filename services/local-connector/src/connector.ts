@@ -85,13 +85,7 @@ export class Connector {
       inFlight: null,
       sessions: {},
     };
-    const hostArg =
-      options.viewportHostPath !== undefined
-        ? options.viewportHostPath
-        : options.hooks
-          ? null
-          : undefined;
-    const viewport = new ViewportBridge(hostArg);
+    const viewport = new ViewportBridge();
     this.ctx = {
       options,
       hooks,
