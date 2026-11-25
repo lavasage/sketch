@@ -198,8 +198,17 @@ function lessonLevel(lessonId: string): ScorableLevel | undefined {
   for (const catalog of ALL_CATALOGS) {
     const found = (catalog.levels as ScorableLevel[]).find((item) => item.id === lessonId);
     if (found) {
-      const resolved = resolveLevel(catalog, found) as ScorableLevel;
-      return resolved.scene ? resolved : { ...resolved, scene: { groundPlaneZ: 0, objects: {} } };
+      const resolved =
+        "template" in catalog ? (resolveLevel(catalog, found) as ScorableLevel) : found;
+      const baseScene = resolved.scene ?? {};
+      return {
+        ...resolved,
+        scene: {
+          ...baseScene,
+          groundPlaneZ: typeof baseScene.groundPlaneZ === "number" ? baseScene.groundPlaneZ : 0,
+          objects: baseScene.objects ?? {},
+        },
+      };
     }
   }
   return undefined;
@@ -248,6 +257,7 @@ function buildTermAdvice(
  */
 export function createLiveBackend(): ExerciseBackend {
   const lessons = new Map<string, string>();
+  const initialSnapshots = new Map<string, unknown>();
   return {
     mode: "live",
     capabilities: LIVE_CAPABILITIES,
@@ -257,6 +267,7 @@ export function createLiveBackend(): ExerciseBackend {
         attemptId: string;
         practiceSource?: string;
         source?: string;
+        initialSnapshot?: unknown;
       }>("/attempts", {
         requestId: crypto.randomUUID(),
         templateId: "light",
@@ -268,7 +279,9 @@ export function createLiveBackend(): ExerciseBackend {
         commandId,
         lessonId,
       });
-      await waitForCommand(attempt.attemptId, commandId);
+      const opened = await waitForCommand(attempt.attemptId, commandId);
+      const seedSnapshot = attempt.initialSnapshot ?? opened.snapshot;
+      if (seedSnapshot) initialSnapshots.set(attempt.attemptId, seedSnapshot);
       const practiceSource = asPracticeSource(attempt.practiceSource);
       const fromStudent =
         practiceSource === "composition" ||
@@ -419,6 +432,16 @@ export function createLiveBackend(): ExerciseBackend {
         request.stepId && effectiveLevel.steps?.some((step) => step.id === request.stepId)
           ? request.stepId
           : undefined;
+      let initialSnapshot = initialSnapshots.get(request.attemptId);
+      if (!initialSnapshot) {
+        const fetched = await requestLocal<{ initialSnapshot?: unknown }>(
+          `/attempts/${encodeURIComponent(request.attemptId)}`,
+        ).catch(() => undefined);
+        if (fetched?.initialSnapshot) {
+          initialSnapshot = fetched.initialSnapshot;
+          initialSnapshots.set(request.attemptId, initialSnapshot);
+        }
+      }
       const rawScore = isSetupOnly
         ? (() => {
             const setupReport = checkSetup(level.setup, snapshot);
@@ -443,6 +466,7 @@ export function createLiveBackend(): ExerciseBackend {
             };
           })()
         : scoreLevel(effectiveLevel, snapshot, {
+            ...(initialSnapshot ? { initialSnapshot } : {}),
             ...(request.intentId ? { intentId: request.intentId } : {}),
             ...(stepId ? { stepId } : {}),
           });
