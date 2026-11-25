@@ -10,7 +10,7 @@ import type {
 import type { ExercisePlan } from "./plan";
 import { capabilityLabels, missingCapabilities } from "./backend";
 import { practiceSourceLabel } from "./practice-source";
-import { BlenderViewportStage, type StageTab } from "../course/blender-viewport";
+import { BlenderViewportStage } from "../course/blender-viewport";
 import "./exercise-page.css";
 
 export const kindLabels: Record<ExerciseKind, string> = {
@@ -218,8 +218,6 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const [marks, setMarks] = useState<ImageMark[]>([]);
   const [reflectText, setReflectText] = useState("");
   const [quickPicks, setQuickPicks] = useState<Record<string, string>>({});
-  // 独立窗口主架构：右侧默认停在「示范与回图」。
-  const [stageTab, setStageTab] = useState<StageTab>("media");
   const [captures, setCaptures] = useState(0);
   const [saved, setSaved] = useState("");
   const [beforeReadings, setBeforeReadings] = useState<
@@ -238,7 +236,6 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
     setSaved("");
     setStepIndex(0);
     setQuickPicks({});
-    setStageTab("media");
     if (!backend.restore) return;
     void backend.restore(plan.lessonId).then((restored) => {
       if (!active || !restored) return;
@@ -585,7 +582,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         {plan.marks && (
           <p className="ex-note">
             {nextMark
-              ? `下一处：${nextMark.label}（切到右侧「示范与回图」后直接点击画面）`
+              ? `下一处：${nextMark.label}（在右侧画面上直接点击标注）`
               : "都标好了。"}
           </p>
         )}
@@ -594,13 +591,13 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           {!attempt ? (
             <button
               type="button"
-              className={stageTab === "live" ? "course-secondary" : "course-primary"}
+              className="course-primary"
               disabled={Boolean(pending)}
               onClick={() => {
-                void open().then(() => setStageTab("live"));
+                void open();
               }}
             >
-              {pending === "opening" ? "正在打开……" : "启动并连接 Blender"}
+              {pending === "opening" ? "正在打开……" : "打开这一练（启动 Blender）"}
             </button>
           ) : (
             <>
@@ -629,7 +626,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                     className="course-primary"
                     disabled={Boolean(pending) || !pair.before}
                     onClick={() => {
-                      void check("after").then(() => setStageTab("media"));
+                      void check("after");
                     }}
                   >
                     拍对照后并对比
@@ -642,11 +639,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                   disabled={Boolean(pending) || !intentsReady || (matching && !preset)}
                   title={!intentsReady ? "先选一个意图" : undefined}
                   onClick={() => {
-                    void check().then(() => {
-                      if (plan.kind === "annotate" || plan.kind === "perspective") {
-                        setStageTab("media");
-                      }
-                    });
+                    void check();
                   }}
                 >
                   {pending === "checking" ? "正在检查……" : step?.scored ? "检查这一步" : "检查"}
@@ -744,19 +737,9 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
       <BlenderViewportStage
         lessonTitle={plan.title}
         connected={Boolean(attempt)}
-        activeTab={stageTab}
-        onTabChange={setStageTab}
         mediaContent={mediaContent}
         onOpenExercise={() => void open()}
         openDisabled={Boolean(pending)}
-        onQuickCheck={
-          attempt && !comparing && intentsReady && (!matching || Boolean(preset))
-            ? () => void check()
-            : undefined
-        }
-        quickCheckLabel={step?.scored ? "检查这一步" : "检查当前画面"}
-        quickCheckDisabled={Boolean(pending)}
-        stepHint={step?.goal ?? plan.goal}
         feedbackStrip={{
           imageUrl: image?.state === "ready" || image?.state === "preview" ? image.url : undefined,
           imageAlt: `${plan.title} 最近一次实机画面`,

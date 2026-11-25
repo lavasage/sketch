@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { localConnectorBase, localFetchCredentials } from "../blender-classroom-live";
 import { courseTitle } from "./course-data";
 import { clearReconnect, rememberReconnect } from "./resume-page";
 
 const topbarRoot = "/blender-lessons/topbar";
 
-type TopbarConnectionState = "checking" | "connected" | "disconnected";
+export type TopbarConnectionState = "checking" | "connected" | "disconnected";
 
 type StatusPayload = {
   connected?: boolean;
@@ -17,58 +17,78 @@ type StatusPayload = {
   };
 };
 
-/** 和准备页「插件在线 / 正在使用」同一口径：选定窗口在线，或老插件整窗在线。 */
+/** 和准备页「插件在线 / 正在使用」同一口径：有 selection 时严格按 selected_online 判，否则看旧字段。 */
 export function blenderConnected(data: StatusPayload | undefined): boolean {
   const extension = data?.extension;
   if (!extension) return Boolean(data?.connected);
-  if (extension.selection?.state === "selected_online") return true;
-  if (extension.target?.online) return true;
-  if (!extension.selection && extension.state === "online") return true;
+  if (extension.selection) return extension.selection.state === "selected_online";
+  if (extension.target) return Boolean(extension.target.online);
+  if (extension.state === "online") return true;
   return Boolean(extension.connected);
 }
 
-/**
- * 顶栏轻量连接探测：读取本机连接器状态，只用于展示「已连接／未连接」小点，
- * 失败静默降级为未连接，绝不阻断页面渲染或弹出报错。
- * 人就在这一页上完成配对，所以要定时再看，不能只在打开页面时看一次。
- */
-function useTopbarConnection(): TopbarConnectionState {
-  const [state, setState] = useState<TopbarConnectionState>("checking");
-  const previous = useRef<TopbarConnectionState>("checking");
+/** 共享连接状态订阅源：顶栏与舞台头部读同一份 `/status`，绝不互相打架。 */
+const listeners = new Set<(state: TopbarConnectionState) => void>();
+let currentConnState: TopbarConnectionState = "checking";
+let probeTimer: number | undefined;
+let focusBound = false;
+
+function broadcastConnState(next: TopbarConnectionState) {
+  if (currentConnState === "connected" && next === "disconnected") {
+    rememberReconnect(window.location.hash);
+  }
+  if (currentConnState === next) return;
+  currentConnState = next;
+  for (const listener of listeners) listener(next);
+}
+
+async function probeBlenderConnection() {
+  try {
+    const response = await fetch(`${localConnectorBase()}/status`, {
+      cache: "no-store",
+      credentials: localFetchCredentials(),
+      signal: AbortSignal.timeout(2500),
+    });
+    const next: TopbarConnectionState =
+      response.ok && blenderConnected((await response.json()) as StatusPayload)
+        ? "connected"
+        : "disconnected";
+    broadcastConnState(next);
+  } catch {
+    broadcastConnState("disconnected");
+  }
+}
+
+function handleWindowFocus() {
+  void probeBlenderConnection();
+}
+
+export function useBlenderConnection(): TopbarConnectionState {
+  const [state, setState] = useState<TopbarConnectionState>(currentConnState);
 
   useEffect(() => {
-    let active = true;
-
-    async function probe() {
-      try {
-        const response = await fetch(`${localConnectorBase()}/status`, {
-          cache: "no-store",
-          credentials: localFetchCredentials(),
-          signal: AbortSignal.timeout(2500),
-        });
-        const next = response.ok && blenderConnected((await response.json()) as StatusPayload)
-          ? "connected"
-          : "disconnected";
-        if (previous.current === "connected" && next === "disconnected") {
-          rememberReconnect(window.location.hash);
-        }
-        previous.current = next;
-        if (active) setState(next);
-      } catch {
-        if (previous.current === "connected") rememberReconnect(window.location.hash);
-        previous.current = "disconnected";
-        if (active) setState("disconnected");
-      }
+    listeners.add(setState);
+    setState(currentConnState);
+    if (probeTimer === undefined) {
+      void probeBlenderConnection();
+      probeTimer = window.setInterval(() => void probeBlenderConnection(), 3000);
     }
-
-    void probe();
-    const timer = window.setInterval(() => void probe(), 3000);
-    const onFocus = () => void probe();
-    window.addEventListener("focus", onFocus);
+    if (!focusBound) {
+      focusBound = true;
+      window.addEventListener("focus", handleWindowFocus);
+    }
     return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", onFocus);
+      listeners.delete(setState);
+      if (listeners.size === 0) {
+        if (probeTimer !== undefined) {
+          window.clearInterval(probeTimer);
+          probeTimer = undefined;
+        }
+        if (focusBound) {
+          focusBound = false;
+          window.removeEventListener("focus", handleWindowFocus);
+        }
+      }
     };
   }, []);
 
@@ -119,7 +139,7 @@ function StudioLink() {
  * 右侧「准备 Blender」入口：线稿图标 + 素描圆点状态 + 简明状态词，一眼辨别连接情况。
  */
 function SetupLink() {
-  const connection = useTopbarConnection();
+  const connection = useBlenderConnection();
   const label =
     connection === "connected"
       ? "已连接"

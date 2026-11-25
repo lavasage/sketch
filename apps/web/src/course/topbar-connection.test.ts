@@ -21,4 +21,18 @@ describe("blenderConnected", () => {
       }),
     ).toBe(false);
   });
+
+  it("选定窗口掉线时，即使旧字段残留也必须判为未连接", () => {
+    expect(
+      blenderConnected({
+        connected: true,
+        extension: {
+          state: "online",
+          connected: true,
+          selection: { state: "selected_offline" },
+          target: { online: true },
+        },
+      }),
+    ).toBe(false);
+  });
 });

@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { BlenderViewportStage, type StageTab } from "../course/blender-viewport";
+import { BlenderViewportStage } from "../course/blender-viewport";
 import { imageUrlOf } from "../homework-image";
 import { feedbackFor, imageFor } from "./classroom-helpers";
 import { ShadowCheckPanel } from "./shadow-check-panel";
@@ -13,7 +12,6 @@ export function LiveShadowLevel({
   sound?: boolean;
   onSaved: (stars: number) => void;
 }) {
-  const [stageTab, setStageTab] = useState<StageTab>("media");
   const {
     level,
     grade,
@@ -83,7 +81,6 @@ export function LiveShadowLevel({
           {panel === "guide" && (
             <ShadowGuidePanel
               level={level}
-              stageTab={stageTab}
               prediction={prediction}
               onPredict={setPrediction}
               shadowRevealed={Boolean(grade?.passed || shadowTold)}
@@ -119,8 +116,6 @@ export function LiveShadowLevel({
         <BlenderViewportStage
           lessonTitle={`光影 · ${level.title}`}
           connected={connected}
-          activeTab={stageTab}
-          onTabChange={setStageTab}
           mediaContent={
             <figure className="game-task-figure">
               <div className="game-task-image">
@@ -131,10 +126,6 @@ export function LiveShadowLevel({
           }
           onOpenExercise={() => void open()}
           openDisabled={pending}
-          onQuickCheck={connected && !submissionId ? () => void act("read_scene") : undefined}
-          quickCheckLabel="检查影子"
-          quickCheckDisabled={pending}
-          stepHint={level.goal}
           feedbackStrip={{
             imageUrl: homework[0] ? imageUrlOf(homework[0]) : undefined,
             imageAlt: "最近一次影子检查实机画面",

@@ -1118,7 +1118,7 @@ export function UnitPage({
       ) {
         return;
       }
-      if (document.querySelector(".frame-lightbox, .bv-stage-fullscreen, [role='dialog']")) {
+      if (document.querySelector(".frame-lightbox, [role='dialog']")) {
         return;
       }
       if (event.key === "ArrowLeft" && previous) {

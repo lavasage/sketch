@@ -1,5 +1,4 @@
 import type { Diagnosis } from "../connection-diagnosis";
-import type { StageTab } from "./blender-viewport";
 import { MAX_CAPTURES } from "./studio-level-helpers";
 
 export function StudioActionSteps({
@@ -7,7 +6,6 @@ export function StudioActionSteps({
   attemptReady,
   walkAround,
   guided,
-  stageTab,
   pending,
   gate,
   openGate,
@@ -24,7 +22,6 @@ export function StudioActionSteps({
   attemptReady: boolean;
   walkAround: boolean;
   guided: boolean;
-  stageTab: StageTab;
   pending: "opening" | "capturing" | undefined;
   gate: Diagnosis | undefined;
   openGate: Diagnosis | undefined;
@@ -37,19 +34,20 @@ export function StudioActionSteps({
   onOpenExercise: (restart?: boolean) => void;
   onShowMine: () => void;
 }) {
+  const ready = attemptReady && gate === undefined;
   return (
     <div className="studio-views">
-      {attemptReady ? (
+      {ready ? (
         <>
           {walkAround && (
             <>
               <div className="studio-inline-step">
                 <span className="studio-inline-step-no">1</span>
-                <p>在右侧点选一件静物（小键盘 1／3／7 换视角），核对你选中了哪件。</p>
+                <p>在 Blender 独立窗口点选一件静物（小键盘 1／3／7 换视角），核对你选中了哪件。</p>
                 <button
                   type="button"
                   className="course-secondary"
-                  disabled={pending !== undefined || gate !== undefined}
+                  disabled={pending !== undefined}
                   onClick={onIdentify}
                 >
                   认一认
@@ -69,9 +67,7 @@ export function StudioActionSteps({
                 <button
                   type="button"
                   className="course-secondary"
-                  disabled={
-                    pending !== undefined || captureCount >= MAX_CAPTURES || gate !== undefined
-                  }
+                  disabled={pending !== undefined || captureCount >= MAX_CAPTURES}
                   onClick={onCapture}
                 >
                   {captureCount >= MAX_CAPTURES ? "已拍满" : "拍一张"}
@@ -83,7 +79,7 @@ export function StudioActionSteps({
                 <button
                   type="button"
                   className="course-primary"
-                  disabled={pending !== undefined || captureCount === 0 || gate !== undefined}
+                  disabled={pending !== undefined || captureCount === 0}
                   onClick={onCheckAndCompare}
                 >
                   检查并对比
@@ -97,7 +93,7 @@ export function StudioActionSteps({
               <button
                 type="button"
                 className="course-primary"
-                disabled={pending !== undefined || gate !== undefined}
+                disabled={pending !== undefined}
                 onClick={onCheck}
               >
                 检查取景
@@ -131,7 +127,7 @@ export function StudioActionSteps({
           </p>
           <button
             type="button"
-            className={stageTab === "live" ? "course-secondary" : "course-primary"}
+            className="course-primary"
             disabled={pending !== undefined}
             title={openGate?.title}
             onClick={() => onOpenExercise()}
@@ -140,7 +136,7 @@ export function StudioActionSteps({
               ? "正在打开……"
               : gate === undefined
                 ? "打开这一练"
-                : "启动并连接 Blender"}
+                : "打开这一练（启动 Blender）"}
           </button>
         </div>
       )}

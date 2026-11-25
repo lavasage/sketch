@@ -18,15 +18,17 @@ function block(source: string, selector: string): string {
   return source.slice(start, source.indexOf("}", start));
 }
 
-describe("REQ-008 阶段二体验升级护栏（P1-1～P1-8）", () => {
-  it("P1-3：舞台未贴合／独立窗口态采用暖纸底与虚线框，配画架线稿与 44px 等高按钮", () => {
-    const frame = block(bvCss, ".bv-canvas-frame");
-    expect(frame).toContain("background: var(--paper-shade)");
-    expect(frame).toContain("dashed");
-    expect(bvCss).toContain('.bv-canvas-frame[data-docked="true"]');
-    expect(bvTsx).toContain("EaselSketch");
-    expect(bvCss).toContain("min-height: 44px");
-    expect(bvCss).toContain("500 16px");
+describe("REQ-008/009 独立窗口减法与体验护栏", () => {
+  it("REQ-009 减法：彻底删除过期内嵌按钮、全屏覆盖层与贴合诊断死代码", () => {
+    expect(bvTsx).not.toContain("尝试贴进网页");
+    expect(bvTsx).not.toContain("实时视窗");
+    expect(bvTsx).not.toContain("bv-stage-fullscreen");
+    expect(bvTsx).not.toContain("bv-diagnostics");
+    expect(bvTsx).not.toContain("data-docked");
+    expect(bvCss).not.toContain(".bv-stage-fullscreen");
+    expect(bvCss).not.toContain(".bv-diagnostics");
+    expect(bvCss).not.toContain(".bv-canvas-frame");
+    expect(bvTsx).toContain("打开或切到 Blender 独立窗口");
   });
 
   it("P1-4：舞台下方固定高度实机状态与反馈条含原图缩略、红笔批注与重新截图入口", () => {
@@ -39,10 +41,6 @@ describe("REQ-008 阶段二体验升级护栏（P1-1～P1-8）", () => {
   });
 
   it("P1-2：分段控件激活态改用纸签盖前效果，做页页脚「下一页」降为次按钮", () => {
-    const bvTabActive = block(bvCss, '.bv-tab[aria-selected="true"],\n.blender-course .bv-tab[aria-selected="true"]:hover:not(:disabled)');
-    expect(bvTabActive).toContain("background: var(--paper)");
-    expect(bvTabActive).toContain("border-color: var(--pencil-8b)");
-
     const mediaTabActive = block(bvCss, '.studio-media-tabs .studio-media-tab[aria-selected="true"]');
     expect(mediaTabActive).toContain("background: var(--paper)");
 

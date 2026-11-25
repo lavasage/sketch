@@ -3,7 +3,6 @@ import { localConnectorBase, type HomeworkEntry } from "../blender-classroom-liv
 import { imageDetail, imageLabel, originalShotOf, shotSourceLabel } from "../homework-image";
 import { imageForCourseImage } from "./course-data";
 import { LocalImage } from "./local-image";
-import { ToolHintList } from "./tool-tray";
 import type {
   Capture,
   LevelConfig,
@@ -25,11 +24,8 @@ export function StudioMediaPanel({
   attemptId,
   captures,
   homework,
-  hasToolSkill,
   reward,
   mediaPanel,
-  onMediaPanelChange,
-  onBackToLive,
   receipt,
   pickedPhoto,
   onPickPhoto,
@@ -44,11 +40,8 @@ export function StudioMediaPanel({
   attemptId: string | undefined;
   captures: Capture[];
   homework: HomeworkEntry[] | undefined;
-  hasToolSkill: boolean;
   reward: LevelReveal | undefined;
   mediaPanel: "demo" | "mine";
-  onMediaPanelChange: (panel: "demo" | "mine") => void;
-  onBackToLive: () => void;
   receipt: StepReceipt | undefined;
   pickedPhoto: number | undefined;
   onPickPhoto: (idx: number) => void;
@@ -90,32 +83,10 @@ export function StudioMediaPanel({
 
   return (
     <div className="studio-media-panel">
-      <div className="studio-media-tabs" role="tablist" aria-label="右栏内容">
-        <button
-          type="button"
-          role="tab"
-          className="studio-media-tab"
-          aria-selected={mediaPanel === "demo"}
-          onClick={() => onMediaPanelChange("demo")}
-        >
-          对照示范
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className="studio-media-tab"
-          aria-selected={mediaPanel === "mine"}
-          onClick={() => onMediaPanelChange("mine")}
-        >
-          我的画面{homework?.length ? `（${homework.length}）` : ""}
-        </button>
-        <span className="studio-media-count">课程图只作对照，评分只看你的实机画面</span>
-      </div>
-
       {mediaPanel === "demo" ? (
         <div className="studio-media-body">
           {walkAround && captures.length > 0 ? (
-            <div className="studio-media-figure">
+            <>
               <div className="studio-photo-strip">
                 {captures.map((cap, idx) => (
                   <button
@@ -139,8 +110,40 @@ export function StudioMediaPanel({
                   </button>
                 ))}
               </div>
-              <figcaption>实机原图 · 你刚拍的 {captures.length} 个观察位置</figcaption>
-            </div>
+              <div className="studio-judge-panel">
+                <div className="visual-chip-row" role="group" aria-label="哪个形体在前面">
+                  {FRONT_CHOICES.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className="visual-chip"
+                      data-selected={pickedFront === item || undefined}
+                      onClick={() => onPickFront(item)}
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+                <div className="visual-chip-row" role="group" aria-label="观察依据">
+                  {CUE_CHOICES.map((cue) => (
+                    <button
+                      key={cue}
+                      type="button"
+                      className="visual-chip"
+                      data-selected={pickedCue === cue || undefined}
+                      onClick={() => onPickCue(cue)}
+                    >
+                      {cue}
+                    </button>
+                  ))}
+                </div>
+                {pickedPhoto !== undefined && pickedFront && pickedCue && (
+                  <p className="studio-media-notes" role="status">
+                    已记下你的观察判断：第 {pickedPhoto + 1} 张最清楚 · {pickedFront} · {pickedCue}。
+                  </p>
+                )}
+              </div>
+            </>
           ) : (
             <figure className="studio-media-figure">
               <img
@@ -155,55 +158,12 @@ export function StudioMediaPanel({
               />
               <figcaption>
                 {unitId === "structure"
-                  ? "对照范例 · 体块结构与中轴示范"
+                  ? "对照范例 · 体块结构与中轴示范（评分只看你的实机画面）"
                   : walkAround
-                    ? "对照范例 · 从斜侧面观察静物台"
-                    : "对照范例 · 静物取景示范"}
+                    ? "对照范例 · 从斜侧面观察静物台（评分只看你的实机画面）"
+                    : "对照范例 · 静物取景示范（评分只看你的实机画面）"}
               </figcaption>
             </figure>
-          )}
-          {walkAround && captures.length > 0 && (
-            <>
-              <div className="visual-chip-row" role="group" aria-label="哪个形体在前面">
-                {FRONT_CHOICES.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className="visual-chip"
-                    data-selected={pickedFront === item || undefined}
-                    onClick={() => onPickFront(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-              <div className="visual-chip-row" role="group" aria-label="观察依据">
-                {CUE_CHOICES.map((cue) => (
-                  <button
-                    key={cue}
-                    type="button"
-                    className="visual-chip"
-                    data-selected={pickedCue === cue || undefined}
-                    onClick={() => onPickCue(cue)}
-                  >
-                    {cue}
-                  </button>
-                ))}
-              </div>
-              {pickedPhoto !== undefined && pickedFront && pickedCue && (
-                <p className="studio-media-notes" role="status">
-                  已记下你的观察判断：第 {pickedPhoto + 1} 张最清楚 · {pickedFront} · {pickedCue}。
-                </p>
-              )}
-            </>
-          )}
-          {hasToolSkill && <ToolHintList skills={level.skills ?? []} compact />}
-          {(level.hints ?? []).length > 0 && (
-            <ul className="studio-media-notes">
-              {(level.hints ?? []).map((hint) => (
-                <li key={hint.text}>{hint.text}</li>
-              ))}
-            </ul>
           )}
           {reward && (
             <section className="studio-reward" aria-label="过关名画">
@@ -268,9 +228,6 @@ export function StudioMediaPanel({
                     }
                   >
                     重新取这张图
-                  </button>
-                  <button type="button" className="course-secondary" onClick={onBackToLive}>
-                    回到实时视窗
                   </button>
                 </div>
               </div>

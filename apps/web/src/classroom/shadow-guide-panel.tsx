@@ -1,4 +1,3 @@
-import type { StageTab } from "../course/blender-viewport";
 import {
   saveShadowPrediction,
   shadowPredictionSentence,
@@ -7,7 +6,6 @@ import type { Level } from "./classroom-helpers";
 
 export function ShadowGuidePanel({
   level,
-  stageTab = "media",
   prediction,
   onPredict,
   shadowRevealed,
@@ -22,7 +20,6 @@ export function ShadowGuidePanel({
   onAct,
 }: {
   level: Level;
-  stageTab?: StageTab;
   prediction: "front" | "back" | undefined;
   onPredict: (direction: "front" | "back") => void;
   shadowRevealed: boolean;
@@ -102,7 +99,7 @@ export function ShadowGuidePanel({
         {!connected ? (
           <button
             type="button"
-            className={stageTab === "live" ? "game-secondary" : "game-primary"}
+            className="game-primary"
             disabled={pending}
             onClick={() => onOpen()}
           >

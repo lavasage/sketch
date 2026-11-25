@@ -28,14 +28,12 @@ export function useStudioSession({
   level,
   onLessonChange,
   onLessonReset,
-  onExerciseOpened,
   setIdentifyFeedback,
 }: {
   unitId: string;
   level: LevelConfig | undefined;
   onLessonChange?: ((lessonId: string) => void) | undefined;
   onLessonReset: (hasHomework: boolean) => void;
-  onExerciseOpened: () => void;
   setIdentifyFeedback: (feedback: string) => void;
 }) {
   const [byLevel, setByLevel] = useState<Record<string, LevelState>>({});
@@ -123,8 +121,9 @@ export function useStudioSession({
           return;
         }
         setAttempts((previous) => ({ ...previous, [level.id]: found }));
-        // 构图三关共用一份副本；结构后一关从上一关的副本打开。进关时都要带 lessonId。
-        if ((compositionLessons.has(level.id) || structureLesson) && found.attemptId) {
+        // 构图三关共用一份副本；结构后一关从上一关的副本打开。目标窗口在线时才自动绑定，掉线时不发无效指令避免重复报错。
+        const openIssue = blockingDiagnosis(status, "open_exercise");
+        if (!openIssue && (compositionLessons.has(level.id) || structureLesson) && found.attemptId) {
           void bindLesson(found.attemptId, level.id);
         }
         // 连接器留了 views：刷新或重进后直接恢复「已拍 n/3」，不用重拍。
@@ -184,13 +183,34 @@ export function useStudioSession({
     setPending("opening");
     patch({ error: "", notice: "" });
     try {
-      const status = await requestLocal<ConnectionStatus>(
+      let status = await requestLocal<ConnectionStatus>(
         `/status?lessonId=${encodeURIComponent(level.id)}`,
       );
       setConnection(status);
-      const issue = blockingDiagnosis(status, "open_exercise");
+      let issue = blockingDiagnosis(status, "open_exercise");
+      if (issue && (issue.kind === "unpaired" || issue.kind === "target_offline")) {
+        patch({ notice: "正在启动并连接 Blender 独立窗口……" });
+        await requestLocal("/setup/blender-launch", {});
+        for (let tries = 0; tries < 10; tries += 1) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 1200));
+          status = await requestLocal<ConnectionStatus>(
+            `/status?lessonId=${encodeURIComponent(level.id)}`,
+          );
+          setConnection(status);
+          issue = blockingDiagnosis(status, "open_exercise");
+          if (!issue) break;
+        }
+      }
       setBlock(issue);
-      if (issue) return;
+      if (issue) {
+        patch({
+          notice:
+            issue.kind === "unpaired" || issue.kind === "target_offline"
+              ? "Blender 正在启动或等待接入，请稍候再点「打开这一练」或到准备工具页确认窗口。"
+              : "",
+        });
+        return;
+      }
 
       const created = await requestLocal<LessonAttempt>("/attempts", {
         requestId: crypto.randomUUID(),
@@ -227,13 +247,11 @@ export function useStudioSession({
         captures: savedCaptures(created.views),
         grade: undefined,
         snapshot: initialSnapshot ?? undefined,
-        // 不写「已嵌入」这类断语：贴没贴上只认视窗回执，左栏按回执显示真实状态。
         notice:
           level.courseUnit === "studio"
-            ? "练习已打开。先点选台上静物认一认，再绕静物拍下 3 个观察角度。"
-            : "练习已打开。按左侧步骤在右侧 Blender 中操作，每一步做完再点检查。",
+            ? "练习已打开。请到 Blender 独立窗口点选静物认一认，再绕静物拍下 3 个观察角度。"
+            : "练习已打开。请到 Blender 独立窗口按左侧步骤操作，每一步做完回来点检查。",
       });
-      onExerciseOpened();
     } catch (cause) {
       patch({ error: cause instanceof Error ? cause.message : "打开练习失败，请重试。" });
     } finally {
