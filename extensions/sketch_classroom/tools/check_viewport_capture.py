@@ -183,8 +183,8 @@ def main():
     check("空句柄 describe 安全返回缺失码", window_control.describe(hwnd=0).get("failure") in ("blender_window_missing", "unsupported_platform"))
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
-    # 7. REQ-010: guides_overlay 无头安全导入、注册/注销与透视/光影辅助线几何计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.31", api.ADDON_VERSION == "0.2.31", api.ADDON_VERSION)
+    # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
+    check("插件版本已升至 0.2.32", api.ADDON_VERSION == "0.2.32", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -216,16 +216,56 @@ def main():
     )
     # 后台注册/注销幂等，不挂 GPU handler
     check(
-        "无头开启透视辅助线返回 perspective 且不挂 GPU handler",
+        "无头开启透视辅助线返回 perspective 且不挂 GPU/BLF handler",
         guides_overlay.activate("perspective-01-face", scene) == guides_overlay.MODE_PERSPECTIVE
         and guides_overlay.is_active()
-        and guides_overlay._handler is None,
+        and guides_overlay._handler_view is None
+        and guides_overlay._handler_pixel is None,
     )
-    persp_batches = guides_overlay.compute_perspective_lines(scene)
+    # 0° 一点透视：正面高位视点
+    from math import radians
+    from mathutils import Vector
+
+    cam_loc = Vector((0.0, -1.2, 0.38))
+    cam_fwd = (Vector((0.0, 0.0, 0.07)) - cam_loc).normalized()
+    auto_box.rotation_euler = (0.0, 0.0, 0.0)
+    bpy.context.view_layer.update()
+    geom_1pt = guides_overlay.compute_perspective_geometry(scene, cam_loc=cam_loc, cam_fwd=cam_fwd)
     check(
-        "透视辅助线产出 4 组线段（纵深/横边/竖直/视平）",
-        len(persp_batches) == 4 and all(len(batch[2]) >= 2 for batch in persp_batches),
-        "batches=%d" % len(persp_batches),
+        "0° 一点透视几何产出 8 角点、正交 X/Y 轴、4 条对角线与 7 可见 / 5 背面棱",
+        geom_1pt is not None
+        and len(geom_1pt["corners"]) == 8
+        and len(geom_1pt["diagonals"]) == 4
+        and abs(geom_1pt["x_axis"].dot(cam_fwd)) < guides_overlay.PARALLEL_DOT_THRESHOLD
+        and abs(geom_1pt["y_axis"].dot(cam_fwd)) >= guides_overlay.PARALLEL_DOT_THRESHOLD
+        and len(geom_1pt["visible_edges"]) == 7
+        and len(geom_1pt["hidden_edges"]) == 5,
+        "" if geom_1pt is None else "vis=%d hid=%d xdot=%.3f ydot=%.3f" % (
+            len(geom_1pt["visible_edges"]),
+            len(geom_1pt["hidden_edges"]),
+            abs(geom_1pt["x_axis"].dot(cam_fwd)),
+            abs(geom_1pt["y_axis"].dot(cam_fwd)),
+        ),
+    )
+    # 36° 两点透视：X/Y 两轴均收敛，9 可见主棱 / 3 背面虚线棱
+    auto_box.rotation_euler = (0.0, 0.0, radians(36.0))
+    bpy.context.view_layer.update()
+    geom_2pt = guides_overlay.compute_perspective_geometry(scene, cam_loc=cam_loc, cam_fwd=cam_fwd)
+    check(
+        "36° 两点透视几何产出双收敛 X/Y 轴与 9 可见 / 3 背面棱",
+        geom_2pt is not None
+        and len(geom_2pt["corners"]) == 8
+        and len(geom_2pt["diagonals"]) == 4
+        and abs(geom_2pt["x_axis"].dot(cam_fwd)) >= guides_overlay.PARALLEL_DOT_THRESHOLD
+        and abs(geom_2pt["y_axis"].dot(cam_fwd)) >= guides_overlay.PARALLEL_DOT_THRESHOLD
+        and len(geom_2pt["visible_edges"]) == 9
+        and len(geom_2pt["hidden_edges"]) == 3,
+        "" if geom_2pt is None else "vis=%d hid=%d xdot=%.3f ydot=%.3f" % (
+            len(geom_2pt["visible_edges"]),
+            len(geom_2pt["hidden_edges"]),
+            abs(geom_2pt["x_axis"].dot(cam_fwd)),
+            abs(geom_2pt["y_axis"].dot(cam_fwd)),
+        ),
     )
     check(
         "无头切换到光影辅助线返回 light",
@@ -246,14 +286,15 @@ def main():
     )
     guides_overlay.clear()
     guides_overlay.clear()
-    check("guides_overlay.clear 幂等注销无异常", not guides_overlay.is_active())
+    guides_overlay.unregister()
+    check("guides_overlay.clear/unregister 幂等注销无异常", not guides_overlay.is_active())
 
     failed = [name for name, ok, _ in checks if not ok]
     print("\n%d/%d checks passed" % (len(checks) - len(failed), len(checks)))
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.31 headless checks passed")
+    print("viewport capture 0.2.32 headless checks passed")
 
 
 main()
