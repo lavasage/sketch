@@ -964,11 +964,12 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
           term.quantity !== "view.faceAngle")
       )
         throw error;
-      if (!reasons.some((issue) => issue.role === error.role)) {
+      const displayRole = error.role === "subject-cube" ? "练习方盒" : error.role;
+      if (!reasons.some((issue) => issue.role === displayRole)) {
         const missingDetail =
           error.role === "subject-cube" ? MISSING_SUBJECT_CUBE_GUIDANCE : error.message;
         reasons.push({
-          role: error.role,
+          role: displayRole,
           code: "object_missing",
           reason: missingDetail,
           detail: missingDetail,

@@ -52,13 +52,8 @@ const isExcludedConnectorSource = (name) =>
   name.endsWith(".test.ts") ||
   name.endsWith(".test-helpers.ts") ||
   name === "validate-protocol.ts";
-const isRuntimeScoringSource = (name) =>
-  name.endsWith(".mjs") &&
-  !name.endsWith(".test.mjs") &&
-  !name.startsWith("check-") &&
-  name !== "verify.mjs" &&
-  name !== "score-live.mjs" &&
-  name !== "score-structure-snapshots.mjs";
+const RUNTIME_SCORING_FILES = new Set(["score.mjs", "score-mesh.mjs", "score-placement.mjs"]);
+const isRuntimeScoringSource = (name) => RUNTIME_SCORING_FILES.has(name);
 const packageDir = join(outRoot, `Sketch课堂-${version}`);
 
 /**
