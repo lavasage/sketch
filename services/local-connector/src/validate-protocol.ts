@@ -921,7 +921,9 @@ async function main(): Promise<void> {
       failures.push("换窗后旧窗口没有出现在 candidates 里。");
     }
 
-    const exercise = await stat(join(dataDir, "attempts", attempt.attemptId, "exercise.blend"));
+    const exercise = await stat(
+      join(dataDir, "student-cache", "attempts", attempt.attemptId, "exercise.blend"),
+    );
     if (!exercise.isFile()) failures.push("练习副本没有落在数据目录里。");
   } finally {
     await connector.close();

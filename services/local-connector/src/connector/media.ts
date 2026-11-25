@@ -17,15 +17,16 @@ import {
   type ConnectorContext,
   iso,
   samePath,
+  studentCacheDir,
 } from "./types.ts";
 
-/** 视口图落在本机状态目录的 `frames/<attemptId>/<commandId>.png`，扩展按这个路径写。 */
+/** 视口图落在本机状态目录的 `student-cache/frames/<attemptId>/<commandId>.png`，扩展按这个路径写。 */
 export function framePath(ctx: ConnectorContext, attemptId: string, commandId: string): string {
-  return join(ctx.options.dataDir, "frames", attemptId, `${commandId}.png`);
+  return join(studentCacheDir(ctx), "frames", attemptId, `${commandId}.png`);
 }
 
 export function renderPath(ctx: ConnectorContext, attemptId: string, commandId: string): string {
-  return join(ctx.options.dataDir, "renders", attemptId, `${commandId}.png`);
+  return join(studentCacheDir(ctx), "renders", attemptId, `${commandId}.png`);
 }
 
 /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
@@ -70,7 +71,14 @@ export async function picture(
     const path = renderPath(ctx, attemptId, commandId);
     const finished = await read(path);
     if (finished) return { state: "ready", ...finished };
-    if (Date.parse(render.until) > ctx.hooks.now().getTime() && !existsSync(path + ".failed")) {
+    const legacyPath = join(ctx.options.dataDir, "renders", attemptId, `${commandId}.png`);
+    const legacyFinished = await read(legacyPath);
+    if (legacyFinished) return { state: "ready", ...legacyFinished };
+    if (
+      Date.parse(render.until) > ctx.hooks.now().getTime() &&
+      !existsSync(path + ".failed") &&
+      !existsSync(legacyPath + ".failed")
+    ) {
       return { state: "rendering", path: null };
     }
   }
@@ -202,7 +210,7 @@ export async function sendFrameFile(response: ServerResponse, filePath: string):
 }
 
 /**
- * 作业图独立留在 `homework/<attemptId>/<homeworkId>.png`，不参与检查图那 12 张的轮转。
+ * 作业图独立留在 `student-cache/homework/<attemptId>/<homeworkId>.png`，不参与检查图那 12 张的轮转。
  * 键用网页给的 `homeworkId`，同一 ID 重试覆盖同一份，不会堆出第二张。
  */
 export function homeworkImagePath(
@@ -210,7 +218,7 @@ export function homeworkImagePath(
   attemptId: string,
   homeworkId: string,
 ): string {
-  return join(ctx.options.dataDir, "homework", attemptId, `${homeworkId}.png`);
+  return join(studentCacheDir(ctx), "homework", attemptId, `${homeworkId}.png`);
 }
 
 export function homeworkUsesOriginal(ctx: ConnectorContext, record: HomeworkRecord): boolean {

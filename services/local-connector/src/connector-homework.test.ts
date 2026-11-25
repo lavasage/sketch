@@ -113,7 +113,7 @@ describe("作业归档 v0.2", () => {
     };
     if (options?.withFrame !== false) {
       const framePath = String(command["framePath"]);
-      await mkdir(join(test.dataDir, "frames", opened.attemptId), { recursive: true });
+      await mkdir(join(test.dataDir, "student-cache", "frames", opened.attemptId), { recursive: true });
       await writeFile(framePath, png);
       result = {
         ...result,

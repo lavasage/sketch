@@ -3,7 +3,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { ClassroomStartup, LaunchedProcess } from "../blender.ts";
 import type { BlenderState, ExtensionDocument, ProtocolErrorBody } from "../protocol.ts";
 import type { StateStore } from "../store.ts";
@@ -33,6 +33,7 @@ export const MAX_VIEWS = 24;
 export const COOKIE_NAME = "sketch_local_session";
 export const COOKIE_PATH = "/local-blender/v1";
 export const API_PREFIX = "/local-blender/v1";
+export const STUDENT_CACHE_DIR = "student-cache";
 /** 老插件不报会话，所有轮询都记在这一个键下：只能按「单窗口」解析，分不出窗口数。 */
 export const LEGACY_SESSION_KEY = "legacy";
 
@@ -117,6 +118,10 @@ export interface ConnectorContext {
   port: number;
   attemptCreationQueue: Promise<unknown>;
   address(): string;
+}
+
+export function studentCacheDir(ctx: ConnectorContext): string {
+  return join(ctx.options.dataDir, STUDENT_CACHE_DIR);
 }
 
 export function iso(moment: Date): string {

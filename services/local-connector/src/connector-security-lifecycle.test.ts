@@ -92,7 +92,7 @@ describe("进程启动与练习打开是两种状态", () => {
     const sessionId = String(created.body["sessionId"]);
 
     // 个人副本必须真的落在数据目录里，且与模板字节一致。
-    const exercisePath = join(test.dataDir, "attempts", attemptId, "exercise.blend");
+    const exercisePath = join(test.dataDir, "student-cache", "attempts", attemptId, "exercise.blend");
     expect(await readFile(exercisePath)).toEqual(templateBytes);
 
     test.holdLaunch();
@@ -200,7 +200,7 @@ describe("关闭 Blender 与切换项目", () => {
     expect((stale.body["extension"] as Record<string, unknown>)["state"]).toBe("offline");
     expect((stale.body["attempt"] as Record<string, unknown>)["state"]).toBe("disconnected");
 
-    const exercisePath = join(test.dataDir, "attempts", attemptId, "exercise.blend");
+    const exercisePath = join(test.dataDir, "student-cache", "attempts", attemptId, "exercise.blend");
     await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.1",
       instanceId: test.instanceId,
@@ -295,7 +295,7 @@ describe("指令白名单、去重与路径", () => {
     const command = polled.body["command"] as Record<string, unknown>;
     const artifactPath = String(command["artifactPath"]);
     expect(artifactPath).not.toContain("Windows");
-    expect(artifactPath.startsWith(join(test.dataDir, "submissions") + sep)).toBe(true);
+    expect(artifactPath.startsWith(join(test.dataDir, "student-cache", "submissions") + sep)).toBe(true);
   });
 
   it("租约过期不重派写指令，按执行未知收尾", async () => {
@@ -346,7 +346,7 @@ describe("提交与重启恢复", () => {
     });
     const command = polled.body["command"] as Record<string, unknown>;
     const artifactPath = String(command["artifactPath"]);
-    expect(artifactPath.startsWith(join(test.dataDir, "submissions") + sep)).toBe(true);
+    expect(artifactPath.startsWith(join(test.dataDir, "student-cache", "submissions") + sep)).toBe(true);
     expect(await stat(artifactPath).catch(() => null)).toBeNull();
 
     // 先在没有文件时回执：必须拒绝成为正式提交。
@@ -462,7 +462,7 @@ describe("提交与重启恢复", () => {
     const restored = await client.call("GET", `/local-blender/v1/submissions/${submissionId}`);
     expect(restored.status).toBe(200);
     expect(restored.body["explanation"]).toBe("主光移到右侧，投影向左侧延伸。");
-    expect((await stat(join(test.dataDir, "attempts", attemptId, "exercise.blend"))).isFile()).toBe(
+    expect((await stat(join(test.dataDir, "student-cache", "attempts", attemptId, "exercise.blend"))).isFile()).toBe(
       true,
     );
     expect(base.length).toBeGreaterThan(0);

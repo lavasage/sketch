@@ -453,7 +453,7 @@ describe("实机截图 v0.2.28", () => {
     const framePath = String(command["framePath"]);
     const renderPath = String(command["renderPath"]);
     const shot = grayPng(1280, 720);
-    await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
     await writeFile(framePath, shot);
 
     const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
@@ -511,7 +511,7 @@ describe("实机截图 v0.2.28", () => {
     expect(saved.body["imageState"]).toBe("ready");
 
     // 正式渲染就绪后，普通地址给作品图，`?image=frame` 仍给实机原图。
-    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
     const render = grayPng(1200, 900);
     await writeFile(renderPath, render);
     const url = `/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png`;
@@ -598,7 +598,7 @@ describe("实机截图 v0.2.28", () => {
     );
     expect(missing.status).toBe(404);
     const renderPath = String(command["renderPath"]);
-    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
     await writeFile(renderPath, grayPng(1200, 900));
     const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
       homeworkId: nextId(),
