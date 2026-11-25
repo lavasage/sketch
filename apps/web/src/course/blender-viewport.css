@@ -410,6 +410,11 @@
   line-height: 1.6;
 }
 
+[data-lesson="composition-00-place"] .practice-guide-column {
+  gap: 6px;
+  padding-block: 12px;
+}
+
 [data-lesson="composition-00-place"] .practice-guide-column .course-diagnosis {
   display: grid;
   grid-template-columns: 1fr auto;

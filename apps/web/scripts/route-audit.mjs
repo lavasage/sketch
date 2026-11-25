@@ -313,6 +313,12 @@ async function audit(cdp) {
         );
         await sleep(300);
         const now = (await evaluate(rectsExpression(stageSelectors))) ?? {};
+        const stepAudit = (await evaluate(auditExpression)) ?? {};
+        for (const key of ["clipped", "scrolled", "cut", "outside", "rows", "dots"]) {
+          if ((stepAudit[key] ?? []).length) {
+            failures.push(`${route} 第 ${index + 1} 步 ${key}: ${stepAudit[key][0]}`);
+          }
+        }
         for (const key of Object.keys(before)) {
           if (now[key] && before[key] !== now[key]) {
             failures.push(
