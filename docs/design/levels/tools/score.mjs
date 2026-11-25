@@ -446,9 +446,16 @@ function resolveObject(snapshot, id) {
   return undefined;
 }
 
+const MISSING_SUBJECT_CUBE_GUIDANCE =
+  "画面里找不到练习方盒了，请在 Blender 按 Ctrl+Z 撤销删除，或点『重新开始这个练习』恢复方盒";
+
 class MissingObject extends Error {
   constructor(role) {
-    super(`场景里还没有${ROLE_LABELS[role] ?? role}，请先添加或打开本关练习。`);
+    super(
+      role === "subject-cube"
+        ? MISSING_SUBJECT_CUBE_GUIDANCE
+        : `场景里还没有${ROLE_LABELS[role] ?? role}，请先添加或打开本关练习。`,
+    );
     this.role = role;
   }
 }
@@ -662,6 +669,18 @@ export function quantity(name, term, ctx) {
     case "light.warmth": {
       const color = snapshot.lights?.[scoredLightId(snapshot, term.light ?? term.object)]?.color;
       return Array.isArray(color) ? color[0] - color[2] : NaN;
+    }
+    case "light.displacement": {
+      const lightId = scoredLightId(snapshot, term.light ?? term.object ?? "key-light");
+      const light = lightObject(snapshot, lightId);
+      if (!light?.location) throw new MissingObject(lightId);
+      const origin = term.origin;
+      if (!Array.isArray(origin) || origin.length < 3) return NaN;
+      return Math.hypot(
+        light.location[0] - origin[0],
+        light.location[1] - origin[1],
+        light.location[2] - origin[2],
+      );
     }
     case "material.value":
     case "material.roughness":
@@ -946,7 +965,14 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
       )
         throw error;
       if (!reasons.some((issue) => issue.role === error.role)) {
-        reasons.push({ role: error.role, code: "object_missing" });
+        const missingDetail =
+          error.role === "subject-cube" ? MISSING_SUBJECT_CUBE_GUIDANCE : error.message;
+        reasons.push({
+          role: error.role,
+          code: "object_missing",
+          reason: missingDetail,
+          detail: missingDetail,
+        });
       }
     }
     const { d, value } = metric;
@@ -962,6 +988,9 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
           ? "high"
           : undefined);
     const hit = reasons.length ? 0 : falloff(d, term.full ?? 0, term.zero ?? 1);
+    const missingDetail = reasons.find((issue) => issue.code === "object_missing")?.detail;
+    const resolvedAdvice =
+      (term.advice && direction ? term.advice[direction] : undefined) ?? missingDetail;
     return {
       id: term.id,
       kind: term.kind,
@@ -979,7 +1008,8 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
       ...(reasons.length ? { reasons } : {}),
       ...(profile ? { profile } : {}),
       ...(direction && (term.advice || intentId !== undefined) ? { direction } : {}),
-      ...(term.advice && direction ? { advice: term.advice[direction] } : {}),
+      ...(resolvedAdvice ? { advice: resolvedAdvice } : {}),
+      ...(missingDetail ? { reason: missingDetail, detail: missingDetail } : {}),
     };
   });
   const wsum = terms.reduce((s, t) => s + t.weight, 0);
