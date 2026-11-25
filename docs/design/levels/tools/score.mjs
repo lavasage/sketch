@@ -16,7 +16,13 @@
  * 无第三方依赖。
  */
 
-import { checkAdjust, checkSetup, DEGREES, snapshotObject } from "./score-placement.mjs";
+import {
+  checkAdjust,
+  checkSetup,
+  DEGREES,
+  fromEulerDeg,
+  snapshotObject,
+} from "./score-placement.mjs";
 import { meshQuantity, profileDifference } from "./score-mesh.mjs";
 
 export { checkAdjust, checkSetup };
@@ -363,15 +369,92 @@ export function frameQuantity(name, term, ctx) {
 
 /** ---------- 可判分量的解析 ---------- */
 
+const ROLE_LABELS = {
+  "subject-cube": "练习方盒",
+  "subject-sphere": "球体",
+  "lamp-base": "台灯底座",
+  "lamp-rod": "台灯灯杆",
+  jar: "陶罐",
+  book: "书",
+  cup: "杯子",
+  "key-light": "主光",
+  "fill-light": "辅光",
+  "camera-main": "相机",
+};
+
+const STATIC_OBJECT_KEYS = new Set([
+  "camera-main",
+  "key-light",
+  "fill-light",
+  "shape-cube",
+  "shape-sphere",
+  "shape-cylinder",
+  "shape-cone",
+  "ground",
+  "backdrop",
+  "table",
+  "table-base",
+  "drape",
+  "support",
+  "wall-left",
+  "wall-right",
+  "target-tile",
+  "limit-line",
+]);
+
+function isCubeLike(object) {
+  if (!object) return false;
+  if (object.primitive === "cube") return true;
+  const name = String(object.name ?? "").toLowerCase();
+  return (
+    name.includes("立方体") ||
+    name.includes("cube") ||
+    name.includes("方盒") ||
+    name.includes("木箱")
+  );
+}
+
+function normalizeAddedObject(item) {
+  return {
+    ...item,
+    location: item.tableLocation ?? item.location,
+    scale: item.scale ?? [1, 1, 1],
+    rotationQuaternion:
+      item.rotationQuaternion ?? fromEulerDeg(item.rotationDeg ?? [0, 0, 0]),
+  };
+}
+
+function resolveObject(snapshot, id) {
+  const direct = snapshotObject(snapshot, id);
+  if (direct) return direct;
+  if (id === "subject-cube") {
+    const added = snapshot.added ?? [];
+    const outside = snapshot.outside ?? [];
+    const candidate =
+      added.find((item) => isCubeLike(item)) ??
+      added.find((item) => item.role == null && Array.isArray(item.dimensions)) ??
+      added.find((item) => Array.isArray(item.dimensions)) ??
+      outside.find((item) => isCubeLike(item));
+    if (candidate) return normalizeAddedObject(candidate);
+    for (const [key, value] of Object.entries(snapshot.objects ?? {})) {
+      if (STATIC_OBJECT_KEYS.has(key) || !value) continue;
+      if (isCubeLike({ ...value, name: value.name ?? key })) {
+        return normalizeAddedObject(value);
+      }
+    }
+  }
+  return undefined;
+}
+
 class MissingObject extends Error {
   constructor(role) {
-    super(`快照缺少对象 ${role}`);
+    super(`场景里还没有${ROLE_LABELS[role] ?? role}，请先添加或打开本关练习。`);
     this.role = role;
   }
 }
 
 function need(snapshot, id) {
-  const o = snapshotObject(snapshot, id);
+  const o = resolveObject(snapshot, id);
   if (!o) throw new MissingObject(id);
   return o;
 }
@@ -521,6 +604,13 @@ export function quantity(name, term, ctx) {
     case "object.parent": {
       const child = need(snapshot, term.object);
       return child.parent === term.parent ? 1 : 0;
+    }
+    case "object.location": {
+      const obj = need(snapshot, term.object);
+      if (!Array.isArray(obj.location) || !Array.isArray(term.location)) return NaN;
+      return Math.max(
+        ...obj.location.map((value, index) => Math.abs(value - term.location[index])),
+      );
     }
     case "group.count": {
       const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);
@@ -848,7 +938,11 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
     } catch (error) {
       if (
         !(error instanceof MissingObject) ||
-        (!level.setup && !level.adjust && !term.quantity?.startsWith("mesh."))
+        (!level.setup &&
+          !level.adjust &&
+          !term.quantity?.startsWith("mesh.") &&
+          term.quantity !== "object.location" &&
+          term.quantity !== "view.faceAngle")
       )
         throw error;
       if (!reasons.some((issue) => issue.role === error.role)) {
@@ -876,7 +970,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
       value,
       distance: Number.isFinite(d) ? round(d) : null,
       ...(Number.isFinite(d) &&
-      /^(pair\.(contact|axisAligned)|mesh\.(profile|dimensions)|group\.fit)$/.test(
+      /^(pair\.(contact|axisAligned)|mesh\.(profile|dimensions)|object\.location|group\.fit)$/.test(
         term.quantity ?? "",
       )
         ? { deltaCm: round(d * 100, 2) }

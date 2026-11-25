@@ -15,7 +15,7 @@ import uuid
 
 import bpy
 
-from . import api, composition_carry, detect, frame, goal_ghost, roles, window_control
+from . import api, composition_carry, detect, frame, goal_ghost, guides_overlay, roles, window_control
 
 POLL_INTERVAL = 1.0
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
@@ -235,25 +235,28 @@ def _open_exercise(command):
                 )
         bpy.ops.wm.open_mainfile(filepath=target)
     # 结构单元第 2、3 关从上关副本接续：角色表随练习附一份 setup.json，读到就换上。
+    lesson_id = command.get("lessonId") or command.get("practiceLessonId")
+    from .student_objects import apply_isolate, ensure_requested_subjects
+
     setup_file = os.path.join(os.path.dirname(target), "setup.json")
     if os.path.isfile(setup_file):
         with open(setup_file, encoding="utf-8") as handle:
             setup = handle.read()
         if bpy.context.scene.get("sketch_setup") != setup:
             bpy.context.scene["sketch_setup"] = setup
-        from .student_objects import apply_isolate, ensure_requested_subjects
-
         apply_isolate(bpy.context.scene)
-        ensure_requested_subjects(bpy.context.scene)
+    ensure_requested_subjects(bpy.context.scene, lesson_id)
     roles.set_practice_lesson(command.get("practiceLessonId"))
+    if isinstance(lesson_id, str) and lesson_id:
+        bpy.context.scene[guides_overlay.LESSON_ATTR] = lesson_id
     goal_ghost.clear()
-    lesson_id = command.get("lessonId")
     if lesson_id in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):
         roles.activate_composition_lesson(lesson_id)
     source = command.get("compositionSource")
     carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
     goal_ghost.show_volume(bpy.context.scene)
+    guides_overlay.activate(lesson_id, bpy.context.scene)
     _collapse_file_browser()
     _show_rendered_view()
     if carried or roles.template_objects(bpy.context.scene) is None:

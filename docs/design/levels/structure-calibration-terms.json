@@ -79,6 +79,18 @@
           "label": "底座 14×14×3 厘米"
         },
         {
+          "id": "base-location",
+          "kind": "atLeast",
+          "quantity": "object.location",
+          "object": "lamp-base",
+          "location": [0, -0.12, 0.015],
+          "max": 0.015,
+          "zero": 0.12,
+          "weight": 0.15,
+          "hard": true,
+          "label": "底座贴实台面（X=0、Y=-0.12、Z=0.015）"
+        },
+        {
           "id": "rod-dimensions",
           "kind": "atLeast",
           "quantity": "mesh.dimensions",
@@ -143,6 +155,7 @@
         "axis": "杆偏出了底座中心，从顶视图把它对回中间。",
         "proportion": "杆的高度和直径比不对，参照参考图改长度或直径。",
         "base-dimensions": "底座不是 14×14×3 厘米：按厘米量一遍，别整块放大。",
+        "base-location": "底座没有放到台面指定位置（X=0、Y=-0.12、Z=0.015），请检查是否悬空或偏离台面。",
         "rod-dimensions": "杆不是 Ø3×20 厘米：直径 3 厘米、高 20 厘米，注意默认立方体/圆柱是 2 米。"
       },
       "hints": [

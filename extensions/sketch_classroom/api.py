@@ -10,7 +10,7 @@ API_PREFIX = "/local-blender/v1"
 PROTOCOL_VERSION = "0.2"
 
 # 版本号唯一来源：`blender_manifest.toml` 的 version 与它保持一致（打包脚本按 manifest 命名 ZIP）。
-ADDON_VERSION = "0.2.30"
+ADDON_VERSION = "0.2.31"
 # 本进程的会话 ID：每个 Blender 进程启动时随机生成一次，整个运行期不变。
 # 连接器靠它区分「哪扇窗口」，两个窗口共用一份配对凭据时也只有它能分得开。
 EXTENSION_SESSION = str(uuid.uuid4())

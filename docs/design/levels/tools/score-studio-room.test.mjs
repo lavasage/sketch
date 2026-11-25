@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { checkAdjust, checkSetup, quantity, scoreLevel } from "./score.mjs";
 import { fromEulerDeg } from "./score-placement.mjs";
@@ -488,4 +489,154 @@ test("第 1 步已绑定的方体穿到 Z=0.0125 时，报位置差而不是没�
   assert.equal(height.ok, false);
   assert.equal(report.items.find((item) => item.field === "location" && item.axis === "x").ok, true);
   assert.equal(report.items.find((item) => item.field === "dimensions" && item.axis === "x").ok, true);
+});
+
+const batch3Levels = JSON.parse(
+  readFileSync(new URL("../batch3.levels.json", import.meta.url), "utf8"),
+).levels;
+const modelingLevels = JSON.parse(
+  readFileSync(new URL("../modeling.levels.json", import.meta.url), "utf8"),
+).levels;
+
+test("P1/P2: perspective-00-box 回退匹配中文立方体与英文 Cube，严格校尺寸与位置", () => {
+  const level = batch3Levels.find((item) => item.id === "perspective-00-box");
+  assert.ok(level);
+
+  const makeSnap = (name, dimensions, location) => ({
+    objects: { "camera-main": structuredClone(camera) },
+    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+    added: [
+      {
+        name,
+        role: null,
+        primitive: "cube",
+        location,
+        tableLocation: location,
+        dimensions,
+        rotationDeg: [0, 0, 0],
+      },
+    ],
+  });
+
+  // 正例：中文「立方体」，尺寸 0.24×0.16×0.14 + 位置 (0,0,0.07) -> 100% 通过
+  const cnPass = scoreLevel(level, makeSnap("立方体", [0.24, 0.16, 0.14], [0, 0, 0.07]));
+  assert.equal(cnPass.passed, true);
+  assert.equal(cnPass.score, 1);
+
+  // 正例：英文「Cube.001」，尺寸与位置均正确 -> 100% 通过
+  const enPass = scoreLevel(level, makeSnap("Cube.001", [0.24, 0.16, 0.14], [0, 0, 0.07]));
+  assert.equal(enPass.passed, true);
+  assert.equal(enPass.score, 1);
+
+  // 反例：尺寸不对 -> 不通过
+  const wrongSize = scoreLevel(level, makeSnap("立方体", [0.24, 0.24, 0.24], [0, 0, 0.07]));
+  assert.equal(wrongSize.passed, false);
+  assert.ok(wrongSize.terms.find((t) => t.id === "size").hit < 1);
+
+  // 反例：尺寸对但位置悬空 -> 不通过且报位置偏差
+  const wrongLoc = scoreLevel(level, makeSnap("立方体", [0.24, 0.16, 0.14], [0, 0, 0.25]));
+  assert.equal(wrongLoc.passed, false);
+  const locTerm = wrongLoc.terms.find((t) => t.id === "location");
+  assert.ok(locTerm.hit < 1);
+  assert.ok(locTerm.deltaCm > 10);
+});
+
+test("P3: perspective-01-face 兼容学生新建方盒，空场景也不抛英文 subject-cube 异常", () => {
+  const level = batch3Levels.find((item) => item.id === "perspective-01-face");
+  assert.ok(level);
+
+  const withStudentBox = {
+    objects: { "camera-main": structuredClone(camera) },
+    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+    added: [
+      {
+        name: "立方体",
+        role: null,
+        primitive: "cube",
+        location: [0, 0, 0.07],
+        tableLocation: [0, 0, 0.07],
+        dimensions: [0.24, 0.16, 0.14],
+        rotationDeg: [0, 0, 0],
+      },
+    ],
+  };
+  const pass = scoreLevel(level, withStudentBox);
+  assert.equal(pass.passed, true);
+  assert.equal(pass.score, 1);
+
+  const empty = {
+    objects: { "camera-main": structuredClone(camera) },
+    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+    added: [],
+  };
+  const missing = scoreLevel(level, empty);
+  assert.equal(missing.passed, false);
+  assert.equal(missing.terms[0].reasons[0].code, "object_missing");
+});
+
+test("P4: structure-01-lamp-frame 底座只改尺寸但 Z=0.4 悬空必判不通过并报位置偏差", () => {
+  const level = modelingLevels.find((item) => item.id === "structure-01-lamp-frame");
+  assert.ok(level);
+
+  const floatingSnap = {
+    objects: { "camera-main": structuredClone(camera) },
+    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+    added: [
+      {
+        name: "立方体",
+        role: "lamp-base",
+        primitive: "cube",
+        location: [0, 0, 0.4],
+        tableLocation: [0, 0, 0.4],
+        dimensions: [0.14, 0.14, 0.03],
+        rotationDeg: [0, 0, 0],
+      },
+      {
+        name: "圆柱",
+        role: "lamp-rod",
+        primitive: "cylinder",
+        parent: "lamp-base",
+        location: [0, 0, 0.515],
+        tableLocation: [0, 0, 0.515],
+        dimensions: [0.03, 0.03, 0.2],
+        rotationDeg: [0, 0, 0],
+      },
+    ],
+  };
+  const floating = scoreLevel(level, floatingSnap);
+  assert.equal(floating.passed, false);
+  assert.equal(floating.hardOk, false);
+  const locTerm = floating.terms.find((t) => t.id === "base-location");
+  assert.ok(locTerm);
+  assert.equal(locTerm.hit, 0);
+  assert.ok(locTerm.deltaCm >= 35, `应报出明显位置偏差，实际 ${locTerm.deltaCm}cm`);
+
+  const groundedSnap = {
+    objects: { "camera-main": structuredClone(camera) },
+    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+    added: [
+      {
+        name: "立方体",
+        role: "lamp-base",
+        primitive: "cube",
+        location: [0, -0.12, 0.015],
+        tableLocation: [0, -0.12, 0.015],
+        dimensions: [0.14, 0.14, 0.03],
+        rotationDeg: [0, 0, 0],
+      },
+      {
+        name: "圆柱",
+        role: "lamp-rod",
+        primitive: "cylinder",
+        parent: "lamp-base",
+        location: [0, -0.12, 0.13],
+        tableLocation: [0, -0.12, 0.13],
+        dimensions: [0.03, 0.03, 0.2],
+        rotationDeg: [0, 0, 0],
+      },
+    ],
+  };
+  const grounded = scoreLevel(level, groundedSnap);
+  assert.equal(grounded.passed, true);
+  assert.equal(grounded.score, 1);
 });

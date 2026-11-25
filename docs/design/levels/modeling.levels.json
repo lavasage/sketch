@@ -197,6 +197,18 @@
             "label": "底座 14×14×3 厘米"
           },
           {
+            "id": "base-location",
+            "kind": "atLeast",
+            "quantity": "object.location",
+            "object": "lamp-base",
+            "location": [0, -0.12, 0.015],
+            "max": 0.015,
+            "zero": 0.12,
+            "weight": 0.15,
+            "hard": true,
+            "label": "底座贴实台面（X=0、Y=-0.12、Z=0.015）"
+          },
+          {
             "id": "rod-dimensions",
             "kind": "atLeast",
             "quantity": "mesh.dimensions",
@@ -235,7 +247,7 @@
           "id": "frame",
           "title": "骨架",
           "goal": "底座和灯杆尺寸对上，杆底接实并落在座心。",
-          "terms": ["contact", "axis", "proportion", "base-dimensions", "rod-dimensions"],
+          "terms": ["contact", "axis", "proportion", "base-dimensions", "base-location", "rod-dimensions"],
           "hint": "在 N 面板里直接填尺寸和位置。底座 14×14×3 厘米，杆 Ø3×20 厘米，杆中心 z 0.13。"
         },
         {

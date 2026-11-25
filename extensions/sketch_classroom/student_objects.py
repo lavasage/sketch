@@ -178,17 +178,17 @@ def cube_edges(obj):
 STUDENT_ROLES = {"jar", "book", "cup", "front", "middle", "back"}
 
 
-def _cube_mesh(name, size):
-    half = size / 2
+def _box_mesh(name, dimensions):
+    hx, hy, hz = (float(value) / 2.0 for value in dimensions)
     corners = [
-        (-half, -half, -half),
-        (half, -half, -half),
-        (half, half, -half),
-        (-half, half, -half),
-        (-half, -half, half),
-        (half, -half, half),
-        (half, half, half),
-        (-half, half, half),
+        (-hx, -hy, -hz),
+        (hx, -hy, -hz),
+        (hx, hy, -hz),
+        (-hx, hy, -hz),
+        (-hx, -hy, hz),
+        (hx, -hy, hz),
+        (hx, hy, hz),
+        (-hx, hy, hz),
     ]
     faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
     mesh = bpy.data.meshes.new(name)
@@ -197,8 +197,53 @@ def _cube_mesh(name, size):
     return mesh
 
 
-def ensure_requested_subjects(scene):
-    """预置光影副本没有学生方体时，按 setup 补一个可判分的 subject-cube。已有则不动。"""
+def _cube_mesh(name, size):
+    return _box_mesh(name, (size, size, size))
+
+
+def _place_on_table(scene, obj, location):
+    from . import work_volume
+
+    volume = work_volume.read(scene)
+    if volume is not None:
+        low, high = volume["min"], volume["max"]
+        origin = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])
+        obj.location = [origin[axis] + float(location[axis]) for axis in range(3)]
+    else:
+        obj.location = [float(value) for value in location]
+
+
+def _find_student_cube(scene):
+    members = template_objects(scene)
+    for obj in scene.objects:
+        if obj.type != "MESH" or is_room_fixture(obj):
+            continue
+        if members is not None and obj in members:
+            continue
+        if primitive_type(obj) == "cube" or primitive_from_name(obj.name) == "cube":
+            return obj
+    return None
+
+
+def ensure_requested_subjects(scene, lesson_id=None):
+    """缺承接方盒时补一个可判分的 subject-cube。学生自建方盒关（perspective-00-box）不预填。"""
+    if lesson_id in ("perspective-00-box", "composition-00-place"):
+        return
+
+    # 透视观察关（perspective-01-face 等）：既无承接方盒也无学生新建方盒时，自动在台面中央补一个 0.24×0.16×0.14 参考方盒。
+    if isinstance(lesson_id, str) and lesson_id.startswith("perspective-"):
+        if any(obj.get(ROLE_ATTR) == "subject-cube" for obj in scene.objects):
+            return
+        existing_cube = _find_student_cube(scene)
+        if existing_cube is not None:
+            existing_cube[ROLE_ATTR] = "subject-cube"
+            return
+        subject = bpy.data.objects.new("练习方盒", _box_mesh("练习方盒", (0.24, 0.16, 0.14)))
+        scene.collection.objects.link(subject)
+        subject[ROLE_ATTR] = "subject-cube"
+        _place_on_table(scene, subject, (0.0, 0.0, 0.07))
+        return
+
     raw = scene.get(SETUP_ATTR)
     if not isinstance(raw, str) or not raw:
         return
@@ -214,6 +259,10 @@ def ensure_requested_subjects(scene):
     )
     if wanted is None or any(obj.get(ROLE_ATTR) == "subject-cube" for obj in scene.objects):
         return
+    existing_cube = _find_student_cube(scene)
+    if existing_cube is not None:
+        existing_cube[ROLE_ATTR] = "subject-cube"
+        return
     source = next(
         (obj for obj in scene.objects if obj.get(ROLE_ATTR) == "shape-cube" and obj.type == "MESH"),
         None,
@@ -222,21 +271,17 @@ def ensure_requested_subjects(scene):
         subject = source.copy()
         subject.data = source.data.copy()
     else:
-        subject = bpy.data.objects.new("练习方体", _cube_mesh("练习方体", 0.24))
+        dims = wanted.get("dimensions")
+        if isinstance(dims, (list, tuple)) and len(dims) == 3:
+            subject = bpy.data.objects.new("练习方体", _box_mesh("练习方体", dims))
+        else:
+            subject = bpy.data.objects.new("练习方体", _cube_mesh("练习方体", 0.24))
     subject.name = "练习方体"
     scene.collection.objects.link(subject)
     subject[ROLE_ATTR] = "subject-cube"
     location = wanted.get("location")
     if isinstance(location, (list, tuple)) and len(location) == 3:
-        from . import work_volume
-
-        volume = work_volume.read(scene)
-        if volume is not None:
-            low, high = volume["min"], volume["max"]
-            origin = ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])
-            subject.location = [origin[axis] + float(location[axis]) for axis in range(3)]
-        else:
-            subject.location = [float(value) for value in location]
+        _place_on_table(scene, subject, location)
 
 
 def apply_isolate(scene):

@@ -427,7 +427,11 @@ export async function dispatch(
         ? { spaceCheckpointPath: spaceCheckpoint(attempt, command.commandId) }
         : {}),
       ...(artifactPath ? { artifactPath } : {}),
-      ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
+      ...(command.composition
+        ? { lessonId: command.composition.lessonId }
+        : attempt.lessonId
+          ? { lessonId: attempt.lessonId }
+          : {}),
       ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),
       ...(command.composition?.intentId === undefined
         ? {}
