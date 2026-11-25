@@ -45,8 +45,11 @@ export function humanizeFeedback(text: string): string {
   const missingObj = text.match(/快照缺少对象\s*([a-zA-Z0-9_-]+)/);
   if (missingObj) {
     const role = missingObj[1] ?? "";
+    if (role === "subject-cube") {
+      return "画面里找不到练习方盒了，请在 Blender 按 Ctrl+Z 撤销删除，或点「重新开始这个练习」恢复方盒。";
+    }
     const name = ROLE_TEACHER_NAMES[role] ?? "练习物体";
-    return `画面里还没有${name}，请先在 Blender 里添加或打开本练习。`;
+    return `画面里找不到${name}了，请在 Blender 按 Ctrl+Z 撤销删除，或点「重新开始这个练习」恢复场景。`;
   }
   const missingCam = text.match(/快照缺少相机\s*([a-zA-Z0-9_-]+)/);
   if (missingCam) {
@@ -65,24 +68,106 @@ export function humanizeFeedback(text: string): string {
   return out;
 }
 
+const THREE_PLANES_INVALID_MSG =
+  "亮面、灰面、暗面应在中间静物表面，投影应在台面区域，请撤销或清空后重新标注";
+
+const NO_FRAME_ANNOTATE_MSG =
+  "还没拿到实机画面，请先点「重新截图」或在 Blender 中移好主光后点「检查主光并取图」";
+
+export type MarkValidationResult = {
+  valid: boolean;
+  reason?: string;
+};
+
+/** 校验标注类练习的坐标合理性：拒绝全点在左上角或外围背景、三点重合或投影标到上半背景。 */
+export function validateAnnotateMarks(
+  plan: Pick<ExercisePlan, "lessonId" | "kind" | "marks">,
+  marks: readonly ImageMark[],
+): MarkValidationResult {
+  const required = plan.kind === "annotate" ? (plan.marks?.length ?? 0) : 0;
+  if (required === 0) return { valid: true };
+  if (marks.length < required) return { valid: false };
+
+  const isThreePlanes =
+    plan.lessonId === "light-04-three-planes" ||
+    (plan.marks?.some((m) => m.label === "亮面") &&
+      plan.marks?.some((m) => m.label === "灰面") &&
+      plan.marks?.some((m) => m.label === "暗面"));
+
+  if (!isThreePlanes) return { valid: true };
+
+  const planeMarks = marks.filter(
+    (m) => m.label === "亮面" || m.label === "灰面" || m.label === "暗面",
+  );
+  const points = planeMarks.length === 3 ? planeMarks : marks.filter((m) => m.kind === "point").slice(0, 3);
+  if (points.length < 3) {
+    return { valid: false, reason: THREE_PLANES_INVALID_MSG };
+  }
+
+  for (const pt of points) {
+    const [x, y] = pt.at;
+    if (x < 0.22 || x > 0.78 || y < 0.22 || y > 0.78) {
+      return { valid: false, reason: THREE_PLANES_INVALID_MSG };
+    }
+  }
+
+  const dist = (a: [number, number], b: [number, number]) =>
+    Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const d01 = dist(points[0]!.at, points[1]!.at);
+  const d02 = dist(points[0]!.at, points[2]!.at);
+  const d12 = dist(points[1]!.at, points[2]!.at);
+  if (Math.max(d01, d02, d12) < 0.05 || Math.min(d01, d02, d12) < 0.015) {
+    return { valid: false, reason: THREE_PLANES_INVALID_MSG };
+  }
+
+  const shadow = marks.find((m) => m.label === "投影") ?? marks.find((m) => m.kind === "rect");
+  if (!shadow) {
+    return { valid: false, reason: THREE_PLANES_INVALID_MSG };
+  }
+  const sx = shadow.size ? shadow.at[0] + shadow.size[0] / 2 : shadow.at[0];
+  const sy = shadow.size ? shadow.at[1] + shadow.size[1] / 2 : shadow.at[1];
+  if (sy < 0.35 || sx < 0.15 || sx > 0.85) {
+    return { valid: false, reason: THREE_PLANES_INVALID_MSG };
+  }
+
+  return { valid: true };
+}
+
 export type AnnotateStatus = {
   isAnnotate: boolean;
   requiredMarks: number;
   marksComplete: boolean;
+  marksValid: boolean;
+  hasFrame: boolean;
   sceneReady: boolean;
   passed: boolean;
   verdict: string | undefined;
+  invalidReason?: string;
 };
 
-/** 标注类练习（如 05 三大面、07 标三层）的硬判定：未标完规定数量前绝不判通过或 100%。 */
+/** 标注类练习（如 05 三大面、07 标三层）的硬判定：无实机回图、未标完或明显错标绝不判通过或 100%。 */
 export function evaluateAnnotateStatus(
-  plan: Pick<ExercisePlan, "kind" | "marks">,
+  plan: Pick<ExercisePlan, "lessonId" | "kind" | "marks">,
   result: CheckResult | undefined,
-  marksCount: number,
+  marksOrCount: readonly ImageMark[] | number,
+  currentImage?: ExerciseImage,
 ): AnnotateStatus {
   const requiredMarks = plan.kind === "annotate" ? (plan.marks?.length ?? 0) : 0;
   const isAnnotate = requiredMarks > 0;
+  const marksList = Array.isArray(marksOrCount) ? marksOrCount : undefined;
+  const marksCount = marksList ? marksList.length : (marksOrCount as number);
   const marksComplete = !isAnnotate || marksCount >= requiredMarks;
+  const effectiveImage = currentImage ?? result?.image;
+  const hasFrame = Boolean(
+    effectiveImage &&
+      (effectiveImage.state === "ready" || effectiveImage.state === "preview") &&
+      effectiveImage.url,
+  );
+  const validation =
+    isAnnotate && marksComplete && marksList
+      ? validateAnnotateMarks(plan, marksList)
+      : { valid: marksComplete };
+  const marksValid = !isAnnotate || validation.valid;
   const score = result?.score;
   const sceneReady = score
     ? score.terms.length > 0
@@ -94,12 +179,27 @@ export function evaluateAnnotateStatus(
       isAnnotate,
       requiredMarks,
       marksComplete,
+      marksValid,
+      hasFrame,
       sceneReady,
       passed: false,
       verdict: undefined,
+      ...(validation.reason ? { invalidReason: validation.reason } : {}),
     };
   }
   if (isAnnotate) {
+    if (!hasFrame) {
+      return {
+        isAnnotate,
+        requiredMarks,
+        marksComplete,
+        marksValid: false,
+        hasFrame: false,
+        sceneReady,
+        passed: false,
+        verdict: NO_FRAME_ANNOTATE_MSG,
+      };
+    }
     if (!marksComplete) {
       const nextLabel = plan.marks?.[marksCount]?.label ?? "下一处";
       const verdict = sceneReady
@@ -109,12 +209,28 @@ export function evaluateAnnotateStatus(
         isAnnotate,
         requiredMarks,
         marksComplete,
+        marksValid: false,
+        hasFrame,
         sceneReady,
         passed: false,
         verdict,
       };
     }
-    const passed = sceneReady && marksComplete;
+    if (!marksValid) {
+      const reason = validation.reason ?? THREE_PLANES_INVALID_MSG;
+      return {
+        isAnnotate,
+        requiredMarks,
+        marksComplete,
+        marksValid: false,
+        hasFrame,
+        sceneReady,
+        passed: false,
+        verdict: reason,
+        invalidReason: reason,
+      };
+    }
+    const passed = sceneReady && marksComplete && marksValid && hasFrame;
     const verdict = passed
       ? `达到要求 · 命中度 100%（${requiredMarks}/${requiredMarks} 处标注已完成）`
       : `标注已齐（${requiredMarks}/${requiredMarks}），请先在 Blender 调好主光后再检查一次`;
@@ -122,6 +238,8 @@ export function evaluateAnnotateStatus(
       isAnnotate,
       requiredMarks,
       marksComplete,
+      marksValid,
+      hasFrame,
       sceneReady,
       passed,
       verdict,
@@ -133,10 +251,56 @@ export function evaluateAnnotateStatus(
     isAnnotate,
     requiredMarks,
     marksComplete,
+    marksValid,
+    hasFrame,
     sceneReady,
     passed,
     verdict,
   };
+}
+
+/** 把判分项里的缺失物体、reason、note 或 advice 翻译为可执行的人话恢复指引。 */
+export function describeTermGuidance(term: {
+  advice?: string;
+  reason?: string;
+  note?: string;
+  reasons?: Array<{ role: string; code: string }>;
+}): string | undefined {
+  const parts: string[] = [];
+  const push = (msg: string | undefined) => {
+    if (!msg) return;
+    const clean = humanizeFeedback(msg.trim());
+    if (clean && !parts.includes(clean)) parts.push(clean);
+  };
+  for (const issue of term.reasons ?? []) {
+    if (issue.code === "object_missing") {
+      if (issue.role === "subject-cube") {
+        push(
+          "画面里找不到练习方盒了，请在 Blender 按 Ctrl+Z 撤销删除，或点「重新开始这个练习」恢复方盒。",
+        );
+      } else {
+        const name = ROLE_TEACHER_NAMES[issue.role] ?? "练习物体";
+        push(
+          `画面里找不到${name}了，请在 Blender 按 Ctrl+Z 撤销删除，或点「重新开始这个练习」恢复场景。`,
+        );
+      }
+    }
+  }
+  push(term.reason);
+  push(term.note);
+  push(term.advice);
+  return parts.length ? parts.join(" ") : undefined;
+}
+
+/** 检查结果里是否包含物体缺失（如误删方盒），用于显示一键恢复按钮。 */
+export function hasMissingObjectFailure(result: CheckResult | undefined): boolean {
+  if (!result?.score?.terms) return false;
+  return result.score.terms.some(
+    (term) =>
+      (term.reasons ?? []).some((issue) => issue.code === "object_missing") ||
+      Boolean(term.reason && /缺少对象|找不到/.test(term.reason)) ||
+      Boolean(term.note && /缺少对象|找不到/.test(term.note)),
+  );
 }
 
 /** 图版：干净呈现学生实机原图与图上标注点/框（透视与光影辅助线已由 Blender 3D 视窗原生绘制）。 */
@@ -255,10 +419,14 @@ function TermResults({
   result,
   plan,
   annotateStatus,
+  onRestart,
+  restarting,
 }: {
   result: CheckResult | undefined;
   plan: ExercisePlan;
   annotateStatus: AnnotateStatus;
+  onRestart?: () => void;
+  restarting?: boolean;
 }) {
   if (!result?.score && !result?.imageOnly) return null;
   const labelOf = (term: { id: string; label?: string }) =>
@@ -266,6 +434,7 @@ function TermResults({
     plan.terms?.find((item) => item.id === term.id)?.label ??
     TERM_LABELS[term.id] ??
     term.id;
+  const missingObject = hasMissingObjectFailure(result);
   return (
     <section className="ex-results" aria-label="检查结果">
       {result.score && annotateStatus.verdict && (
@@ -274,13 +443,16 @@ function TermResults({
         </p>
       )}
       <ul>
-        {result.score?.terms.map((term) => (
-          <li key={term.id} data-hit={term.hit >= 1}>
-            <strong>{labelOf(term)}</strong>
-            <span>{term.hit >= 1 ? "已到位" : `待调整 · ${Math.round(term.hit * 100)}%`}</span>
-            {term.advice && <small>{humanizeFeedback(term.advice)}</small>}
-          </li>
-        ))}
+        {result.score?.terms.map((term) => {
+          const guidance = describeTermGuidance(term);
+          return (
+            <li key={term.id} data-hit={term.hit >= 1}>
+              <strong>{labelOf(term)}</strong>
+              <span>{term.hit >= 1 ? "已到位" : `待调整 · ${Math.round(term.hit * 100)}%`}</span>
+              {guidance && <small>{guidance}</small>}
+            </li>
+          );
+        })}
         {result.imageOnly?.map((item) => (
           <li key={item.id} data-hit="pending">
             <strong>{item.label}</strong>
@@ -289,6 +461,18 @@ function TermResults({
           </li>
         ))}
       </ul>
+      {missingObject && onRestart && (
+        <div className="ex-actions">
+          <button
+            type="button"
+            className="course-secondary"
+            disabled={restarting}
+            onClick={onRestart}
+          >
+            重新开始这个练习
+          </button>
+        </div>
+      )}
     </section>
   );
 }
@@ -416,6 +600,16 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
       if (!attempt) return;
       const chosen = intentGroups.map((group) => intents[group.group] ?? "");
       const intentId = matching && preset ? preset : chosen;
+      const marksValidation = validateAnnotateMarks(plan, marks);
+      const hasLiveFrame = Boolean(
+        (image?.state === "ready" || image?.state === "preview") && image.url,
+      );
+      const marksReady =
+        plan.kind === "annotate" &&
+        Boolean(plan.marks?.length) &&
+        marks.length >= (plan.marks?.length ?? 0) &&
+        marksValidation.valid &&
+        hasLiveFrame;
       const next = await backend.check({
         attemptId: attempt.attemptId,
         lessonId: plan.lessonId,
@@ -424,9 +618,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         ...(!matching && intentGroups.length > 1 ? { intentId } : {}),
         ...(step?.scored ? { stepId: step.id } : {}),
         ...(side ? { side } : {}),
-        ...(plan.kind === "annotate" && plan.marks?.length
-          ? { marksReady: marks.length >= plan.marks.length }
-          : {}),
+        ...(plan.kind === "annotate" && plan.marks?.length ? { marksReady } : {}),
       });
       setResult(side ? { ...next, side } : next);
       setImage(next.image);
@@ -544,9 +736,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
   const comparing = plan.kind === "param-compare" && plan.compare;
   const matching = plan.kind === "preset-match";
   const quickGroups = QUICK_JUDGMENTS[plan.lessonId] ?? [];
-  const annotateStatus = evaluateAnnotateStatus(plan, result, marks.length);
-  const canMarkImage =
-    plan.kind === "annotate" && (image?.state === "ready" || image?.state === "preview");
+  const annotateStatus = evaluateAnnotateStatus(plan, result, marks, image);
+  const canMarkImage = plan.kind === "annotate" && annotateStatus.hasFrame;
   const stepPct = annotateStatus.isAnnotate
     ? annotateStatus.passed
       ? 100
@@ -595,9 +786,13 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           caption={
             image
               ? plan.kind === "annotate"
-                ? nextMark
-                  ? `请在实机画面上点出「${nextMark.label}」（已标 ${marks.length}/${plan.marks?.length ?? 0}）`
-                  : `已完成全部 ${marks.length} 处标注`
+                ? !canMarkImage
+                  ? NO_FRAME_ANNOTATE_MSG
+                  : nextMark
+                    ? `请在实机画面上点出「${nextMark.label}」（已标 ${marks.length}/${plan.marks?.length ?? 0}）`
+                    : annotateStatus.marksValid
+                      ? `已完成全部 ${marks.length} 处标注`
+                      : "标注位置偏离主体或台面，请撤销或清空后重新标注"
                 : "你的画面"
               : "参考示范图"
           }
@@ -715,12 +910,16 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         {plan.marks && (
           <p className="ex-note ex-mark-progress">
             {!canMarkImage
-              ? plan.lessonId === "light-04-three-planes"
-                ? "先在 Blender 移动主光并点「检查主光并取图」，右侧出现实机画面后即可依次标注。"
-                : "先点「检查」取得实机画面，再在右侧画面上依次标注。"
+              ? result
+                ? NO_FRAME_ANNOTATE_MSG
+                : plan.lessonId === "light-04-three-planes"
+                  ? "先在 Blender 移动主光并点「检查主光并取图」，右侧出现实机画面后即可依次标注。"
+                  : "先点「检查」取得实机画面，再在右侧画面上依次标注。"
               : nextMark
                 ? `已标 ${marks.length}/${plan.marks.length}：请继续在右侧画面上点出「${nextMark.label}」`
-                : `已标 ${marks.length}/${plan.marks.length}：全部标注已完成！`}
+                : annotateStatus.marksValid
+                  ? `已标 ${marks.length}/${plan.marks.length}：全部标注已完成！`
+                  : (annotateStatus.invalidReason ?? THREE_PLANES_INVALID_MSG)}
           </p>
         )}
 
@@ -782,7 +981,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                   {pending === "checking"
                     ? "正在检查……"
                     : plan.lessonId === "light-04-three-planes"
-                      ? annotateStatus.marksComplete
+                      ? annotateStatus.marksComplete && annotateStatus.marksValid && annotateStatus.hasFrame
                         ? "检查并确认过关"
                         : "检查主光并取图"
                       : step?.scored
@@ -836,7 +1035,13 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           </p>
         )}
 
-        <TermResults result={result} plan={plan} annotateStatus={annotateStatus} />
+        <TermResults
+          result={result}
+          plan={plan}
+          annotateStatus={annotateStatus}
+          onRestart={() => void open()}
+          restarting={Boolean(pending)}
+        />
 
         {missing.length > 0 && (
           <p className="ex-note">待接入：{missing.map((id) => capabilityLabels[id]).join("、")}</p>

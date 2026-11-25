@@ -123,7 +123,7 @@ export function StudioActionSteps({
               ? "Blender 会在独立窗口打开。"
               : walkAround
                 ? "本关三步同页完成：认静物、绕静物拍三张、对着三张图点选判断。"
-                : "打开练习后，Blender 会用独立窗口开在桌面上，右边留着示范图和你的实机画面。"}
+                : "Blender 会在独立窗口打开，右侧对照示范与你的实机画面。"}
           </p>
           <button
             type="button"

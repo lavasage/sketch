@@ -36,6 +36,9 @@ export type ScoredTerm = {
   advice?: string;
   label?: string;
   reasons?: AdjustIssue[];
+  /** 后端判分项附带的具体失败原因或老师提示。 */
+  reason?: string;
+  note?: string;
   /** 距离类判分：超出及格带的厘米数。 */
   deltaCm?: number;
 };

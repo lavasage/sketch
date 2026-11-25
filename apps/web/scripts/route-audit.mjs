@@ -336,6 +336,65 @@ async function audit(cdp) {
           }
         }
       }
+      // 多关卡切换（特别是 04 结构全部 4 关：台灯、陶罐、一本书、用基本体概括静物）：零裁切硬断言。
+      const levelCount = (await evaluate(`document.querySelectorAll(".studio-level-levels button").length`)) ?? 0;
+      const checkLevelLayout = async (levelLabel) => {
+        const lvlAudit = (await evaluate(auditExpression)) ?? {};
+        for (const key of ["clipped", "scrolled", "cut", "outside", "overlap", "legacy", "rows", "dots"]) {
+          if ((lvlAudit[key] ?? []).length) {
+            failures.push(`${route} ${levelLabel} ${key}: ${lvlAudit[key][0]}`);
+          }
+        }
+        const extraCut = await evaluate(`(() => {
+          const issues = [];
+          const stage = document.querySelector(".slide-stage");
+          const col = document.querySelector(".practice-guide-column");
+          if (!stage || !col) return issues;
+          const sBox = stage.getBoundingClientRect();
+          const scale = sBox.width / 1920 || 1;
+          const cBox = col.getBoundingClientRect();
+          const cBottom = (cBox.bottom - sBox.top) / scale;
+          for (const sel of [".studio-guide-notes", ".practice-step-hint", ".practice-step-actions", "#practice-check-reason"]) {
+            const el = col.querySelector(sel);
+            if (!el) continue;
+            const r = el.getBoundingClientRect();
+            if (r.height <= 0) continue;
+            const bottom = (r.bottom - sBox.top) / scale;
+            if (bottom > cBottom + 1 || bottom > 1001) {
+              issues.push(sel + " 底部越界 (" + Math.round(bottom) + " > " + Math.round(Math.min(cBottom, 1000)) + ")");
+            }
+          }
+          return issues;
+        })()`);
+        for (const msg of extraCut ?? []) {
+          failures.push(`${route} ${levelLabel} ${msg}`);
+        }
+      };
+
+      if (levelCount > 1) {
+        for (let lv = 0; lv < levelCount; lv += 1) {
+          const lvTitle = await evaluate(`(() => {
+            const btn = document.querySelectorAll(".studio-level-levels button")[${lv}];
+            if (!btn) return "";
+            btn.click();
+            return btn.getAttribute("title") || ("第" + (${lv} + 1) + "关");
+          })()`);
+          await sleep(350);
+          await checkLevelLayout(`关卡${lv + 1}(${lvTitle})`);
+          const lvDots = (await evaluate(`document.querySelectorAll(".practice-step-dot").length`)) ?? 0;
+          for (let sIdx = 1; sIdx < lvDots; sIdx += 1) {
+            await evaluate(
+              `(() => { const dot = document.querySelectorAll(".practice-step-dot")[${sIdx}]; if (dot && !dot.disabled) dot.click(); })()`,
+            );
+            await sleep(250);
+            await checkLevelLayout(`关卡${lv + 1}(${lvTitle}) 第${sIdx + 1}步`);
+          }
+        }
+        // 切回第 1 关，继续后面的 A5 位移检查。
+        await evaluate(`document.querySelectorAll(".studio-level-levels button")[0]?.click()`);
+        await sleep(350);
+      }
+
       // 翻步骤：每一步之后左栏与舞台框都不许动。
       const dots = (await evaluate(`document.querySelectorAll(".practice-step-dot").length`)) ?? 0;
       for (let index = 1; index < dots; index += 1) {
