@@ -1,0 +1,406 @@
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname, join, sep } from "node:path";
+import { describe, expect, it } from "vitest";
+import { Connector } from "./connector.ts";
+import {
+  cleanups,
+  exerciseDocument,
+  grayPng,
+  harness,
+  HttpClient,
+  nextId,
+  openConnectedExercise,
+  snapshotFor,
+} from "./connector.test-helpers.ts";
+
+describe("学生缓存隔离与清空进度（REQ-012）", () => {
+  it("练习副本、检查画面、作业图与提交文件都落在 student-cache/ 下", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    test.extension.identity = {
+      session: "aaaa0000-0000-4000-8000-000000000011",
+      addonVersion: "0.2.11",
+    };
+
+    const opened = await openConnectedExercise(test, { lessonId: "light-01-shadow-tile" });
+    const cacheRoot = join(test.dataDir, "student-cache");
+
+    expect(opened.exercisePath).toBe(
+      join(cacheRoot, "attempts", opened.attemptId, "exercise.blend"),
+    );
+    expect((await stat(opened.exercisePath)).isFile()).toBe(true);
+
+    // 发起检查，拿到 framePath 与 renderPath
+    const checkId = nextId();
+    const queued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${opened.attemptId}/commands`,
+      { commandId: checkId, type: "read_scene" },
+    );
+    expect(queued.status).toBe(202);
+
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: exerciseDocument(opened.exercisePath),
+    });
+    expect(polled.status).toBe(200);
+    const command = polled.body["command"] as Record<string, unknown>;
+    const frameFile = String(command["framePath"]);
+    const renderFile = String(command["renderPath"]);
+    expect(frameFile).toBe(join(cacheRoot, "frames", opened.attemptId, `${checkId}.png`));
+    expect(renderFile).toBe(join(cacheRoot, "renders", opened.attemptId, `${checkId}.png`));
+
+    const png = grayPng(640, 360);
+    await mkdir(dirname(frameFile), { recursive: true });
+    await writeFile(frameFile, png);
+    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId: opened.sessionId,
+      attemptId: opened.attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: checkId,
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document: exerciseDocument(opened.exercisePath),
+      outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5),
+        frame: { path: frameFile, width: 640, height: 360, bytes: png.length, captureMs: 42 },
+      },
+    });
+    expect(receipt.status).toBe(200);
+
+    // 归档作业，验证作业图落在 student-cache/homework/
+    const homeworkId = nextId();
+    const archived = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${opened.attemptId}/homework`,
+      {
+        homeworkId,
+        lessonId: "light-01-shadow-tile",
+        commandId: checkId,
+        score: 0.96,
+        passed: true,
+      },
+    );
+    expect(archived.status).toBe(201);
+    const hwFile = join(cacheRoot, "homework", opened.attemptId, `${homeworkId}.png`);
+    expect((await stat(hwFile)).isFile()).toBe(true);
+
+    // 提交练习，验证提交制品落在 student-cache/submissions/
+    const submitCmdId = nextId();
+    const subQueued = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${opened.attemptId}/submissions`,
+      { commandId: submitCmdId, explanation: "主光在左上方，投影落在右下方。" },
+    );
+    expect(subQueued.status).toBe(202);
+
+    const subPolled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: exerciseDocument(opened.exercisePath),
+    });
+    const subCommand = subPolled.body["command"] as Record<string, unknown>;
+    const artifactPath = String(subCommand["artifactPath"]);
+    expect(artifactPath.startsWith(join(cacheRoot, "submissions") + sep)).toBe(true);
+
+    await writeFile(artifactPath, Buffer.from("BLENDER-submission-bytes"));
+    const subReceipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId: opened.sessionId,
+      attemptId: opened.attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: submitCmdId,
+      leaseId: String(subCommand["leaseId"]),
+      type: "save_submission",
+      document: exerciseDocument(opened.exercisePath),
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5) },
+    });
+    expect(subReceipt.status).toBe(200);
+    expect((await stat(artifactPath)).isFile()).toBe(true);
+  });
+
+  it("POST /progress/reset 清空全部学习进度与缓存文件，同时保留 Blender 路径、配对与会话", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    test.extension.identity = {
+      session: "aaaa0000-0000-4000-8000-000000000022",
+      addonVersion: "0.2.11",
+    };
+
+    const opened = await openConnectedExercise(test, { lessonId: "light-01-shadow-tile" });
+    const cacheRoot = join(test.dataDir, "student-cache");
+
+    // 1. 检查 + 落盘视口图
+    const checkId = nextId();
+    await test.browser.call("POST", `/local-blender/v1/attempts/${opened.attemptId}/commands`, {
+      commandId: checkId,
+      type: "read_scene",
+    });
+    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: exerciseDocument(opened.exercisePath),
+    });
+    const command = polled.body["command"] as Record<string, unknown>;
+    const frameFile = String(command["framePath"]);
+    const png = grayPng(640, 360);
+    await mkdir(dirname(frameFile), { recursive: true });
+    await writeFile(frameFile, png);
+    const checkReceipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId: opened.sessionId,
+      attemptId: opened.attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: checkId,
+      leaseId: String(command["leaseId"]),
+      type: "read_scene",
+      document: exerciseDocument(opened.exercisePath),
+      outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5),
+        frame: { path: frameFile, width: 640, height: 360, bytes: png.length, captureMs: 30 },
+      },
+    });
+    expect(checkReceipt.status).toBe(200);
+
+    // 2. 归档作业
+    const homeworkId = nextId();
+    const archived = await test.browser.call(
+      "POST",
+      `/local-blender/v1/attempts/${opened.attemptId}/homework`,
+      {
+        homeworkId,
+        lessonId: "light-01-shadow-tile",
+        commandId: checkId,
+        score: 0.92,
+        passed: true,
+      },
+    );
+    expect(archived.status).toBe(201);
+
+    // 3. 记录作答
+    const answered = await test.browser.call("POST", "/local-blender/v1/answers", {
+      questionId: "light:look",
+      choice: 1,
+      answer: 1,
+    });
+    expect(answered.status).toBe(200);
+
+    // 4. 记录提交
+    const submitCmdId = nextId();
+    await test.browser.call("POST", `/local-blender/v1/attempts/${opened.attemptId}/submissions`, {
+      commandId: submitCmdId,
+      explanation: "光源偏左，阴影偏右。",
+    });
+    const subPolled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: exerciseDocument(opened.exercisePath),
+    });
+    const subCmd = subPolled.body["command"] as Record<string, unknown>;
+    const artifactPath = String(subCmd["artifactPath"]);
+    await writeFile(artifactPath, Buffer.from("BLENDER-sub-data"));
+    await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      sessionId: opened.sessionId,
+      attemptId: opened.attemptId,
+      templateId: "light",
+      templateVersion: 1,
+      commandId: submitCmdId,
+      leaseId: String(subCmd["leaseId"]),
+      type: "save_submission",
+      document: exerciseDocument(opened.exercisePath),
+      outcome: "succeeded",
+      result: { snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5) },
+    });
+
+    // 5. 额外放置旧版遗留缓存目录，确认 reset 一并清理
+    const legacyDir = join(test.dataDir, "frames", "legacy-attempt");
+    await mkdir(legacyDir, { recursive: true });
+    await writeFile(join(legacyDir, "old.png"), grayPng(32, 32));
+
+    // 6. 执行清空进度
+    const reset = await test.browser.call("POST", "/local-blender/v1/progress/reset", {});
+    expect(reset.status).toBe(200);
+    expect(reset.body).toEqual({
+      ok: true,
+      cacheDir: cacheRoot,
+      cleared: {
+        attempts: 1,
+        homework: 1,
+        answers: 1,
+        submissions: 1,
+      },
+    });
+
+    // 7. 磁盘验证：student-cache 存在且为空，遗留目录已删除
+    expect(await readdir(cacheRoot)).toEqual([]);
+    await expect(stat(join(test.dataDir, "frames"))).rejects.toThrow();
+
+    // 8. state.json 验证：学习数据清空，Blender 配置、配对与会话完好保留
+    const state = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(state["attempts"]).toEqual({});
+    expect(state["attemptBySlot"]).toEqual({});
+    expect(state["commands"]).toEqual({});
+    expect(state["submissions"]).toEqual({});
+    expect(state["homework"]).toEqual({});
+    expect(state["answers"]).toEqual({});
+    expect(state["reflectionHistory"]).toEqual({});
+    expect(state["quarantined"]).toEqual([]);
+    expect(state["requestIds"]).toEqual({});
+
+    expect(state["blenderPath"]).toBe(test.blenderPath);
+    expect(state["blenderVersion"]).toBe("4.5.16");
+    expect(state["pairing"]).not.toBeNull();
+    expect(Object.keys(state["sessions"] as Record<string, unknown>).length).toBeGreaterThan(0);
+
+    // 9. API 验证：会话仍有效、配对仍在线、扩展轮询仍可用、作业/作答/提交皆为空
+    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    expect(status.status).toBe(200);
+    expect((status.body["blender"] as Record<string, unknown>)["state"]).not.toBe("unconfigured");
+    expect((status.body["extension"] as Record<string, unknown>)["state"]).toBe("online");
+    expect(status.body["attempt"]).toBeNull();
+
+    const hwList = await test.browser.call(
+      "GET",
+      "/local-blender/v1/homework?lessonId=light-01-shadow-tile",
+    );
+    expect(hwList.status).toBe(200);
+    expect(hwList.body["homework"]).toEqual([]);
+
+    const ansList = await test.browser.call("GET", "/local-blender/v1/answers");
+    expect(ansList.status).toBe(200);
+    expect(ansList.body["answers"]).toEqual([]);
+
+    const subList = await test.browser.call("GET", "/local-blender/v1/submissions");
+    expect(subList.status).toBe(200);
+    expect(subList.body["submissions"]).toEqual([]);
+
+    const pollAfterReset = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      document: { path: null, template: null },
+    });
+    expect(pollAfterReset.status).toBe(200);
+    expect(pollAfterReset.body["command"]).toBeNull();
+  });
+
+  it("POST /progress/reset 要求合法浏览器会话与同源校验", async () => {
+    const test = await harness();
+
+    // 未建立会话 -> 401
+    const unauthed = await test.browser.call("POST", "/local-blender/v1/progress/reset", {});
+    expect(unauthed.status).toBe(401);
+
+    // 建立会话后，错误 Origin -> 403
+    await test.browser.bootstrap();
+    const badOrigin = await test.browser.call(
+      "POST",
+      "/local-blender/v1/progress/reset",
+      {},
+      { origin: "https://evil.example" },
+    );
+    expect(badOrigin.status).toBe(403);
+  });
+
+  it("向后兼容：重开连接器后仍能读取 state.json 里旧路径的作业图与练习记录", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const legacyHwId = nextId();
+    const legacyAttemptId = nextId();
+    const legacyCmdId = nextId();
+    const legacyImage = join(test.dataDir, "homework", legacyAttemptId, `${legacyHwId}.png`);
+    const legacyBlend = join(test.dataDir, "attempts", legacyAttemptId, "exercise.blend");
+    await mkdir(dirname(legacyImage), { recursive: true });
+    await mkdir(dirname(legacyBlend), { recursive: true });
+    await writeFile(legacyImage, grayPng(120, 90));
+    await writeFile(legacyBlend, "LEGACY-BLEND");
+
+    await test.browser.bootstrap();
+    await test.connector.close();
+
+    // 写入包含旧路径的 state.json
+    const statePath = join(test.dataDir, "state.json");
+    const existingState = JSON.parse(await readFile(statePath, "utf8")) as Record<string, unknown>;
+    existingState["attempts"] = {
+      [legacyAttemptId]: {
+        attemptId: legacyAttemptId,
+        ownerSessionId: nextId(),
+        templateId: "light",
+        templateVersion: 1,
+        lessonId: "light-01-shadow-tile",
+        state: "created",
+        exercisePath: legacyBlend,
+        templateDigest: "legacy-digest",
+        artifactPath: null,
+        initialSnapshot: null,
+        lastSnapshot: null,
+        submissionId: null,
+        problem: null,
+        commands: [],
+        capabilityUsage: {},
+        capabilityEventIds: [],
+        achievedAt: null,
+        outcomes: [],
+        frames: [],
+        views: [],
+        createdAt: "2026-11-17T08:00:00.000Z",
+        updatedAt: "2026-11-17T08:00:00.000Z",
+        launchStartedAt: null,
+      },
+    };
+    existingState["homework"] = {
+      [legacyHwId]: {
+        homeworkId: legacyHwId,
+        attemptId: legacyAttemptId,
+        lessonId: "light-01-shadow-tile",
+        commandId: legacyCmdId,
+        score: 88,
+        stars: 4,
+        passed: true,
+        savedAt: "2026-11-17T08:05:00.000Z",
+        terms: null,
+        imagePath: legacyImage,
+        imageWidth: 120,
+        imageHeight: 90,
+        imageBytes: 45,
+      },
+    };
+    await writeFile(statePath, JSON.stringify(existingState, null, 2), "utf8");
+
+    const reopened = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: test.webRoot,
+      templatesDir: test.templatesDir,
+      viewportHostPath: null,
+    });
+    const port = await reopened.listen(0);
+    cleanups.push(async () => {
+      await reopened.close();
+    });
+
+    const browser = new HttpClient(`http://127.0.0.1:${port}`);
+    await browser.bootstrap();
+    const hw = await browser.call("GET", `/local-blender/v1/homework/${legacyHwId}`);
+    expect(hw.status).toBe(200);
+    expect(hw.body["imageState"]).toBe("ready");
+
+    const imgResponse = await fetch(
+      `http://127.0.0.1:${port}/local-blender/v1/homework/${legacyHwId}/image.png`,
+      { headers: { origin: browser.base, cookie: browser.cookie ?? "" } },
+    );
+    expect(imgResponse.status).toBe(200);
+    expect(imgResponse.headers.get("content-type")).toBe("image/png");
+  });
+});

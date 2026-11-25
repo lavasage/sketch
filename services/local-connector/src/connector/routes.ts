@@ -45,6 +45,7 @@ import {
   sendSubmissionFile,
 } from "./media.ts";
 import { issuePairingCode, launchClassroomBlender, startPicker } from "./pairing.ts";
+import { resetStudentProgress } from "./reset.ts";
 import {
   activeBlenderPid,
   answerView,
@@ -224,6 +225,16 @@ async function handleApi(
       protocolVersion: PROTOCOL_VERSION,
       capabilities: summarizeCapabilities(Object.values(ctx.store.read().attempts)),
     });
+    await touchSession(ctx, sessionId);
+    return;
+  }
+
+  if (path === "/progress/reset" && method === "POST") {
+    await readBody(request);
+    const reset = ctx.attemptCreationQueue.then(() => resetStudentProgress(ctx));
+    ctx.attemptCreationQueue = reset.catch(() => undefined);
+    const result = await reset;
+    sendJson(response, 200, result);
     await touchSession(ctx, sessionId);
     return;
   }

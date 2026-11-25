@@ -28,7 +28,7 @@ import {
   upstreamCarryPath,
 } from "./lessons.ts";
 import { attemptView } from "./status.ts";
-import { type ConnectorContext, iso } from "./types.ts";
+import { type ConnectorContext, iso, studentCacheDir } from "./types.ts";
 
 export async function createOrReuseAttempt(
   ctx: ConnectorContext,
@@ -183,7 +183,7 @@ export async function copyTemplate(
   if (info === null || !info.isFile()) {
     fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");
   }
-  const domain = join(ctx.options.dataDir, "attempts", attemptId);
+  const domain = join(studentCacheDir(ctx), "attempts", attemptId);
   await mkdir(domain, { recursive: true });
   const target = join(domain, "exercise.blend");
   await copyFile(source, target);
@@ -199,7 +199,7 @@ export async function copyExercise(
   attemptId: string,
   source: string,
 ): Promise<{ path: string; digest: string }> {
-  const domain = join(ctx.options.dataDir, "attempts", attemptId);
+  const domain = join(studentCacheDir(ctx), "attempts", attemptId);
   await mkdir(domain, { recursive: true });
   const target = join(domain, "exercise.blend");
   await copyFile(source, target);

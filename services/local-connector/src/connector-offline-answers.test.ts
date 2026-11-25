@@ -54,13 +54,13 @@ describe("断网可开课", () => {
     expect(current.status).toBe(200);
     const currentId = current.body["attemptId"] as string;
     expect(currentId).not.toBe(formerId);
-    expect(await readFile(join(test.dataDir, "attempts", currentId, "exercise.blend"))).toEqual(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", currentId, "exercise.blend"))).toEqual(
       courseBytes,
     );
     const original = await client.call("GET", `/local-blender/v1/attempts/${formerId}`);
     expect(original.status).toBe(200);
     expect(
-      await readFile(join(test.dataDir, "attempts", String(formerId), "exercise.blend")),
+      await readFile(join(test.dataDir, "student-cache", "attempts", String(formerId), "exercise.blend")),
     ).toEqual(templateBytes);
   });
 
@@ -106,7 +106,7 @@ describe("断网可开课", () => {
       const newId = response.body["attemptId"] as string;
       const oldId = oldIds.get(lessonId);
       expect(newId).not.toBe(oldId);
-      expect(await readFile(join(test.dataDir, "attempts", newId, "exercise.blend"), "utf8")).toBe(
+      expect(await readFile(join(test.dataDir, "student-cache", "attempts", newId, "exercise.blend"), "utf8")).toBe(
         room,
       );
       expect((await client.call("GET", `/local-blender/v1/attempts/${oldId}`)).status).toBe(200);
@@ -139,7 +139,7 @@ describe("断网可开课", () => {
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const newId = (a.status === 200 ? a.body["attemptId"] : b.body["attemptId"]) as string;
     expect(newId).not.toBe(restartFromAttemptId);
-    expect(await readFile(join(test.dataDir, "attempts", newId, "exercise.blend"))).toEqual(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", newId, "exercise.blend"))).toEqual(
       templateBytes,
     );
     const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {
@@ -178,7 +178,7 @@ describe("断网可开课", () => {
     expect(studio.body["unit"]).toBe("studio");
     expect(studio.body["lessonId"]).toBe("studio-01-walk-around");
     const studioId = studio.body["attemptId"] as string;
-    expect(await readFile(join(test.dataDir, "attempts", studioId, "exercise.blend"))).toEqual(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", studioId, "exercise.blend"))).toEqual(
       studioBytes,
     );
 
@@ -246,10 +246,10 @@ describe("断网可开课", () => {
     const secondId = String(second.body["attemptId"]);
     expect(secondId).not.toBe(firstId);
     expect(second.body["lessonId"]).toBe("composition-02-where");
-    expect(await readFile(join(test.dataDir, "attempts", secondId, "exercise.blend"))).toEqual(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", secondId, "exercise.blend"))).toEqual(
       whereBytes,
     );
-    expect(await readFile(join(test.dataDir, "attempts", firstId, "exercise.blend"))).toEqual(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", firstId, "exercise.blend"))).toEqual(
       howBigBytes,
     );
 
@@ -283,7 +283,7 @@ describe("断网可开课", () => {
     expect(restarted.status).toBe(200);
     const restartedId = String(restarted.body["attemptId"]);
     expect(restartedId).not.toBe(secondId);
-    expect(await readFile(join(test.dataDir, "attempts", restartedId, "exercise.blend"))).toEqual(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", restartedId, "exercise.blend"))).toEqual(
       whereBytes,
     );
     const afterRestart = await test.browser.call(

@@ -44,6 +44,7 @@ import { removeOwnRegistry, writeRegistry } from "./registry.ts";
 import { StateStore } from "./store.ts";
 import { ViewportBridge } from "./viewport-bridge.ts";
 
+export { studentCacheDir } from "./connector/types.ts";
 export type { ConnectorHooks, ConnectorOptions } from "./connector/types.ts";
 
 export class Connector {

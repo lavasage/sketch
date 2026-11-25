@@ -25,7 +25,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(first.body["practiceSource"]).toBe("preset");
     const firstId = String(first.body["attemptId"]);
     // 第一关学生做出来的东西：直接写进副本，模拟他保存过的状态。
-    await writeFile(join(test.dataDir, "attempts", firstId, "exercise.blend"), "学生做好的台灯");
+    await writeFile(join(test.dataDir, "student-cache", "attempts", firstId, "exercise.blend"), "学生做好的台灯");
 
     const second = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
@@ -38,12 +38,12 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(secondId).not.toBe(firstId);
 
     const carried = await readFile(
-      join(test.dataDir, "attempts", secondId, "exercise.blend"),
+      join(test.dataDir, "student-cache", "attempts", secondId, "exercise.blend"),
       "utf8",
     );
     expect(carried).toBe("学生做好的台灯");
     const setup = JSON.parse(
-      await readFile(join(test.dataDir, "attempts", secondId, "setup.json"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", secondId, "setup.json"), "utf8"),
     ) as { objects: { role: string }[] };
     expect(setup.objects.map((item) => item.role)).toEqual(["jar"]);
   });
@@ -63,7 +63,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(face.status).toBe(200);
     expect(face.body["practiceSource"]).toBe("preset");
     const faceId = String(face.body["attemptId"]);
-    await writeFile(join(test.dataDir, "attempts", faceId, "exercise.blend"), "方盒正对");
+    await writeFile(join(test.dataDir, "student-cache", "attempts", faceId, "exercise.blend"), "方盒正对");
 
     const corner = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
@@ -74,10 +74,10 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(corner.body["practiceSource"]).toBe("previous-lesson");
     const cornerId = String(corner.body["attemptId"]);
     expect(cornerId).not.toBe(faceId);
-    expect(await readFile(join(test.dataDir, "attempts", faceId, "exercise.blend"), "utf8")).toBe(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", faceId, "exercise.blend"), "utf8")).toBe(
       "方盒正对",
     );
-    expect(await readFile(join(test.dataDir, "attempts", cornerId, "exercise.blend"), "utf8")).toBe(
+    expect(await readFile(join(test.dataDir, "student-cache", "attempts", cornerId, "exercise.blend"), "utf8")).toBe(
       "方盒正对",
     );
 
@@ -90,7 +90,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(kinds.body["practiceSource"]).toBe("preset");
     const kindsId = String(kinds.body["attemptId"]);
     const isolate = JSON.parse(
-      await readFile(join(test.dataDir, "attempts", kindsId, "setup.json"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", kindsId, "setup.json"), "utf8"),
     ) as { isolate: string[] };
     expect(isolate.isolate).toEqual(["subject-cube"]);
 
@@ -102,7 +102,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(planes.status).toBe(200);
     expect(planes.body["practiceSource"]).toBe("preset");
     const planesSetup = JSON.parse(
-      await readFile(join(test.dataDir, "attempts", String(planes.body["attemptId"]), "setup.json"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", String(planes.body["attemptId"]), "setup.json"), "utf8"),
     ) as { objects: { role: string }[]; isolate: string[] };
     expect(planesSetup.objects.map((item) => item.role)).toEqual(["subject-cube"]);
     expect(planesSetup.isolate).toEqual(["subject-cube"]);
@@ -114,7 +114,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     });
     expect(source.body["practiceSource"]).toBe("preset");
     const sourceSetup = JSON.parse(
-      await readFile(join(test.dataDir, "attempts", String(source.body["attemptId"]), "setup.json"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", String(source.body["attemptId"]), "setup.json"), "utf8"),
     ) as { objects: { role: string }[] };
     expect(sourceSetup.objects.map((item) => item.role)).toEqual(["subject-cube"]);
 
@@ -128,7 +128,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(glass.body["practiceSource"]).toBe("preset");
     const glassSetup = JSON.parse(
       await readFile(
-        join(test.dataDir, "attempts", String(glass.body["attemptId"]), "setup.json"),
+        join(test.dataDir, "student-cache", "attempts", String(glass.body["attemptId"]), "setup.json"),
         "utf8",
       ),
     ) as { isolate: string[] };
@@ -143,7 +143,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(space.body["unit"]).toBe("space");
     const spaceSetup = JSON.parse(
       await readFile(
-        join(test.dataDir, "attempts", String(space.body["attemptId"]), "setup.json"),
+        join(test.dataDir, "student-cache", "attempts", String(space.body["attemptId"]), "setup.json"),
         "utf8",
       ),
     ) as { objects: { role: string }[] };
@@ -166,11 +166,11 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(observe["practiceSource"]).toBe("preset");
 
     const layers = await begin("space-01-layers");
-    const layersPath = join(test.dataDir, "attempts", String(layers["attemptId"]));
+    const layersPath = join(test.dataDir, "student-cache", "attempts", String(layers["attemptId"]));
     await writeFile(join(layersPath, "exercise.blend"), "未归档的临时摆位");
     const overlap = await begin("space-02-overlap");
     expect(overlap["practiceSource"]).toBe("preset");
-    const overlapPath = join(test.dataDir, "attempts", String(overlap["attemptId"]));
+    const overlapPath = join(test.dataDir, "student-cache", "attempts", String(overlap["attemptId"]));
     const setup = JSON.parse(await readFile(join(overlapPath, "setup.json"), "utf8")) as {
       objects: Array<{ role: string; allowAssets: boolean }>;
     };
@@ -260,7 +260,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(command["type"]).toBe("read_scene");
     expect(typeof command["spaceCheckpointPath"]).toBe("string");
     const checkpointPath = String(command["spaceCheckpointPath"]);
-    await mkdir(join(test.dataDir, "attempts", upstreamId, "space-checks"), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "attempts", upstreamId, "space-checks"), { recursive: true });
     await writeFile(checkpointPath, "上游空间", "utf8");
     const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
       protocolVersion: "0.2",
@@ -294,7 +294,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(recovered.body["practiceSource"]).toBe("previous-lesson");
     expect(recovered.body["attemptId"]).not.toBe(earlyId);
     expect(
-      await readFile(join(test.dataDir, "attempts", String(recovered.body["attemptId"]), "exercise.blend"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", String(recovered.body["attemptId"]), "exercise.blend"), "utf8"),
     ).toBe("上游空间");
   });
 

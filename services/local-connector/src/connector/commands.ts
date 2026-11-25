@@ -42,6 +42,7 @@ import {
   type ConnectorContext,
   iso,
   samePath,
+  studentCacheDir,
 } from "./types.ts";
 
 export function findDuplicateCommand(
@@ -268,7 +269,7 @@ export async function enqueueSubmission(
   if (state !== "connected") fail(409, "attempt_not_connected", "请先重新打开光影练习。");
 
   const submissionId = ctx.hooks.newId();
-  const artifactPath = join(ctx.options.dataDir, "submissions", `${submissionId}.blend`);
+  const artifactPath = join(studentCacheDir(ctx), "submissions", `${submissionId}.blend`);
   await mkdir(dirname(artifactPath), { recursive: true });
   const now = ctx.hooks.now();
   const command: CommandRecord = {

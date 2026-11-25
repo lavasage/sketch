@@ -246,7 +246,7 @@ describe("检查画面回传 v0.2", () => {
     expect(framePath.endsWith(".png")).toBe(true);
 
     const png = grayPng(1200, 900);
-    await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
     await writeFile(framePath, png);
 
     const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
@@ -303,7 +303,7 @@ describe("检查画面回传 v0.2", () => {
       const command = polled.body["command"] as Record<string, unknown>;
       const framePath = String(command["framePath"]);
       const png = grayPng(1200, 900);
-      await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+      await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
       await writeFile(framePath, png);
       const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
         protocolVersion: "0.2",

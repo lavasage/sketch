@@ -84,13 +84,13 @@ describe("构图共享副本与承接检查 v0.2", () => {
       if (type === "read_scene") {
         result["snapshot"] = { ...snapshotFor(sessionId, attemptId), added: stillLife };
         const checkpointPath = String(command["checkpointPath"]);
-        await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), {
+        await mkdir(join(test.dataDir, "student-cache", "attempts", attemptId, "composition-checks"), {
           recursive: true,
         });
         await writeFile(checkpointPath, commandId);
         const path = String(command["framePath"]);
         const preview = grayPng(1200, 900);
-        await mkdir(join(test.dataDir, "frames", attemptId), { recursive: true });
+        await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
         await writeFile(path, preview);
         renderPaths.set(commandId, String(command["renderPath"]));
         result["renderState"] = "rendering";
@@ -134,7 +134,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     expect(saved.body["lessonId"]).toBe("composition-02-where");
     expect(saved.body["intentId"]).toEqual(["left", "top-loose"]);
     expect(saved.body["imageState"]).toBe("rendering");
-    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
     await writeFile(renderPaths.get(commandId) ?? "", grayPng(1200, 900));
     test.clock.advance(20_001);
     const frames = await test.browser.call("GET", `${url}/frames`);
@@ -342,7 +342,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
       const command = polled.body["command"] as Record<string, unknown>;
       expect(command["type"]).toBe("read_scene");
       const checkpoint = String(command["checkpointPath"]);
-      await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), { recursive: true });
+      await mkdir(join(test.dataDir, "student-cache", "attempts", attemptId, "composition-checks"), { recursive: true });
       await writeFile(checkpoint, fileText, "utf8");
       const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
         protocolVersion: "0.2",
@@ -384,7 +384,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     expect(light.status).toBe(200);
     expect(light.body["practiceSource"]).toBe("composition");
     expect(
-      await readFile(join(test.dataDir, "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
     ).toBe("合格构图");
   });
 
@@ -455,7 +455,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     });
     const command = polled.body["command"] as Record<string, unknown>;
     const checkpoint = String(command["checkpointPath"]);
-    await mkdir(join(test.dataDir, "attempts", attemptId, "composition-checks"), { recursive: true });
+    await mkdir(join(test.dataDir, "student-cache", "attempts", attemptId, "composition-checks"), { recursive: true });
     await writeFile(checkpoint, "坏构图", "utf8");
     expect(
       (
@@ -521,7 +521,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     expect(light.status).toBe(200);
     expect(light.body["practiceSource"]).toBe("preset");
     expect(
-      await readFile(join(test.dataDir, "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
+      await readFile(join(test.dataDir, "student-cache", "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
     ).toBe("画室光影台");
   });
 
