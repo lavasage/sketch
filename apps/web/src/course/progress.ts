@@ -140,6 +140,8 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
             frame?: {
               commandId?: string;
               url?: string;
+              frameUrl?: string;
+              available?: boolean;
               width?: number;
               height?: number;
               bytes?: number;
@@ -156,7 +158,7 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
     return receipts.flatMap((receipt, index) => {
       const frame = receipt?.result?.frame;
       if (!frame?.url) return [];
-      const state = frameState(frame.imageState);
+      const state = frame.available === false ? "missing" : frameState(frame.imageState);
       return [
         {
           commandId: frame.commandId ?? commandIds[index] ?? "",
@@ -166,6 +168,8 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
           bytes: frame.bytes ?? 0,
           captureMs: frame.captureMs ?? 0,
           capturedAt: frame.capturedAt ?? "",
+          ...(frame.frameUrl ? { frameUrl: frame.frameUrl } : {}),
+          ...(frame.available === undefined ? {} : { available: frame.available }),
           ...(state ? { imageState: state } : {}),
         },
       ];

@@ -59,6 +59,7 @@ export interface ViewportDiagnostics {
 
 /** 插件在自己进程里实测到的窗口状态（可见性、是否最小化、矩形、失败原因）。 */
 export interface ViewportDesktopView {
+  revision?: number;
   hwnd: number;
   pid: number;
   visible: boolean;
@@ -163,6 +164,7 @@ export class ViewportBridge {
   private buffer = "";
   private desktop: ViewportDesktopView | null = null;
   private hint: ViewportHint | null = null;
+  private pendingFocus: number | null = null;
 
   constructor(executable?: string | null) {
     this.executable = executable === null ? null : resolveViewportHostExecutable(executable);
@@ -264,11 +266,13 @@ export class ViewportBridge {
     if (request.mode !== "fullscreen") this.fullscreenExitRequested = false;
     // 每次网页同步都算一次新请求：插件按 revision 只执行一次，不做无谓的抢焦点。
     this.hint = {
-      revision: Date.now(),
+      revision: Math.max(Date.now(), (this.hint?.revision ?? 0) + 1),
       mode: request.mode,
       // 「独立窗口」默认要把窗口叫到前台：网页老版本不带 focus，学生点了却什么都看不见。
       focus: request.mode === "detached" ? request.focus !== false : request.focus === true,
     };
+    this.pendingFocus =
+      pid && pid > 0 && this.mode === "detached" && this.hint.focus ? this.hint.revision : null;
 
     if (pid === null || pid <= 0) {
       if (this.child) this.send({ cmd: "detach" });
@@ -314,6 +318,11 @@ export class ViewportBridge {
 
   /** 插件心跳里带的窗口实测状态。只收选定窗口的，别被别的窗口刷掉。 */
   noteDesktop(report: ViewportDesktopView | null): void {
+    if (this.pendingFocus !== null && report) {
+      // 新插件明确应答本次请求；旧插件至少要实测到前台或给出失败原因。
+      if (report.revision !== undefined && report.revision !== this.pendingFocus) return;
+      if (report.foreground || report.failure) this.pendingFocus = null;
+    }
     this.desktop = report;
   }
 
@@ -323,6 +332,7 @@ export class ViewportBridge {
   }
 
   private desktopFailure(): string | null {
+    if (this.pendingFocus !== null) return null;
     if (this.desktop?.failure) return this.desktop.failure;
     if (this.mode === "detached" || this.mode === "hidden") return null;
     if (this.docked) return null;
@@ -338,8 +348,9 @@ export class ViewportBridge {
     if (state === "disconnected") return "Blender 尚未连接";
     if (this.mode === "hidden") return "视窗已停泊";
     if (this.mode === "detached") {
+      if (failure) return DESKTOP_FAILURE_TEXT[failure] ?? "独立窗口没起来";
       if (this.desktopReady()) return "已切到独立窗口，可以直接操作";
-      return failure ? DESKTOP_FAILURE_TEXT[failure] ?? "独立窗口没起来" : "正在把 Blender 窗口叫到前面";
+      return "正在把 Blender 窗口叫到前面";
     }
     if (this.docked) return state === "input_active" ? "正在视窗里操作" : "已嵌入右侧视窗";
     return failure ? DESKTOP_FAILURE_TEXT[failure] ?? "视窗还没贴上槽位" : "视窗还没贴上槽位";
@@ -348,7 +359,9 @@ export class ViewportBridge {
   private desktopReady(): boolean {
     return (
       this.mode === "detached" &&
+      this.pendingFocus === null &&
       this.desktop !== null &&
+      !this.desktop.failure &&
       this.desktop.visible &&
       !this.desktop.minimized &&
       this.desktop.onScreen
@@ -374,7 +387,7 @@ export class ViewportBridge {
       detail: activePid === null || activePid <= 0 ? "Blender 尚未连接" : this.hostDetail || state,
       message: this.messageFor(state, failure),
       failure,
-      desktopReady: this.desktopReady(),
+      desktopReady: state !== "disconnected" && this.desktopReady(),
       desktop: this.desktop,
       fullscreenExitRequested: this.fullscreenExitRequested,
       diagnostics: this.diagnostics,

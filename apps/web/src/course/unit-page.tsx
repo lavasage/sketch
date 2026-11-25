@@ -417,8 +417,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const anchoredMissing = Boolean(anchor && mineFrames.length > 0 && anchorIndex < 0);
   /** 画面上屏一律用实机原图地址（`frameUrl`），缺图时退回旧地址。 */
   const frameSrc = (frame: FrameView) => frame.frameUrl ?? frame.url;
-  const frameStateOf = (frame: FrameView): HomeworkImageState =>
-    frame.available === false ? "missing" : frameImageState(frame);
+  const frameStateOf = (frame: FrameView): HomeworkImageState => {
+    if (frame.available === false) return "missing";
+    return frame.frameUrl ? "ready" : frameImageState(frame);
+  };
   const frameUnavailable = (url: string) => Boolean(broken[url]);
 
   // 画室：上下两排各三个等宽图位，同列对齐。学生位按拍摄顺序固定第 1/2/3 位，
@@ -443,7 +445,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         // 归档里的图就是实机原图：没有当前练习时按作业列表补位，不再空着。
         setArchived(
           entries
-            .filter((entry) => entry.image?.url && entry.imageState !== "missing")
+            .filter((entry) => entry.image?.url || entry.frameUrl || entry.available === false)
             .sort((left, right) => Date.parse(left.savedAt) - Date.parse(right.savedAt))
             .map((entry) => ({
               commandId: entry.commandId,
@@ -454,6 +456,8 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               captureMs: 0,
               capturedAt: entry.savedAt,
               imageState: (entry.imageState ?? "ready") as HomeworkImageState,
+              ...(entry.frameUrl ? { frameUrl: entry.frameUrl } : {}),
+              ...(entry.available === undefined ? {} : { available: entry.available }),
             })),
         );
         const passed = entries.some((entry) => entry.passed);

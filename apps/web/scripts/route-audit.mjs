@@ -17,8 +17,7 @@
  * 必须在固定画布内一次完整呈现。这里把「用 overflow:hidden 偷偷裁掉」也判为失败，
  * 不允许用隐藏内滚冒充装得下。
  */
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { chromium } from "@playwright/test";
 
 const base = process.argv[2] ?? "http://127.0.0.1:5188/blender";
 const viewports = [
@@ -56,46 +55,6 @@ const STEP_IDS = {
   },
   composition: { "composition-00-place": ["add-cube", "size-cube", "add-sphere"] },
 };
-
-function edgePath() {
-  const candidates = [
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  ];
-  return candidates.find((item) => existsSync(item));
-}
-
-function listenPort(child) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Edge 没有报出调试端口")), 15000);
-    const onData = (chunk) => {
-      const text = String(chunk);
-      const match = text.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/);
-      if (!match) return;
-      clearTimeout(timer);
-      resolve(Number(match[1]));
-    };
-    child.stderr?.on("data", onData);
-    child.stdout?.on("data", onData);
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      reject(new Error(`Edge 提前退出 ${code}`));
-    });
-  });
-}
-
-async function cdp(ws, method, params = {}, sessionId) {
-  const id = cdp.next++;
-  const payload = { id, method, params };
-  if (sessionId) payload.sessionId = sessionId;
-  const result = new Promise((resolve, reject) => {
-    cdp.wait.set(id, { resolve, reject });
-  });
-  ws.send(JSON.stringify(payload));
-  return result;
-}
-cdp.next = 1;
-cdp.wait = new Map();
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -213,35 +172,22 @@ const rectsExpression = (selectors) => `(() => {
 })()`;
 
 async function main() {
-  const executable = edgePath();
-  if (!executable) throw new Error("没有找到 Microsoft Edge");
-  const child = spawn(
-    executable,
-    ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", "about:blank"],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-  const port = await listenPort(child);
-  const list = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-  const page = await list.json();
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => {
-    ws.addEventListener("open", resolve);
-    ws.addEventListener("error", reject);
-  });
-  ws.addEventListener("message", (event) => {
-    const message = JSON.parse(event.data);
-    const pending = cdp.wait.get(message.id);
-    if (!pending) return;
-    cdp.wait.delete(message.id);
-    if (message.error) pending.reject(new Error(message.error.message));
-    else pending.resolve(message.result);
-  });
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await audit(await context.newCDPSession(page));
+  } finally {
+    await browser.close();
+  }
+}
 
+async function audit(cdp) {
   const failures = [];
   /** P2 文案与字符图标属本轮冻结项：只登记提示，不作为合批阻断。 */
   const toneHits = [];
   const evaluate = async (expression) => {
-    const result = await cdp(ws, "Runtime.evaluate", {
+    const result = await cdp.send("Runtime.evaluate", {
       expression,
       returnByValue: true,
       awaitPromise: true,
@@ -251,7 +197,7 @@ async function main() {
 
   try {
     for (const viewport of viewports) {
-      await cdp(ws, "Emulation.setDeviceMetricsOverride", {
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
         width: viewport.width,
         height: viewport.height,
         deviceScaleFactor: 1,
@@ -261,30 +207,28 @@ async function main() {
         const where = `${viewport.width}x${viewport.height} ${route}`;
         const errors = [];
         const missing = [];
-        const onMessage = (event) => {
-          const message = JSON.parse(event.data);
-          if (message.method === "Runtime.exceptionThrown") {
-            errors.push(message.params.exceptionDetails?.text ?? "exception");
-          }
-          if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
-            errors.push("console.error");
-          }
-          if (
-            message.method === "Network.responseReceived" &&
-            message.params.response?.status === 404 &&
-            !String(message.params.response.url).endsWith("/favicon.ico")
-          ) {
-            missing.push(message.params.response.url);
+        const onException = (event) =>
+          errors.push(event.exceptionDetails?.text ?? "exception");
+        const onConsole = (event) => {
+          if (event.type === "error") errors.push("console.error");
+        };
+        const onResponse = (event) => {
+          if (event.response?.status === 404 && !String(event.response.url).endsWith("/favicon.ico")) {
+            missing.push(event.response.url);
           }
         };
-        ws.addEventListener("message", onMessage);
-        await cdp(ws, "Page.enable");
-        await cdp(ws, "Runtime.enable");
-        await cdp(ws, "Network.enable");
-        await cdp(ws, "Page.navigate", { url: `${base}${route}` });
+        cdp.on("Runtime.exceptionThrown", onException);
+        cdp.on("Runtime.consoleAPICalled", onConsole);
+        cdp.on("Network.responseReceived", onResponse);
+        await cdp.send("Page.enable");
+        await cdp.send("Runtime.enable");
+        await cdp.send("Network.enable");
+        await cdp.send("Page.navigate", { url: `${base}${route}` });
         await sleep(700);
         const value = (await evaluate(auditExpression)) ?? {};
-        ws.removeEventListener("message", onMessage);
+        cdp.off("Runtime.exceptionThrown", onException);
+        cdp.off("Runtime.consoleAPICalled", onConsole);
+        cdp.off("Network.responseReceived", onResponse);
 
         if (!value.stage) failures.push(`${where} 页面没打开`);
         if (value.stage && (value.stage.w !== 1920 || value.stage.h !== 1080)) {
@@ -305,7 +249,7 @@ async function main() {
     }
 
     // ---- 交互断言只在设计画布 1920×1080 上做 ----
-    await cdp(ws, "Emulation.setDeviceMetricsOverride", {
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
       width: 1920,
       height: 1080,
       deviceScaleFactor: 1,
@@ -316,7 +260,7 @@ async function main() {
     const stageSelectors = [".practice-guide-column", ".bv-stage", ".bv-canvas-frame"];
     for (const unit of units) {
       const route = `#/unit/${unit}/do`;
-      await cdp(ws, "Page.navigate", { url: `${base}${route}` });
+      await cdp.send("Page.navigate", { url: `${base}${route}` });
       await sleep(800);
       const plan = STEP_IDS[unit];
       if (plan) {
@@ -330,7 +274,7 @@ async function main() {
             localStorage.setItem("sketch.steps." + id, JSON.stringify({ current: 0, checks }));
           }
         })()`);
-        await cdp(ws, "Page.reload");
+        await cdp.send("Page.reload");
         await sleep(900);
       }
       const before = (await evaluate(rectsExpression(stageSelectors))) ?? {};
@@ -344,8 +288,7 @@ async function main() {
       );
       await sleep(600);
       const media = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-      const wideSelectors = [...stageSelectors, ".bv-media-frame"];
-      const mediaBox = (await evaluate(rectsExpression(wideSelectors))) ?? {};
+      const mediaBox = (await evaluate(rectsExpression([".bv-media-frame"]))) ?? {};
       for (const key of Object.keys(before)) {
         if (live[key] && before[key] !== live[key]) {
           failures.push(`${route} A5 切实时视窗位移 ${key} ${before[key]} → ${live[key]}`);
@@ -355,10 +298,10 @@ async function main() {
         }
       }
       // 两种舞台框同坐标：切页签时框本身不许变。
-      if (before[".bv-canvas-frame"] && mediaBox[".bv-media-frame"]) {
-        if (before[".bv-canvas-frame"] !== mediaBox[".bv-media-frame"]) {
+      if (live[".bv-canvas-frame"] && mediaBox[".bv-media-frame"]) {
+        if (live[".bv-canvas-frame"] !== mediaBox[".bv-media-frame"]) {
           failures.push(
-            `${route} A5 两种舞台框尺寸不一致 ${before[".bv-canvas-frame"]} vs ${mediaBox[".bv-media-frame"]}`,
+            `${route} A5 两种舞台框尺寸不一致 ${live[".bv-canvas-frame"]} vs ${mediaBox[".bv-media-frame"]}`,
           );
         }
       }
@@ -383,7 +326,7 @@ async function main() {
     // 灯箱：焦点移入、Tab 封闭、Esc 关闭后回到触发按钮。
     for (const unit of units) {
       const route = `#/unit/${unit}/compare`;
-      await cdp(ws, "Page.navigate", { url: `${base}${route}` });
+      await cdp.send("Page.navigate", { url: `${base}${route}` });
       await sleep(800);
       const opened = await evaluate(`(() => {
         const trigger = [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("放大"));
@@ -419,7 +362,7 @@ async function main() {
       if (restore !== "ok") failures.push(`${route} 灯箱 ${restore}`);
     }
   } finally {
-    child.kill();
+    await cdp.detach();
   }
   if (toneHits.length) {
     console.log(
@@ -429,7 +372,8 @@ async function main() {
   if (failures.length) {
     console.error(failures.slice(0, 40).join("\n"));
     console.error(`共 ${failures.length} 项不合规`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log(
     `巡检通过：${viewports.length} 个分辨率 × ${routes.length} 条路由（零内滚、无裁切、无越界、无 404、无报错），另含 7 张做页的切换/翻页稳定与 7 张比页的灯箱焦点断言`,

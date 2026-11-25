@@ -133,6 +133,8 @@ export interface HomeworkRecord {
   imageWidth: number | null;
   imageHeight: number | null;
   imageBytes: number | null;
+  /** 此记录来自支持实机原图的回执，缺图时也不能退回渲染。 */
+  originalOnly?: true;
   render?: FrameRecord["render"];
 }
 

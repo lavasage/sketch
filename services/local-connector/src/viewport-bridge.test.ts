@@ -236,6 +236,31 @@ describe("视窗唤起：插件实测窗口状态与网页请求对齐", () => {
     expect(inline.desktopReady).toBe(false);
     expect(inline.message).toContain("没贴上");
   });
+
+  it("聚焦失败能重试，前一次回执不能确认本次请求", async () => {
+    const { baseUrl } = await openTestConnector();
+    const desktop = await openDesktop(baseUrl);
+    const hint = async () => (await (await desktop.poll({})).json()).windowHint;
+    const status = async () => (await desktop.status()).json();
+    await desktop.viewport({ mode: "detached", focus: true });
+    const first = await hint();
+    await desktop.poll({
+      window: { ...visibleWindow, revision: first.revision, foreground: false, failure: "focus_denied" },
+    });
+    expect(await status()).toMatchObject({
+      desktopReady: false,
+      failure: "focus_denied",
+      message: "系统没让 Blender 抢到前台",
+    });
+
+    const requested = await desktop.viewport({ mode: "detached", focus: true });
+    expect(await requested.json()).toMatchObject({ desktopReady: false, failure: null });
+    const retry = await hint();
+    await desktop.poll({ window: { ...visibleWindow, revision: first.revision } });
+    expect(await status()).toMatchObject({ desktopReady: false });
+    await desktop.poll({ window: { ...visibleWindow, revision: retry.revision } });
+    expect(await status()).toMatchObject({ desktopReady: true, failure: null });
+  });
 });
 
 describe("viewport session & SheenCity remote domain compatibility", () => {
