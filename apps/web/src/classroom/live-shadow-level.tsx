@@ -1,0 +1,136 @@
+import { BlenderViewportStage } from "../course/blender-viewport";
+import { imageFor } from "./classroom-helpers";
+import { ShadowCheckPanel } from "./shadow-check-panel";
+import { ShadowGuidePanel } from "./shadow-guide-panel";
+import { useShadowLevel } from "./use-shadow-level";
+
+export function LiveShadowLevel({
+  sound,
+  onSaved,
+}: {
+  sound?: boolean;
+  onSaved: (stars: number) => void;
+}) {
+  const {
+    level,
+    grade,
+    submissionId,
+    pending,
+    notice,
+    error,
+    hint,
+    setHint,
+    explanation,
+    setExplanation,
+    prediction,
+    setPrediction,
+    shadowTold,
+    homework,
+    homeworkNote,
+    panel,
+    setPanel,
+    coverage,
+    tip,
+    yellowLine,
+    connected,
+    score,
+    open,
+    act,
+    save,
+  } = useShadowLevel({ sound, onSaved });
+
+  return (
+    <>
+      <nav className="game-breadcrumb" aria-label="当前位置">
+        <a href="#map">光影</a> / 1 · {level.title}
+      </nav>
+      <div className="practice-unified-spread">
+        <div className="practice-guide-column">
+          <span className="practice-kicker">光影 · {level.title}</span>
+          <header>
+            <h1 className="slide-title">{level.title}</h1>
+            <p>{level.goal}</p>
+          </header>
+          <div className="practice-progress-track" aria-hidden="true">
+            <div
+              className="practice-progress-fill"
+              style={{
+                width: `${score !== undefined ? Math.max(15, score) : connected ? 35 : 10}%`,
+              }}
+            />
+          </div>
+          <div className="shadow-page-flip" role="tablist" aria-label="左栏翻页">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === "guide"}
+              onClick={() => setPanel("guide")}
+            >
+              操作指引
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={panel === "check"}
+              onClick={() => setPanel("check")}
+            >
+              这次检查{score === undefined ? "" : ` · 命中度 ${score}%`}
+            </button>
+          </div>
+          {panel === "guide" && (
+            <ShadowGuidePanel
+              level={level}
+              prediction={prediction}
+              onPredict={setPrediction}
+              shadowRevealed={Boolean(grade?.passed || shadowTold)}
+              pending={pending}
+              connected={connected}
+              submissionId={submissionId}
+              hint={hint}
+              onToggleHint={() => setHint(!hint)}
+              notice={notice}
+              error={error}
+              onOpen={(restart) => void open(restart)}
+              onAct={(command) => void act(command)}
+            />
+          )}
+          {panel === "check" && (
+            <ShadowCheckPanel
+              level={level}
+              score={score}
+              grade={grade}
+              coverage={coverage}
+              tip={tip}
+              yellowLine={yellowLine}
+              submissionId={submissionId}
+              explanation={explanation}
+              onExplanationChange={setExplanation}
+              pending={pending}
+              onSave={() => void save()}
+              homeworkNote={homeworkNote}
+              homework={homework}
+            />
+          )}
+        </div>
+        <BlenderViewportStage
+          lessonTitle={`光影 · ${level.title}`}
+          connected={connected}
+          mediaContent={
+            <figure className="game-task-figure">
+              <div className="game-task-image">
+                <img src={imageFor(level, "start")} alt="立方体和球体放在地面上的起始场景" />
+              </div>
+              <figcaption>起始构图 · 移动主光让立方体投影落进红格并停在黄线前</figcaption>
+            </figure>
+          }
+          onOpenExercise={() => void open()}
+          openDisabled={pending}
+          onQuickCheck={connected && !submissionId ? () => void act("read_scene") : undefined}
+          quickCheckLabel="检查影子"
+          quickCheckDisabled={pending}
+          stepHint={level.goal}
+        />
+      </div>
+    </>
+  );
+}
