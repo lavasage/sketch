@@ -205,12 +205,29 @@ async function main() {
       const ok = response.status === 200 && Boolean(body.attemptId);
       note(ok, `${lessonId}（${body.practiceSource ?? "default"}）`);
       if (!ok) throw new Error(`${lessonId} 开练失败 ${response.status} ${JSON.stringify(body)}`);
-      // 副本必须真的在包外的数据目录里落盘，不能只在响应里说成功。
-      const copy = join(dataDir, "attempts", String(body.attemptId), "exercise.blend");
+      // 副本必须真的在包外的学生作业缓存目录里落盘，不能只在响应里说成功。
+      const copy = join(
+        dataDir,
+        "student-cache",
+        "attempts",
+        String(body.attemptId),
+        "exercise.blend",
+      );
       if (!(await exists(copy))) {
         note(false, `${lessonId} 的练习副本没有落盘 ${copy}`);
       }
     }
+
+    const resetResponse = await fetch(`${base}/local-blender/v1/progress/reset`, {
+      method: "POST",
+      headers: { Origin: base, Cookie: cookie, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const resetBody = await resetResponse.json().catch(() => ({}));
+    note(
+      resetResponse.status === 200 && resetBody.ok === true,
+      "重置学习进度接口返回 200 并清理学生作业缓存",
+    );
 
     const probe = spawn(
       blender || "blender",
