@@ -136,11 +136,10 @@ const COPY: Record<string, Copy> = {
   // ---------- 02 构图 ----------
   "composition-00-place:composition-00-place": {
     title: "摆好一组静物",
-    brief: "把方体和球体摆上台面，中间留出空隙。",
+    brief: "把立方体和球体按坐标摆上台面，中间留出空隙。",
     walkthrough: [
-      { before: "物体模式按", kbd: ["Shift + A"], after: "→ 网格 → 立方体。" },
-      { before: "按", kbd: ["N"], after: "打开侧栏，把尺寸改成 0.25 × 0.25 × 0.25 米。" },
-      { before: "再按", kbd: ["Shift + A"], after: "添加球体，按 G 拖到右前方。" },
+      { before: "物体模式按", kbd: ["Shift + A"], after: "选「网格 → 立方体」；按 N 打开右侧栏，尺寸填 0.25/0.25/0.25，位置填 X=-0.16、Y=0、Z=0.125。" },
+      { before: "再按", kbd: ["Shift + A"], after: "选「网格 → 经纬球」，右侧栏尺寸填 0.2/0.2/0.2，位置填 X=0.09、Y=-0.06、Z=0.1 后点检查。" },
     ],
     diagram: "place",
     thumbTag: "摆盘示范",
@@ -148,10 +147,10 @@ const COPY: Record<string, Copy> = {
   },
   "composition-01-how-big:composition-01-how-big": {
     title: "调主体大小",
-    brief: "只动焦距，看静物在画框里变大还是变小。",
+    brief: "只改相机焦距，看静物在画框里变大还是变小。",
     walkthrough: [
-      { before: "按小键盘", kbd: ["0"], after: "切到相机视角。" },
-      { before: "选中相机，在", kbd: ["N"], after: "侧栏改「焦距」，比较四周留白。" },
+      { before: "在右上角大纲视图点选「主相机」，按小键盘", kbd: ["0"], after: "进相机视角。" },
+      { before: "点右下角属性栏绿色相机图标「数据」，把「镜头 → 焦距」调到 35～65 毫米再点检查。" },
     ],
     diagram: "focal",
     thumbTag: "大小示范",
@@ -161,8 +160,8 @@ const COPY: Record<string, Copy> = {
     title: "调整主体位置",
     brief: "只转相机方向，把主体放进合适的位置。",
     walkthrough: [
-      { before: "选中相机，按", kbd: ["R"], after: "再按 Z，左右转动相机。" },
-      { before: "看主体与四条边的留白是否均衡。" },
+      { before: "在右上角大纲视图点选「主相机」，按小键盘", kbd: ["0"], after: "看画框。" },
+      { before: "按", kbd: ["R"], after: "再按 Z 左右微转相机（或在 N 侧栏改「旋转 Z」），让主体位置舒适后点检查。" },
     ],
     diagram: "camera",
     thumbTag: "位置示范",
@@ -174,8 +173,8 @@ const COPY: Record<string, Copy> = {
     title: "新建立方体",
     brief: "添加立方体并改成长方盒的尺寸。",
     walkthrough: [
-      { before: "物体模式按", kbd: ["Shift + A"], after: "→ 网格 → 立方体。" },
-      { before: "按", kbd: ["N"], after: "打开侧栏，在「尺寸」填 X=0.24、Y=0.16、Z=0.14。" },
+      { before: "物体模式按", kbd: ["Shift + A"], after: "选「网格 → 立方体」。" },
+      { before: "按", kbd: ["N"], after: "打开右侧栏「条目」，在「尺寸」（不要改缩放）填 X=0.24、Y=0.16、Z=0.14。" },
     ],
     diagram: "box-add",
     thumbTag: "尺寸示范",
@@ -185,8 +184,8 @@ const COPY: Record<string, Copy> = {
     title: "把方盒放稳在台面",
     brief: "改位置，让盒底紧贴静物台。",
     walkthrough: [
-      { before: "保持选中，在", kbd: ["N"], after: "侧栏顶部找到「位置」。" },
-      { before: "依次填 X=0、Y=0、Z=0.07，盒底就贴住台面。" },
+      { before: "保持选中立方体，在", kbd: ["N"], after: "侧栏顶部找到「位置」。" },
+      { before: "依次填 X=0、Y=0、Z=0.07（高度 0.14 的一半，刚好贴实台面），再点检查。" },
     ],
     diagram: "box-size",
     thumbTag: "贴台示范",
@@ -196,8 +195,8 @@ const COPY: Record<string, Copy> = {
     title: "把方盒正面转正",
     brief: "旋转方盒，让正面正对相机。",
     walkthrough: [
-      { before: "选中方盒，按", kbd: ["R"], after: "再按 Z，移动鼠标转动方盒。" },
-      { before: "正面与画框平行时，按", kbd: ["鼠标左键"], after: "确认。" },
+      { before: "在视口或大纲视图选中立方体，按", kbd: ["N"], after: "打开右侧栏「条目 → 旋转」。" },
+      { before: "把「旋转 Z」改为 0°（或按 R 再按 Z 转到正面与画框平行），再点「检查这一步」。" },
     ],
     diagram: "box-rotate",
     thumbTag: "转正示范",
@@ -207,8 +206,8 @@ const COPY: Record<string, Copy> = {
     title: "检查正面夹角",
     brief: "看正面与相机的夹角是否小于 5°。",
     walkthrough: [
-      { before: "保持视角，点右下角「检查这一步」。" },
-      { before: "夹角偏大就按", kbd: ["R"], after: "再按 Z 继续微调。" },
+      { before: "按", kbd: ["N"], after: "核对立方体「旋转 Z」在 -3° 到 5° 之间，正面平行画框且纵深边向心点收拢。" },
+      { before: "点击右下角「检查这一步」；若提示偏斜，按", kbd: ["R"], after: "再按 Z 微调后再查。" },
     ],
     diagram: "box-angle",
     thumbTag: "夹角示范",
@@ -216,10 +215,10 @@ const COPY: Record<string, Copy> = {
   },
   "perspective-02-corner:perspective-02-corner": {
     title: "转到两点透视",
-    brief: "看见相邻两个面，左右边各朝一边收。",
+    brief: "把方盒转约 45°，看见相邻两个面分别向左右消失点收敛。",
     walkthrough: [
-      { before: "选中方盒，按", kbd: ["R"], after: "再按 Z，转到约 45°。" },
-      { before: "让两个侧面都能看见，再点「检查这一步」。" },
+      { before: "选中立方体，按", kbd: ["N"], after: "在右侧栏「旋转 Z」填入 35°～55°（如 45°）。" },
+      { before: "也可按", kbd: ["R"], after: "再按 Z 转动，看到左右两个侧面与两组透视收敛线后点「检查这一步」。" },
     ],
     diagram: "box-corner",
     thumbTag: "转角示范",
@@ -227,10 +226,10 @@ const COPY: Record<string, Copy> = {
   },
   "perspective-03-pitch:perspective-03-pitch": {
     title: "抬高或压低视线",
-    brief: "保留转角，上下转动相机看竖边收拢。",
+    brief: "让主相机俯拍或仰拍超过 15°，观察竖直棱边收拢。",
     walkthrough: [
-      { before: "选中相机，按", kbd: ["R"], after: "再按 X，向上或向下转。" },
-      { before: "俯仰超过 15° 时点「检查这一步」。" },
+      { before: "在右上角大纲视图点选「主相机」，按", kbd: ["N"], after: "打开视口右侧栏「条目 → 变换」。" },
+      { before: "把「旋转 X」改为 65°（俯拍 25°，只要小于 74° 或大于 106° 即超过 15°），也可按", kbd: ["R"], after: "再按 X 转动后点检查。" },
     ],
     diagram: "box-pitch",
     thumbTag: "俯仰示范",
@@ -238,10 +237,10 @@ const COPY: Record<string, Copy> = {
   },
   "perspective-04-ortho:perspective-04-ortho": {
     title: "切到正交视图对照",
-    brief: "看平行的边在正交视图里还收不收。",
+    brief: "把 3D 视口切到正交模式，观察平行边不再向消失点收拢。",
     walkthrough: [
-      { before: "选中相机，在", kbd: ["N"], after: "侧栏的相机数据里把类型改成「正交」。" },
-      { before: "对照透视视图，记住同一组边的变化，再检查。" },
+      { before: "鼠标移到 Blender 3D 视口内，按小键盘", kbd: ["5"], after: "（或顶部菜单「视图 → 透视/正交」）。" },
+      { before: "看到视口左上角变成「用户正交」后，直接点「检查这一步」。" },
     ],
     diagram: "ortho-compare",
     thumbTag: "正交对照",
@@ -251,11 +250,10 @@ const COPY: Record<string, Copy> = {
   // ---------- 04 结构 ----------
   "structure-01-lamp-frame:structure-01-lamp-frame": {
     title: "搭出台灯骨架",
-    brief: "方体做底座，圆柱做灯杆，上下对齐。",
+    brief: "方体做底座、圆柱做灯杆，对齐中心并设为父子级。",
     walkthrough: [
-      { before: "按", kbd: ["Shift + A"], after: "添加立方体做底座，按 S 缩到合适大小。" },
-      { before: "再添加圆柱做灯杆，按", kbd: ["G"], after: "再按 Z，把灯杆立起来。" },
-      { before: "从侧面看杆底是否贴住底座。" },
+      { before: "按", kbd: ["Shift + A"], after: "加立方体，N 侧栏尺寸 0.14/0.14/0.03、位置 0/-0.12/0.015；再加圆柱，尺寸 0.03/0.03/0.20、位置 0/-0.12/0.13。" },
+      { before: "先选圆柱再按住 Shift 加选底座，按", kbd: ["Ctrl + P"], after: "选「物体」设为父子级后点检查。" },
     ],
     diagram: "lamp",
     thumbTag: "台灯示范",
@@ -333,10 +331,10 @@ const COPY: Record<string, Copy> = {
   },
   "light-04-kinds:light-04-kinds": {
     title: "对比点光和面光",
-    brief: "换灯型，看投影边缘变硬还是变软。",
+    brief: "在属性栏切换灯型，看投影边缘变硬还是变软。",
     walkthrough: [
-      { before: "选中灯光，在", kbd: ["N"], after: "侧栏的灯光数据里把类型改成「面光」。" },
-      { before: "保持位置不动，比较投影边缘的软硬。" },
+      { before: "用", kbd: ["鼠标左键"], after: "在右上角大纲视图点选「主光」，再点右下角属性栏绿色灯泡图标「数据」。" },
+      { before: "把顶部类型切成「面光」，保持位置不动、能量大于 1 瓦后点「检查这一步」。" },
     ],
     diagram: "light-kind",
     thumbTag: "灯型示范",
@@ -346,8 +344,8 @@ const COPY: Record<string, Copy> = {
     title: "模拟真实光源",
     brief: "选一种光源，调灯位、强度和冷暖。",
     walkthrough: [
-      { before: "先看参考图，判断光从哪一侧、多高来。" },
-      { before: "选中灯光按", kbd: ["G"], after: "调位置，在 N 侧栏调强度和色温。" },
+      { before: "在右上角大纲视图点选「主光」，按", kbd: ["G"], after: "把灯移到侧上方。" },
+      { before: "点右下角属性栏绿色灯泡图标「数据」，按需调整「能量」与「颜色」冷暖后点检查。" },
     ],
     diagram: "light-preset",
     thumbTag: "窗光示范",
@@ -355,10 +353,10 @@ const COPY: Record<string, Copy> = {
   },
   "light-07-contrast:light-07-contrast": {
     title: "调主辅光对比",
-    brief: "保持主光，只调辅光看暗部层次。",
+    brief: "保持主光，在属性栏调辅光能量看暗部层次。",
     walkthrough: [
-      { before: "选中辅光，按", kbd: ["G"], after: "移动一下，观察暗面层次的变化。" },
-      { before: "对照暗面层次，选柔和或强烈，再检查。" },
+      { before: "用", kbd: ["鼠标左键"], after: "在右上角大纲视图点选「辅光」，点右下角属性栏绿色灯泡图标「数据」。" },
+      { before: "调高或调低「能量」观察暗面反光层次变化，满意后点「检查这一步」。" },
     ],
     diagram: "light-contrast",
     thumbTag: "对比示范",
@@ -368,10 +366,10 @@ const COPY: Record<string, Copy> = {
   // ---------- 06 材质 ----------
   "material-01-value:material-01-value": {
     title: "把底色调整深浅",
-    brief: "只改基础色，看整体明度和暗部层次。",
+    brief: "在材质属性里把陶罐基础色调深（明度 0.35 以下）。",
     walkthrough: [
-      { before: "在视口里用", kbd: ["鼠标左键"], after: "选中陶罐，打开材质属性。" },
-      { before: "把「基础色」明度调深，其他都不动。" },
+      { before: "在视口用", kbd: ["鼠标左键"], after: "选中陶罐，点右下角属性栏红色棋盘球图标「材质」。" },
+      { before: "点开「基础色」色块，把右侧明度滑块拖到 0.35 以下（深灰或深褐）后点检查。" },
     ],
     diagram: "value",
     thumbTag: "深浅示范",
@@ -379,10 +377,10 @@ const COPY: Record<string, Copy> = {
   },
   "material-02-roughness:material-02-roughness": {
     title: "调粗糙度看高光",
-    brief: "只改粗糙度，比较亮斑大小和边缘。",
+    brief: "在材质属性里调整粗糙度，比较高光大小与边缘。",
     walkthrough: [
-      { before: "在视口里用", kbd: ["鼠标左键"], after: "选中陶罐，按 N 打开材质属性。" },
-      { before: "把「粗糙度」从 0.15 调到 0.75，看亮斑变化。" },
+      { before: "用", kbd: ["鼠标左键"], after: "选中陶罐，点右下角属性栏红色棋盘球图标「材质 → 表面」。" },
+      { before: "把「粗糙度」调到 0.15（光滑小高光）或 0.75（哑光漫反射）后点「检查这一步」。" },
     ],
     diagram: "roughness",
     thumbTag: "粗糙示范",
@@ -390,10 +388,10 @@ const COPY: Record<string, Copy> = {
   },
   "material-03-metal:material-03-metal": {
     title: "调高金属度",
-    brief: "只动金属度，看表面映出周围明暗。",
+    brief: "在材质属性里拉高金属度，看表面映出周围明暗。",
     walkthrough: [
-      { before: "在视口里用", kbd: ["鼠标左键"], after: "选中静物，按 N 打开材质属性。" },
-      { before: "把「金属度」从 0 调到 1，看反射变化。" },
+      { before: "用", kbd: ["鼠标左键"], after: "选中静物，点右下角属性栏红色棋盘球图标「材质 → 表面」。" },
+      { before: "把「金属度」从 0 拖到 0.9～1.0，观察反射变化后点「检查这一步」。" },
     ],
     diagram: "metal",
     thumbTag: "金属示范",
@@ -401,10 +399,10 @@ const COPY: Record<string, Copy> = {
   },
   "material-04-glass:material-04-glass": {
     title: "提高杯子的透射",
-    brief: "只改透射，看杯身能否透出背景。",
+    brief: "在材质属性里拉高透射权重，看杯身透出背景。",
     walkthrough: [
-      { before: "在视口里用", kbd: ["鼠标左键"], after: "选中杯子，按 N 打开材质属性。" },
-      { before: "把「透射」从 0 调到 1，看背景线是否透出。" },
+      { before: "用", kbd: ["鼠标左键"], after: "选中杯子，点右下角属性栏红色棋盘球图标「材质 → 表面 → 透射」。" },
+      { before: "把「权重」从 0 拖到 0.9～1.0，看到背景透出后点「检查这一步」。" },
     ],
     diagram: "glass",
     thumbTag: "玻璃示范",
@@ -412,10 +410,10 @@ const COPY: Record<string, Copy> = {
   },
   "material-05-assign:material-05-assign": {
     title: "给三件静物配材质",
-    brief: "分别配石膏、陶、金属或玻璃。",
+    brief: "分别为静物配置石膏、陶、金属或玻璃质感。",
     walkthrough: [
-      { before: "用", kbd: ["鼠标左键"], after: "逐个选中静物，按 N 打开材质属性。" },
-      { before: "按参考图选表面：石膏偏哑、陶偏暖、金属反光。" },
+      { before: "用", kbd: ["鼠标左键"], after: "逐个选中静物，点右下角属性栏红色棋盘球图标「材质」。" },
+      { before: "分别调整基础色、粗糙度、金属度或透射以区分三种质感，完成后点检查。" },
     ],
     diagram: "assign",
     thumbTag: "配材质示范",
@@ -469,10 +467,10 @@ const COPY: Record<string, Copy> = {
   },
   "space-03-depth-of-field:space-03-depth-of-field": {
     title: "做出近实远虚",
-    brief: "把焦点在中景前后移动，比较虚实。",
+    brief: "打开相机景深、对焦中景并把光圈调到 1.2～8。",
     walkthrough: [
-      { before: "选中相机，在", kbd: ["N"], after: "侧栏的相机数据里打开「景深」。" },
-      { before: "把对焦点放到中景，光圈调到 1.2 到 8 之间。" },
+      { before: "用", kbd: ["鼠标左键"], after: "在右上角大纲视图点选「主相机」，点右下角属性栏绿色相机图标「数据」。" },
+      { before: "勾选「景深」，「聚焦物体」吸管选中景球体，「光圈 F 值」设为 2.8（1.2～8 之间）后点检查。" },
     ],
     diagram: "dof",
     thumbTag: "景深示范",
@@ -480,10 +478,10 @@ const COPY: Record<string, Copy> = {
   },
   "space-04-mark-layers:space-04-mark-layers": {
     title: "标出前中后三层",
-    brief: "在自己的画面上圈出三件静物。",
+    brief: "保持三件静物由近到远排列，在画面中确认前后层次。",
     walkthrough: [
-      { before: "用", kbd: ["鼠标左键"], after: "依次点前、中、后三件静物。" },
-      { before: "再点一处让你看出前后的遮挡边线。" },
+      { before: "按小键盘", kbd: ["0"], after: "确认前景方体、中景球体、后景圆柱在台面上仍按由近到远排列。" },
+      { before: "点击右下角「检查这一步」核对层次并留存画面。" },
     ],
     diagram: "mark-layers",
     thumbTag: "分层示范",
@@ -491,10 +489,10 @@ const COPY: Record<string, Copy> = {
   },
   "space-05-finish:space-05-finish": {
     title: "交一张成图",
-    brief: "选横幅或竖幅，让相机对准想保留的视角。",
+    brief: "把主相机对齐到当前满意的观察视角（16:9 画幅）。",
     walkthrough: [
-      { before: "选中相机按", kbd: ["R"], after: "调整方向，构图完整。" },
-      { before: "按", kbd: ["F12"], after: "保存成图。" },
+      { before: "用鼠标中键转到最满意的构图角度，按", kbd: ["Ctrl + Alt + 小键盘 0"], after: "让主相机对齐当前视角。" },
+      { before: "确认画面构图完整（16:9 横幅）后点「检查这一步」，需要出图可再按", kbd: ["F12"], after: "渲染保存。" },
     ],
     diagram: "finish",
     thumbTag: "成图示范",

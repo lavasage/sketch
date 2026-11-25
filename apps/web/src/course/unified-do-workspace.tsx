@@ -95,13 +95,30 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
     };
   }
   if (result?.score || entry) {
-    const pending = (result?.score?.terms ?? entry?.terms ?? []).find((term) => term.hit < 1);
+    const failedTerms = (result?.score?.terms ?? entry?.terms ?? []).filter((term) => term.hit < 1);
+    const advices = failedTerms
+      .map((term) => {
+        const advice = "advice" in term && typeof term.advice === "string" ? term.advice.trim() : "";
+        const label = "label" in term && typeof term.label === "string" ? term.label.trim() : "";
+        if (advice && label) return `${label}：${advice}`;
+        return advice || (label ? `「${label}」还没达标` : "");
+      })
+      .filter(Boolean);
+    const readingEntries = result?.readings ? Object.entries(result.readings) : [];
+    const readingHint =
+      readingEntries.length > 0
+        ? `（当前读数：${readingEntries
+            .slice(0, 2)
+            .map(([key, value]) => `${key} ${String(value)}`)
+            .join("，")}）`
+        : "";
     return {
       ok: false,
       title: `第 ${index + 1} 步还差一点 · ${step.title}`,
-      desc: pending
-        ? "有一项还没完全到位：对照上方操作再调一调，点「检查这一步」重新看。"
-        : "上次检查还没完全通过，按上方操作再试一次。",
+      desc:
+        advices.length > 0
+          ? `${advices.join("；")}${readingHint}`
+          : `还没有达到本步要求${readingHint}，请逐条核对上方「当前操作详解」的按键与数值后再点「检查这一步」。`,
     };
   }
   return {

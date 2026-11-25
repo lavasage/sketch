@@ -209,6 +209,33 @@ def _reveal_window(focus, restore_frame):
     return report
 
 
+def _apply_lesson_operability(lesson_id):
+    """REQ-013：按关卡教学目标放开必需对象的选择与变换锁，确保学生照文案操作一定能动得了。"""
+    if not isinstance(lesson_id, str) or not lesson_id:
+        return
+    scene = bpy.context.scene
+    cam = None
+    for obj in scene.objects:
+        if obj.type == "CAMERA" and (obj.get("sketch_role") == "camera-main" or obj == scene.camera):
+            cam = obj
+            break
+    if cam is not None:
+        if lesson_id in ("perspective-03-pitch", "composition-02-where"):
+            cam.hide_select = False
+            cam.lock_rotation = (False, False, False)
+        elif lesson_id in ("perspective-04-ortho", "space-03-depth-of-field", "composition-01-how-big"):
+            cam.hide_select = False
+        elif lesson_id == "space-05-finish":
+            cam.hide_select = False
+            cam.lock_location = (False, False, False)
+            cam.lock_rotation = (False, False, False)
+    if lesson_id in ("light-04-kinds", "light-06-real-source", "light-07-contrast"):
+        for obj in scene.objects:
+            if obj.type == "LIGHT":
+                obj.hide_select = False
+                obj.lock_location = (False, False, False)
+
+
 def _open_exercise(command):
     _raise_host_window()
     target = command.get("exercisePath")
@@ -255,6 +282,7 @@ def _open_exercise(command):
     source = command.get("compositionSource")
     carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
+    _apply_lesson_operability(lesson_id)
     goal_ghost.show_volume(bpy.context.scene)
     guides_overlay.activate(lesson_id, bpy.context.scene)
     _collapse_file_browser()
