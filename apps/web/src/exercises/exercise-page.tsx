@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import type {
   AttemptRef,
   CheckResult,
@@ -16,7 +16,7 @@ import "./exercise-page.css";
 export const kindLabels: Record<ExerciseKind, string> = {
   "view-capture": "换视角拍摄",
   "setup-adjust": "摆放与微调",
-  "modeling-steps": "建模步骤卡",
+  "modeling-steps": "动手分步练",
   perspective: "透视与消失线",
   annotate: "图上标注",
   "param-compare": "单参数对照",
@@ -24,9 +24,122 @@ export const kindLabels: Record<ExerciseKind, string> = {
   reflect: "一句话说明",
 };
 
-const groupColors = ["var(--blue-pencil)", "var(--vermilion)", "var(--pencil-8b)"];
+const ROLE_TEACHER_NAMES: Record<string, string> = {
+  "subject-cube": "方盒",
+  "subject-sphere": "球体",
+  "camera-main": "主相机",
+  "key-light": "主光",
+  "fill-light": "辅光",
+  "lamp-base": "台灯底座",
+  "lamp-rod": "台灯灯杆",
+  "shape-cube": "方体",
+  "shape-sphere": "球体",
+  "shape-cylinder": "圆柱",
+  "shape-cone": "圆锥",
+  "student-or-key": "主光",
+};
 
-/** 图版：学生画面、渲染状态、透视线和图上标记。 */
+/** 把底层快照或判分里的开发术语转译为老师口吻，杜绝 subject-cube 等内部键名外泄。 */
+export function humanizeFeedback(text: string): string {
+  if (!text) return text;
+  const missingObj = text.match(/快照缺少对象\s*([a-zA-Z0-9_-]+)/);
+  if (missingObj) {
+    const role = missingObj[1] ?? "";
+    const name = ROLE_TEACHER_NAMES[role] ?? "练习物体";
+    return `画面里还没有${name}，请先在 Blender 里添加或打开本练习。`;
+  }
+  const missingCam = text.match(/快照缺少相机\s*([a-zA-Z0-9_-]+)/);
+  if (missingCam) {
+    return "还没有读到主相机的视角信息，请先在 Blender 里打开本练习后再检查。";
+  }
+  const missingEnergy = text.match(/快照缺少\s*([a-zA-Z0-9_-]+)\s*的能量/);
+  if (missingEnergy) {
+    const role = missingEnergy[1] ?? "";
+    const name = ROLE_TEACHER_NAMES[role] ?? "灯光";
+    return `还没有读到${name}的亮度设置，请先在 Blender 里确认灯光已打开。`;
+  }
+  let out = text;
+  for (const [key, label] of Object.entries(ROLE_TEACHER_NAMES)) {
+    out = out.replaceAll(key, label);
+  }
+  return out;
+}
+
+export type AnnotateStatus = {
+  isAnnotate: boolean;
+  requiredMarks: number;
+  marksComplete: boolean;
+  sceneReady: boolean;
+  passed: boolean;
+  verdict: string | undefined;
+};
+
+/** 标注类练习（如 05 三大面、07 标三层）的硬判定：未标完规定数量前绝不判通过或 100%。 */
+export function evaluateAnnotateStatus(
+  plan: Pick<ExercisePlan, "kind" | "marks">,
+  result: CheckResult | undefined,
+  marksCount: number,
+): AnnotateStatus {
+  const requiredMarks = plan.kind === "annotate" ? (plan.marks?.length ?? 0) : 0;
+  const isAnnotate = requiredMarks > 0;
+  const marksComplete = !isAnnotate || marksCount >= requiredMarks;
+  const score = result?.score;
+  const sceneReady = score
+    ? score.terms.length > 0
+      ? score.terms.every((term) => term.hit >= 1)
+      : score.score >= 1
+    : false;
+  if (!score) {
+    return {
+      isAnnotate,
+      requiredMarks,
+      marksComplete,
+      sceneReady,
+      passed: false,
+      verdict: undefined,
+    };
+  }
+  if (isAnnotate) {
+    if (!marksComplete) {
+      const nextLabel = plan.marks?.[marksCount]?.label ?? "下一处";
+      const verdict = sceneReady
+        ? `已标 ${marksCount}/${requiredMarks}：请继续在右侧画面上点出「${nextLabel}」`
+        : `场景还没到位 · 已标 ${marksCount}/${requiredMarks}（先按步骤调好并取图，再依次点出 ${requiredMarks} 处）`;
+      return {
+        isAnnotate,
+        requiredMarks,
+        marksComplete,
+        sceneReady,
+        passed: false,
+        verdict,
+      };
+    }
+    const passed = sceneReady && marksComplete;
+    const verdict = passed
+      ? `达到要求 · 命中度 100%（${requiredMarks}/${requiredMarks} 处标注已完成）`
+      : `标注已齐（${requiredMarks}/${requiredMarks}），请先在 Blender 调好主光后再检查一次`;
+    return {
+      isAnnotate,
+      requiredMarks,
+      marksComplete,
+      sceneReady,
+      passed,
+      verdict,
+    };
+  }
+  const passed = score.passed;
+  const verdict = `${passed ? "达到要求" : "还没达到要求"} · 命中度 ${Math.round(score.score * 100)}%`;
+  return {
+    isAnnotate,
+    requiredMarks,
+    marksComplete,
+    sceneReady,
+    passed,
+    verdict,
+  };
+}
+
+/** 图版：干净呈现学生实机原图与图上标注点/框（透视与光影辅助线已由 Blender 3D 视窗原生绘制）。 */
 function Plate({
   image,
   caption,
@@ -38,10 +151,6 @@ function Plate({
   marks?: ImageMark[];
   onMark?: (at: [number, number]) => void;
 }) {
-  const groups = useMemo(
-    () => [...new Set((image?.overlay ?? []).map((line) => line.group))],
-    [image?.overlay],
-  );
   if (!image || image.state === "missing")
     return (
       <figure className="ex-plate ex-plate-empty">
@@ -64,27 +173,12 @@ function Plate({
       <div className="ex-plate-canvas" data-markable={Boolean(onMark) || undefined} onClick={click}>
         <img src={image.url} alt={caption} />
         {image.state === "preview" && <span className="ex-badge">预览图（未渲染）</span>}
-        {image.overlay && (
-          <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
-            {image.overlay.map((line, index) => (
-              <line
-                key={index}
-                x1={line.from[0]}
-                y1={line.from[1]}
-                x2={line.to[0]}
-                y2={line.to[1]}
-                stroke={groupColors[groups.indexOf(line.group) % groupColors.length]}
-                strokeWidth={0.004}
-                strokeDasharray="0.012 0.008"
-              />
-            ))}
-          </svg>
-        )}
-        {marks?.map((mark) => (
+        {marks?.map((mark, index) => (
           <span
-            key={mark.label}
+            key={`${mark.label}-${index}`}
             className="ex-mark"
             data-kind={mark.kind}
+            data-index={index}
             style={{
               left: `${mark.at[0] * 100}%`,
               top: `${mark.at[1] * 100}%`,
@@ -97,18 +191,7 @@ function Plate({
           </span>
         ))}
       </div>
-      <figcaption>
-        {caption}
-        {groups.length > 0 && (
-          <span className="ex-legend">
-            {groups.map((group, index) => (
-              <span key={group} style={{ color: groupColors[index % groupColors.length] }}>
-                — {group}
-              </span>
-            ))}
-          </span>
-        )}
-      </figcaption>
+      <figcaption>{caption}</figcaption>
     </figure>
   );
 }
@@ -168,7 +251,15 @@ const QUICK_JUDGMENTS: Record<string, Array<{ group: string; options: string[] }
   ],
 };
 
-function TermResults({ result, plan }: { result: CheckResult | undefined; plan: ExercisePlan }) {
+function TermResults({
+  result,
+  plan,
+  annotateStatus,
+}: {
+  result: CheckResult | undefined;
+  plan: ExercisePlan;
+  annotateStatus: AnnotateStatus;
+}) {
   if (!result?.score && !result?.imageOnly) return null;
   const labelOf = (term: { id: string; label?: string }) =>
     term.label ??
@@ -177,10 +268,9 @@ function TermResults({ result, plan }: { result: CheckResult | undefined; plan: 
     term.id;
   return (
     <section className="ex-results" aria-label="检查结果">
-      {result.score && (
-        <p className="ex-score" data-passed={result.score.passed}>
-          {result.score.passed ? "达到要求" : "还没达到要求"} · 命中度{" "}
-          {Math.round(result.score.score * 100)}%
+      {result.score && annotateStatus.verdict && (
+        <p className="ex-score" data-passed={annotateStatus.passed}>
+          {annotateStatus.verdict}
         </p>
       )}
       <ul>
@@ -188,7 +278,7 @@ function TermResults({ result, plan }: { result: CheckResult | undefined; plan: 
           <li key={term.id} data-hit={term.hit >= 1}>
             <strong>{labelOf(term)}</strong>
             <span>{term.hit >= 1 ? "已到位" : `待调整 · ${Math.round(term.hit * 100)}%`}</span>
-            {term.advice && <small>{term.advice}</small>}
+            {term.advice && <small>{humanizeFeedback(term.advice)}</small>}
           </li>
         ))}
         {result.imageOnly?.map((item) => (
@@ -310,7 +400,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
     try {
       await task();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(humanizeFeedback(cause instanceof Error ? cause.message : String(cause)));
     } finally {
       setPending(undefined);
     }
@@ -334,8 +424,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         ...(!matching && intentGroups.length > 1 ? { intentId } : {}),
         ...(step?.scored ? { stepId: step.id } : {}),
         ...(side ? { side } : {}),
-        ...(plan.lessonId === "space-04-mark-layers"
-          ? { marksReady: marks.length >= (plan.marks?.length ?? 0) }
+        ...(plan.kind === "annotate" && plan.marks?.length
+          ? { marksReady: marks.length >= plan.marks.length }
           : {}),
       });
       setResult(side ? { ...next, side } : next);
@@ -407,31 +497,72 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
       });
     });
 
+  const persistMarks = (nextMarks: ImageMark[]) => {
+    if (plan.kind !== "annotate" || !attempt) return;
+    try {
+      window.localStorage.setItem(
+        `sketch.marks.${plan.unit}:${plan.lessonId}:${attempt.attemptId}:marks`,
+        JSON.stringify({ kind: "marks", homeworkId: result?.homeworkId ?? "", marks: nextMarks }),
+      );
+    } catch {
+      // 写不进本机时，这一次的标记仍留在页面上。
+    }
+  };
+
   const placeMark = (at: [number, number]) => {
     if (!nextMark) return;
-    setMarks((current) => [
-      ...current,
-      nextMark.kind === "rect"
-        ? {
-            label: nextMark.label,
-            kind: "rect",
-            at: [at[0] - 0.08, at[1] - 0.05],
-            size: [0.16, 0.1],
-          }
-        : { label: nextMark.label, kind: "point", at },
-    ]);
+    setMarks((current) => {
+      const nextMarks: ImageMark[] = [
+        ...current,
+        nextMark.kind === "rect"
+          ? {
+              label: nextMark.label,
+              kind: "rect",
+              at: [Math.max(0.02, Math.min(0.82, at[0] - 0.08)), Math.max(0.02, Math.min(0.88, at[1] - 0.05))],
+              size: [0.16, 0.1],
+            }
+          : { label: nextMark.label, kind: "point", at },
+      ];
+      persistMarks(nextMarks);
+      return nextMarks;
+    });
+  };
+
+  const undoMark = () => {
+    setMarks((current) => {
+      const nextMarks = current.slice(0, -1);
+      persistMarks(nextMarks);
+      return nextMarks;
+    });
+  };
+
+  const clearMarks = () => {
+    setMarks([]);
+    persistMarks([]);
   };
 
   const comparing = plan.kind === "param-compare" && plan.compare;
   const matching = plan.kind === "preset-match";
   const quickGroups = QUICK_JUDGMENTS[plan.lessonId] ?? [];
-  const stepPct = plan.steps?.length
-    ? Math.round(((stepIndex + 1) / plan.steps.length) * 100)
-    : result?.score?.passed
+  const annotateStatus = evaluateAnnotateStatus(plan, result, marks.length);
+  const canMarkImage =
+    plan.kind === "annotate" && (image?.state === "ready" || image?.state === "preview");
+  const stepPct = annotateStatus.isAnnotate
+    ? annotateStatus.passed
       ? 100
-      : attempt
-        ? 50
-        : 15;
+      : Math.min(
+          90,
+          15 +
+            (annotateStatus.sceneReady ? 30 : attempt ? 15 : 0) +
+            Math.round((marks.length / annotateStatus.requiredMarks) * 45),
+        )
+    : plan.steps?.length
+      ? Math.round(((stepIndex + 1) / plan.steps.length) * 100)
+      : annotateStatus.passed
+        ? 100
+        : attempt
+          ? 50
+          : 15;
 
   const mediaContent = (
     <div className="ex-plate-area">
@@ -464,12 +595,14 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           caption={
             image
               ? plan.kind === "annotate"
-                ? "在画面上点击，依次标出要求的位置"
+                ? nextMark
+                  ? `请在实机画面上点出「${nextMark.label}」（已标 ${marks.length}/${plan.marks?.length ?? 0}）`
+                  : `已完成全部 ${marks.length} 处标注`
                 : "你的画面"
               : "参考示范图"
           }
           marks={marks}
-          {...(plan.kind === "annotate" && image?.state === "ready" ? { onMark: placeMark } : {})}
+          {...(canMarkImage ? { onMark: placeMark } : {})}
         />
       )}
     </div>
@@ -580,10 +713,14 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         )}
 
         {plan.marks && (
-          <p className="ex-note">
-            {nextMark
-              ? `下一处：${nextMark.label}（在右侧画面上直接点击标注）`
-              : "都标好了。"}
+          <p className="ex-note ex-mark-progress">
+            {!canMarkImage
+              ? plan.lessonId === "light-04-three-planes"
+                ? "先在 Blender 移动主光并点「检查主光并取图」，右侧出现实机画面后即可依次标注。"
+                : "先点「检查」取得实机画面，再在右侧画面上依次标注。"
+              : nextMark
+                ? `已标 ${marks.length}/${plan.marks.length}：请继续在右侧画面上点出「${nextMark.label}」`
+                : `已标 ${marks.length}/${plan.marks.length}：全部标注已完成！`}
           </p>
         )}
 
@@ -642,8 +779,36 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
                     void check();
                   }}
                 >
-                  {pending === "checking" ? "正在检查……" : step?.scored ? "检查这一步" : "检查"}
+                  {pending === "checking"
+                    ? "正在检查……"
+                    : plan.lessonId === "light-04-three-planes"
+                      ? annotateStatus.marksComplete
+                        ? "检查并确认过关"
+                        : "检查主光并取图"
+                      : step?.scored
+                        ? "检查这一步"
+                        : "检查"}
                 </button>
+              )}
+              {plan.kind === "annotate" && marks.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="course-secondary"
+                    disabled={Boolean(pending)}
+                    onClick={undoMark}
+                  >
+                    撤销上一点
+                  </button>
+                  <button
+                    type="button"
+                    className="course-secondary"
+                    disabled={Boolean(pending)}
+                    onClick={clearMarks}
+                  >
+                    清空重标
+                  </button>
+                </>
               )}
               {plan.marks && marks.length === plan.marks.length && (
                 <button
@@ -661,20 +826,17 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
 
         {result?.recognition && (
           <p className="ex-note" data-selected={result.recognition.selected ? "yes" : "no"}>
-            {result.recognition.message}
+            {humanizeFeedback(result.recognition.message)}
           </p>
         )}
 
-        {plan.lessonId === "space-04-mark-layers" && marks.length < (plan.marks?.length ?? 0) && (
-          <p className="ex-note">先在画面上标出前、中、后三处，这一关才记通过。</p>
-        )}
         {compareNote && (
           <p className="ex-note" role="status">
             {compareNote}
           </p>
         )}
 
-        <TermResults result={result} plan={plan} />
+        <TermResults result={result} plan={plan} annotateStatus={annotateStatus} />
 
         {missing.length > 0 && (
           <p className="ex-note">待接入：{missing.map((id) => capabilityLabels[id]).join("、")}</p>
@@ -743,10 +905,8 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         feedbackStrip={{
           imageUrl: image?.state === "ready" || image?.state === "preview" ? image.url : undefined,
           imageAlt: `${plan.title} 最近一次实机画面`,
-          verdict: result?.score
-            ? `${result.score.passed ? "达到要求" : "还没达到要求"} · 命中度 ${Math.round(result.score.score * 100)}%`
-            : undefined,
-          passed: result?.score?.passed,
+          verdict: annotateStatus.verdict,
+          passed: annotateStatus.passed,
           shotStatus:
             image?.state === "rendering"
               ? "正在生成实机画面…"

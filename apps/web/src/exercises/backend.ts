@@ -9,7 +9,6 @@ import { scoreLevel } from "../course/score-reference.js";
 import { imageStateOf, imageUrlOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
-import { vanishingOverlay } from "./vanishing-lines";
 import { asPracticeSource } from "./practice-source";
 import { recognizeSelection, sceneReadings } from "./scene-names";
 import type {
@@ -20,7 +19,6 @@ import type {
   CheckResult,
   ExerciseBackend,
   ExerciseImage,
-  OverlayLine,
   RestoredExercise,
 } from "./contracts";
 import { findPlan, type ExercisePlan } from "./plan";
@@ -59,27 +57,6 @@ export const capabilityLabels: Record<BackendCapability, string> = {
 };
 
 // ---------- 样例后端 ----------
-
-const sampleOverlay: Record<string, OverlayLine[]> = {
-  "perspective-01-one-point": [
-    { group: "纵深", from: [0.38, 0.62], to: [0.5, 0.42] },
-    { group: "纵深", from: [0.62, 0.62], to: [0.5, 0.42] },
-    { group: "纵深", from: [0.38, 0.82], to: [0.5, 0.42] },
-    { group: "纵深", from: [0.62, 0.82], to: [0.5, 0.42] },
-  ],
-  "perspective-02-two-point": [
-    { group: "左侧水平边", from: [0.48, 0.7], to: [0.04, 0.46] },
-    { group: "左侧水平边", from: [0.48, 0.86], to: [0.04, 0.46] },
-    { group: "右侧水平边", from: [0.48, 0.7], to: [0.96, 0.46] },
-    { group: "右侧水平边", from: [0.48, 0.86], to: [0.96, 0.46] },
-  ],
-  "perspective-03-three-point": [
-    { group: "左侧水平边", from: [0.46, 0.6], to: [0.04, 0.4] },
-    { group: "右侧水平边", from: [0.46, 0.6], to: [0.96, 0.4] },
-    { group: "竖直边", from: [0.34, 0.8], to: [0.47, 0.06] },
-    { group: "竖直边", from: [0.6, 0.8], to: [0.47, 0.06] },
-  ],
-};
 
 const sampleAdvice: Record<string, { low: string; high: string }> = {
   face: { low: "正面还没有转正：再转一点，让正面和相机平行。", high: "转过头了：往回转一点。" },
@@ -121,11 +98,11 @@ export function createMockBackend(): ExerciseBackend {
       const score = terms.length
         ? terms.reduce((sum, term) => sum + term.hit, 0) / terms.length
         : 1;
-      const overlay = sampleOverlay[request.lessonId];
+      const marksBlocked =
+        plan?.kind === "annotate" && (plan.marks?.length ?? 0) > 0 && request.marksReady !== true;
       const finalImage: ExerciseImage = {
         state: "ready",
         url: plan?.sample ?? "",
-        ...(overlay ? { overlay } : {}),
       };
       rendering.set(homeworkId, finalImage);
       return {
@@ -133,8 +110,8 @@ export function createMockBackend(): ExerciseBackend {
         checkedAt: new Date().toISOString(),
         score: {
           score,
-          passed: score >= 0.75,
-          stars: score >= 0.98 ? 3 : score >= 0.75 ? 1 : 0,
+          passed: score >= 0.75 && !marksBlocked,
+          stars: !marksBlocked && score >= 0.98 ? 3 : !marksBlocked && score >= 0.75 ? 1 : 0,
           terms,
         },
         image: { state: "rendering" },
@@ -211,7 +188,6 @@ function lessonLevel(lessonId: string): ScorableLevel | undefined {
  * 真机后端。打开练习、读场景、按第三批和第四批关卡判分、归档作业、保存作答。
  */
 export function createLiveBackend(): ExerciseBackend {
-  const overlays = new Map<string, ExerciseImage["overlay"]>();
   const lessons = new Map<string, string>();
   return {
     mode: "live",
@@ -375,12 +351,11 @@ export function createLiveBackend(): ExerciseBackend {
         ...(request.intentId ? { intentId: request.intentId } : {}),
         ...(stepId ? { stepId } : {}),
       });
-      const overlay = vanishingOverlay(snapshot);
-      if (overlay.length > 0) overlays.set(commandId, overlay);
       lessons.set(commandId, request.lessonId);
       const archiveStepId = request.side === "before" ? "before" : stepId;
-      const marksBlocked =
-        request.lessonId === "space-04-mark-layers" && request.marksReady !== true;
+      const plan = findPlan(request.lessonId);
+      const marksRequired = plan?.kind === "annotate" && (plan.marks?.length ?? 0) > 0;
+      const marksBlocked = marksRequired && request.marksReady !== true;
       const passed = request.side === "before" ? false : score.passed && !marksBlocked;
       const reported = marksBlocked ? { ...score, passed: false } : score;
       const saved = await archiveHomework(request.attemptId, {
@@ -388,7 +363,7 @@ export function createLiveBackend(): ExerciseBackend {
         commandId,
         lessonId: request.lessonId,
         score: score.score,
-        stars: score.stars,
+        stars: passed ? score.stars : 0,
         passed,
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
@@ -401,14 +376,12 @@ export function createLiveBackend(): ExerciseBackend {
         readings: sceneReadings(snapshot),
         image: {
           state: saved ? "rendering" : "missing",
-          ...(overlays.get(commandId) ? { overlay: overlays.get(commandId)! } : {}),
         },
       };
     },
     async refreshImage(homeworkId: string): Promise<ExerciseImage> {
       const lessonId = lessons.get(homeworkId);
-      const overlay = overlays.get(homeworkId);
-      if (!lessonId) return { state: "missing", ...(overlay ? { overlay } : {}) };
+      if (!lessonId) return { state: "missing" };
       const list = await listHomework(lessonId).catch(() => []);
       const found = list.find(
         (entry) => entry.homeworkId === homeworkId || entry.commandId === homeworkId,
@@ -418,7 +391,6 @@ export function createLiveBackend(): ExerciseBackend {
       return {
         state,
         ...(url ? { url } : {}),
-        ...(overlay ? { overlay } : {}),
       };
     },
     async saveAnswer(questionId: string, payload: AnswerPayload) {
