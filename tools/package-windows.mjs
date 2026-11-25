@@ -24,7 +24,7 @@
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -48,7 +48,7 @@ const downloadsDir = downloadsArgument();
 const nodeExe = argument("node") ?? "C:\\Program Files\\nodejs\\node.exe";
 const version = argument("version") ?? "candidate-20261119";
 
-const SKIP = new Set(["connector.test.ts"]);
+const isTestSource = (name) => name.endsWith(".test.ts") || name.endsWith(".test-helpers.ts");
 const packageDir = join(outRoot, `Sketch课堂-${version}`);
 
 /**
@@ -293,12 +293,13 @@ async function main() {
   }
 
   await mkdir(packageDir, { recursive: true });
+  const connectorDstDir = join(packageDir, "app", "connector");
   await copyTree(
     join(repoRoot, "services", "local-connector", "src"),
-    join(packageDir, "app", "connector"),
-    (name) => !SKIP.has(name) && !name.endsWith(".test.ts"),
+    connectorDstDir,
+    (name) => !isTestSource(name),
   );
-  // 随包打入判分参考脚本，并把包内 connector.ts 的跨仓相对导入改写为包内路径，
+  // 随包打入判分参考脚本，并把包内所有连接器模块中对 score.mjs 的跨仓相对导入改写为包内路径，
   // 确保脱离代码仓独立双击启动时不会报 ERR_MODULE_NOT_FOUND。
   const scoringSrcDir = join(repoRoot, "docs", "design", "levels", "tools");
   const scoringDstDir = join(packageDir, "app", "scoring");
@@ -307,14 +308,22 @@ async function main() {
     scoringDstDir,
     (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
   );
-  const packagedConnectorPath = join(packageDir, "app", "connector", "connector.ts");
-  const connectorSource = await readFile(packagedConnectorPath, "utf8");
-  const rewrittenConnector = connectorSource.replace(
-    /["']\.\.\/\.\.\/\.\.\/docs\/design\/levels\/tools\/score\.mjs["']/g,
-    '"../scoring/score.mjs"',
-  );
-  if (rewrittenConnector !== connectorSource) {
-    await writeFile(packagedConnectorPath, rewrittenConnector, "utf8");
+  const scoringDstFile = join(scoringDstDir, "score.mjs");
+  for (const rel of await walk(connectorDstDir)) {
+    if (!rel.endsWith(".ts")) continue;
+    const filePath = join(connectorDstDir, rel);
+    const source = await readFile(filePath, "utf8");
+    const relativeScoring = relative(dirname(filePath), scoringDstFile).replaceAll("\\", "/");
+    const targetSpecifier = JSON.stringify(
+      relativeScoring.startsWith(".") ? relativeScoring : `./${relativeScoring}`,
+    );
+    const rewritten = source.replace(
+      /["'](?:\.\.\/)+docs\/design\/levels\/tools\/score\.mjs["']/g,
+      targetSpecifier,
+    );
+    if (rewritten !== source) {
+      await writeFile(filePath, rewritten, "utf8");
+    }
   }
   await copyTree(webDir, join(packageDir, "app", "web"));
   await copyTree(

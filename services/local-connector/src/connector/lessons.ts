@@ -1,0 +1,516 @@
+/**
+ * 关卡模板注册表、跨关承接路径与构图摆放判定。
+ */
+
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+// score.mjs 是判分参考实现，连接器只在承接时调用，不另写一份摆放规则。
+// @ts-expect-error 该模块没有声明文件，由 Node 直接加载。
+import { checkSetup } from "../../../../docs/design/levels/tools/score.mjs";
+import { COMPOSITION_ROOM, PLACE, isCompositionLesson } from "../composition.ts";
+import { type CompositionSource, type Snapshot, fail } from "../protocol.ts";
+import type { AttemptRecord } from "../store.ts";
+import type { ConnectorContext, UnitName } from "./types.ts";
+
+/** 课程页当前用到的四份练习；v1 协议只对光影课开口。 */
+export const knownLessons = new Set(["volume", "perspective", "light", "material"]);
+export const shadowTileTemplate = "light-01-shadow-tile";
+export const roomShadowTileTemplate = "studio-room-shadow-tile";
+export const shadowWorkSlot = "studio-room-shadow-tile-composition";
+export const roomWalkTemplate = "studio-room-walk-around";
+// 结构单元的静物台：与画室同一套场景，只差台面上的东西。
+export const structureRoomTemplate = "studio-room-structure";
+
+// 结构单元按顺序练：第 2 关接第 1 关的副本，第 3 关接第 2 关；副本里的东西原样带下去。
+const structureChain: Record<string, string> = {
+  "structure-02-jar": "structure-01-lamp-frame",
+  "structure-03-book": "structure-02-jar",
+  "structure-04-bull": "structure-03-book",
+};
+const perspectiveChain: Record<string, string> = {
+  "perspective-01-face": "perspective-00-box",
+  "perspective-02-corner": "perspective-01-face",
+  "perspective-03-pitch": "perspective-02-corner",
+  "perspective-04-ortho": "perspective-03-pitch",
+};
+export const lessonCarry: Record<string, string> = {
+  ...structureChain,
+  ...perspectiveChain,
+  "material-01-value": "structure-03-book",
+  "material-02-roughness": "structure-03-book",
+  "material-03-metal": "structure-03-book",
+  "material-04-glass": "structure-03-book",
+  "material-05-assign": "structure-03-book",
+  "space-01-layers": "structure-03-book",
+  "space-02-overlap": "space-01-layers",
+  "space-03-depth-of-field": "space-02-overlap",
+  "space-04-mark-layers": "space-03-depth-of-field",
+  "space-05-finish": "space-04-mark-layers",
+};
+
+/** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
+export const forksComposition = new Set([
+  "structure-01-lamp-frame",
+  "perspective-00-box",
+  "perspective-01-face",
+  "light-04-three-planes",
+  "light-04-kinds",
+  "light-06-real-source",
+  "light-07-contrast",
+  "material-01-value",
+  "material-02-roughness",
+  "material-03-metal",
+  "material-04-glass",
+  "material-05-assign",
+  "space-01-layers",
+]);
+
+const SPACE_LAYER_ROLES = [
+  { role: "front", primitive: "cube", location: [0, -0.25, 0.08] },
+  { role: "middle", primitive: "uv_sphere", location: [0, 0, 0.08] },
+  { role: "back", primitive: "cylinder", location: [0, 0.25, 0.08] },
+].map((item) => ({ ...item, allowAssets: true }));
+
+export const spaceCheckpointLessons = new Set([
+  "space-01-layers",
+  "space-02-overlap",
+  "space-03-depth-of-field",
+  "space-04-mark-layers",
+]);
+
+export const studioRoomSample = "p048-composition-sample";
+
+/**
+ * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
+ *
+ * - `template`：`templatesDir` 下的副本文件名（不含扩展名），起始机位与镜头的差异
+ *   烘焙在副本里，连接器不再另传一份关卡配置。
+ * - `slot`：这一关的当前练习槽。同一槽再次请求复用同一份，不同关卡各占一槽，
+ *   两个构图关因此不会互相顶掉。
+ *
+ * 明暗三关仍共用第一关的副本与槽：省略 `lessonId` 的 v0.1 老入口行为一字不差。
+ */
+export const lessonTemplates: Record<
+  string,
+  {
+    template: string;
+    unit: UnitName;
+    slot: string;
+    setup?: { objects: unknown[]; isolate?: string[] };
+  }
+> = {
+  // 结构单元：第 2、3 关接着上一关的副本练，别每次从空台面重来。
+
+  [PLACE]: { template: COMPOSITION_ROOM, unit: "composition", slot: COMPOSITION_ROOM },
+  "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light", slot: shadowTileTemplate },
+  "light-02-rembrandt-key": {
+    template: shadowTileTemplate,
+    unit: "light",
+    slot: shadowTileTemplate,
+  },
+  "light-03-ask-the-agent": {
+    template: shadowTileTemplate,
+    unit: "light",
+    slot: shadowTileTemplate,
+  },
+  "studio-01-walk-around": {
+    template: "unit-studio",
+    unit: "studio",
+    slot: "studio-01-walk-around",
+  },
+  "composition-01-how-big": {
+    template: "unit-composition-how-big",
+    unit: "composition",
+    slot: "composition-01-how-big",
+  },
+  "composition-02-where": {
+    template: "unit-composition-where",
+    unit: "composition",
+    slot: "composition-02-where",
+  },
+  [studioRoomSample]: {
+    template: "studio-room-composition-sample",
+    unit: "composition",
+    slot: studioRoomSample,
+  },
+  // 结构三关共用画室静物台。角色表由每关的 setup 在开练时重写，不另做三份空台面。
+  // 第 2、3 关从上一关已归档的副本接续（见 structureChain）。
+  "structure-01-lamp-frame": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-01-lamp-frame",
+    setup: {
+      objects: [
+        { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
+        { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
+      ],
+    },
+  },
+  "structure-02-jar": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-02-jar",
+    setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0, -0.12, 0.1] }] },
+  },
+  "structure-03-book": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-03-book",
+    setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
+  },
+  "structure-04-bull": {
+    template: "studio-room-structure",
+    unit: "studio",
+    slot: "structure-04-bull",
+    setup: { objects: [] },
+  },
+  "perspective-00-box": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-00-box",
+    setup: {
+      objects: [{ role: "subject-cube", primitive: "cube", location: [0, 0, 0.07] }],
+    },
+  },
+  "perspective-01-face": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-01-face",
+    setup: { objects: [] },
+  },
+  "perspective-02-corner": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-02-corner",
+    setup: { objects: [] },
+  },
+  "perspective-03-pitch": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-03-pitch",
+    setup: { objects: [] },
+  },
+  "perspective-04-ortho": {
+    template: "studio-room-composition",
+    unit: "perspective",
+    slot: "perspective-04-ortho",
+    setup: { objects: [] },
+  },
+  "light-04-three-planes": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-04-three-planes",
+    setup: {
+      objects: [
+        {
+          role: "subject-cube",
+          primitive: "cube",
+          location: [-0.3, 0.105, 0.12],
+          dimensions: [0.24, 0.24, 0.24],
+        },
+      ],
+      isolate: ["subject-cube"],
+    },
+  },
+  "light-04-kinds": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-04-kinds",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "material-01-value": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-01-value",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "light-06-real-source": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-06-real-source",
+    setup: {
+      objects: [
+        {
+          role: "subject-cube",
+          primitive: "cube",
+          location: [-0.3, 0.105, 0.12],
+          dimensions: [0.24, 0.24, 0.24],
+        },
+      ],
+      isolate: ["subject-cube"],
+    },
+  },
+  "light-07-contrast": {
+    template: "studio-room-shadow-tile",
+    unit: "light",
+    slot: "light-07-contrast",
+    setup: { objects: [], isolate: ["subject-cube"] },
+  },
+  "material-02-roughness": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-02-roughness",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "material-03-metal": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-03-metal",
+    setup: { objects: [], isolate: ["jar"] },
+  },
+  "material-04-glass": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-04-glass",
+    setup: { objects: [], isolate: ["jar", "cup"] },
+  },
+  "material-05-assign": {
+    template: "studio-room-structure",
+    unit: "material",
+    slot: "material-05-assign",
+    setup: { objects: [] },
+  },
+  "space-01-layers": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-01-layers",
+    setup: {
+      objects: SPACE_LAYER_ROLES,
+    },
+  },
+  "space-02-overlap": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-02-overlap",
+    setup: { objects: SPACE_LAYER_ROLES },
+  },
+  "space-03-depth-of-field": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-03-depth-of-field",
+    setup: { objects: SPACE_LAYER_ROLES },
+  },
+  "space-04-mark-layers": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-04-mark-layers",
+    setup: { objects: SPACE_LAYER_ROLES },
+  },
+  "space-05-finish": {
+    template: "studio-room-structure",
+    unit: "space",
+    slot: "space-05-finish",
+    setup: { objects: SPACE_LAYER_ROLES },
+  },
+  "studio-02-identify": {
+    template: "studio-room-walk-around",
+    unit: "studio",
+    slot: "studio-02-identify",
+    setup: { objects: [] },
+  },
+};
+
+let placeSetupCache: { objects: unknown[] } | null = null;
+
+function compositionPlaceSetup(): { objects: unknown[] } {
+  if (placeSetupCache) return placeSetupCache;
+  const path = join(
+    import.meta.dirname,
+    "..",
+    "..",
+    "..",
+    "..",
+    "docs",
+    "design",
+    "levels",
+    "modeling.levels.json",
+  );
+  const levels = JSON.parse(readFileSync(path, "utf8")) as {
+    levels: Array<{ id: string; setup?: { objects: unknown[] } }>;
+  };
+  const setup = levels.levels.find((level) => level.id === "composition-00-place")?.setup;
+  if (!setup) throw new Error("摆静物关卡没有 setup。");
+  placeSetupCache = setup;
+  return setup;
+}
+
+/** 每个练习槽各留一份当前练习；状态接口按槽取那一份。 */
+export function attemptForSlot(ctx: ConnectorContext, slot: string): AttemptRecord | null {
+  const state = ctx.store.read();
+  const attemptId = state.attemptBySlot[slot];
+  if (!attemptId) return null;
+  return state.attempts[attemptId] ?? null;
+}
+
+/** 这份练习属于哪个单元；没有关卡标识的老练习按 v0.1 的明暗课算。 */
+export function attemptUnit(attempt: AttemptRecord): UnitName {
+  const lesson = attempt.lessonId === undefined ? null : lessonTemplates[attempt.lessonId];
+  return lesson?.unit ?? "light";
+}
+
+/**
+ * 关卡 ID → 副本与练习槽。`lessonId` 缺省时沿用启动时选定的默认模板（明暗老流程）。
+ * 给了但不在表里就报 404，别拿别的单元的副本顶替——学生会看到不相干的静物。
+ */
+export function resolveLesson(
+  ctx: ConnectorContext,
+  raw: unknown,
+): {
+  templateKey: string;
+  slot: string;
+  lessonId: string | null;
+  setup?: { objects: unknown[] };
+} {
+  if (raw === undefined || raw === null) {
+    return {
+      templateKey: ctx.exerciseTemplateKey,
+      slot:
+        ctx.exerciseTemplateKey === roomShadowTileTemplate
+          ? shadowSlot(ctx)
+          : ctx.exerciseTemplateKey,
+      lessonId: null,
+    };
+  }
+  if (typeof raw !== "string") fail(400, "invalid_request", "字段 lessonId 必须是字符串。");
+  const entry = lessonTemplates[raw];
+  if (entry === undefined) fail(404, "template_not_found", "没有这个关卡对应的练习副本。");
+  const roomTemplate =
+    raw === "studio-01-walk-around"
+      ? roomWalkTemplate
+      : raw === shadowTileTemplate
+        ? roomShadowTileTemplate
+        : isCompositionLesson(raw)
+          ? COMPOSITION_ROOM
+          : // 结构三关各用一份带 sketch_setup 的模板，不走共用画室副本。
+            null;
+  if (roomTemplate && ctx.roomTemplates.has(roomTemplate)) {
+    return {
+      templateKey: roomTemplate,
+      slot: roomTemplate === roomShadowTileTemplate ? shadowSlot(ctx) : roomTemplate,
+      lessonId: raw,
+    };
+  }
+  return {
+    templateKey: entry.template,
+    slot: entry.slot,
+    lessonId: raw,
+    ...(entry.setup === undefined ? {} : { setup: entry.setup }),
+  };
+}
+
+export function shadowSlot(ctx: ConnectorContext): string {
+  return attemptForSlot(ctx, shadowWorkSlot) || compositionSeed(ctx)
+    ? shadowWorkSlot
+    : roomShadowTileTemplate;
+}
+
+export function compositionCheckpoint(attempt: AttemptRecord, commandId: string): string {
+  return join(dirname(attempt.exercisePath), "composition-checks", `${commandId}.blend`);
+}
+
+export function spaceCheckpoint(attempt: AttemptRecord, commandId: string): string {
+  return join(dirname(attempt.exercisePath), "space-checks", `${commandId}.blend`);
+}
+
+export function spaceCheckpointFor(
+  ctx: ConnectorContext,
+  attempt: AttemptRecord,
+  lessonId: string,
+): string | null {
+  const state = ctx.store.read();
+  const homework = Object.values(state.homework)
+    .filter(
+      (item) =>
+        item.attemptId === attempt.attemptId &&
+        item.lessonId === lessonId &&
+        item.passed &&
+        item.stepId === undefined,
+    )
+    .reverse()
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  for (const item of homework) {
+    const path = spaceCheckpoint(attempt, item.commandId);
+    if (existsSync(path)) return path;
+  }
+  return null;
+}
+
+export function upstreamCarryPath(ctx: ConnectorContext, lessonId: string | null): string | null {
+  if (lessonId === null) return null;
+  const carryLesson = lessonCarry[lessonId];
+  if (carryLesson === undefined) return null;
+  const carryAttempt = attemptForSlot(ctx, carryLesson);
+  if (!carryAttempt) return null;
+  if (spaceCheckpointLessons.has(carryLesson)) {
+    return spaceCheckpointFor(ctx, carryAttempt, carryLesson);
+  }
+  return existsSync(carryAttempt.exercisePath) ? carryAttempt.exercisePath : null;
+}
+
+export function compositionSnapshotReady(snapshot: Snapshot): boolean {
+  try {
+    return checkSetup(compositionPlaceSetup(), snapshot).passed === true;
+  } catch {
+    return false;
+  }
+}
+
+export function compositionSeed(ctx: ConnectorContext): CompositionSource | null {
+  const state = ctx.store.read();
+  const homework = Object.values(state.homework)
+    .filter(
+      (item) => item.passed && item.stepId === undefined && isCompositionLesson(item.lessonId),
+    )
+    .reverse()
+    .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  let legacy: CompositionSource | null = null;
+  for (const item of homework) {
+    const attempt = state.attempts[item.attemptId];
+    const checked = state.commands[item.commandId]?.result?.["snapshot"] as Snapshot | undefined;
+    if (!attempt?.sharedComposition || !checked?.added) continue;
+    const objects = checked.added.map(({ name, role, location, dimensions }) => ({
+      name,
+      role,
+      location,
+      dimensions,
+    }));
+    if (
+      !objects.some(({ role }) => role === "subject-cube") ||
+      !objects.some(({ role }) => role === "subject-sphere")
+    )
+      continue;
+    // 网页标了通过也不够：整关快照必须自己过摆放检查。较新的失败记录不能盖住上一份合格作品。
+    if (!compositionSnapshotReady(checked)) continue;
+    const path = compositionCheckpoint(attempt, item.commandId);
+    if (existsSync(path)) return { path, objects, sourceId: item.commandId };
+    if (!legacy && existsSync(attempt.exercisePath)) {
+      // 旧课堂包只留个人副本。插件会核对物体，未保存到该副本时保留预置静物。
+      legacy = { path: attempt.exercisePath, objects, sourceId: item.commandId };
+    }
+  }
+  return legacy;
+}
+
+/**
+ * 一条作业归到哪一关。
+ *
+ * 权威是练习自己的 `lessonId`（创建练习时就定下）；请求里给的 `lessonId` 只用来对账，
+ * 对不上就是「错关卡的作业」，宁可拒绝也不要挂到别的关下面。v0.1 老流程开的练习
+ * 没有关卡标识，那时只有明暗课，按 `light` 认。
+ */
+export function homeworkLesson(attempt: AttemptRecord, requested: string | undefined): string {
+  const own = attempt.lessonId ?? null;
+  if (requested === undefined) {
+    if (own === null) fail(400, "invalid_request", "这份练习没有关卡标识，归档要带 lessonId。");
+    return own;
+  }
+  const lesson = lessonTemplates[requested];
+  if (lesson === undefined) fail(400, "invalid_request", "没有这个关卡。");
+  if (own !== null && own !== requested) {
+    fail(409, "receipt_conflict", `这份练习是 ${own}，不是 ${requested}。`);
+  }
+  if (own === null && lesson.unit !== attemptUnit(attempt)) {
+    fail(409, "receipt_conflict", `这条回执不属于「${lesson.unit}」单元。`);
+  }
+  return requested;
+}
