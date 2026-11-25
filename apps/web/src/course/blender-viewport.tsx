@@ -5,9 +5,28 @@ import {
   type ViewportMode,
   type ViewportStatus,
 } from "../blender-classroom-live";
+import { LocalImage } from "./local-image";
 import "./blender-viewport.css";
 
 export type StageTab = "live" | "media";
+
+/** 舞台下方的紧凑实机状态与反馈条（P1-4）。 */
+export type StageFeedback = {
+  /** 最近一次实机检查原图地址（优先 homework.frameUrl）。 */
+  imageUrl?: string | undefined;
+  imageAlt?: string | undefined;
+  /** 拍摄时间或来源短标签。 */
+  capturedAt?: string | undefined;
+  /** 红笔批注（≤ 2 行）。 */
+  verdict?: string | undefined;
+  passed?: boolean | undefined;
+  /** 截图状态说明。 */
+  shotStatus?: string | undefined;
+  /** 「重新截图」入口回调。 */
+  onRetryShot?: (() => void) | undefined;
+  retryDisabled?: boolean | undefined;
+  retryReason?: string | undefined;
+};
 
 type Props = {
   /** 当前关卡名称，显示在 16:9 视窗顶栏状态条里。 */
@@ -31,6 +50,8 @@ type Props = {
   quickCheckDisabled?: boolean;
   /** 当前步骤简短提示，在全屏模式顶部条里持续可见。 */
   stepHint?: string;
+  /** 舞台下方紧凑反馈条：最近一次实机原图、红笔批注与重新截图入口。 */
+  feedbackStrip?: StageFeedback | undefined;
   /** 视窗回执上抛：左栏状态句与右栏顶栏读同一份，避免左右不一致。 */
   onStatusChange?: (report: {
     status?: ViewportStatus | undefined;
@@ -38,6 +59,41 @@ type Props = {
     docked: boolean;
   }) => void;
 };
+
+/** 暖纸占位里的自绘画架线稿（P1-3：24 网格 1.5px 铅笔线，不做暗块）。 */
+function EaselSketch() {
+  return (
+    <svg
+      className="bv-easel-art"
+      viewBox="0 0 120 88"
+      width="120"
+      height="88"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path d="M44 18 L60 8 L76 18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <rect
+        x="26"
+        y="18"
+        width="68"
+        height="44"
+        rx="1.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M36 52 L50 36 L61 46 L72 32 L84 52"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray="3 2.5"
+      />
+      <path d="M22 62 H98" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M44 62 L34 82 M76 62 L86 82 M60 62 V80" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 /** 槽位相对当前浏览器客户区的比例。宿主再用窗口句柄换成物理像素。 */
 export function slotRatio(
@@ -173,11 +229,12 @@ export function BlenderViewportStage({
   mediaContent,
   onOpenExercise,
   openDisabled,
-  openLabel = "打开练习并启动 Blender",
+  openLabel = "启动并连接 Blender",
   onQuickCheck,
   quickCheckLabel = "检查这一步",
   quickCheckDisabled,
   stepHint,
+  feedbackStrip,
   onStatusChange,
 }: Props) {
   const [internalTab, setInternalTab] = useState<StageTab>(defaultTab);
@@ -193,6 +250,7 @@ export function BlenderViewportStage({
   const [inlineAttempt, setInlineAttempt] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionNote, setActionNote] = useState("");
+  const [stripRetryTick, setStripRetryTick] = useState(0);
   const slotRef = useRef<HTMLDivElement>(null);
   const lastRectKey = useRef("");
 
@@ -407,7 +465,7 @@ export function BlenderViewportStage({
           {!fullscreen && connected && (
             <button
               type="button"
-              className="bv-btn bv-btn-primary"
+              className="bv-btn"
               disabled={busy}
               onClick={() => void (docked ? backToDesktop() : openDesktop())}
               title={
@@ -455,32 +513,45 @@ export function BlenderViewportStage({
           className="bv-canvas-frame"
           ref={slotRef}
           data-connected={connected || undefined}
+          data-docked={connected && docked ? "true" : undefined}
           data-desktop={docked ? undefined : "true"}
         >
           {connected && docked ? null : (
             <div className="bv-placeholder">
+              <EaselSketch />
               {connected ? (
                 <>
                   <p className="bv-placeholder-title">
-                    {desktopReady ? "Blender 在独立窗口里操作" : "等 Blender 窗口就位"}
+                    {desktopReady ? "去 Blender 独立窗口操作" : "等待 Blender 窗口就位"}
                   </p>
-                  <p className="bv-placeholder-sub">{line.detail}</p>
+                  <p className="bv-placeholder-sub">
+                    {desktopReady
+                      ? "在 Blender 独立窗口做好这一步，再回到这里点「检查这一步」取回实机画面。"
+                      : line.detail}
+                  </p>
                   {!desktopReady && (
-                    <p className="bv-placeholder-sub">原因：{viewportFailureReason(vpStatus)}</p>
+                    <p className="bv-placeholder-reason" role="status">
+                      原因：{viewportFailureReason(vpStatus)}
+                    </p>
+                  )}
+                  {actionNote && (
+                    <p className="bv-placeholder-reason" role="status">
+                      {actionNote}
+                    </p>
                   )}
                   <div className="bv-placeholder-actions">
                     <button
                       type="button"
-                      className="course-primary"
+                      className="bv-btn bv-btn-stage"
                       disabled={busy}
                       onClick={() => void openDesktop()}
                     >
-                      打开或切到 Blender 独立窗口
+                      {desktopReady ? "打开或切到 Blender 独立窗口" : "重试唤起 Blender 独立窗口"}
                     </button>
                     {onOpenExercise && (
                       <button
                         type="button"
-                        className="bv-btn bv-btn-light"
+                        className="bv-btn bv-btn-stage"
                         disabled={openDisabled}
                         onClick={onOpenExercise}
                       >
@@ -489,7 +560,7 @@ export function BlenderViewportStage({
                     )}
                     <button
                       type="button"
-                      className="bv-btn bv-btn-light"
+                      className="bv-btn bv-btn-stage"
                       onClick={() => setTab("media")}
                     >
                       看示范与回图
@@ -546,21 +617,20 @@ export function BlenderViewportStage({
                 <>
                   <p className="bv-placeholder-title">还没连上 Blender</p>
                   <p className="bv-placeholder-sub">
-                    点下面按钮打开这一练。Blender
-                    会以独立窗口开在桌面上，右边始终留着示范图和你自己的实机画面。
+                    点下方按钮启动并连接。去 Blender 独立窗口操作，做好后回到这里点「检查这一步」。
                   </p>
                   <div className="bv-placeholder-actions">
                     {onOpenExercise && (
                       <button
                         type="button"
-                        className="course-primary"
+                        className="course-primary bv-btn-stage"
                         disabled={openDisabled}
                         onClick={onOpenExercise}
                       >
                         {openLabel}
                       </button>
                     )}
-                    <a className="bv-btn bv-btn-light" href="#prepare">
+                    <a className="bv-btn bv-btn-stage" href="#prepare">
                       打开准备工具
                     </a>
                   </div>
@@ -572,10 +642,72 @@ export function BlenderViewportStage({
       ) : (
         <div className="bv-media-frame">{mediaContent}</div>
       )}
-      {actionNote && (
-        <p className="bv-action-note" role="status">
-          {actionNote}
-        </p>
+
+      {!fullscreen && (
+        <aside className="bv-feedback-strip" aria-label="实机状态与反馈">
+          <div className="bv-fb-thumb">
+            {feedbackStrip?.imageUrl ? (
+              <LocalImage
+                key={`${feedbackStrip.imageUrl}:${stripRetryTick}`}
+                src={feedbackStrip.imageUrl}
+                alt={feedbackStrip.imageAlt ?? "最近一次实机检查画面"}
+              />
+            ) : (
+              <span className="bv-fb-thumb-empty">我的画</span>
+            )}
+          </div>
+          <div className="bv-fb-body" aria-live="polite">
+            <p
+              className="bv-fb-verdict"
+              data-passed={
+                feedbackStrip?.passed === undefined ? undefined : String(feedbackStrip.passed)
+              }
+            >
+              {actionNote ||
+                feedbackStrip?.verdict ||
+                "检查后，这里会留下最近一次实机画面与红笔批注。"}
+            </p>
+            <p className="bv-fb-meta">
+              {feedbackStrip?.capturedAt
+                ? `${feedbackStrip.capturedAt} · ${feedbackStrip.shotStatus ?? "实机原图"}`
+                : feedbackStrip?.shotStatus ??
+                  (connected
+                    ? "Blender 在独立窗口，做好后点左栏「检查这一步」"
+                    : "未连接 Blender · 先启动并连接再开始练习")}
+            </p>
+          </div>
+          <div className="bv-fb-actions">
+            {feedbackStrip?.onRetryShot ? (
+              <>
+                <button
+                  type="button"
+                  className="bv-fb-retry"
+                  disabled={feedbackStrip.retryDisabled}
+                  aria-describedby={
+                    feedbackStrip.retryDisabled && feedbackStrip.retryReason
+                      ? "bv-fb-retry-reason"
+                      : undefined
+                  }
+                  onClick={() => {
+                    setStripRetryTick((t) => t + 1);
+                    feedbackStrip.onRetryShot?.();
+                  }}
+                >
+                  重新截图
+                </button>
+                {feedbackStrip.retryDisabled && feedbackStrip.retryReason && (
+                  <span id="bv-fb-retry-reason" className="bv-fb-reason">
+                    {feedbackStrip.retryReason}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="bv-fb-reason">
+                {connected ? "就绪 · 随时检查" : "连上后可截图"}
+              </span>
+            )}
+          </div>
+        </aside>
       )}
     </div>
   );

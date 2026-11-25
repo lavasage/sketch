@@ -238,7 +238,7 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
     setSaved("");
     setStepIndex(0);
     setQuickPicks({});
-    setStageTab("live");
+    setStageTab("media");
     if (!backend.restore) return;
     void backend.restore(plan.lessonId).then((restored) => {
       if (!active || !restored) return;
@@ -594,13 +594,13 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
           {!attempt ? (
             <button
               type="button"
-              className="course-primary"
+              className={stageTab === "live" ? "course-secondary" : "course-primary"}
               disabled={Boolean(pending)}
               onClick={() => {
                 void open().then(() => setStageTab("live"));
               }}
             >
-              {pending === "opening" ? "正在打开……" : "打开练习并嵌入 Blender"}
+              {pending === "opening" ? "正在打开……" : "启动并连接 Blender"}
             </button>
           ) : (
             <>
@@ -757,6 +757,29 @@ export function ExercisePage({ plan, backend }: { plan: ExercisePlan; backend: E
         quickCheckLabel={step?.scored ? "检查这一步" : "检查当前画面"}
         quickCheckDisabled={Boolean(pending)}
         stepHint={step?.goal ?? plan.goal}
+        feedbackStrip={{
+          imageUrl: image?.state === "ready" || image?.state === "preview" ? image.url : undefined,
+          imageAlt: `${plan.title} 最近一次实机画面`,
+          verdict: result?.score
+            ? `${result.score.passed ? "达到要求" : "还没达到要求"} · 命中度 ${Math.round(result.score.score * 100)}%`
+            : undefined,
+          passed: result?.score?.passed,
+          shotStatus:
+            image?.state === "rendering"
+              ? "正在生成实机画面…"
+              : image?.state === "ready"
+                ? "实机原图已存档"
+                : undefined,
+          onRetryShot: !comparing ? () => void check() : () => void check("after"),
+          retryDisabled: Boolean(pending) || !attempt || !intentsReady || (matching && !preset),
+          retryReason: !attempt
+            ? "先连上 Blender"
+            : !intentsReady
+              ? "先选一个意图"
+              : matching && !preset
+                ? "先选一种光源"
+                : undefined,
+        }}
       />
     </section>
   );

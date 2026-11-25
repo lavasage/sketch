@@ -454,7 +454,7 @@ body {
   border-radius: var(--radius-dot);
 }
 
-/* ---------- 作答：大号选项卡 + 预留反馈位 ---------- */
+/* ---------- 作答：整块可点选项卡 + 蓝铅勾（P1-7） + 预留反馈位 ---------- */
 
 .slide-stage .unit-choices {
   margin: 0 0 24px;
@@ -467,21 +467,37 @@ body {
   font-size: 15px;
 }
 .slide-stage .unit-choices label {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  min-height: 52px;
   margin-bottom: 10px;
   padding: 12px 18px;
   border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
   background: var(--paper);
   color: var(--pencil-8b);
-  font: 500 19px / 1.5 var(--font-body);
+  font: 500 18px / 1.45 var(--font-body);
   cursor: pointer;
 }
 .slide-stage .unit-choices label:hover,
 .slide-stage .unit-choices label[data-selected] {
   border-color: var(--blue-pencil);
   background: var(--paper-shade);
+  box-shadow: 2px 2px 0 var(--paper-shade);
+}
+.slide-stage .unit-choices label:has(input:focus-visible) {
+  outline: 2px dashed var(--blue-pencil);
+  outline-offset: 3px;
+}
+.slide-stage .unit-choices label[data-selected]::after {
+  content: "✓";
+  margin-left: auto;
+  color: var(--blue-pencil);
+  font: 700 20px / 1 var(--font-display);
 }
 .slide-stage .unit-choices label[data-answer]::after {
   content: "✓";
@@ -490,7 +506,12 @@ body {
   font: 700 22px / 1 var(--font-display);
 }
 .slide-stage .unit-choices input {
-  accent-color: var(--blue-pencil);
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
 }
 
 .slide-answer {
@@ -1056,26 +1077,91 @@ body {
 }
 .slide-stage .game-live-prediction {
   margin: 0;
-  padding: 10px 14px;
-  border-color: var(--pencil-2h);
+  padding: 10px 12px;
+  border: var(--line) solid var(--pencil-2h);
+  background: var(--paper);
 }
 .slide-stage .game-live-prediction legend {
   padding: 0 4px;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--pencil-8b);
+}
+.slide-stage .game-live-prediction .choice-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.slide-stage .game-live-prediction label {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  margin: 0;
+  padding: 10px 14px;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 500 15px / 1.4 var(--font-body);
+  cursor: pointer;
+}
+.slide-stage .game-live-prediction label:hover,
+.slide-stage .game-live-prediction label[data-selected] {
+  border-color: var(--blue-pencil);
+  background: var(--paper-shade);
+  box-shadow: 2px 2px 0 var(--paper-shade);
+}
+.slide-stage .game-live-prediction label:has(input:focus-visible) {
+  outline: 2px dashed var(--blue-pencil);
+  outline-offset: 3px;
+}
+.slide-stage .game-live-prediction label[data-selected]::after {
+  content: "✓";
+  color: var(--blue-pencil);
+  font: 700 18px / 1 var(--font-display);
+}
+.slide-stage .game-live-prediction input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
 }
 .slide-stage .game-live-steps {
   margin: 0;
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 15px;
+  line-height: 1.55;
 }
 .slide-stage .game-support {
   margin: 0;
 }
 .slide-stage .game-actions {
-  gap: 10px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
 }
 .slide-stage .game-actions :is(button, a) {
-  min-height: 40px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: 500 16px / 22px var(--font-body);
+  white-space: nowrap;
+}
+.slide-stage .game-disabled-reason {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 14px / 1.45 var(--font-body);
+}
+.slide-stage .game-prepare-link {
+  color: var(--blue-pencil);
+  font-weight: 500;
 }
 .slide-stage .slide-shadow-instructions > .game-annotation,
 .slide-stage .slide-shadow-instructions > .game-error {
@@ -1191,6 +1277,44 @@ body {
   min-height: 0;
   height: 100%;
   margin: 0;
+}
+/* P1-6：多范例比对页（如 04 结构）改为左右并排大画框，左「我的取景画面」、右「对照范例」配具名页签。 */
+.slide-stage .unit-compare-dual {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  min-height: 0;
+  height: 100%;
+  margin: 0;
+}
+.slide-stage .unit-compare-dual .unit-frame {
+  grid-template-rows: minmax(0, 1fr) auto auto;
+}
+.slide-stage .unit-ref-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.slide-stage .unit-ref-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 10px;
+  border: var(--line) solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
+  background: var(--paper-shade);
+  color: var(--pencil-2b);
+  font: 500 14px / 20px var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.slide-stage .unit-ref-tab[aria-selected="true"] {
+  border-color: var(--pencil-8b);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--paper-shade);
 }
 .slide-stage .unit-frame {
   box-sizing: border-box;
@@ -1321,8 +1445,8 @@ body {
   color: var(--paper);
 }
 .slide-stage .unit-slide-footer button:focus-visible {
-  outline: 2px solid var(--vermilion);
-  outline-offset: 4px;
+  outline: 2px dashed var(--blue-pencil);
+  outline-offset: 3px;
 }
 .slide-progress {
   display: flex;

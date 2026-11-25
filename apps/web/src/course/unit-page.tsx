@@ -293,6 +293,12 @@ const comparisonTitles: Record<string, string> = {
   "image24.webp": "静物构图示范",
   "image27.webp": "伦勃朗《戴软帽的自画像》",
   "image28.webp": "丢勒《枕头习作》",
+  "structure-lamp-contact-close.svg": "台灯底座与灯杆接合",
+  "structure-jar-rim-close.svg": "陶罐口沿与瓶身",
+  "structure-book-detail-close.svg": "书脊与倒角细节",
+  "structure-line-and-value.svg": "结构线与明暗关系",
+  "structure-simplification.svg": "基本体概括示范",
+  "structure-transfer.svg": "结构迁移对照",
 };
 
 /**
@@ -313,6 +319,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
     ? frames.findIndex((frame) => frame.commandId === anchor.commandId)
     : -1;
   const [active, setActive] = useState<number>();
+  const [refIndex, setRefIndex] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   /** 作业归档里的实机画面：练习关掉后（没有当前 attempt）比页就靠它显示学员原图。 */
   const [archived, setArchived] = useState<FrameView[]>([]);
@@ -571,7 +578,11 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             )}
           </div>
         ) : (
-          <div className="unit-compare-grid">
+          <div
+            className={
+              compare.references.length > 1 ? "unit-compare-dual" : "unit-compare-grid"
+            }
+          >
             <figure className="unit-frame course-sheet">
               {current ? (
                 <>
@@ -673,24 +684,72 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
                 </>
               )}
             </figure>
-            {compare.references.map(({ image }) => {
-              const title = comparisonTitles[image] ?? "对照范例";
-              const src = imageForCourseImage(image);
-              return (
-                <figure className="unit-frame course-sheet" key={image}>
-                  <button
-                    type="button"
-                    className="unit-frame-window unit-frame-image"
-                    onClick={() => src && setZoomedSrc(src)}
-                    aria-label={`放大${title}`}
-                  >
-                    <img src={src} alt={title} />
-                    <span className="unit-frame-zoomhint">点图放大</span>
-                  </button>
-                  <figcaption>{title}</figcaption>
-                </figure>
-              );
-            })}
+            {compare.references.length > 1 ? (
+              (() => {
+                const safeIdx = Math.min(refIndex, compare.references.length - 1);
+                const activeRef = compare.references[safeIdx]!;
+                const title = comparisonTitles[activeRef.image] ?? `对照范例 ${safeIdx + 1}`;
+                const src = imageForCourseImage(activeRef.image);
+                return (
+                  <figure className="unit-frame course-sheet unit-compare-ref-card">
+                    <button
+                      type="button"
+                      className="unit-frame-window unit-frame-image"
+                      onClick={(event) => {
+                        if (!src) return;
+                        openLightbox(event.currentTarget);
+                        setZoomedSrc(src);
+                      }}
+                      aria-label={`放大对照范例：${title}`}
+                    >
+                      <img src={src} alt={title} />
+                      <span className="unit-frame-zoomhint">点图放大</span>
+                    </button>
+                    <div className="unit-ref-tabs" role="tablist" aria-label="切换对照范例">
+                      {compare.references.map((item, idx) => {
+                        const tabTitle = comparisonTitles[item.image] ?? `范例 ${idx + 1}`;
+                        return (
+                          <button
+                            key={item.image}
+                            type="button"
+                            role="tab"
+                            className="unit-ref-tab"
+                            aria-selected={idx === safeIdx}
+                            onClick={() => setRefIndex(idx)}
+                          >
+                            {tabTitle}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <figcaption>对照范例 · {title}</figcaption>
+                  </figure>
+                );
+              })()
+            ) : (
+              compare.references.map(({ image }) => {
+                const title = comparisonTitles[image] ?? "对照范例";
+                const src = imageForCourseImage(image);
+                return (
+                  <figure className="unit-frame course-sheet" key={image}>
+                    <button
+                      type="button"
+                      className="unit-frame-window unit-frame-image"
+                      onClick={(event) => {
+                        if (!src) return;
+                        openLightbox(event.currentTarget);
+                        setZoomedSrc(src);
+                      }}
+                      aria-label={`放大${title}`}
+                    >
+                      <img src={src} alt={title} />
+                      <span className="unit-frame-zoomhint">点图放大</span>
+                    </button>
+                    <figcaption>{title}</figcaption>
+                  </figure>
+                );
+              })
+            )}
           </div>
         )}
       </div>
@@ -831,7 +890,7 @@ function CompareQuickJudge({ unit }: { unit: Unit }) {
   }
   return (
     <div className="visual-judge-box">
-      <p className="visual-judge-title">对照左侧画面，点选你看到的依据（无需手抄）</p>
+      <p className="visual-judge-title">对照上方画面，点选你看到的依据（无需手抄）</p>
       <div className="visual-chip-row">
         {choices.map((item, index) => (
           <button
@@ -1044,6 +1103,36 @@ export function UnitPage({
   const previous = page > 0 ? step : steps[stepIndex - 1]?.id;
   const next = page + 1 < count ? step : steps[stepIndex + 1]?.id;
 
+  // P1-5：非输入／非选择／非灯箱状态下，← / → 方向键等同上一页／下一页。
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+      }
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.closest("input, textarea, select, [contenteditable='true']") ||
+          target.closest("fieldset.unit-choices, fieldset.game-live-prediction, [role='radiogroup']"))
+      ) {
+        return;
+      }
+      if (document.querySelector(".frame-lightbox, .bv-stage-fullscreen, [role='dialog']")) {
+        return;
+      }
+      if (event.key === "ArrowLeft" && previous) {
+        event.preventDefault();
+        goTo(previous, page > 0 ? page - 1 : pageCount(previous) - 1);
+      } else if (event.key === "ArrowRight" && next) {
+        event.preventDefault();
+        goTo(next, page + 1 < count ? page + 1 : 0);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previous, next, page, count, unit]);
+
   const hasLevels = Boolean(unit.steps?.do?.length);
   const liveLevel = unit.id === "light";
   const studioLevel = unit.id === "studio" || unit.id === "composition" || unit.id === "structure";
@@ -1162,7 +1251,7 @@ export function UnitPage({
         {next ? (
           <button
             type="button"
-            className="course-primary"
+            className={step === "do" ? "course-secondary" : "course-primary"}
             onClick={() => goTo(next, page + 1 < count ? page + 1 : 0)}
           >
             下一页

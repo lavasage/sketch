@@ -105,25 +105,32 @@
 
 .bv-tabs {
   display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--paper-shade);
   border: 1.5px solid var(--pencil-2h);
   border-radius: var(--radius-cut, 2px);
-  overflow: hidden;
 }
 
 .bv-tab {
-  border: 0;
+  min-height: 32px;
+  border: 1.5px solid transparent;
   background: transparent;
-  padding: 5px 12px;
+  padding: 4px 12px;
   font-size: 13px;
   font-weight: 500;
   color: var(--pencil-2b);
   cursor: pointer;
 }
 
+/* P1-2：分段控件激活态改用「纸签盖到前面」，不用 8B 实底。 */
 .bv-tab[aria-selected="true"],
 .blender-course .bv-tab[aria-selected="true"]:hover:not(:disabled) {
-  background: var(--pencil-8b);
-  color: var(--paper);
+  background: var(--paper);
+  border-color: var(--pencil-8b);
+  color: var(--pencil-8b);
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--paper-shade);
 }
 
 .bv-btn {
@@ -173,7 +180,8 @@
   color: #f4efe6;
 }
 
-/* 16:9 实机画框：嵌入真实 Blender 时的零遮挡承载槽。
+/* 16:9 实机画框：未贴合／独立窗口态默认暖纸底 + 虚线框（P1-3），
+   只有真实内嵌画面贴进槽位（data-docked="true"）时才出现暗底。
    与「示范与回图」共用同一套盒模型，切页签时 x/y/w/h 一丝不动。 */
 .bv-canvas-frame {
   position: relative;
@@ -183,45 +191,81 @@
   aspect-ratio: 16 / 9;
   max-height: 100%;
   min-height: 0;
-  background: #161514;
-  border: 1.5px solid var(--pencil-8b);
+  background: var(--paper-shade);
+  border: 1.5px dashed var(--pencil-2h);
   border-radius: var(--radius-cut, 2px);
-  box-shadow: 4px 4px 0 var(--paper-shade);
+  box-shadow: none;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-/* 没贴真实画面时用纸色虚线框：学生看得见「这里将来放什么」，也不做暗色。 */
-.bv-canvas-frame[data-desktop="true"] {
-  background: var(--paper-shade);
-  border: 1.5px dashed var(--pencil-hb);
-  box-shadow: none;
+.bv-canvas-frame[data-docked="true"] {
+  background: #161514;
+  border: 1.5px solid var(--pencil-8b);
+  box-shadow: 4px 4px 0 var(--paper-shade);
 }
 
-.bv-canvas-frame[data-desktop="true"] .bv-placeholder {
+.bv-easel-art {
+  color: var(--pencil-hb);
+  flex: none;
+}
+
+.bv-placeholder {
+  text-align: center;
+  max-width: 520px;
+  padding: 20px 24px;
   color: var(--pencil-4b);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 
-.bv-canvas-frame[data-desktop="true"] .bv-placeholder-title {
+.bv-placeholder-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.35;
   color: var(--pencil-8b);
 }
 
-.bv-canvas-frame[data-desktop="true"] .bv-placeholder-sub {
+.bv-placeholder-sub {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.65;
   color: var(--pencil-2b);
 }
 
-/* 纸色占位上的次要按钮要回到纸面配色，浅色字在白纸上等于看不见。 */
-.bv-canvas-frame[data-desktop="true"] .bv-btn-light,
-.bv-canvas-frame[data-desktop="true"] a.bv-btn-light {
-  background: var(--paper);
-  border-color: var(--pencil-2h);
-  color: var(--pencil-8b);
+.bv-placeholder-reason {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--vermilion);
 }
 
-.bv-canvas-frame[data-desktop="true"] .bv-btn-light:hover {
-  border-color: var(--pencil-8b);
+.bv-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* P1-3：占位里的所有按钮统一 44px 高、16px Medium。 */
+.bv-btn-stage,
+.blender-course .bv-btn-stage,
+.blender-course a.bv-btn-stage {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 18px;
+  font: 500 16px / 24px var(--font-body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 .bv-stage-fullscreen .bv-canvas-frame {
@@ -233,39 +277,6 @@
   border-radius: 0;
   box-shadow: none;
   background: #161514;
-}
-
-.bv-placeholder {
-  text-align: center;
-  max-width: 440px;
-  padding: 24px;
-  color: #e8e1d4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.bv-placeholder-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 22px;
-  color: #f4efe6;
-}
-
-.bv-placeholder-sub {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.65;
-  color: #cfc8bb;
-}
-
-.bv-placeholder-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 4px;
 }
 
 .bv-media-frame {
@@ -385,9 +396,11 @@
 }
 
 .slide-stage .practice-guide-column .studio-level-levels button[aria-current="step"] {
-  border-color: var(--accent-warm, #e05224);
-  background: var(--accent-warm, #e05224);
-  color: #ffffff;
+  border-color: var(--pencil-8b);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--paper-shade);
 }
 
 .practice-guide-column .studio-views {
@@ -781,9 +794,11 @@
 }
 
 .studio-media-tabs .studio-media-tab[aria-selected="true"] {
-  background: var(--pencil-8b);
+  background: var(--paper);
   border-color: var(--pencil-8b);
-  color: var(--paper);
+  color: var(--pencil-8b);
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--paper-shade);
 }
 
 .studio-media-tabs .studio-media-count {
@@ -1017,23 +1032,25 @@
 }
 
 .shadow-page-flip button[aria-selected="true"] {
-  background: var(--pencil-8b);
+  background: var(--paper);
   border-color: var(--pencil-8b);
-  color: var(--paper);
+  color: var(--pencil-8b);
+  font-weight: 600;
+  box-shadow: 2px 2px 0 var(--paper-shade);
 }
 
-/* 视窗诊断：没贴上时可以展开看句柄与落位误差，帮老师判断是窗还是屏。 */
+/* 视窗诊断：暖纸配色，没贴上时可以展开看句柄与落位误差，帮老师判断是窗还是屏。 */
 .bv-diagnostics {
   max-width: 460px;
   width: 100%;
   text-align: left;
-  color: #e8e1d4;
+  color: var(--pencil-4b);
 }
 
 .bv-diagnostics summary {
   cursor: pointer;
-  color: #cfc8bb;
-  font: 500 13px / 24px var(--font-body);
+  color: var(--blue-pencil);
+  font: 500 14px / 24px var(--font-body);
 }
 
 .bv-diagnostics dl {
@@ -1042,24 +1059,25 @@
   gap: 4px 12px;
   margin: 6px 0 0;
   padding: 8px 10px;
-  border: 1px solid rgba(244, 239, 230, 0.22);
-  font: 400 12px / 1.5 var(--font-body);
+  background: var(--paper);
+  border: 1px solid var(--pencil-2h);
+  font: 400 13px / 1.5 var(--font-body);
 }
 
 .bv-diagnostics dt {
-  color: #cfc8bb;
+  color: var(--pencil-2b);
 }
 
 .bv-diagnostics dd {
   margin: 0;
-  color: #f4efe6;
+  color: var(--pencil-8b);
   font-variant-numeric: tabular-nums;
 }
 
 .bv-diagnostics-note {
   margin: 6px 0 0;
-  color: #cfc8bb;
-  font: 400 12px / 1.5 var(--font-note);
+  color: var(--pencil-2b);
+  font: 400 13px / 1.5 var(--font-note);
 }
 
 /* 左栏里的紧凑「怎么操作」：只留动作名、快捷键与菜单路径，正文留在工具卡里。 */
@@ -1348,4 +1366,111 @@
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+/* ---------- P1-4：舞台下方紧凑「实机状态与反馈条」---------- */
+
+.bv-feedback-strip {
+  box-sizing: border-box;
+  flex: 0 0 118px;
+  height: 118px;
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+  background: var(--paper);
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  box-shadow: 4px 4px 0 var(--paper-shade);
+  overflow: hidden;
+}
+
+.bv-fb-thumb {
+  width: 176px;
+  height: 98px;
+  flex: none;
+  border: 1.5px dashed var(--pencil-2h);
+  background: var(--paper-shade);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.bv-fb-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background: #161514;
+}
+
+.bv-fb-thumb-empty {
+  color: var(--pencil-2b);
+  font: 500 14px / 1 var(--font-note);
+}
+
+.bv-fb-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.bv-fb-verdict {
+  margin: 0;
+  color: var(--pencil-8b);
+  font: 500 16px / 1.45 var(--font-note);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.bv-fb-verdict[data-passed="false"] {
+  color: var(--vermilion);
+}
+
+.bv-fb-meta {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 14px / 1.4 var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.bv-fb-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+}
+
+.bv-fb-retry,
+.blender-course .bv-fb-retry {
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1.5px solid var(--pencil-2h);
+  border-radius: var(--radius-cut, 2px);
+  background: var(--paper);
+  color: var(--blue-pencil);
+  font: 500 15px / 22px var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bv-fb-retry:hover:not(:disabled) {
+  border-color: var(--blue-pencil);
+  background: var(--paper-shade);
+}
+
+.bv-fb-reason {
+  color: var(--pencil-2b);
+  font: 400 14px / 1.35 var(--font-body);
+  white-space: nowrap;
 }

@@ -1,4 +1,5 @@
 import type { Diagnosis } from "../connection-diagnosis";
+import type { StageTab } from "./blender-viewport";
 import { MAX_CAPTURES } from "./studio-level-helpers";
 
 export function StudioActionSteps({
@@ -6,6 +7,7 @@ export function StudioActionSteps({
   attemptReady,
   walkAround,
   guided,
+  stageTab,
   pending,
   gate,
   openGate,
@@ -22,6 +24,7 @@ export function StudioActionSteps({
   attemptReady: boolean;
   walkAround: boolean;
   guided: boolean;
+  stageTab: StageTab;
   pending: "opening" | "capturing" | undefined;
   gate: Diagnosis | undefined;
   openGate: Diagnosis | undefined;
@@ -128,12 +131,16 @@ export function StudioActionSteps({
           </p>
           <button
             type="button"
-            className="course-primary"
+            className={stageTab === "live" ? "course-secondary" : "course-primary"}
             disabled={pending !== undefined}
             title={openGate?.title}
             onClick={() => onOpenExercise()}
           >
-            {pending === "opening" ? "正在打开……" : "打开练习"}
+            {pending === "opening"
+              ? "正在打开……"
+              : gate === undefined
+                ? "打开这一练"
+                : "启动并连接 Blender"}
           </button>
         </div>
       )}
