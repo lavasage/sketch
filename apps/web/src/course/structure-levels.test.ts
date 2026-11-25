@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scorePractice } from "./practice-score";
+import { evaluateGuideStep, scorePractice } from "./practice-score";
 import { structureLevels } from "./structure-levels";
 
 function added(
@@ -40,16 +40,38 @@ describe("结构三关步骤卡", () => {
     ]);
   });
 
-  it("台灯按接实、居中和尺寸判，陶罐口腔与书的阶差只看图", () => {
-    expect(levels[0]?.steps?.[0]?.terms).toEqual(["base-dimensions"]);
-    expect(levels[0]?.steps?.[2]?.terms).toEqual(["contact", "axis"]);
-    expect(levels[0]?.steps?.[3]?.terms).toEqual(["parented"]);
+  it("台灯收口为 3 步不重复：第 1 步严查底座尺寸与位置，第 2 步合并灯杆尺寸比例接实同轴，第 3 步查父子级", () => {
+    const lamp = levels[0];
+    expect(lamp?.steps).toHaveLength(3);
+    expect(lamp?.steps?.[0]?.terms).toEqual(["base-dimensions"]);
+    expect(lamp?.steps?.[0]?.setupFields).toEqual(["location", "dimensions"]);
+    expect(lamp?.steps?.[1]?.terms).toEqual(["rod-dimensions", "proportion", "contact", "axis"]);
+    expect(lamp?.steps?.[2]?.terms).toEqual(["parented"]);
     expect(levels[1]?.steps?.[3]?.terms).toEqual(["smooth"]);
     expect(levels[3]?.steps?.[0]?.summary).toBe(true);
     expect(levels[1]?.steps?.[4]?.imageCheck).toBe(true);
     expect(levels[1]?.steps?.[4]?.pendingNote).toContain("罐口内凹待查看");
     expect(levels[2]?.steps?.[1]?.pendingNote).toContain("查看书脊位置与封面高差");
     expect(levels[2]?.steps?.[2]?.pendingNote).toContain("查看书脊位置与封面高差");
+  });
+
+  it("台灯第 1 步底座尺寸正确但悬空在 Z=0.4 时必须判不通过，落稳台面后才通过", () => {
+    const lamp = levels[0];
+    const step1 = lamp?.steps?.[0];
+    if (!lamp || !step1) throw new Error("缺少台灯第 1 步");
+
+    const floating = evaluateGuideStep(lamp, step1, {
+      added: [added("lamp-base", [0, -0.12, 0.4], [0.14, 0.14, 0.03])],
+    });
+    expect(floating.passed).toBe(false);
+    expect(floating.gaps.join(" ")).toContain("位置");
+    expect(floating.gaps.join(" ")).toContain("0.015");
+
+    const grounded = evaluateGuideStep(lamp, step1, {
+      added: [added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03])],
+    });
+    expect(grounded.passed).toBe(true);
+    expect(grounded.gaps).toHaveLength(0);
   });
 
   it("台灯尺寸和接实用台面相对坐标判分，差多少写厘米", () => {

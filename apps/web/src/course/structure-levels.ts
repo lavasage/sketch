@@ -44,14 +44,6 @@ type StepPlan = {
 };
 
 const PLANS: Record<string, StepPlan[]> = {
-  "structure-01-lamp-frame": [
-    { terms: ["base-dimensions"] },
-    { terms: ["rod-dimensions", "proportion"] },
-    {
-      terms: ["contact", "axis"],
-      pendingNote: "穿进底座时只提示接缝错开。顶视图和侧视图再看有没有穿插。",
-    },
-  ],
   "structure-02-jar": [
     { setup: true },
     {
@@ -107,6 +99,9 @@ function objectsOf(steps: RawStep[]): SetupObject[] {
       ...current,
       ...(step.precise?.location ? { location: step.precise.location } : {}),
       ...(dimensions ? { dimensions } : {}),
+      ...(step.object === "lamp-base"
+        ? { tolerance: { location: 0.02, dimensions: 0.01 } }
+        : {}),
     });
   }
   return [...byRole.values()];
@@ -153,14 +148,37 @@ export function structureLevels(): Array<
   }).map((level) => {
     const steps = [...(level.steps ?? [])];
     if (level.id === "structure-01-lamp-frame") {
-      steps.push({
-        id: "assemble",
-        title: "第 4 步 · 灯杆设为底座的子级",
-        goal: "让底座带着灯杆一起移动，底座和灯杆仍能各自选中。",
-        hint: "先点选灯杆，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
-        terms: ["parented"],
-        setupRoles: ["lamp-rod"],
-      });
+      return {
+        ...level,
+        steps: [
+          {
+            id: "structure-01-lamp-frame-1",
+            title: "第 1 步 · 建底座并落稳台面",
+            goal: "加立方体，尺寸 0.14 × 0.14 × 0.03，位置 X 0、Y -0.12、Z 0.015（底面落稳台面）。",
+            hint: "物体模式按 Shift+A 选网格中的立方体 · 按 N 打开视口右侧栏 · 改「尺寸」（非缩放）X 0.14 / Y 0.14 / Z 0.03 · 改「位置」X 0 / Y -0.12 / Z 0.015",
+            setupRoles: ["lamp-base"],
+            setupFields: ["location", "dimensions"],
+            terms: ["base-dimensions"],
+          },
+          {
+            id: "structure-01-lamp-frame-2",
+            title: "第 2 步 · 建灯杆并对心接实",
+            goal: "加圆柱，直径 0.03（3 厘米）、高 0.20，位置 X 0、Y -0.12、Z 0.13（杆底落到座顶且居中）。",
+            hint: "按 Shift+A 选网格中的圆柱 · N 面板改「尺寸」X 0.03 / Y 0.03 / Z 0.20 · 改「位置」X 0 / Y -0.12 / Z 0.13 · 可按小键盘 7 顶视图核对居中",
+            setupRoles: ["lamp-rod"],
+            terms: ["rod-dimensions", "proportion", "contact", "axis"],
+            pendingNote: "穿进底座时只提示接缝错开。顶视图和侧视图再看有没有穿插。",
+          },
+          {
+            id: "assemble",
+            title: "第 3 步 · 灯杆设为底座的子级",
+            goal: "让底座带着灯杆一起移动，底座和灯杆仍能各自选中。",
+            hint: "先点选灯杆，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
+            terms: ["parented"],
+            setupRoles: ["lamp-rod"],
+          },
+        ],
+      };
     }
     if (level.id === "structure-02-jar") {
       const image = steps.pop();

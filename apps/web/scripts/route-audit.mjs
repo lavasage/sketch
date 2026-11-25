@@ -40,7 +40,6 @@ const STEP_IDS = {
     "structure-01-lamp-frame": [
       "structure-01-lamp-frame-1",
       "structure-01-lamp-frame-2",
-      "structure-01-lamp-frame-3",
       "assemble",
     ],
     "structure-02-jar": [

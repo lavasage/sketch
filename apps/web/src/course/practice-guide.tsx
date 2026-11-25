@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { findSkill } from "./course-data";
 import {
+  evaluateGuideStep,
   inspectSetup,
   intentOptions,
   limitSentence,
@@ -157,7 +158,7 @@ export function PracticeGuide({
     return onRead({ intentIds: selectedIds, ...ghostRequest(target) });
   }
 
-  /** 一步一项地核对：有摆放参数的按参数，没有的按这一关的判分项。 */
+  /** 一步一项地核对：同时支持判分项与摆放字段联合严查。 */
   function evaluateStep(
     target: (typeof steps)[number],
     snapshot: unknown,
@@ -169,107 +170,15 @@ export function PracticeGuide({
     score?: number;
     stars?: number;
   } {
-    const hasSetup = Boolean(
-      level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
-    );
-    if (target.summary && !(target.terms?.length && level.scoring?.terms?.length)) {
-      const count = basicPrimitiveCount(snapshot);
-      const gaps: string[] = [];
-      if (count < 1) gaps.push("还没有用来概括的新加基本体。");
-      if (count > 3) gaps.push(`新加的基本体有 ${count} 个，不能超过三个。`);
-      return { passed: gaps.length === 0, gaps, pending: [] };
-    }
-    if (target.imageCheck) {
-      return {
-        passed: false,
-        gaps: [],
-        pending: [target.pendingNote ?? "这一步要看图确认。"],
-      };
-    }
-    if (target.terms?.length && level.scoring?.terms?.length) {
-      const result = scorePractice(
-        level,
-        snapshot,
-        initialSnapshot,
-        selectedIds,
-        catalog,
-        target.id,
-      );
-      const scoped = result.terms.filter((term) => target.terms?.includes(term.id));
-      const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
-      const label = (id: string) =>
-        intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
-      const pending = [
-        ...scoped
-          .filter((term) => meta(term.id)?.imageOnly)
-          .map((term) => `${label(term.id)} · 待图证`),
-        ...(target.pendingNote ? [target.pendingNote] : []),
-      ];
-      const misses = scoped.flatMap((term) => {
-        if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
-        const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
-        return [
-          `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
-        ];
-      });
-      setScore(result);
-      return {
-        passed: misses.length === 0,
-        gaps: misses,
-        pending,
-        terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
-        score: result.score,
-        stars: result.stars,
-      };
-    }
-    // 只核这一步点名的摆放字段，不用整关摆放冒充通过。
-    if (hasSetup && target.setupFields?.length) {
-      const report = inspectSetup(level.setup, snapshot, {
-        ...(target.setupRoles ? { roles: target.setupRoles } : {}),
-        ...(target.setupFields ? { fields: target.setupFields } : {}),
-      });
-      const items = stepItems(report.items, target.setupRoles, target.setupFields);
-      const misses = items.flatMap((item) => {
-        const text = setupGap(item, roleLabel(level, item.role));
-        return text ? [text] : [];
-      });
-      setSetupReport(report);
-      return { passed: items.length > 0 && misses.length === 0, gaps: misses, pending: [] };
-    }
-    if (target.pendingNote) {
-      return { passed: false, gaps: [], pending: [target.pendingNote] };
-    }
-    if (level.scoring?.terms?.length) {
-      const result = scorePractice(level, snapshot, initialSnapshot, selectedIds, catalog);
-      // 关卡若给这一步限定判分项，就只报这一项的偏差；没有限定就报整关。
-      const scoped = target.terms?.length
-        ? result.terms.filter((term) => target.terms?.includes(term.id))
-        : result.terms;
-      const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
-      const label = (id: string) =>
-        intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
-      // 只能看图的项单独列「待图证」：不冒充通过，也不当成偏差把这一步卡住。
-      const pending = scoped
-        .filter((term) => meta(term.id)?.imageOnly)
-        .map((term) => `${label(term.id)} · 待图证`);
-      const misses = scoped.flatMap((term) => {
-        if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
-        const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
-        return [
-          `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
-        ];
-      });
-      setScore(result);
-      return {
-        passed: target.terms?.length ? misses.length === 0 : result.passed,
-        gaps: misses,
-        pending,
-        terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
-        score: result.score,
-        stars: result.stars,
-      };
-    }
-    return { passed: false, gaps: ["这一关还没有可核对的判分项。"], pending: [] };
+    const evaluated = evaluateGuideStep(level, target, snapshot, {
+      initialSnapshot,
+      selectedIds,
+      catalog,
+      basicPrimitiveCount,
+    });
+    if (evaluated.setupReport) setSetupReport(evaluated.setupReport);
+    if (evaluated.scoreReport) setScore(evaluated.scoreReport);
+    return evaluated;
   }
 
   async function checkStep() {

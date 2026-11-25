@@ -192,6 +192,20 @@ export const exercisePlans: ExercisePlan[] = [
       prompt: "正面正对相机时，你猜画面里有几组边在收拢？",
       options: ["一组", "两组", "三组"],
     },
+    steps: [
+      {
+        id: "align-face",
+        title: "① 先猜一猜，再在 Blender 转正方盒",
+        goal: "在 Blender 独立窗口中按 R Z 旋转方盒，观察 3D 视窗里的蓝色纵深辅助线，让正面正对相机。",
+        keys: "先点上方选项猜一猜 · 选中方盒按 R 再按 Z 旋转，左键确认",
+      },
+      {
+        id: "check-face",
+        title: "② 点「检查」看实机画面与夹角结果",
+        goal: "正面与相机夹角小于 5° 即过关，右侧同步刷新你的实机画面。",
+        keys: "夹角偏大时回到 Blender 继续按 R Z 微调",
+      },
+    ],
     terms: [{ id: "face", label: "正面与相机的夹角小于 5°" }],
     needs: [],
     sample: `${refs}per-01-web.jpg`,
@@ -296,8 +310,23 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "light",
     kind: "annotate",
     title: "分清三大面与投影",
-    goal: "把主光移到方体侧面。先在方体上指出亮面、灰面和暗面，再到台面上找投影。",
+    goal: "先把主光移到方体侧面并取图，再在右侧实机画面上亲手标出亮面、灰面、暗面和投影。",
     status: "live",
+    steps: [
+      {
+        id: "move-light",
+        title: "① 在 Blender 移动主光到方体侧面并取图",
+        goal: "观察 3D 视窗里的金色光线方向与投影引导线，让方体受光面、灰面与暗面分明，再点「检查主光并取图」。",
+        keys: "选中主光按 G 移到方体侧上方 · 点「检查主光并取图」",
+      },
+      {
+        id: "mark-planes",
+        title: "② 在右侧实机画面上依次标出四处",
+        goal: "亲手依次点击标出「亮面」「灰面」「暗面」和「投影」，四处标完且主光到位才算过关。",
+        keys: "直接点击右侧画面标注 · 标错可点「撤销上一点」或「清空重标」",
+      },
+    ],
+    terms: [{ id: "side", label: "主光在侧面" }],
     marks: [
       { label: "亮面", kind: "point" },
       { label: "灰面", kind: "point" },

@@ -50,13 +50,6 @@
   height: 100%;
   object-fit: contain;
 }
-.ex-plate-canvas svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
 .ex-badge {
   position: absolute;
   top: 12px;
@@ -69,17 +62,37 @@
 }
 .ex-mark {
   position: absolute;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border: 2px solid var(--vermilion);
+  border-radius: 999px;
   color: var(--vermilion);
   font: 600 14px / 1.4 var(--font-body);
-  background: rgb(244 239 230 / 0.85);
+  background: rgb(252 249 242 / 0.94);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.18);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+.ex-mark[data-index="0"] {
+  border-color: #c58400;
+  color: #8f5c00;
+}
+.ex-mark[data-index="1"] {
+  border-color: var(--blue-pencil);
+  color: var(--blue-pencil);
+}
+.ex-mark[data-index="2"] {
+  border-color: var(--pencil-8b);
+  color: var(--pencil-8b);
+}
+.ex-mark[data-index="3"] {
+  border-color: var(--vermilion);
+  color: var(--vermilion);
+}
 .ex-mark[data-kind="rect"] {
   box-sizing: border-box;
-  background: transparent;
+  border-radius: 6px;
+  border-style: dashed;
+  background: rgb(252 249 242 / 0.25);
   transform: none;
 }
 .ex-plate figcaption {
@@ -89,9 +102,9 @@
   color: var(--pencil-2b);
   font: 400 15px / 24px var(--font-note);
 }
-.ex-legend {
-  display: flex;
-  gap: 16px;
+.ex-mark-progress {
+  font-weight: 600;
+  color: var(--blue-pencil);
 }
 
 .ex-sheet {

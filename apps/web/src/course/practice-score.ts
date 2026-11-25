@@ -71,6 +71,7 @@ export type SetupObject = {
   dimensions?: number[];
   rotationDeg?: number[];
   lens?: number;
+  tolerance?: { location?: number; dimensions?: number; rotationDeg?: number; lens?: number };
 };
 
 export type GuideLevel = {
@@ -284,18 +285,177 @@ export function setupGap(item: SetupItem, label: string): string | undefined {
     }
   } else if (
     item.field === "location" &&
-    item.axis === "z" &&
     typeof item.value === "number" &&
-    typeof item.target === "number" &&
-    item.target > 0.02
+    typeof item.target === "number"
   ) {
-    if (item.value > 0 && Math.abs(item.target / item.value - 10) < 2.5) {
-      extra = `（Z 高度差了十倍，检查是不是多输了一个 0，应为 ${item.target} 米）`;
-    } else if (Math.abs(item.value / item.target - 10) < 2.5) {
-      extra = `（Z 高度大了十倍，检查小数点位置，应为 ${item.target} 米）`;
+    if (item.axis === "z" && item.target > 0.02) {
+      if (item.value > 0 && Math.abs(item.target / item.value - 10) < 2.5) {
+        extra = `（Z 高度差了十倍，检查是不是多输了一个 0，应为 ${item.target} 米）`;
+      } else if (Math.abs(item.value / item.target - 10) < 2.5) {
+        extra = `（Z 高度大了十倍，检查小数点位置，应为 ${item.target} 米）`;
+      }
+    }
+    if (!extra) {
+      extra =
+        item.role === "lamp-base"
+          ? "（请把底座落稳到台面：位置 X 0、Y -0.12、Z 0.015）"
+          : `（目标为 ${item.target} 米）`;
     }
   }
   return `${name}的 ${axis}${field}差了 ${amount}${extra}`.replaceAll("  ", " ");
+}
+
+export type GuideStepEvaluation = {
+  passed: boolean;
+  gaps: string[];
+  pending: string[];
+  terms?: Array<{ id: string; hit: number }>;
+  score?: number;
+  stars?: number;
+  setupReport?: SetupReport;
+  scoreReport?: ScoreReport;
+};
+
+/** 一步一项地核对：同时支持判分项（terms）与摆放字段（setupFields）联合严查。 */
+export function evaluateGuideStep(
+  level: GuideLevel,
+  target: NonNullable<GuideLevel["steps"]>[number],
+  snapshot: unknown,
+  options?: {
+    initialSnapshot?: unknown;
+    selectedIds?: readonly string[];
+    catalog?: unknown;
+    basicPrimitiveCount?: (snap: unknown) => number;
+  },
+): GuideStepEvaluation {
+  const selectedIds = options?.selectedIds ?? [];
+  const hasSetup = Boolean(
+    level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
+  );
+  if (target.summary && !(target.terms?.length && level.scoring?.terms?.length)) {
+    const count = options?.basicPrimitiveCount ? options.basicPrimitiveCount(snapshot) : 0;
+    const gaps: string[] = [];
+    if (count < 1) gaps.push("还没有用来概括的新加基本体。");
+    if (count > 3) gaps.push(`新加的基本体有 ${count} 个，不能超过三个。`);
+    return { passed: gaps.length === 0, gaps, pending: [] };
+  }
+  if (target.imageCheck) {
+    return {
+      passed: false,
+      gaps: [],
+      pending: [target.pendingNote ?? "这一步要看图确认。"],
+    };
+  }
+  if (target.terms?.length && level.scoring?.terms?.length) {
+    const result = scorePractice(
+      level,
+      snapshot,
+      options?.initialSnapshot,
+      selectedIds,
+      options?.catalog,
+      target.id,
+    );
+    const scoped = result.terms.filter((term) => target.terms?.includes(term.id));
+    const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
+    const label = (id: string) =>
+      intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
+    const pending = [
+      ...scoped
+        .filter((term) => meta(term.id)?.imageOnly)
+        .map((term) => `${label(term.id)} · 待图证`),
+      ...(target.pendingNote ? [target.pendingNote] : []),
+    ];
+    const termMisses = scoped.flatMap((term) => {
+      if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
+      const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
+      return [
+        `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
+      ];
+    });
+    let setupReport: SetupReport | undefined;
+    const setupMisses: string[] = [];
+    if (hasSetup && target.setupFields?.length) {
+      setupReport = inspectSetup(level.setup, snapshot, {
+        ...(target.setupRoles ? { roles: target.setupRoles } : {}),
+        fields: target.setupFields,
+      });
+      const items = stepItems(setupReport.items, target.setupRoles, target.setupFields);
+      const hasDimensionTermMiss = scoped.some(
+        (term) => term.hit < 1 && term.id.includes("dimensions"),
+      );
+      for (const item of items) {
+        if (hasDimensionTermMiss && item.field === "dimensions") continue;
+        const text = setupGap(item, roleLabel(level, item.role));
+        if (text) setupMisses.push(text);
+      }
+    }
+    const gaps = [...termMisses, ...setupMisses];
+    return {
+      passed: gaps.length === 0,
+      gaps,
+      pending,
+      terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
+      score: result.score,
+      stars: result.stars,
+      ...(setupReport ? { setupReport } : {}),
+      scoreReport: result,
+    };
+  }
+  if (hasSetup && target.setupFields?.length) {
+    const report = inspectSetup(level.setup, snapshot, {
+      ...(target.setupRoles ? { roles: target.setupRoles } : {}),
+      ...(target.setupFields ? { fields: target.setupFields } : {}),
+    });
+    const items = stepItems(report.items, target.setupRoles, target.setupFields);
+    const misses = items.flatMap((item) => {
+      const text = setupGap(item, roleLabel(level, item.role));
+      return text ? [text] : [];
+    });
+    return {
+      passed: items.length > 0 && misses.length === 0,
+      gaps: misses,
+      pending: [],
+      setupReport: report,
+    };
+  }
+  if (target.pendingNote) {
+    return { passed: false, gaps: [], pending: [target.pendingNote] };
+  }
+  if (level.scoring?.terms?.length) {
+    const result = scorePractice(
+      level,
+      snapshot,
+      options?.initialSnapshot,
+      selectedIds,
+      options?.catalog,
+    );
+    const scoped = target.terms?.length
+      ? result.terms.filter((term) => target.terms?.includes(term.id))
+      : result.terms;
+    const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
+    const label = (id: string) =>
+      intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
+    const pending = scoped
+      .filter((term) => meta(term.id)?.imageOnly)
+      .map((term) => `${label(term.id)} · 待图证`);
+    const misses = scoped.flatMap((term) => {
+      if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
+      const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
+      return [
+        `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
+      ];
+    });
+    return {
+      passed: target.terms?.length ? misses.length === 0 : result.passed,
+      gaps: misses,
+      pending,
+      terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
+      score: result.score,
+      stars: result.stars,
+      scoreReport: result,
+    };
+  }
+  return { passed: false, gaps: ["这一练还没有可核对的判分项。"], pending: [] };
 }
 
 export function rangeWarning(issue: AdjustIssue, label: string): string {
