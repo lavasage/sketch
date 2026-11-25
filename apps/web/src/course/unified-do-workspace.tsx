@@ -299,19 +299,21 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
-          {/* 视平线与左右消失点 */}
+          {/* 视平线（y=24）与左右消失点（14,24 / 146,24） */}
           <line x1="6" y1="24" x2="154" y2="24" stroke="#575148" strokeWidth="1.1" />
           <circle cx="14" cy="24" r="2.6" fill={red} />
           <circle cx="146" cy="24" r="2.6" fill={red} />
-          {/* 左右两组棱边分别向左右消失点收敛 */}
+          {/* 精确共线的两组透视延长线：前棱 (80,48)-(80,82)，左棱 x=52 处 y=37.8/57.4，右棱 x=108 处 y=37.8/57.4 */}
           <line x1="14" y1="24" x2="80" y2="48" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
           <line x1="14" y1="24" x2="80" y2="82" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
           <line x1="146" y1="24" x2="80" y2="48" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
           <line x1="146" y1="24" x2="80" y2="82" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
-          {/* 成角立方体（前棱居中，左右两个侧面均向各自消失点收拢） */}
-          <polygon points="80,48 52,38 80,30 108,38" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
-          <polygon points="52,38 80,48 80,82 52,66" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
-          <polygon points="80,48 108,38 108,66 80,82" fill="#dcd3c4" stroke={ink} strokeWidth="1.5" />
+          <line x1="14" y1="24" x2="108" y2="37.8" stroke={blue} strokeWidth="0.7" strokeDasharray="2 2" opacity="0.65" />
+          <line x1="146" y1="24" x2="52" y2="37.8" stroke={blue} strokeWidth="0.7" strokeDasharray="2 2" opacity="0.65" />
+          {/* 成角立方体：上下四条棱边与蓝色延长线严格共线，直接指向左右消失点 */}
+          <polygon points="80,48 52,37.8 80,33.7 108,37.8" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
+          <polygon points="52,37.8 80,48 80,82 52,57.4" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
+          <polygon points="80,48 108,37.8 108,57.4 80,82" fill="#dcd3c4" stroke={ink} strokeWidth="1.5" />
           {text(8, 16, "左消失点", red, 8)}
           {text(114, 16, "右消失点", red, 8)}
           {text(44, 96, "两组棱双向收敛", blue, 9)}

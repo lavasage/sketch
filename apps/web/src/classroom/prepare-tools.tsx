@@ -56,8 +56,9 @@ export function PrepareTools({
         <p>从这里启动 Blender，课堂会自动完成连接。</p>
       </header>
       <div className="game-prepare">
-        <ol className="game-install game-sheet">
-          <li data-complete={blenderReady}>
+        <div className="game-prepare-left">
+          <ol className="game-install game-sheet">
+            <li data-complete={blenderReady}>
             <h2>下载 Blender 4.5 LTS {blenderReady && <span className="game-mark">✓ 好</span>}</h2>
             <p>已安装 4.5 系列，直接检测即可。</p>
             <a href="https://www.blender.org/releases/4-5/" target="_blank" rel="noopener">
@@ -78,6 +79,50 @@ export function PrepareTools({
             <p>选好窗口就能开始练习；插件认不出本机课堂时，再用下面的手动配对码。</p>
           </li>
         </ol>
+        <section className="game-preflight game-sheet game-progress-card" aria-labelledby="game-progress-title">
+          <h2 id="game-progress-title">学习进度与本地缓存</h2>
+          {resetStage === "confirm" ? (
+            <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
+              <p>
+                确认清空全部学习进度、答题记录与本机作业画面缓存吗？Blender 路径与窗口配对会保留，此操作不可撤销。
+              </p>
+              <button type="button" className="game-primary" onClick={() => void runReset()}>
+                确认重置
+              </button>
+              <button
+                type="button"
+                className="game-secondary"
+                onClick={() => setResetStage("idle")}
+              >
+                取消
+              </button>
+            </div>
+          ) : (
+            <>
+              <p>
+                重置会清空全部学习进度、答题记录与本机已保存的作业画面缓存，下次从第一课重新开始；Blender 路径与窗口配对会保留。
+              </p>
+              {resetStage === "idle" && (
+                <div className="game-actions">
+                  <button
+                    type="button"
+                    className="game-secondary"
+                    onClick={() => setResetStage("confirm")}
+                  >
+                    重置学习进度
+                  </button>
+                </div>
+              )}
+              {resetStage === "working" && <p role="status">正在重置学习进度与本地缓存……</p>}
+              {resetStage === "done" && (
+                <p role="status" className="game-annotation">
+                  {resetMessage}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+        </div>
         <section className="game-preflight game-sheet" aria-labelledby="game-setup-title">
           <h2 id="game-setup-title">本机连接</h2>
           <ConnectionLine status={status} checking={checking} />
@@ -323,49 +368,6 @@ export function PrepareTools({
                 {checking ? "处理中…" : "重新取码"}
               </button>
             </div>
-          )}
-        </section>
-        <section className="game-preflight game-sheet" aria-labelledby="game-progress-title">
-          <h2 id="game-progress-title">学习进度与本地缓存</h2>
-          {resetStage === "confirm" ? (
-            <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
-              <p>
-                确认清空全部学习进度、答题记录与本机作业画面缓存吗？Blender 路径与窗口配对会保留，此操作不可撤销。
-              </p>
-              <button type="button" className="game-primary" onClick={() => void runReset()}>
-                确认重置
-              </button>
-              <button
-                type="button"
-                className="game-secondary"
-                onClick={() => setResetStage("idle")}
-              >
-                取消
-              </button>
-            </div>
-          ) : (
-            <>
-              <p>
-                重置会清空全部学习进度、答题记录与本机已保存的作业画面缓存，下次从第一课重新开始；Blender 路径与窗口配对会保留。
-              </p>
-              {resetStage === "idle" && (
-                <div className="game-actions">
-                  <button
-                    type="button"
-                    className="game-secondary"
-                    onClick={() => setResetStage("confirm")}
-                  >
-                    重置学习进度
-                  </button>
-                </div>
-              )}
-              {resetStage === "working" && <p role="status">正在重置学习进度与本地缓存……</p>}
-              {resetStage === "done" && (
-                <p role="status" className="game-annotation">
-                  {resetMessage}
-                </p>
-              )}
-            </>
           )}
         </section>
       </div>

@@ -1612,6 +1612,24 @@ body {
   gap: 32px;
   min-height: 0;
 }
+.slide-stage .game-prepare-left {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 20px;
+  min-height: 0;
+}
+.slide-stage .game-progress-card {
+  padding: 20px 28px;
+}
+.slide-stage .game-progress-card h2 {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+.slide-stage .game-progress-card p {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.5;
+}
 .slide-stage .game-install {
   box-sizing: border-box;
   display: grid;
