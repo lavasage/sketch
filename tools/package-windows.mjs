@@ -56,7 +56,9 @@ const isRuntimeScoringSource = (name) =>
   name.endsWith(".mjs") &&
   !name.endsWith(".test.mjs") &&
   !name.startsWith("check-") &&
-  name !== "verify.mjs";
+  name !== "verify.mjs" &&
+  name !== "score-live.mjs" &&
+  name !== "score-structure-snapshots.mjs";
 const packageDir = join(outRoot, `Sketch课堂-${version}`);
 
 /**

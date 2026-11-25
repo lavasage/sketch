@@ -569,9 +569,89 @@ test("P3: perspective-01-face 兼容学生新建方盒，空场景也不抛英�
     cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
     added: [],
   };
+  const expectedGuidance =
+    "画面里找不到练习方盒了，请在 Blender 按 Ctrl+Z 撤销删除，或点『重新开始这个练习』恢复方盒";
   const missing = scoreLevel(level, empty);
   assert.equal(missing.passed, false);
   assert.equal(missing.terms[0].reasons[0].code, "object_missing");
+  assert.equal(missing.terms[0].reasons[0].reason, expectedGuidance);
+  assert.equal(missing.terms[0].reasons[0].detail, expectedGuidance);
+  assert.equal(missing.terms[0].reason, expectedGuidance);
+  assert.equal(missing.terms[0].detail, expectedGuidance);
+  assert.equal(missing.terms[0].advice, expectedGuidance);
+  assert.ok(!missing.terms[0].reason.includes("subject-cube"));
+  assert.ok(!missing.terms[0].detail.includes("subject-cube"));
+
+  const boxLevel = batch3Levels.find((item) => item.id === "perspective-00-box");
+  assert.ok(boxLevel);
+  const missingBox = scoreLevel(boxLevel, empty);
+  assert.equal(missingBox.passed, false);
+  for (const term of missingBox.terms) {
+    assert.equal(term.reasons[0].code, "object_missing");
+    assert.equal(term.reason, expectedGuidance);
+    assert.equal(term.detail, expectedGuidance);
+    assert.equal(term.advice, expectedGuidance);
+    assert.ok(!term.detail.includes("subject-cube"));
+  }
+});
+
+test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过，移到侧面 100% 通过", () => {
+  const level = batch3Levels.find((item) => item.id === "light-04-three-planes");
+  assert.ok(level);
+
+  const makeLightSnap = (lightLocation) => ({
+    objects: {
+      "camera-main": structuredClone(camera),
+      "key-light": {
+        location: lightLocation,
+        rotationQuaternion: [1, 0, 0, 0],
+        scale: [1, 1, 1],
+      },
+    },
+    lights: {
+      "key-light": {
+        type: "AREA",
+        energy: 40,
+        color: [1, 1, 1],
+        size: 0.6,
+        location: lightLocation,
+      },
+    },
+    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
+    added: [
+      {
+        name: "立方体",
+        role: "subject-cube",
+        primitive: "cube",
+        location: [0, 0, 0.07],
+        tableLocation: [0, 0, 0.07],
+        dimensions: [0.24, 0.16, 0.14],
+        rotationDeg: [0, 0, 0],
+      },
+    ],
+  });
+
+  const expectedAdvice = "主光还在初始位置，请先在 Blender 中把主光移到方体侧面，再回来检查";
+
+  // 反例 1：主光停在模板默认初始位 (-0.45, -0.48, 0.735) -> 必判不通过并给出中文提示
+  const untouched = scoreLevel(level, makeLightSnap([-0.45, -0.48, 0.735]));
+  assert.equal(untouched.passed, false);
+  assert.equal(untouched.hardOk, false);
+  const movedTerm = untouched.terms.find((t) => t.id === "moved");
+  assert.ok(movedTerm);
+  assert.equal(movedTerm.hit, 0);
+  assert.equal(movedTerm.advice, expectedAdvice);
+
+  // 反例 2：主光只微动 0.10m (< 0.25m) -> 仍判不通过并提示移到侧面
+  const barelyMoved = scoreLevel(level, makeLightSnap([-0.55, -0.48, 0.735]));
+  assert.equal(barelyMoved.passed, false);
+  assert.equal(barelyMoved.terms.find((t) => t.id === "moved").advice, expectedAdvice);
+
+  // 正例：主光移到侧面 (-1.20, -0.545, 0.80) -> 100% 通过
+  const movedToSide = scoreLevel(level, makeLightSnap([-1.2, -0.545, 0.8]));
+  assert.equal(movedToSide.passed, true);
+  assert.equal(movedToSide.score, 1);
+  assert.equal(movedToSide.stars, 1);
 });
 
 test("P4: structure-01-lamp-frame 底座只改尺寸但 Z=0.4 悬空必判不通过并报位置偏差", () => {

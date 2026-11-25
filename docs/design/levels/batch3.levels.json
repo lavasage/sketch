@@ -195,6 +195,21 @@
       "scoring": {
         "terms": [
           {
+            "id": "moved",
+            "kind": "atLeast",
+            "quantity": "light.displacement",
+            "light": "key-light",
+            "origin": [-0.45, -0.48, 0.735],
+            "min": 0.25,
+            "zero": 0.25,
+            "weight": 0.5,
+            "hard": true,
+            "label": "把主光移到侧面",
+            "advice": {
+              "low": "主光还在初始位置，请先在 Blender 中把主光移到方体侧面，再回来检查"
+            }
+          },
+          {
             "id": "side",
             "kind": "atLeast",
             "quantity": "key.elevation",
@@ -204,15 +219,20 @@
             "min": 10,
             "max": 55,
             "zero": 40,
-            "weight": 1,
-            "label": "主光在侧面"
+            "weight": 0.5,
+            "hard": true,
+            "label": "主光在侧面",
+            "advice": {
+              "low": "主光太低了，稍微抬高一点，让方体顶面和侧面拉开明暗",
+              "high": "主光太高了，往方体侧面放低一点，让亮面、灰面、暗面更清楚"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "光在侧面" }]
       },
-      "note": "亮面、灰面、暗面和投影的点选由网页收。这一关只确认主光高度在侧面范围内。"
+      "note": "亮面、灰面、暗面和投影的点选由网页收。这一关要求主光相对模板初始位 (-0.45, -0.48, 0.735) 至少移开 0.25 米，且仰角在侧面范围内。"
     },
     {
       "id": "light-06-real-source",
