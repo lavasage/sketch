@@ -260,8 +260,14 @@ async function handleViewportSync(
 ): Promise<void> {
   const body = asBody(await readBody(request));
   const mode = body["mode"];
-  if (mode !== "inline" && mode !== "fullscreen" && mode !== "hidden" && mode !== "detached") {
-    fail(400, "invalid_request", "字段 mode 必须是 inline、fullscreen、hidden 或 detached。");
+  if (
+    mode !== "inline" &&
+    mode !== "fullscreen" &&
+    mode !== "hidden" &&
+    mode !== "detached" &&
+    mode !== "docked"
+  ) {
+    fail(400, "invalid_request", "字段 mode 必须是 inline、fullscreen、hidden、docked 或 detached。");
   }
   let rect: ViewportRect | undefined;
   if (body["rect"] !== undefined) {

@@ -15,7 +15,7 @@ import uuid
 
 import bpy
 
-from . import api, composition_carry, detect, frame, goal_ghost, render_queue, roles, window_control
+from . import api, composition_carry, detect, frame, goal_ghost, roles, window_control
 
 POLL_INTERVAL = 1.0
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
@@ -64,14 +64,6 @@ def _add_image(result, command, view=None):
     学生看到什么，回执里就是什么。取不到就只回状态码，绝不拿渲染图冒充。
     """
     frame_path = command.get("framePath")
-    render_path = command.get("renderPath")
-    if isinstance(render_path, str) and render_path:
-        result["renderState"] = "preview"
-        try:
-            if render_queue.schedule(render_path, view):
-                result["renderState"] = "rendering"
-        except Exception:
-            traceback.print_exc()
     if not isinstance(frame_path, str) or not frame_path:
         return
     try:
@@ -200,8 +192,7 @@ def _raise_host_window():
     窗口操作整体交给 `window_control`：本进程自己的主窗口，还原显示、恢复标题栏、
     置顶抢前台，并把实测结果留给心跳上报。
     """
-    restore_frame = _current.window_mode in (None, "detached") if _current else True
-    return _reveal_window(focus=True, restore_frame=restore_frame)
+    return _reveal_window(focus=True, restore_frame=True)
 
 
 def _reveal_window(focus, restore_frame):
@@ -212,7 +203,7 @@ def _reveal_window(focus, restore_frame):
         traceback.print_exc()
         return None
     if _current is not None:
-        _current.window_report = report
+        _current._set_window_report(report)
         _current.window_hwnd = int(report.get("hwnd") or 0)
         _current.window_probed_at = time.time()
     return report
@@ -328,11 +319,13 @@ class Runner(object):
         self.detector = detect.Controller()
         self._pending_events = []
         self._events_lock = threading.Lock()
+        self._state_lock = threading.Lock()
+        self._pumping = False
         self._last_flush = 0.0
         self._thread = None
         self._stop = threading.Event()
         self._generation = 0
-        # 视窗：网页要的显示方式（inline／fullscreen／detached／hidden）与实测窗口状态。
+        # 视窗：统一收口为独立窗口唤起与实测窗口状态上报。
         self.window_mode = None
         self.window_acted_mode = None
         self.window_report = None
@@ -344,13 +337,35 @@ class Runner(object):
     # ------------------------------------------------------------- 生命周期
 
     def configure(self, base_url, token, instance_id):
-        changed = (base_url, token, instance_id) != (self.base_url, self.token, self.instance_id)
-        self.base_url = base_url
-        self.token = token
-        self.instance_id = instance_id
-        if changed:
-            self._generation += 1
-        return changed
+        with self._state_lock:
+            changed = (base_url, token, instance_id) != (self.base_url, self.token, self.instance_id)
+            self.base_url = base_url
+            self.token = token
+            self.instance_id = instance_id
+            if changed:
+                self._generation += 1
+            return changed
+
+    def _set_document(self, document):
+        snapshot = dict(document) if isinstance(document, dict) else {"path": None, "template": None}
+        with self._state_lock:
+            self.document = snapshot
+
+    def _set_window_report(self, report):
+        snapshot = dict(report) if isinstance(report, dict) else None
+        with self._state_lock:
+            self.window_report = snapshot
+
+    def _poll_snapshot(self):
+        with self._state_lock:
+            return (
+                self._generation,
+                self.base_url,
+                self.token,
+                self.instance_id,
+                dict(self.document),
+                dict(self.window_report) if isinstance(self.window_report, dict) else None,
+            )
 
     def start(self):
         if self._thread and self._thread.is_alive():
@@ -372,42 +387,48 @@ class Runner(object):
     # ------------------------------------------------------------- 线程侧
 
     def _loop(self):
+        """纯网络轮询线程：严禁触碰 bpy 或任何 Blender UI 对象。"""
         while not self._stop.is_set():
-            generation = self._generation
-            self._drain_outbox()
-            if self.token and self.instance_id:
-                try:
-                    response = api.poll(
-                        self.base_url,
-                        self.token,
-                        self.instance_id,
-                        dict(self.document),
-                        self.window_report,
-                    )
-                    if generation == self._generation:
-                        self.queue.put(("poll", response))
-                except api.ApiError as exc:
-                    if generation == self._generation:
-                        self.queue.put(("error", exc))
+            try:
+                generation, base_url, token, instance_id, document, window_report = self._poll_snapshot()
+                self._drain_outbox(base_url, token, instance_id)
+                if token and instance_id and base_url:
+                    try:
+                        response = api.poll(
+                            base_url,
+                            token,
+                            instance_id,
+                            document,
+                            window_report,
+                        )
+                        if generation == self._generation:
+                            self.queue.put(("poll", response))
+                    except api.ApiError as exc:
+                        if generation == self._generation:
+                            self.queue.put(("error", exc))
+            except Exception:
+                traceback.print_exc()
             self._stop.wait(POLL_INTERVAL)
 
-    def _drain_outbox(self):
+    def _drain_outbox(self, base_url, token, instance_id):
         while True:
             try:
                 kind, payload = self.outbox.get_nowait()
             except queue.Empty:
                 return
+            if not base_url or not token:
+                continue
             try:
                 if kind == "capabilities":
                     api.send_capability_events(
-                        self.base_url,
-                        self.token,
-                        self.instance_id,
+                        base_url,
+                        token,
+                        instance_id,
                         payload["attemptId"],
                         payload["events"],
                     )
                 else:
-                    api.send_receipt(self.base_url, self.token, payload)
+                    api.send_receipt(base_url, token, payload)
             except api.ApiError as exc:
                 # 只有「连不上」值得重试；被连接器拒收（换练习、已提交）就丢掉，
                 # 否则缓冲会一直卡着同一批旧事件。
@@ -419,64 +440,61 @@ class Runner(object):
 
     def pump(self):
         """主线程调用：刷新文档、采样能力、执行指令、把回执与能力事件排出去。"""
-        self.document = roles.document()
-        self._sample()
-        self._flush_capabilities()
-        executed = 0
-        while True:
-            try:
-                kind, payload = self.queue.get_nowait()
-            except queue.Empty:
-                break
-            if kind == "error":
-                self.online = False
-                self.last_error = str(payload)
-                continue
-            self.online = True
-            self.last_error = ""
-            self.last_poll_at = time.time()
-            self.superseded = bool(payload.get("superseded"))
-            hint = payload.get("windowHint")
-            if isinstance(hint, dict):
-                self._apply_window_hint(hint)
-            if payload.get("command"):
-                executed += 1
-                self._handle_command(payload["command"])
-        self._probe_window()
-        return executed
+        if self._pumping:
+            return 0
+        self._pumping = True
+        try:
+            self._set_document(roles.document())
+            self._sample()
+            self._flush_capabilities()
+            executed = 0
+            while True:
+                try:
+                    kind, payload = self.queue.get_nowait()
+                except queue.Empty:
+                    break
+                if kind == "error":
+                    self.online = False
+                    self.last_error = str(payload)
+                    continue
+                self.online = True
+                self.last_error = ""
+                self.last_poll_at = time.time()
+                self.superseded = bool(payload.get("superseded"))
+                hint = payload.get("windowHint")
+                if isinstance(hint, dict):
+                    self._apply_window_hint(hint)
+                if payload.get("command"):
+                    executed += 1
+                    self._handle_command(payload["command"])
+            self._probe_window()
+            return executed
+        finally:
+            self._pumping = False
 
     # ------------------------------------------------------------- 视窗唤起
 
     def _apply_window_hint(self, hint):
-        """网页点了「独立窗口」／「嵌回网页」：按新请求把窗口摆到该有的样子。
-
-        网页内嵌时每 450ms 会重发同一种模式，所以不能「见到请求就抢一次窗口」：
-        只在换了显示方式、或窗口现在确实不可用（被藏、被最小化、跑出屏幕）时才动手。
-        """
+        """网页请求唤起独立窗口：任何旧内嵌/隐藏模式一律降级为独立窗口，绝不改无边框或隐藏。"""
         try:
             revision = int(hint.get("revision") or 0)
         except (TypeError, ValueError):
             revision = 0
-        mode = hint.get("mode")
-        if mode not in ("inline", "fullscreen", "detached", "hidden"):
+        raw_mode = hint.get("mode")
+        if raw_mode not in ("inline", "fullscreen", "detached", "hidden", "docked"):
             return
+        mode = "detached"
         self.window_mode = mode
         if revision <= self.window_hint_revision:
             return
         self.window_hint_revision = revision
-        if mode == "hidden":
-            # 停泊由宿主做（隐藏窗口）；这里只把状态缓存清掉，下一条心跳重新测。
-            self.window_probed_at = 0.0
-            return
-        focus = bool(hint.get("focus")) and mode == "detached"
+        focus = bool(hint.get("focus", True))
         if not focus and mode == self.window_acted_mode and not self._window_unusable():
             return
         self.window_acted_mode = mode
-        # 独立窗口要抢前台并把标题栏还给学生；嵌回/全屏只还原显示，焦点留给宿主贴合。
-        restore_frame = mode == "detached"
-        report = _reveal_window(focus=focus, restore_frame=restore_frame)
+        report = _reveal_window(focus=focus, restore_frame=True)
         if report is not None:
-            self.window_report = {**report, "revision": revision}
+            self._set_window_report({**report, "revision": revision})
 
     def _window_unusable(self):
         """实测结果说明窗口现在看不见／动不了：这时同一种模式也要再摆一次。"""
@@ -511,7 +529,7 @@ class Runner(object):
             report["revision"] = previous["revision"]
         if not report.get("foreground") and previous.get("failure") == "focus_denied":
             report["failure"] = report.get("failure") or "focus_denied"
-        self.window_report = report
+        self._set_window_report(report)
         self.window_probed_at = now
 
     def _handle_command(self, command):
@@ -543,7 +561,7 @@ class Runner(object):
         if outcome.ok and command.get("attemptId") and command.get("exercisePath"):
             self.bind_attempt(command["attemptId"], command["exercisePath"])
         # 打开文件后计时器仍要活着，这里顺手把文档刷成新状态。
-        self.document = roles.document()
+        self._set_document(roles.document())
 
     # ------------------------------------------------------------- 能力账本
 
