@@ -1,5 +1,4 @@
 ﻿import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LiveShadowLevel } from "../blender-classroom";
 import { getCheckAnchor } from "./check-anchor";
 import { recordAnswerEvidence } from "./knowledge";
 import { KnowledgeSummary } from "./knowledge-summary";
@@ -19,10 +18,9 @@ import {
   units,
   type Unit,
 } from "./course-data";
-import { createLiveBackend } from "../exercises/backend";
-import { ExercisePage } from "../exercises/exercise-page";
 import { plannedDoLessons } from "./unit-sequence";
-import { findPlan } from "../exercises/plan";
+import { unifiedDoSteps } from "./unified-do-steps";
+import { UnifiedDoWorkspace } from "./unified-do-workspace";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
 import { markShadowResultRevealed, shadowCompareLine } from "./shadow-prediction";
 import { labelForIntent, readUnitIntent } from "./practice-score";
@@ -33,7 +31,6 @@ import { loadProgress, skillStatus, type FrameView, type Progress } from "./prog
 import { Observation } from "./observation";
 import { lookPages, predictOf, readPages, recallOf, stepPages, type StepId } from "./unit-sequence";
 import { clearReconnect, resumeHash, writeResume, type ResumeStep } from "./resume-page";
-import { StudioLevel } from "./studio-level";
 import { UnitProgressBar } from "./unit-progress-bar";
 import { LocalImage } from "./local-image";
 import { StillLife } from "./still-life";
@@ -1046,15 +1043,18 @@ export function UnitPage({
   const [step, setStep] = useState<StepId>(initialStep);
   const [page, setPage] = useState(initialPage);
   const [progress, setProgress] = useState<Progress | undefined>();
-  const [liveBackend] = useState(createLiveBackend);
+  const unifiedSteps = unit ? unifiedDoSteps(unit.id) : [];
+  const unifiedDone = unifiedSteps.length > 0;
   // 走进画室的画面来自三次「拍一张」，其余单元来自各关卡槽位自己的「检查」回图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
   const defaultLessonId = unit
-    ? (unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0])
+    ? (unifiedSteps[0]?.lessonId ?? unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0])
     : undefined;
   const [activeLessonId, setActiveLessonId] = useState<string | undefined>(defaultLessonId);
+  // REQ-012：七个开放单元的「做」已收敛为一张统一分步页，步骤内自行同步当前关卡；
+  // 只有尚未接入统一工作区的单元（赏析与创作）才沿用逐页计划练习。
   const currentPlannedLessonId =
-    unit && step === "do" ? plannedDoLessons(unit)[page] : undefined;
+    unit && step === "do" && !unifiedDone ? plannedDoLessons(unit)[page] : undefined;
 
   // 切换单元或切到通用练习页里的不同关卡时，同步本单元当前关卡 ID，绝不沿用上一单元的槽位。
   useEffect(() => {
@@ -1164,11 +1164,6 @@ export function UnitPage({
   }, [previous, next, page, count, unit]);
 
   const hasLevels = Boolean(unit.steps?.do?.length);
-  const liveLevel = unit.id === "light";
-  const studioLevel = unit.id === "studio" || unit.id === "composition" || unit.id === "structure";
-  // 还没有正式练习组件的单元：每个计划练习占「做」的一页，用通用练习页；未接入的检查会如实提示。
-  const plannedId = step === "do" ? plannedDoLessons(unit)[page] : undefined;
-  const plannedPlan = plannedId ? findPlan(plannedId) : undefined;
 
   return (
     <main className="blender-course unit-page unit-slides">
@@ -1194,12 +1189,12 @@ export function UnitPage({
           {step === "look" && <LookStep unit={unit} page={page} />}
           {step === "do" && (
             <section className="slide-do" aria-label="Blender 实练">
-              {liveLevel && page === 0 ? (
-                <LiveShadowLevel sound={false} onSaved={() => undefined} />
-              ) : studioLevel && (page === 0 || !plannedPlan) ? (
-                <StudioLevel unit={unit} onLessonChange={setActiveLessonId} />
-              ) : plannedPlan ? (
-                <ExercisePage key={plannedPlan.lessonId} plan={plannedPlan} backend={liveBackend} />
+              {unifiedDone ? (
+                <UnifiedDoWorkspace
+                  key={unit.id}
+                  unit={unit}
+                  onLessonChange={setActiveLessonId}
+                />
               ) : (
                 <Slide label="Blender 实练" images={[]}>
                   <p className="slide-lead">

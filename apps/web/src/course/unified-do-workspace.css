@@ -1,0 +1,586 @@
+/*
+ * REQ-012 统一分步实练工作区。
+ * 固定 1920×1080 画布内的「左 420 要求与步骤 / 右 作答与详解」两栏；
+ * 左栏步骤卡必须在一次呈现内装下全部步骤，右栏只在作答框里换内容。
+ */
+
+.udo-root {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  gap: 18px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--pencil-8b);
+  font-family: var(--font-body);
+}
+
+/* ---------- 左栏：要求 + 每步参考小图 + 进度评价 ---------- */
+
+.udo-left {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px 16px;
+  overflow: hidden;
+  border: 1.5px solid var(--pencil-2h);
+  background: #fbf8f2;
+}
+
+.udo-task-head {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--pencil-2h);
+}
+
+.udo-eyebrow {
+  margin: 0 0 3px;
+  color: var(--vermilion);
+  font: 700 12px / 16px var(--font-body);
+  letter-spacing: 0.04em;
+}
+
+.udo-title {
+  margin: 0 0 3px;
+  color: var(--pencil-8b);
+  font: 700 21px / 26px var(--font-display);
+}
+
+.udo-goal {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 12px / 17px var(--font-body);
+}
+
+.udo-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.udo-step-card {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 94px;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--pencil-2h);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.udo-step-card:hover {
+  border-color: var(--pencil-hb);
+}
+
+.udo-step-card.is-active {
+  border: 1.5px solid var(--blue-pencil);
+  background: #fffdf9;
+  box-shadow: inset 3px 0 0 var(--blue-pencil);
+}
+
+.udo-step-card.is-done {
+  border-color: #a8c7b5;
+  background: #f4faf6;
+}
+
+.udo-step-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.udo-step-num {
+  display: inline-flex;
+  flex: 0 0 19px;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 2px;
+  background: var(--paper-shade);
+  color: var(--pencil-8b);
+  font: 700 11px / 1 var(--font-body);
+}
+
+.udo-step-card.is-active .udo-step-num {
+  background: var(--blue-pencil);
+  color: #fff;
+}
+
+.udo-step-card.is-done .udo-step-num {
+  background: #2e6b4a;
+  color: #fff;
+}
+
+.udo-step-name {
+  color: var(--pencil-8b);
+  font: 700 13px / 17px var(--font-body);
+}
+
+.udo-step-brief {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 12px / 16px var(--font-body);
+}
+
+.udo-step-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 94px;
+  height: 54px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--pencil-hb);
+  background: var(--paper-shade);
+  cursor: zoom-in;
+}
+
+.udo-step-thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.udo-step-tag {
+  position: absolute;
+  left: 3px;
+  bottom: 2px;
+  max-width: 86px;
+  padding: 1px 4px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgba(35, 32, 29, 0.72);
+  color: var(--paper);
+  font: 600 9px / 12px var(--font-body);
+  white-space: nowrap;
+  text-overflow: clip;
+}
+
+.udo-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pencil-2h);
+}
+
+.udo-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--pencil-2b);
+  font: 400 12px / 17px var(--font-body);
+}
+
+.udo-progress-row strong {
+  color: var(--pencil-8b);
+  font-weight: 700;
+}
+
+.udo-progress-track {
+  height: 6px;
+  overflow: hidden;
+  background: var(--paper-shade);
+}
+
+.udo-progress-fill {
+  height: 100%;
+  background: var(--vermilion);
+  transition: width 180ms ease;
+}
+
+.udo-eval {
+  padding: 7px 9px;
+  border-left: 3px solid var(--blue-pencil);
+  background: var(--paper-shade);
+}
+
+.udo-eval.is-ok {
+  border-left-color: #2e6b4a;
+  background: #e2f0e8;
+}
+
+.udo-eval-title {
+  margin: 0 0 2px;
+  color: var(--pencil-8b);
+  font: 700 12px / 16px var(--font-body);
+}
+
+.udo-eval-desc {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 12px / 16px var(--font-body);
+}
+
+/* ---------- 右栏：操作详解 + 作答框 + 操作条 ---------- */
+
+.udo-right {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.udo-guide {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--pencil-2h);
+  background: #fbf8f2;
+}
+
+.udo-guide-eyebrow {
+  margin: 0 0 4px;
+  color: var(--blue-pencil);
+  font: 700 11px / 15px var(--font-body);
+  letter-spacing: 0.05em;
+}
+
+.udo-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--pencil-8b);
+  font: 400 12.5px / 18px var(--font-body);
+}
+
+.udo-guide-action b {
+  margin-right: 3px;
+  color: var(--blue-pencil);
+  font-weight: 700;
+}
+
+.udo-guide kbd {
+  display: inline-block;
+  margin: 0 3px;
+  padding: 0 6px;
+  border: 1px solid var(--pencil-hb);
+  border-radius: 2px;
+  background: var(--paper-shade);
+  color: var(--pencil-8b);
+  font: 700 12px / 17px ui-monospace, Consolas, monospace;
+  vertical-align: baseline;
+}
+
+.udo-secondary {
+  padding: 7px 12px;
+  border: 1.5px solid var(--pencil-8b);
+  background: var(--paper);
+  color: var(--pencil-8b);
+  font: 600 13px / 18px var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.udo-secondary:hover {
+  background: var(--paper-shade);
+}
+
+.udo-secondary:disabled,
+.udo-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.udo-answer {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  border: 1.5px solid var(--pencil-2h);
+  background: #fbf8f2;
+}
+
+.udo-answer-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--pencil-2b);
+  font: 400 12px / 16px var(--font-body);
+}
+
+.udo-answer-head strong {
+  color: var(--pencil-8b);
+  font: 700 12.5px / 17px var(--font-body);
+}
+
+.udo-answer-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: hidden;
+  border: 1.5px dashed var(--pencil-hb);
+  background: var(--paper-shade);
+}
+
+.udo-answer-slot.is-filled {
+  border-style: solid;
+  border-color: var(--pencil-hb);
+  background: #23201d;
+}
+
+.udo-answer-image {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.udo-answer-image img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.udo-answer-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--pencil-hb);
+  background: rgba(244, 239, 230, 0.94);
+  color: var(--pencil-8b);
+  font: 600 11px / 14px var(--font-body);
+}
+
+.udo-answer-badge {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  padding: 2px 6px;
+  background: var(--vermilion);
+  color: #fff;
+  font: 700 10px / 13px var(--font-body);
+}
+
+.udo-placeholder {
+  max-width: 520px;
+  padding: 16px;
+  text-align: center;
+}
+
+.udo-placeholder h3 {
+  margin: 0 0 5px;
+  color: var(--pencil-8b);
+  font: 700 17px / 23px var(--font-display);
+}
+
+.udo-placeholder p {
+  margin: 0;
+  color: var(--pencil-2b);
+  font: 400 13px / 19px var(--font-body);
+}
+
+.udo-placeholder-note {
+  margin-top: 6px !important;
+  color: var(--blue-pencil) !important;
+}
+
+.udo-mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border: 1px solid rgba(244, 239, 230, 0.9);
+  background: var(--blue-pencil);
+  color: #fff;
+  font: 700 11px / 14px var(--font-body);
+  pointer-events: none;
+}
+
+.udo-mark[data-kind="rect"] {
+  transform: none;
+  border: 1.5px solid var(--vermilion);
+  background: rgba(200, 64, 43, 0.18);
+  color: var(--vermilion);
+}
+
+.udo-marks-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--pencil-2b);
+  font: 400 12px / 16px var(--font-body);
+}
+
+.udo-marks-hint {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.udo-marks {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.udo-mark-chip {
+  padding: 1px 6px;
+  border: 1px solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-2b);
+  font: 600 11px / 15px var(--font-body);
+}
+
+.udo-mark-chip[data-placed] {
+  border-color: #2e6b4a;
+  background: #e2f0e8;
+  color: #2e6b4a;
+}
+
+.udo-link {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--blue-pencil);
+  font: 600 12px / 16px var(--font-body);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.udo-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.udo-actions {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--pencil-2h);
+  background: #fbf8f2;
+}
+
+.udo-status {
+  min-width: 0;
+  color: var(--pencil-2b);
+  font: 400 12.5px / 18px var(--font-body);
+}
+
+.udo-status[data-error] {
+  color: var(--vermilion);
+}
+
+.udo-action-buttons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.udo-primary {
+  padding: 8px 20px;
+  border: 1.5px solid var(--pencil-8b);
+  background: var(--pencil-8b);
+  color: var(--paper);
+  font: 700 14px / 19px var(--font-body);
+  cursor: pointer;
+}
+
+.udo-primary:hover {
+  background: #3a352f;
+}
+
+/* ---------- 灯箱 ---------- */
+
+.udo-lightbox {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 21, 18, 0.72);
+}
+
+.udo-lightbox-card {
+  width: min(760px, 90vw);
+  max-height: 88vh;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid var(--pencil-hb);
+  background: var(--paper);
+}
+
+.udo-lightbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  color: var(--pencil-8b);
+  font: 700 15px / 20px var(--font-body);
+}
+
+.udo-lightbox-diagram {
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--pencil-2h);
+}
+
+.udo-lightbox-diagram svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.udo-lightbox-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  background: #23201d;
+}
+
+.udo-lightbox-image img {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+
+.udo-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  padding: 0 80px;
+  color: var(--pencil-2b);
+}
+
+.udo-empty h1 {
+  margin: 0 0 8px;
+  color: var(--pencil-8b);
+  font: 700 24px / 32px var(--font-display);
+}

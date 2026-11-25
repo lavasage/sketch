@@ -1,0 +1,193 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { findUnit } from "./course-data";
+import { doPages, pagesForUnit } from "./unit-sequence";
+import { openDoUnits, unifiedDoSteps } from "./unified-do-steps";
+import { plansForUnit } from "../exercises/plan";
+import { resetProgress, type ResetableStorage } from "../classroom/reset-progress";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const read = (...parts: string[]) => readFileSync(join(here, ...parts), "utf8");
+
+const workspaceTsx = read("unified-do-workspace.tsx");
+const workspaceCss = read("unified-do-workspace.css");
+const unitPageTsx = read("unit-page.tsx");
+const prepareToolsTsx = read("..", "classroom", "prepare-tools.tsx");
+
+const CHINESE = /[\u4e00-\u9fa5]/u;
+const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
+
+describe("REQ-012 每个单元只有一页「做」", () => {
+  it("七个开放单元都收敛为单页统一工作区，计划练习仍保留在课程清单里", () => {
+    for (const unitId of openDoUnits) {
+      const unit = findUnit(unitId);
+      expect(unit, unitId).toBeTruthy();
+      expect(doPages(unit!)).toEqual([{ step: "do" }]);
+      expect(pagesForUnit(unit!).filter((page) => page.step === "do")).toHaveLength(1);
+      expect(unifiedDoSteps(unitId).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("步骤从现有练习规划派生：lessonId 与 stepId 都对得上配置", () => {
+    for (const unitId of openDoUnits) {
+      const plans = plansForUnit(unitId).filter((plan) => plan.status === "live");
+      const liveLessonIds = new Set(plans.map((plan) => plan.lessonId));
+      for (const step of unifiedDoSteps(unitId)) {
+        expect(liveLessonIds.has(step.lessonId), `${unitId} ${step.lessonId}`).toBe(true);
+        const plan = plans.find((item) => item.lessonId === step.lessonId)!;
+        if (plan.steps?.length) {
+          expect(plan.steps.some((entry) => entry.id === step.stepId), `${step.lessonId}:${step.stepId}`).toBe(
+            true,
+          );
+        } else {
+          expect(step.stepId).toBe(step.lessonId);
+        }
+      }
+    }
+  });
+});
+
+describe("REQ-012 每一步都讲得清、看得见", () => {
+  it("每个步骤都有中文标题、简短说明、零基础操作详解、快捷键胶囊与参考小图", () => {
+    for (const unitId of openDoUnits) {
+      for (const step of unifiedDoSteps(unitId)) {
+        const label = `${unitId}/${step.lessonId}/${step.stepId}`;
+        expect(step.title, label).toMatch(CHINESE);
+        expect(step.brief.length, label).toBeGreaterThan(4);
+        expect(step.brief.length, label).toBeLessThanOrEqual(60);
+        expect(step.walkthrough.length, label).toBeGreaterThanOrEqual(2);
+        const keys = step.walkthrough.flatMap((action) => action.kbd ?? []);
+        expect(keys.length, label).toBeGreaterThan(0);
+        expect(step.thumbTag, label).toMatch(CHINESE);
+        expect(step.diagram, label).toBeTruthy();
+      }
+    }
+  });
+
+  it("步骤文案不出现内部键名、开发口吻或工程图号", () => {
+    for (const unitId of openDoUnits) {
+      for (const step of unifiedDoSteps(unitId)) {
+        const text = [
+          step.title,
+          step.brief,
+          step.thumbTag,
+          ...step.walkthrough.flatMap((action) => [
+            action.before,
+            action.after ?? "",
+            ...(action.kbd ?? []),
+          ]),
+        ].join(" ");
+        expect(text, `${unitId}/${step.stepId}`).not.toMatch(JARGON);
+      }
+    }
+  });
+
+  it("只有光影「三大面」的第二步需要图上标注", () => {
+    const annotate = openDoUnits.flatMap((unitId) =>
+      unifiedDoSteps(unitId)
+        .filter((step) => step.annotate)
+        .map((step) => `${step.lessonId}:${step.stepId}`),
+    );
+    expect(annotate).toEqual(["light-04-three-planes:mark-planes"]);
+  });
+});
+
+describe("REQ-012 工作区与页面接线", () => {
+  it("每个步骤卡右侧都渲染参考小图，点开有灯箱放大", () => {
+    expect(workspaceTsx).toContain("<StepDiagram kind={step.diagram} />");
+    expect(workspaceTsx).toContain("udo-step-thumb");
+    expect(workspaceTsx).toContain("udo-lightbox");
+    expect(workspaceTsx).toContain("第 ${index + 1} 步 · ${step.title}");
+  });
+
+  it("右栏有当前步操作详解、实机作答框与检查按钮，且不露出工程口吻", () => {
+    expect(workspaceTsx).toContain("当前操作详解");
+    expect(workspaceTsx).toContain("打开或切到 Blender 独立窗口");
+    expect(workspaceTsx).toContain("预设作答框");
+    expect(workspaceTsx).toContain("检查这一步");
+    expect(workspaceTsx).toContain("<kbd key={key}>{key}</kbd>");
+    expect(workspaceTsx).not.toMatch(/IMG-|独立图号|subject-cube/);
+  });
+
+  it("七个开放单元的「做」页都渲染统一工作区并同步当前关卡", () => {
+    expect(unitPageTsx).toContain("<UnifiedDoWorkspace");
+    expect(unitPageTsx).toContain("onLessonChange={setActiveLessonId}");
+    expect(unitPageTsx).toContain("unifiedDoSteps(unit.id)");
+  });
+
+  it("固定画布内左栏 420px，步骤卡不使用纵向滚动", () => {
+    expect(workspaceCss).toContain("grid-template-columns: 420px minmax(0, 1fr)");
+    expect(workspaceCss).not.toContain("overflow-y: auto");
+    expect(workspaceCss).not.toContain("overflow-y: scroll");
+    const left = workspaceCss.slice(
+      workspaceCss.indexOf(".udo-left {"),
+      workspaceCss.indexOf("}", workspaceCss.indexOf(".udo-left {")),
+    );
+    expect(left).toContain("overflow: hidden");
+  });
+});
+
+describe("REQ-012 重置学习进度", () => {
+  function fakeStorage(entries: Record<string, string>): ResetableStorage & { all: () => string[] } {
+    const data = new Map(Object.entries(entries));
+    return {
+      get length() {
+        return data.size;
+      },
+      key(index: number) {
+        return [...data.keys()][index] ?? null;
+      },
+      getItem(key: string) {
+        return data.get(key) ?? null;
+      },
+      removeItem(key: string) {
+        data.delete(key);
+      },
+      all: () => [...data.keys()],
+    };
+  }
+
+  it("调用 /progress/reset，并清空 Sketch 课程键而保留连接器配置", async () => {
+    const calls: Array<{ path: string; body?: Record<string, unknown> }> = [];
+    const storage = fakeStorage({
+      "sketch.look.studio": "1",
+      "sketch.steps.structure-01-lamp-frame": "{}",
+      "sketch.do.done.light": "[]",
+      "sketch.connector.origin": "http://127.0.0.1:47821",
+      "other.key": "keep",
+    });
+
+    const outcome = await resetProgress(async (path, body) => {
+      calls.push(body === undefined ? { path } : { path, body });
+      return {};
+    }, storage);
+
+    expect(calls).toEqual([{ path: "/progress/reset", body: {} }]);
+    expect(storage.all()).toEqual(["sketch.connector.origin", "other.key"]);
+    expect(storage.getItem("sketch.look.studio")).toBeNull();
+    expect(storage.getItem("sketch.connector.origin")).toBe("http://127.0.0.1:47821");
+    expect(outcome.connectorOk).toBe(true);
+    expect(outcome.cleared).toBe(3);
+    expect(outcome.message).toContain("学习进度已重置");
+  });
+
+  it("连接器暂时没响应也会清掉本机课程缓存，并给出可照做的中文提示", async () => {
+    const storage = fakeStorage({ "sketch.predict.studio": "0" });
+    const outcome = await resetProgress(async () => {
+      throw new Error("connector down");
+    }, storage);
+    expect(storage.getItem("sketch.predict.studio")).toBeNull();
+    expect(outcome.connectorOk).toBe(false);
+    expect(outcome.message).toContain("本机课堂记录已清空");
+  });
+
+  it("准备工具页提供页内两步确认，不使用 window.confirm", () => {
+    expect(prepareToolsTsx).toContain("学习进度与本地缓存");
+    expect(prepareToolsTsx).toContain("重置学习进度");
+    expect(prepareToolsTsx).toContain("确认清空本机课堂进度吗");
+    expect(prepareToolsTsx).toContain("resetProgress");
+    expect(prepareToolsTsx).not.toContain("window.confirm");
+  });
+});

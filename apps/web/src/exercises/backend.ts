@@ -352,7 +352,9 @@ export function createLiveBackend(): ExerciseBackend {
         ...(stepId ? { stepId } : {}),
       });
       lessons.set(commandId, request.lessonId);
-      const archiveStepId = request.side === "before" ? "before" : stepId;
+      // REQ-012：归档保留页面请求的 stepId，即使关卡配置还没把该步登记进 steps；
+      // 这样同一关卡的先后步骤各自留一张实机画面，不会互相顶替。
+      const archiveStepId = request.side === "before" ? "before" : request.stepId;
       const plan = findPlan(request.lessonId);
       const marksRequired = plan?.kind === "annotate" && (plan.marks?.length ?? 0) > 0;
       const marksBlocked = marksRequired && request.marksReady !== true;
