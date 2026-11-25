@@ -158,7 +158,7 @@ export function structureLevels(): Array<
             hint: "物体模式按 Shift+A 选网格中的立方体 · 按 N 打开视口右侧栏 · 改「尺寸」（非缩放）X 0.14 / Y 0.14 / Z 0.03 · 改「位置」X 0 / Y -0.12 / Z 0.015",
             setupRoles: ["lamp-base"],
             setupFields: ["location", "dimensions"],
-            terms: ["base-dimensions"],
+            terms: ["base-dimensions", "base-location"],
           },
           {
             id: "structure-01-lamp-frame-2",

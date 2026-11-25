@@ -35,6 +35,7 @@ describe("结构三关步骤卡", () => {
       "axis",
       "proportion",
       "base-dimensions",
+      "base-location",
       "rod-dimensions",
       "parented",
     ]);
@@ -43,7 +44,7 @@ describe("结构三关步骤卡", () => {
   it("台灯收口为 3 步不重复：第 1 步严查底座尺寸与位置，第 2 步合并灯杆尺寸比例接实同轴，第 3 步查父子级", () => {
     const lamp = levels[0];
     expect(lamp?.steps).toHaveLength(3);
-    expect(lamp?.steps?.[0]?.terms).toEqual(["base-dimensions"]);
+    expect(lamp?.steps?.[0]?.terms).toEqual(["base-dimensions", "base-location"]);
     expect(lamp?.steps?.[0]?.setupFields).toEqual(["location", "dimensions"]);
     expect(lamp?.steps?.[1]?.terms).toEqual(["rod-dimensions", "proportion", "contact", "axis"]);
     expect(lamp?.steps?.[2]?.terms).toEqual(["parented"]);
