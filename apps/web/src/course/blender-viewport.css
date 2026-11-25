@@ -1,4 +1,4 @@
-/* 右侧 16:9 实时 Blender 视窗与示范回图舞台：素描纸边 + 发布会同源高对比实机画框 */
+/* 右侧 16:9 独立窗口舞台与示范回图：素描纸边 + 发布会同源高对比实机画框 */
 
 .bv-stage {
   display: flex;
@@ -10,35 +10,16 @@
   overflow: hidden;
 }
 
-.bv-stage-fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 900;
-  background: #141312;
-  padding: 0;
-  gap: 0;
-}
-
 .bv-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 4px 12px;
   background: var(--paper);
   border: 1.5px solid var(--pencil-2h);
   border-radius: var(--radius-cut, 2px);
-}
-
-.bv-stage-fullscreen .bv-bar {
-  height: 48px;
-  padding: 0 18px;
-  background: #1c1a18;
-  border: 0;
-  border-bottom: 1px solid rgba(244, 239, 230, 0.14);
-  border-radius: 0;
-  color: #f4efe6;
 }
 
 .bv-bar-left {
@@ -68,11 +49,6 @@
   white-space: nowrap;
 }
 
-.bv-stage-fullscreen .bv-status,
-.bv-stage-fullscreen .bv-lesson {
-  color: #f4efe6;
-}
-
 .bv-sep {
   width: 1px;
   height: 14px;
@@ -88,49 +64,11 @@
   text-overflow: ellipsis;
 }
 
-.bv-step-hint {
-  font-size: 13px;
-  color: #cfc8bb;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .bv-bar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
-}
-
-.bv-tabs {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--paper-shade);
-  border: 1.5px solid var(--pencil-2h);
-  border-radius: var(--radius-cut, 2px);
-}
-
-.bv-tab {
-  min-height: 32px;
-  border: 1.5px solid transparent;
-  background: transparent;
-  padding: 4px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--pencil-2b);
-  cursor: pointer;
-}
-
-/* P1-2：分段控件激活态改用「纸签盖到前面」，不用 8B 实底。 */
-.bv-tab[aria-selected="true"],
-.blender-course .bv-tab[aria-selected="true"]:hover:not(:disabled) {
-  background: var(--paper);
-  border-color: var(--pencil-8b);
-  color: var(--pencil-8b);
-  font-weight: 600;
-  box-shadow: 2px 2px 0 var(--paper-shade);
 }
 
 .bv-btn {
@@ -146,6 +84,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .bv-btn:hover:not(:disabled) {
@@ -158,133 +97,10 @@
   color: #ffffff;
 }
 
-.bv-btn-light,
-.blender-course .bv-btn-light,
-.blender-course a.bv-btn-light {
-  background: rgba(244, 239, 230, 0.14);
-  border-color: rgba(244, 239, 230, 0.42);
-  color: #f4efe6;
-}
-
-.bv-btn-light:hover:not(:disabled),
-.blender-course .bv-btn-light:hover:not(:disabled),
-.blender-course a.bv-btn-light:hover {
-  background: rgba(244, 239, 230, 0.24);
-  border-color: #f4efe6;
-  color: #ffffff;
-}
-
-.bv-stage-fullscreen .bv-btn:not(.bv-btn-primary) {
-  background: rgba(244, 239, 230, 0.1);
-  border-color: rgba(244, 239, 230, 0.28);
-  color: #f4efe6;
-}
-
-/* 16:9 实机画框：未贴合／独立窗口态默认暖纸底 + 虚线框（P1-3），
-   只有真实内嵌画面贴进槽位（data-docked="true"）时才出现暗底。
-   与「示范与回图」共用同一套盒模型，切页签时 x/y/w/h 一丝不动。 */
-.bv-canvas-frame {
-  position: relative;
-  box-sizing: border-box;
-  flex: 0 1 auto;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 100%;
-  min-height: 0;
-  background: var(--paper-shade);
-  border: 1.5px dashed var(--pencil-2h);
-  border-radius: var(--radius-cut, 2px);
-  box-shadow: none;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.bv-canvas-frame[data-docked="true"] {
-  background: #161514;
-  border: 1.5px solid var(--pencil-8b);
-  box-shadow: 4px 4px 0 var(--paper-shade);
-}
-
-.bv-easel-art {
-  color: var(--pencil-hb);
-  flex: none;
-}
-
-.bv-placeholder {
-  text-align: center;
-  max-width: 520px;
-  padding: 20px 24px;
-  color: var(--pencil-4b);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-
-.bv-placeholder-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 24px;
-  line-height: 1.35;
-  color: var(--pencil-8b);
-}
-
-.bv-placeholder-sub {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.65;
-  color: var(--pencil-2b);
-}
-
-.bv-placeholder-reason {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--vermilion);
-}
-
-.bv-placeholder-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  margin-top: 4px;
-}
-
-/* P1-3：占位里的所有按钮统一 44px 高、16px Medium。 */
-.bv-btn-stage,
-.blender-course .bv-btn-stage,
-.blender-course a.bv-btn-stage {
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 8px 18px;
-  font: 500 16px / 24px var(--font-body);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-
-.bv-stage-fullscreen .bv-canvas-frame {
-  flex: 1 1 auto;
-  aspect-ratio: auto;
-  max-height: none;
-  height: calc(100% - 48px);
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: #161514;
-}
-
 .bv-media-frame {
   box-sizing: border-box;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  max-height: 100%;
   min-height: 0;
   background: var(--paper);
   border: 1.5px solid var(--pencil-2h);
@@ -404,10 +220,14 @@
 }
 
 .practice-guide-column .studio-views {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
   margin: 0;
   padding: 0;
   border-top: 0;
-  gap: 8px;
+  gap: 10px;
   flex: 0 0 auto;
 }
 
@@ -732,6 +552,7 @@
 
 .studio-photo-strip {
   display: grid;
+  flex: 0 0 auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
@@ -745,6 +566,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .studio-photo-card[data-selected="true"] {
@@ -754,7 +576,8 @@
 
 .studio-photo-card img {
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 10;
+  max-height: 180px;
   object-fit: cover;
   display: block;
 }
@@ -763,6 +586,15 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--pencil-8b);
+}
+
+.studio-judge-panel {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: var(--line) dashed var(--pencil-2h);
 }
 
 /* ---------- 右栏「示范／我的画面」面板：都在画布内，不内滚 ---------- */
@@ -1039,69 +871,32 @@
   box-shadow: 2px 2px 0 var(--paper-shade);
 }
 
-/* 视窗诊断：暖纸配色，没贴上时可以展开看句柄与落位误差，帮老师判断是窗还是屏。 */
-.bv-diagnostics {
-  max-width: 460px;
-  width: 100%;
-  text-align: left;
-  color: var(--pencil-4b);
-}
-
-.bv-diagnostics summary {
-  cursor: pointer;
-  color: var(--blue-pencil);
-  font: 500 14px / 24px var(--font-body);
-}
-
-.bv-diagnostics dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 12px;
-  margin: 6px 0 0;
-  padding: 8px 10px;
-  background: var(--paper);
-  border: 1px solid var(--pencil-2h);
-  font: 400 13px / 1.5 var(--font-body);
-}
-
-.bv-diagnostics dt {
-  color: var(--pencil-2b);
-}
-
-.bv-diagnostics dd {
-  margin: 0;
-  color: var(--pencil-8b);
-  font-variant-numeric: tabular-nums;
-}
-
-.bv-diagnostics-note {
-  margin: 6px 0 0;
-  color: var(--pencil-2b);
-  font: 400 13px / 1.5 var(--font-note);
-}
-
-/* 左栏里的紧凑「怎么操作」：只留动作名、快捷键与菜单路径，正文留在工具卡里。 */
-.studio-media-body .tool-hint-list {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  gap: 4px;
-}
-
+/* 左栏里的紧凑「怎么操作」：只留动作名、快捷键与菜单路径，不套大灰卡。 */
 .practice-guide-column .tool-hint-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  margin: 4px 0 0;
+  padding-top: 8px;
+  border-top: var(--line) dashed var(--pencil-2h);
   flex: 0 0 auto;
 }
 
+.slide-stage .practice-guide-column .tool-hint.tool-hint-compact,
 .practice-guide-column .tool-hint.tool-hint-compact {
-  padding: 0;
+  margin: 0;
+  padding: 4px 0 0;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
+.slide-stage .practice-guide-column .tool-hint-list .tool-hint + .tool-hint {
+  border-top: 1px dashed var(--pencil-2h);
+  padding-top: 6px;
+}
+
+.slide-stage .practice-guide-column .tool-hint-compact .tool-hint-title,
 .practice-guide-column .tool-hint-compact .tool-hint-title {
   margin: 0;
   color: var(--pencil-8b);
@@ -1123,22 +918,24 @@
   font: 400 12px / 1.45 var(--font-note);
 }
 
-/* 左栏的紧凑行：序号 + 一句要求 + 一个按钮，三行以内说完一步。 */
+/* 左栏的紧凑行：序号 + 一句要求 + 一个按钮，完整落在左栏内绝不溢出。 */
 .studio-inline-step {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
   flex: 0 0 auto;
   min-width: 0;
 }
 
 .studio-inline-step p {
-  flex: 1 1 150px;
+  flex: 1 1 200px;
   margin: 0;
   min-width: 0;
   color: var(--pencil-4b);
-  font: 400 13px / 1.5 var(--font-body);
+  font: 400 14px / 1.5 var(--font-body);
 }
 
 .studio-inline-step-no {
@@ -1182,25 +979,6 @@
   font-size: 14px;
   line-height: 20px;
   white-space: nowrap;
-}
-
-/* 视窗状态一行：只写回执里的事实，不写「已嵌入」这种断语。 */
-.studio-viewport-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 0;
-  flex: 0 0 auto;
-  color: var(--pencil-2b);
-  font: 400 13px / 1.45 var(--font-body);
-}
-
-.studio-viewport-line[data-docked="true"] span:first-child {
-  color: var(--pencil-8b);
-}
-
-.studio-viewport-hint {
-  color: var(--blue-pencil);
 }
 
 /* 左栏标题与步骤正文按画布收紧：48px 的版面标题不适合 439px 的任务纸。 */
@@ -1263,14 +1041,6 @@
 .practice-guide-column .visual-judge-box {
   gap: 8px;
   padding: 10px 12px;
-}
-
-/* 取窗请求没回音时的提示：贴在舞台下方一行，不挤占槽位。 */
-.bv-action-note {
-  flex: 0 0 auto;
-  margin: 0;
-  color: var(--vermilion);
-  font: 400 14px / 1.5 var(--font-body);
 }
 
 /* ---------- A4：练习页签与步次条各占单行 44px，圆标 28px 但点击区 44×44 ---------- */

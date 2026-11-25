@@ -1,4 +1,4 @@
-import { requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
+import { requestLocal, type HomeworkEntry } from "../blender-classroom-live";
 import doc from "../../../../docs/design/levels/studio-frame.levels.json";
 import modelingDoc from "../../../../docs/design/levels/modeling.levels.json";
 import { scoreFrameLevel, type FrameSnapshot } from "../frame-scoring";
@@ -70,12 +70,6 @@ export type StepReceipt = {
   commandId: string;
   gaps: string[];
   pending: string[];
-};
-
-export type ViewReport = {
-  status?: ViewportStatus | undefined;
-  detached: boolean;
-  docked: boolean;
 };
 
 export type LevelReveal = { work: string; image: string; caption: string };

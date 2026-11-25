@@ -3,12 +3,7 @@ import { localConnectorBase } from "../blender-classroom-live";
 import { blockingDiagnosis } from "../connection-diagnosis";
 import { originalShotOf, shotSourceLabel } from "../homework-image";
 import { findSkill, type Unit } from "./course-data";
-import {
-  BlenderViewportStage,
-  viewportStatusLine,
-  type StageFeedback,
-  type StageTab,
-} from "./blender-viewport";
+import { BlenderViewportStage, type StageFeedback } from "./blender-viewport";
 import { PracticeGuide } from "./practice-guide";
 import { StudioActionSteps } from "./studio-action-steps";
 import {
@@ -20,19 +15,19 @@ import {
   resolveUnitLevels,
   structureSourceLine,
   studioDoc,
-  type ViewReport,
 } from "./studio-level-helpers";
 import { StudioMediaPanel } from "./studio-media-panel";
+import { ToolHintList } from "./tool-tray";
 import { useStudioGrading } from "./use-studio-grading";
 import { useStudioJudge } from "./use-studio-judge";
 import { useStudioSession } from "./use-studio-session";
 
 /**
- * 「走进画室」「构图」单元的实练框架。
+ * 「走进画室」「构图」「结构」单元的实练框架。
  *
  * 连接与关卡契约：
  * - 按 `POST /attempts` 的可选 `lessonId` 开对应副本，`GET /status?lessonId=` 取那一槽的当前练习；
- * - 判分口径按回执里的 `unit`（studio／composition）分，不按 `templateId`（三份副本都是 light）；
+ * - 判分口径按回执里的 `unit`（studio／composition）分，不按 `templateId`；
  * - 一次观察 = 一张「拍一张」回执；按回执 ID 去重，0/3 到 3/3 都来自真实回执，不伪造。
  */
 export function StudioLevel({
@@ -46,12 +41,8 @@ export function StudioLevel({
   const levels = useMemo(() => resolveUnitLevels(unit.id), [unit.id]);
   const [levelIndex, setLevelIndex] = useState(0);
   const level = levels[levelIndex];
-  // 独立窗口主架构：右侧默认停在「示范与回图」，学生自己的画面优先。
-  const [stageTab, setStageTab] = useState<StageTab>("media");
   /** 右栏面板：对照示范 / 我的画面。 */
   const [mediaPanel, setMediaPanel] = useState<"demo" | "mine">("demo");
-  /** 视窗回执：左栏状态句与右栏顶栏读同一份。 */
-  const [viewReport, setViewReport] = useState<ViewReport>({ detached: false, docked: false });
   const quickCheck = useRef<() => void>(() => undefined);
 
   const judge = useStudioJudge();
@@ -63,7 +54,6 @@ export function StudioLevel({
       // 右栏默认停在「我的画面」：这一课的主线是学生的实机画面，没有记录时才退回示范。
       setMediaPanel(hasHomework ? "mine" : "demo");
     },
-    onExerciseOpened: () => setStageTab("live"),
     setIdentifyFeedback: judge.setIdentifyFeedback,
   });
 
@@ -87,7 +77,7 @@ export function StudioLevel({
   const hasToolSkill = (level.skills ?? []).some((id) => findSkill(id) !== undefined);
   // 进来就先报：这一关的主要动作现在能不能做，以及该去哪里修。
   const gate = blockingDiagnosis(session.connection, walkAround ? CAPTURE_VIEW_COMMAND : "read_scene");
-  /** §9 起开练也要求先选定窗口；掉线时不排队、不拉新进程。 */
+  /** §9 起开练也要求先选定窗口；掉线时不排队，点击「打开这一练」自动启动连接。 */
   const openGate = blockingDiagnosis(session.connection, "open_exercise");
   const issue = session.block ?? gate;
   const reward =
@@ -103,12 +93,28 @@ export function StudioLevel({
       ? Math.round(((levelIndex + 1) / levels.length) * 100)
       : 100;
 
-  const viewLine = viewportStatusLine({
-    connected: session.attemptReady && gate === undefined,
-    detached: viewReport.detached,
-    fullscreen: false,
-    status: viewReport.status,
-  });
+  const headerTabs = (
+    <div className="studio-media-tabs" role="tablist" aria-label="右栏内容">
+      <button
+        type="button"
+        role="tab"
+        className="studio-media-tab"
+        aria-selected={mediaPanel === "demo"}
+        onClick={() => setMediaPanel("demo")}
+      >
+        对照示范
+      </button>
+      <button
+        type="button"
+        role="tab"
+        className="studio-media-tab"
+        aria-selected={mediaPanel === "mine"}
+        onClick={() => setMediaPanel("mine")}
+      >
+        我的画面{session.state.homework?.length ? `（${session.state.homework.length}）` : ""}
+      </button>
+    </div>
+  );
 
   const mediaContent = (
     <StudioMediaPanel
@@ -118,11 +124,8 @@ export function StudioLevel({
       attemptId={session.attempt?.attemptId}
       captures={session.state.captures}
       homework={session.state.homework}
-      hasToolSkill={hasToolSkill}
       reward={reward}
       mediaPanel={mediaPanel}
-      onMediaPanelChange={setMediaPanel}
-      onBackToLive={() => setStageTab("live")}
       receipt={grading.receipt}
       pickedPhoto={judge.pickedPhoto}
       onPickPhoto={judge.setPickedPhoto}
@@ -179,18 +182,6 @@ export function StudioLevel({
           <div className="practice-progress-fill" style={{ width: `${stageProgress}%` }} />
         </div>
 
-        {/* 视窗状态只报回执里的事实：贴没贴上、在独立窗口还是视窗里。 */}
-        {session.attemptReady && (
-          <p className="studio-viewport-line" data-docked={viewLine.docked}>
-            <span>视窗：{viewLine.label}</span>
-            {!viewLine.docked && (
-              <span className="studio-viewport-hint">
-                在右侧点「打开或切到 Blender 独立窗口」即可把窗口唤到前面。
-              </span>
-            )}
-          </p>
-        )}
-
         {issue && (
           <div className="course-diagnosis" data-kind={issue.kind} role="status">
             <strong>{issue.title}</strong>
@@ -210,7 +201,6 @@ export function StudioLevel({
           attemptReady={session.attemptReady}
           walkAround={walkAround}
           guided={Boolean(guided)}
-          stageTab={stageTab}
           pending={session.pending}
           gate={gate}
           openGate={openGate}
@@ -218,14 +208,21 @@ export function StudioLevel({
           identifyFeedback={judge.identifyFeedback}
           onIdentify={() => void session.checkStudioIdentify()}
           onCapture={() => void session.capture()}
-          onCheckAndCompare={() => void grading.check().then(() => setStageTab("media"))}
+          onCheckAndCompare={() => void grading.check().then(() => setMediaPanel("mine"))}
           onCheck={() => void grading.check()}
           onOpenExercise={(restart) => void session.openExercise(restart)}
-          onShowMine={() => {
-            setMediaPanel("mine");
-            setStageTab("media");
-          }}
+          onShowMine={() => setMediaPanel("mine")}
         />
+
+        {!guided && hasToolSkill && <ToolHintList skills={level.skills ?? []} compact />}
+
+        {!guided && (level.hints ?? []).length > 0 && (
+          <ul className="studio-media-notes studio-guide-notes">
+            {(level.hints ?? []).map((hint) => (
+              <li key={hint.text}>{hint.text}</li>
+            ))}
+          </ul>
+        )}
 
         {guided && (
           <PracticeGuide
@@ -248,10 +245,7 @@ export function StudioLevel({
             onBindQuickCheck={(fn) => {
               quickCheck.current = fn;
             }}
-            onShowReceipt={() => {
-              setMediaPanel("mine");
-              setStageTab("media");
-            }}
+            onShowReceipt={() => setMediaPanel("mine")}
           />
         )}
 
@@ -283,7 +277,7 @@ export function StudioLevel({
             {session.state.notice}
           </p>
         )}
-        {session.state.error && (
+        {!issue && session.state.error && (
           <p className="unit-feedback" role="alert">
             {session.state.error}
           </p>
@@ -293,26 +287,11 @@ export function StudioLevel({
       <BlenderViewportStage
         lessonTitle={`${unit.title} · ${level.title}`}
         connected={session.attemptReady && gate === undefined}
-        defaultTab="media"
-        openLabel={gate === undefined ? "打开这一练" : "启动并连接 Blender"}
-        activeTab={stageTab}
-        onTabChange={setStageTab}
+        headerTabs={headerTabs}
+        openLabel={gate === undefined ? "打开这一练" : "打开这一练（启动 Blender）"}
         mediaContent={mediaContent}
         onOpenExercise={() => void session.openExercise()}
         openDisabled={session.pending !== undefined}
-        onStatusChange={setViewReport}
-        onQuickCheck={
-          walkAround
-            ? () => void session.capture()
-            : guided
-              ? () => quickCheck.current()
-              : () => void grading.check()
-        }
-        quickCheckLabel={
-          walkAround ? `拍一张 (${session.state.captures.length}/3)` : "检查当前画面"
-        }
-        quickCheckDisabled={session.pending !== undefined || gate !== undefined}
-        stepHint={level.goal}
         feedbackStrip={(() => {
           const latestHw = session.state.homework?.[0];
           const receipt = grading.receipt;

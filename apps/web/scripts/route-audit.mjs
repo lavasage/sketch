@@ -60,7 +60,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A1–A4/A6 的页面内检查，坐标统一换算回 1920×1080 画布坐标。 */
 const auditExpression = `(() => {
-  const out = { clipped: [], scrolled: [], cut: [], outside: [], rows: [], dots: [], stage: null, doc: null, tone: "" };
+  const out = { clipped: [], scrolled: [], cut: [], outside: [], overlap: [], legacy: [], rows: [], dots: [], stage: null, doc: null, tone: "" };
   const stage = document.querySelector(".slide-stage");
   if (!stage) return out;
   const box = stage.getBoundingClientRect();
@@ -72,6 +72,14 @@ const auditExpression = `(() => {
     right: (rect.right - box.left) / scale,
     bottom: (rect.bottom - box.top) / scale,
   });
+
+  // 禁止过期嵌入按钮死灰复燃。
+  for (const btn of stage.querySelectorAll("button")) {
+    const label = (btn.textContent || "").trim();
+    if (label === "实时视窗" || label === "尝试贴进网页") {
+      out.legacy.push(label);
+    }
+  }
 
   // A1：含文字或按钮的滚动/裁切容器都要一次装下。
   for (const el of stage.querySelectorAll("*")) {
@@ -88,7 +96,7 @@ const auditExpression = `(() => {
     else out.scrolled.push(note);
   }
 
-  // A2：可交互元素必须完整落在画布内容区（y 72–1000）内，且不被裁切祖先切掉。
+  // A2：可交互元素必须完整落在画布内容区（y 72–1000）内，且不被裁切祖先上下或左右切掉。
   const interactive = stage.querySelectorAll(
     "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
   );
@@ -110,9 +118,35 @@ const auditExpression = `(() => {
       const style = getComputedStyle(node);
       if (style.overflowY !== "hidden" && style.overflowX !== "hidden") continue;
       const outer = toCanvas(node.getBoundingClientRect());
-      if (pos.bottom > outer.bottom + 1 || pos.top < outer.top - 1) {
+      if (
+        pos.bottom > outer.bottom + 1 ||
+        pos.top < outer.top - 1 ||
+        pos.right > outer.right + 1 ||
+        pos.left < outer.left - 1
+      ) {
         out.outside.push(text + " 被 " + (String(node.className) || node.tagName).slice(0, 24) + " 裁掉");
         break;
+      }
+    }
+  }
+
+  // 防叠盖断言：右栏示范图绝不与选择题按钮、工具卡或提示条重叠。
+  const mediaFrame = stage.querySelector(".bv-media-frame");
+  if (mediaFrame) {
+    const demoImg = mediaFrame.querySelector(".studio-media-figure img");
+    if (demoImg) {
+      const imgRect = demoImg.getBoundingClientRect();
+      if (imgRect.width > 0 && imgRect.height > 0) {
+        const blockers = mediaFrame.querySelectorAll(".visual-chip, .tool-hint, .studio-media-notes");
+        for (const blocker of blockers) {
+          const bRect = blocker.getBoundingClientRect();
+          if (bRect.width <= 0 || bRect.height <= 0) continue;
+          const ox = Math.min(imgRect.right, bRect.right) - Math.max(imgRect.left, bRect.left);
+          const oy = Math.min(imgRect.bottom, bRect.bottom) - Math.max(imgRect.top, bRect.top);
+          if (ox > 2 && oy > 2) {
+            out.overlap.push("示范图与 " + (String(blocker.className) || blocker.tagName).slice(0, 24) + " 重叠");
+          }
+        }
       }
     }
   }
@@ -240,7 +274,7 @@ async function audit(cdp) {
         if (leaked.test(value.tone ?? "")) failures.push(`${where} 露出内部键名`);
         const tone = (value.tone ?? "").match(devTone);
         if (tone) toneHits.push(`${where}「${tone[0]}」`);
-        for (const key of ["clipped", "scrolled", "cut", "outside", "rows", "dots"]) {
+        for (const key of ["clipped", "scrolled", "cut", "outside", "overlap", "legacy", "rows", "dots"]) {
           if ((value[key] ?? []).length) failures.push(`${where} ${key}: ${value[key][0]}`);
         }
         if (errors.length) failures.push(`${where} 报错 ${errors[0]}`);
@@ -256,8 +290,8 @@ async function audit(cdp) {
       mobile: false,
     });
 
-    // A5：切页签 / 翻步骤，左栏与舞台框都得原地不动。
-    const stageSelectors = [".practice-guide-column", ".bv-stage", ".bv-canvas-frame"];
+    // A5：切页签（对照示范 ↔ 我的画面） / 翻步骤，左栏与舞台框都得原地不动。
+    const stageSelectors = [".practice-guide-column", ".bv-stage", ".bv-media-frame"];
     for (const unit of units) {
       const route = `#/unit/${unit}/do`;
       await cdp.send("Page.navigate", { url: `${base}${route}` });
@@ -278,31 +312,29 @@ async function audit(cdp) {
         await sleep(900);
       }
       const before = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-      await evaluate(
-        `[...document.querySelectorAll(".bv-tab")].find((b) => b.textContent.includes("实时视窗"))?.click()`,
+      const switched = await evaluate(
+        `(() => {
+          const tab = [...document.querySelectorAll(".studio-media-tab")].find((b) => b.textContent.includes("我的画面"));
+          if (!tab) return false;
+          tab.click();
+          return true;
+        })()`,
       );
-      await sleep(600);
-      const live = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-      await evaluate(
-        `[...document.querySelectorAll(".bv-tab")].find((b) => b.textContent.includes("示范与回图"))?.click()`,
-      );
-      await sleep(600);
-      const media = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-      const mediaBox = (await evaluate(rectsExpression([".bv-media-frame"]))) ?? {};
-      for (const key of Object.keys(before)) {
-        if (live[key] && before[key] !== live[key]) {
-          failures.push(`${route} A5 切实时视窗位移 ${key} ${before[key]} → ${live[key]}`);
-        }
-        if (media[key] && before[key] !== media[key]) {
-          failures.push(`${route} A5 切回示范位移 ${key} ${before[key]} → ${media[key]}`);
-        }
-      }
-      // 两种舞台框同坐标：切页签时框本身不许变。
-      if (live[".bv-canvas-frame"] && mediaBox[".bv-media-frame"]) {
-        if (live[".bv-canvas-frame"] !== mediaBox[".bv-media-frame"]) {
-          failures.push(
-            `${route} A5 两种舞台框尺寸不一致 ${live[".bv-canvas-frame"]} vs ${mediaBox[".bv-media-frame"]}`,
-          );
+      if (switched) {
+        await sleep(400);
+        const mine = (await evaluate(rectsExpression(stageSelectors))) ?? {};
+        await evaluate(
+          `[...document.querySelectorAll(".studio-media-tab")].find((b) => b.textContent.includes("对照示范"))?.click()`,
+        );
+        await sleep(400);
+        const demo = (await evaluate(rectsExpression(stageSelectors))) ?? {};
+        for (const key of Object.keys(before)) {
+          if (mine[key] && before[key] !== mine[key]) {
+            failures.push(`${route} A5 切我的画面位移 ${key} ${before[key]} → ${mine[key]}`);
+          }
+          if (demo[key] && before[key] !== demo[key]) {
+            failures.push(`${route} A5 切回示范位移 ${key} ${before[key]} → ${demo[key]}`);
+          }
         }
       }
       // 翻步骤：每一步之后左栏与舞台框都不许动。
@@ -314,7 +346,7 @@ async function audit(cdp) {
         await sleep(300);
         const now = (await evaluate(rectsExpression(stageSelectors))) ?? {};
         const stepAudit = (await evaluate(auditExpression)) ?? {};
-        for (const key of ["clipped", "scrolled", "cut", "outside", "rows", "dots"]) {
+        for (const key of ["clipped", "scrolled", "cut", "outside", "overlap", "legacy", "rows", "dots"]) {
           if ((stepAudit[key] ?? []).length) {
             failures.push(`${route} 第 ${index + 1} 步 ${key}: ${stepAudit[key][0]}`);
           }
