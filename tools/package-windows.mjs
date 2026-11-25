@@ -48,7 +48,15 @@ const downloadsDir = downloadsArgument();
 const nodeExe = argument("node") ?? "C:\\Program Files\\nodejs\\node.exe";
 const version = argument("version") ?? "candidate-20261119";
 
-const isTestSource = (name) => name.endsWith(".test.ts") || name.endsWith(".test-helpers.ts");
+const isExcludedConnectorSource = (name) =>
+  name.endsWith(".test.ts") ||
+  name.endsWith(".test-helpers.ts") ||
+  name === "validate-protocol.ts";
+const isRuntimeScoringSource = (name) =>
+  name.endsWith(".mjs") &&
+  !name.endsWith(".test.mjs") &&
+  !name.startsWith("check-") &&
+  name !== "verify.mjs";
 const packageDir = join(outRoot, `Sketch课堂-${version}`);
 
 /**
@@ -297,17 +305,13 @@ async function main() {
   await copyTree(
     join(repoRoot, "services", "local-connector", "src"),
     connectorDstDir,
-    (name) => !isTestSource(name),
+    (name) => !isExcludedConnectorSource(name),
   );
   // 随包打入判分参考脚本，并把包内所有连接器模块中对 score.mjs 的跨仓相对导入改写为包内路径，
   // 确保脱离代码仓独立双击启动时不会报 ERR_MODULE_NOT_FOUND。
   const scoringSrcDir = join(repoRoot, "docs", "design", "levels", "tools");
   const scoringDstDir = join(packageDir, "app", "scoring");
-  await copyTree(
-    scoringSrcDir,
-    scoringDstDir,
-    (name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"),
-  );
+  await copyTree(scoringSrcDir, scoringDstDir, isRuntimeScoringSource);
   const scoringDstFile = join(scoringDstDir, "score.mjs");
   for (const rel of await walk(connectorDstDir)) {
     if (!rel.endsWith(".ts")) continue;
@@ -333,10 +337,6 @@ async function main() {
   );
   await mkdir(join(packageDir, "runtime"), { recursive: true });
   await copyFile(nodeExe, join(packageDir, "runtime", "node.exe"));
-  const viewportHostExe = join(repoRoot, "tools", "viewport-host", "SketchViewportHost.exe");
-  if (existsSync(viewportHostExe)) {
-    await copyFile(viewportHostExe, join(packageDir, "runtime", "SketchViewportHost.exe"));
-  }
 
   if (extensionZip !== null) {
     await mkdir(join(packageDir, "extension"), { recursive: true });
