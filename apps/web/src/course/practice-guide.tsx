@@ -528,13 +528,20 @@ export function PracticeGuide({
               type="button"
               className="course-primary"
               disabled={!ready || busy || !intentsReady}
+              aria-describedby="practice-check-reason"
               title={!ready ? "先到准备工具页把 Blender 连上，再查这一步。" : undefined}
               onClick={() => void checkStep()}
             >
               检查这一步
             </button>
             {stepCheck && (
-              <p className="practice-step-status" role="status" data-passed={stepCheck.passed}>
+              <p
+                id="practice-check-reason"
+                className="practice-step-status"
+                role="status"
+                aria-live="polite"
+                data-passed={stepCheck.passed}
+              >
                 {stepStatusText(stepCheck)}
                 {onShowReceipt && (
                   <>
@@ -553,10 +560,10 @@ export function PracticeGuide({
               </p>
             )}
             {!stepCheck && (
-              <p className="practice-step-status">
+              <p id="practice-check-reason" className="practice-step-status" aria-live="polite">
                 {ready
-                  ? "在右侧视窗做完这一步，再点检查。"
-                  : "还没连上 Blender，先在右侧打开练习。"}
+                  ? "去 Blender 独立窗口做完这一步，再回来点检查。"
+                  : "先把 Blender 连上并打开这一练，再检查这一步。"}
               </p>
             )}
           </div>

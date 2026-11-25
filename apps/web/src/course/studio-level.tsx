@@ -1,7 +1,14 @@
 import { useMemo, useRef, useState } from "react";
+import { localConnectorBase } from "../blender-classroom-live";
 import { blockingDiagnosis } from "../connection-diagnosis";
+import { originalShotOf, shotSourceLabel } from "../homework-image";
 import { findSkill, type Unit } from "./course-data";
-import { BlenderViewportStage, viewportStatusLine, type StageTab } from "./blender-viewport";
+import {
+  BlenderViewportStage,
+  viewportStatusLine,
+  type StageFeedback,
+  type StageTab,
+} from "./blender-viewport";
 import { PracticeGuide } from "./practice-guide";
 import { StudioActionSteps } from "./studio-action-steps";
 import {
@@ -203,6 +210,7 @@ export function StudioLevel({
           attemptReady={session.attemptReady}
           walkAround={walkAround}
           guided={Boolean(guided)}
+          stageTab={stageTab}
           pending={session.pending}
           gate={gate}
           openGate={openGate}
@@ -286,7 +294,7 @@ export function StudioLevel({
         lessonTitle={`${unit.title} · ${level.title}`}
         connected={session.attemptReady && gate === undefined}
         defaultTab="media"
-        openLabel="打开练习并启动 Blender"
+        openLabel={gate === undefined ? "打开这一练" : "启动并连接 Blender"}
         activeTab={stageTab}
         onTabChange={setStageTab}
         mediaContent={mediaContent}
@@ -305,6 +313,56 @@ export function StudioLevel({
         }
         quickCheckDisabled={session.pending !== undefined || gate !== undefined}
         stepHint={level.goal}
+        feedbackStrip={(() => {
+          const latestHw = session.state.homework?.[0];
+          const receipt = grading.receipt;
+          const matchedHw = receipt
+            ? (session.state.homework ?? []).find((h) => h.commandId === receipt.commandId)
+            : latestHw;
+          const shot = matchedHw ? originalShotOf(matchedHw) : undefined;
+          const fallbackUrl =
+            receipt && session.attempt?.attemptId
+              ? `${localConnectorBase()}/attempts/${encodeURIComponent(session.attempt.attemptId)}/frames/${encodeURIComponent(receipt.commandId)}.png`
+              : undefined;
+          const imageUrl = shot?.url ?? fallbackUrl;
+          const verdict = receipt
+            ? receipt.passed
+              ? receipt.levelPassed
+                ? "这一步到位，本练已通过。"
+                : "这一步到位了。"
+              : `还差 ${receipt.gaps.length} 处：${receipt.gaps[0] ?? "请按提示微调"}`
+            : session.state.grade
+              ? `命中度 ${Math.round(session.state.grade.score * 100)}% · ${feedbackFor(level, session.state.grade.score)}`
+              : undefined;
+          const shotStatus = matchedHw
+            ? `${shot?.state === "ready" ? "实机原图已存档" : shot?.reason ?? "等待实机原图"}${shotSourceLabel(matchedHw.source) ? ` · ${shotSourceLabel(matchedHw.source)}` : ""}`
+            : undefined;
+          const strip: StageFeedback = {
+            imageUrl,
+            imageAlt: `${level.title} 最近一次实机画面`,
+            capturedAt: matchedHw?.savedAt
+              ? new Date(matchedHw.savedAt).toLocaleTimeString("zh-CN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : undefined,
+            verdict,
+            passed: receipt ? receipt.passed : session.state.grade?.passed,
+            shotStatus,
+            onRetryShot: () => {
+              if (walkAround) void session.capture();
+              else if (guided) quickCheck.current();
+              else void grading.check();
+            },
+            retryDisabled: !session.attemptReady || session.pending !== undefined || gate !== undefined,
+            retryReason: !session.attemptReady
+              ? "先打开这一练"
+              : gate !== undefined
+                ? "先连上 Blender"
+                : undefined,
+          };
+          return strip;
+        })()}
       />
     </section>
   );
