@@ -359,10 +359,16 @@ async function handleAttemptRoutes(
   }
 
   if (segments.length === 3 && segments[2] === "frames" && method === "GET") {
+    const requestedLessonId = url.searchParams.get("lessonId");
+    const matchingFrames = requestedLessonId
+      ? attempt.frames.filter(
+          (frame) => (frame.lessonId ?? attempt.lessonId) === requestedLessonId,
+        )
+      : attempt.frames;
     sendJson(response, 200, {
       attemptId: attempt.attemptId,
       frames: await Promise.all(
-        attempt.frames.map((frame) => frameView(ctx, attempt.attemptId, frame)),
+        matchingFrames.map((frame) => frameView(ctx, attempt.attemptId, frame)),
       ),
     });
     await touchSession(ctx, sessionId);

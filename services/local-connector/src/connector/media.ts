@@ -93,6 +93,8 @@ export async function frameView(
       : null;
   const available = frame.bytes > 0 && frame.status !== "unavailable";
   return {
+    frameId: frame.frameId ?? frame.commandId,
+    ...(frame.lessonId ? { lessonId: frame.lessonId } : {}),
     commandId: frame.commandId,
     url:
       frame.source || frame.status === "unavailable"
@@ -129,6 +131,7 @@ export async function recordFrame(
   commandId: string,
   report: ReturnType<typeof parseFrameReport> | null,
   renderRequested?: boolean,
+  lessonId?: string,
 ): Promise<FrameRecord | null> {
   const expected = framePath(ctx, attempt.attemptId, commandId);
   if (report && !samePath(report.path, expected)) {
@@ -144,7 +147,10 @@ export async function recordFrame(
     });
     return null;
   }
+  const ownerLessonId = lessonId ?? attempt.lessonId;
   const frame: FrameRecord = {
+    frameId: ctx.hooks.newId(),
+    ...(ownerLessonId ? { lessonId: ownerLessonId } : {}),
     commandId,
     filePath: expected,
     // 没取到图就如实记 0，别拿 1200×900 的假尺寸冒充一张图。

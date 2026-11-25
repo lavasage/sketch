@@ -420,6 +420,7 @@ export async function receiveReceipt(
         commandId,
         frame,
         command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
+        command.lessonId ?? command.composition?.lessonId ?? attempt.lessonId,
       );
       await finishCommand(ctx, commandId, {
         view: record,
@@ -490,6 +491,7 @@ export async function receiveReceipt(
         commandId,
         frame,
         command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
+        command.lessonId ?? command.composition?.lessonId ?? attempt.lessonId,
       );
     }
     if (frame === null) {

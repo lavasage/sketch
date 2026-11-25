@@ -78,6 +78,10 @@ export interface CapabilityUsageRecord {
 
 /** 一张从练习相机出的灰度视口图。文件留在本机 dataDir 的 frames/ 下。 */
 export interface FrameRecord {
+  /** 每张回传画面独立唯一的图片 ID（即使共用同一作业文件也绝不复用）。 */
+  frameId?: string;
+  /** 归属关卡 ID，防止共用同一作业文件或跨单元时串图。 */
+  lessonId?: string;
   commandId: string;
   filePath: string;
   width: number;
@@ -152,6 +156,8 @@ export type AnswerRecord = { answeredAt: string } & (
 export interface CommandRecord {
   commandId: string;
   attemptId: string;
+  /** 发起本次指令的关卡 ID（共用副本时用于把回传画面隔离到各自关卡）。 */
+  lessonId?: string;
   type: CommandType;
   composition?: CompositionCommand;
   renderRequested?: true;

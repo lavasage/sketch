@@ -10,8 +10,10 @@ export type LedgerEntry = {
   achievedAttempts?: number;
 };
 
-/** 一次「检查」回传的画面。与回执 commandId 绑定，用于「比」页前后对照。 */
+/** 一次「检查」回传的画面。每张图独立分配 frameId 并绑定 lessonId，严禁跨关卡串图。 */
 export type FrameView = {
+  frameId?: string;
+  lessonId?: string;
   commandId: string;
   url: string;
   width: number;
@@ -37,6 +39,8 @@ export type Progress = {
   stageId: string | null;
   frames: FrameView[];
   attemptId?: string;
+  /** 本次进度绑定的练习所属关卡 ID，用于防止跨单元串图。 */
+  attemptLessonId?: string;
   /** 已过关的关卡 id（来自读课程清单的 do.level），与「单元完成」分开。 */
   passedLessons: string[];
 };
@@ -81,13 +85,20 @@ async function loadLedger(): Promise<LedgerEntry[]> {
   }
 }
 
-async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]> {
+async function loadMyFrames(
+  attemptId: string | undefined,
+  lessonId?: string,
+): Promise<FrameView[]> {
   try {
     if (!attemptId) return [];
-    const response = await fetch(`${localApi}/attempts/${encodeURIComponent(attemptId)}/frames`, {
-      signal: AbortSignal.timeout(2500),
-      cache: "no-store",
-    });
+    const query = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : "";
+    const response = await fetch(
+      `${localApi}/attempts/${encodeURIComponent(attemptId)}/frames${query}`,
+      {
+        signal: AbortSignal.timeout(2500),
+        cache: "no-store",
+      },
+    );
     if (!response.ok) return [];
     const body: unknown = await response.json();
     if (!isRecord(body) || !Array.isArray(body["frames"])) return [];
@@ -95,9 +106,16 @@ async function loadMyFrames(attemptId: string | undefined): Promise<FrameView[]>
       const commandId = frame["commandId"];
       const url = frame["url"];
       if (typeof commandId !== "string" || typeof url !== "string") return [];
+      const frameLessonId =
+        typeof frame["lessonId"] === "string" && frame["lessonId"] ? frame["lessonId"] : undefined;
+      if (lessonId && frameLessonId && frameLessonId !== lessonId) return [];
       const state = frameState(frame["imageState"]);
       return [
         {
+          ...(typeof frame["frameId"] === "string" && frame["frameId"]
+            ? { frameId: frame["frameId"] }
+            : {}),
+          ...(frameLessonId ? { lessonId: frameLessonId } : {}),
           commandId,
           url,
           width: typeof frame["width"] === "number" ? frame["width"] : 0,
@@ -231,10 +249,10 @@ export async function loadProgress(
 ): Promise<Progress> {
   // 先做一次连接探测；连接器不在时不再发出后续请求，避免控制台反复报错。
   // 带 lessonId 时读该关卡槽位的当前练习，「比」页才看得到这一关自己的画面。
-  let status: { attempt?: { attemptId?: string } | null } | undefined;
+  let status: { attempt?: { attemptId?: string; lessonId?: string } | null } | undefined;
   try {
     await requestLocal("/browser/session", {});
-    status = await requestLocal<{ attempt?: { attemptId?: string } | null }>(
+    status = await requestLocal<{ attempt?: { attemptId?: string; lessonId?: string } | null }>(
       lessonId ? `/status?lessonId=${encodeURIComponent(lessonId)}` : "/status",
     );
   } catch {
@@ -251,9 +269,16 @@ export async function loadProgress(
     };
   }
   const attemptId = status.attempt?.attemptId;
+  const attemptLessonId = status.attempt?.lessonId;
+  // 显式指定 lessonId 时，如果连接器返回的 attempt 属于其它关卡（例如老连接器回退默认槽），绝不串图。
+  const lessonMismatch = Boolean(lessonId && attemptLessonId && attemptLessonId !== lessonId);
   const [ledger, frames, passedLessons] = await Promise.all([
     loadLedger(),
-    lessonId && frameSource === "views" ? loadCaptureFrames(attemptId) : loadMyFrames(attemptId),
+    lessonMismatch
+      ? Promise.resolve([])
+      : lessonId && frameSource === "views"
+        ? loadCaptureFrames(attemptId)
+        : loadMyFrames(attemptId, lessonId),
     loadPassedLessons(),
   ]);
   const completedUnits = completedUnitIds(new Set(passedLessons));
@@ -264,7 +289,8 @@ export async function loadProgress(
     stageIndex: stage.index,
     stageId: stage.stage?.id ?? null,
     frames,
-    ...(attemptId ? { attemptId } : {}),
+    ...(attemptId && !lessonMismatch ? { attemptId } : {}),
+    ...(attemptLessonId && !lessonMismatch ? { attemptLessonId } : {}),
     passedLessons,
   };
 }

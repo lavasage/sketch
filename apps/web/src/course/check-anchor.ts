@@ -9,6 +9,7 @@
 export type CheckAnchor = {
   attemptId: string;
   commandId: string;
+  lessonId?: string;
   passed: boolean;
 };
 

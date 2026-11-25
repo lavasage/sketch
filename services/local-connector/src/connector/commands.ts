@@ -205,9 +205,15 @@ export async function enqueueCommand(
   }
 
   const now = ctx.hooks.now();
+  const explicitLessonId =
+    typeof body["lessonId"] === "string" && body["lessonId"].trim().length > 0
+      ? body["lessonId"].trim()
+      : undefined;
+  const resolvedLessonId = composition?.lessonId ?? explicitLessonId ?? attempt.lessonId;
   const command: CommandRecord = {
     commandId,
     attemptId: attempt.attemptId,
+    ...(resolvedLessonId ? { lessonId: resolvedLessonId } : {}),
     type,
     ...(composition ? { composition } : {}),
     explanation: null,

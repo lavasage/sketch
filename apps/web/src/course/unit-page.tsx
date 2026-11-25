@@ -311,9 +311,24 @@ function frameImageState(frame: FrameView): HomeworkImageState {
 
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
-  const frames = progress.frames;
+  const unitLessonIds = [
+    ...new Set([
+      ...(unit.steps?.do ?? []).map((entry) => entry.level),
+      ...plannedDoLessons(unit),
+    ]),
+  ];
+  const unitLessonSet = new Set(unitLessonIds);
+  // 严格按本单元关卡过滤回传画面：即使连接器返回其它关卡槽位或共用副本的旧图，也绝不串进本单元。
+  const frames = progress.frames.filter((frame) => {
+    const owner = frame.lessonId ?? progress.attemptLessonId;
+    return !owner || unitLessonSet.has(owner);
+  });
   const lastCheck = getCheckAnchor();
-  const anchor = lastCheck?.attemptId === progress.attemptId ? lastCheck : undefined;
+  const anchor =
+    lastCheck?.attemptId === progress.attemptId &&
+    (!lastCheck?.lessonId || unitLessonSet.has(lastCheck.lessonId))
+      ? lastCheck
+      : undefined;
   // 有本次检查锚点时，默认定位到 commandId 匹配的画面，而不是列表首张。
   const anchorIndex = anchor
     ? frames.findIndex((frame) => frame.commandId === anchor.commandId)
@@ -444,7 +459,12 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const [lightPassed, setLightPassed] = useState(false);
   useEffect(() => {
     let active = true;
-    const lessonIds = (unit.steps?.do ?? []).map((entry) => entry.level);
+    const lessonIds = [
+      ...new Set([
+        ...(unit.steps?.do ?? []).map((entry) => entry.level),
+        ...plannedDoLessons(unit),
+      ]),
+    ];
     void Promise.all(lessonIds.map((lessonId) => listHomework(lessonId).catch(() => []))).then(
       (lists) => {
         if (!active) return;
@@ -455,6 +475,8 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
             .filter((entry) => entry.image?.url || entry.frameUrl || entry.available === false)
             .sort((left, right) => Date.parse(left.savedAt) - Date.parse(right.savedAt))
             .map((entry) => ({
+              frameId: entry.homeworkId,
+              lessonId: entry.lessonId,
               commandId: entry.commandId,
               url: entry.image?.url ?? "",
               width: entry.image?.width ?? 0,
@@ -1025,29 +1047,37 @@ export function UnitPage({
   const [page, setPage] = useState(initialPage);
   const [progress, setProgress] = useState<Progress | undefined>();
   const [liveBackend] = useState(createLiveBackend);
-  // 走进画室的画面来自三次「拍一张」，构图来自「检查取景」的相机出图。
+  // 走进画室的画面来自三次「拍一张」，其余单元来自各关卡槽位自己的「检查」回图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
-  const usesLessonSlot = unit?.id === "studio" || unit?.id === "composition";
-  const [activeLessonId, setActiveLessonId] = useState<string | undefined>(
-    unit?.steps?.do?.[0]?.level,
-  );
+  const defaultLessonId = unit
+    ? (unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0])
+    : undefined;
+  const [activeLessonId, setActiveLessonId] = useState<string | undefined>(defaultLessonId);
+  const currentPlannedLessonId =
+    unit && step === "do" ? plannedDoLessons(unit)[page] : undefined;
 
-  // 进入单元与每次切到「比」时重新取画面：检查发生在「做」步，
-  // 若不刷新，「比」页会停在进入单元时的旧 frames，无法与本次检查对齐。
+  // 切换单元或切到通用练习页里的不同关卡时，同步本单元当前关卡 ID，绝不沿用上一单元的槽位。
+  useEffect(() => {
+    setActiveLessonId(currentPlannedLessonId ?? defaultLessonId);
+  }, [unitId, currentPlannedLessonId, defaultLessonId]);
+
+  const effectiveLessonId = currentPlannedLessonId ?? activeLessonId ?? defaultLessonId;
+
+  // 进入单元与每次切到「比」时重新取本关卡自己的画面，严禁省略 lessonId 读全局默认槽。
   useEffect(() => {
     let active = true;
-    void loadProgress(usesLessonSlot ? activeLessonId : undefined, frameSource).then((value) => {
+    void loadProgress(effectiveLessonId, frameSource).then((value) => {
       if (active) setProgress(value);
     });
     return () => {
       active = false;
     };
-  }, [step === "compare", activeLessonId, usesLessonSlot, frameSource]);
+  }, [step === "compare", effectiveLessonId, frameSource]);
 
   // P0-51：检查图异步渲染。分数已在「做」步给出，这里等到正式图或预览图再换，不让学生手动刷。
   const renderPending = progress?.frames.some((frame) => frame.imageState === "rendering") ?? false;
   useRenderWatch(renderPending, () => {
-    void loadProgress(usesLessonSlot ? activeLessonId : undefined, frameSource).then(setProgress);
+    void loadProgress(effectiveLessonId, frameSource).then(setProgress);
   });
 
   useEffect(() => {
