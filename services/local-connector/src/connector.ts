@@ -3419,19 +3419,21 @@ export class Connector {
 
   /** 一张画面的对外视图：只给回执 ID 与可取回的地址，不暴露本机落盘路径。 */
   private async frameView(attemptId: string, frame: FrameRecord): Promise<Record<string, unknown>> {
-    const picture = frame.render
+    const originalUrl = `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png?image=frame`;
+    const picture = frame.render && !frame.source && frame.status !== "unavailable"
       ? await this.picture(attemptId, frame.commandId, frame.filePath, frame.render)
       : null;
     const available = frame.bytes > 0 && frame.status !== "unavailable";
     return {
       commandId: frame.commandId,
-      url:
-        `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png` +
-        (picture ? `?image=${picture.state}` : ""),
+      url: frame.source || frame.status === "unavailable"
+        ? originalUrl
+        : `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png` +
+          (picture ? `?image=${picture.state}` : ""),
       // 实机原图固定地址：即时回图、比页、判分对照都用这一张，正式渲染另行归档。
       ...(available
         ? {
-            frameUrl: `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png?image=frame`,
+            frameUrl: originalUrl,
           }
         : {}),
       available,
@@ -3711,6 +3713,9 @@ export class Connector {
       imageWidth: image?.width ?? null,
       imageHeight: image?.height ?? null,
       imageBytes: image?.bytes ?? null,
+      ...(frame?.source || parseFrameState(command.result?.["frameState"])
+        ? { originalOnly: true as const }
+        : {}),
       ...(frame?.render ? { render: frame.render } : {}),
     };
     await this.store.mutate((next) => {
@@ -3729,12 +3734,14 @@ export class Connector {
 
   /** 一条作业的对外视图。图在不在每次都看盘：学生手工清掉后要显示 `missing`，不能报 ready。 */
   private async homeworkView(record: HomeworkRecord): Promise<Record<string, unknown>> {
+    const originalOnly = this.homeworkUsesOriginal(record);
     const picture = await this.picture(
       record.attemptId,
       record.commandId,
       record.imagePath,
-      record.render,
+      originalOnly ? undefined : record.render,
     );
+    const imageUrl = `/local-blender/v1/homework/${record.homeworkId}/image.png`;
     return {
       homeworkId: record.homeworkId,
       attemptId: record.attemptId,
@@ -3749,17 +3756,24 @@ export class Connector {
       // 旧作业没有明细：回 null，让网页明确区分「没有证据」与「证据为空」。
       terms: record.terms ?? null,
       imageState: picture.state,
+      ...(originalOnly
+        ? { available: picture.path !== null, ...(picture.path ? { frameUrl: imageUrl } : {}) }
+        : {}),
       image: picture.path
         ? {
-            url:
-              `/local-blender/v1/homework/${record.homeworkId}/image.png` +
-              (record.render ? `?image=${picture.state}` : ""),
+            url: imageUrl + (!originalOnly && record.render ? `?image=${picture.state}` : ""),
             width: picture.width ?? 0,
             height: picture.height ?? 0,
             bytes: picture.bytes ?? 0,
           }
         : null,
     };
+  }
+
+  private homeworkUsesOriginal(record: HomeworkRecord): boolean {
+    // 已用 0.2.28 保存的作业没有标记，从同一次检查的回执识别。
+    const receipt = this.store.read().commands[record.commandId]?.result;
+    return record.originalOnly === true || parseFrameState(receipt?.["frameState"]) !== null;
   }
 
   /** 「我的作业」统一倒序：`savedAt` 相同（同一毫秒）时后归档的排前面。 */
@@ -3777,7 +3791,12 @@ export class Connector {
 
   private async sendHomeworkFile(response: ServerResponse, record: HomeworkRecord): Promise<void> {
     const filePath = (
-      await this.picture(record.attemptId, record.commandId, record.imagePath, record.render)
+      await this.picture(
+        record.attemptId,
+        record.commandId,
+        record.imagePath,
+        this.homeworkUsesOriginal(record) ? undefined : record.render,
+      )
     ).path;
     const info = filePath === null ? null : await stat(filePath).catch(() => null);
     if (filePath === null || info === null || !info.isFile() || info.size === 0) {

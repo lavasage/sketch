@@ -468,13 +468,15 @@ class Runner(object):
             # 停泊由宿主做（隐藏窗口）；这里只把状态缓存清掉，下一条心跳重新测。
             self.window_probed_at = 0.0
             return
-        if mode == self.window_acted_mode and not self._window_unusable():
+        focus = bool(hint.get("focus")) and mode == "detached"
+        if not focus and mode == self.window_acted_mode and not self._window_unusable():
             return
         self.window_acted_mode = mode
         # 独立窗口要抢前台并把标题栏还给学生；嵌回/全屏只还原显示，焦点留给宿主贴合。
-        focus = bool(hint.get("focus")) and mode == "detached"
         restore_frame = mode == "detached"
-        _reveal_window(focus=focus, restore_frame=restore_frame)
+        report = _reveal_window(focus=focus, restore_frame=restore_frame)
+        if report is not None:
+            self.window_report = {**report, "revision": revision}
 
     def _window_unusable(self):
         """实测结果说明窗口现在看不见／动不了：这时同一种模式也要再摆一次。"""
@@ -504,6 +506,11 @@ class Runner(object):
             traceback.print_exc()
             return
         self.window_hwnd = int(report.get("hwnd") or 0)
+        previous = self.window_report or {}
+        if "revision" in previous:
+            report["revision"] = previous["revision"]
+        if not report.get("foreground") and previous.get("failure") == "focus_denied":
+            report["failure"] = report.get("failure") or "focus_denied"
         self.window_report = report
         self.window_probed_at = now
 

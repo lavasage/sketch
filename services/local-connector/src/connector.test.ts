@@ -4413,7 +4413,19 @@ describe("实机截图 v0.2.28", () => {
     expect(frame["source"]).toBe("viewport_area");
     expect(frame["status"]).toBe("ok");
     expect(String(frame["frameUrl"]).endsWith("?image=frame")).toBe(true);
+    expect(frame["url"]).toBe(frame["frameUrl"]);
     expect(result["frameState"]).toMatchObject({ status: "ok", source: "viewport_area" });
+
+    const homeworkId = nextId();
+    const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
+      homeworkId,
+      commandId: command["commandId"],
+      lessonId: "light-01-shadow-tile",
+      score: 1,
+      passed: true,
+    });
+    expect(saved.status).toBe(201);
+    expect(saved.body["imageState"]).toBe("ready");
 
     // 正式渲染就绪后，普通地址给作品图，`?image=frame` 仍给实机原图。
     await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
@@ -4429,6 +4441,15 @@ describe("实机截图 v0.2.28", () => {
     };
     expect((await pick("")).equals(render)).toBe(true);
     expect((await pick("?image=frame")).equals(shot)).toBe(true);
+
+    const homework = await test.browser.call("GET", `/local-blender/v1/homework/${homeworkId}`);
+    const image = homework.body["image"] as Record<string, unknown>;
+    expect(homework.body["frameUrl"]).toBe(image["url"]);
+    expect(image).toMatchObject({ width: 1280, height: 720 });
+    const archivedImage = await fetch(test.base + String(image["url"]), {
+      headers: { cookie: test.browser.cookie ?? "" },
+    });
+    expect(Buffer.from(await archivedImage.arrayBuffer()).equals(shot)).toBe(true);
   });
 
   it("截图取不到时如实回 unavailable 并记一条问题，不假装有图", async () => {
@@ -4493,5 +4514,17 @@ describe("实机截图 v0.2.28", () => {
       { headers: { cookie: test.browser.cookie ?? "" } },
     );
     expect(missing.status).toBe(404);
+    const renderPath = String(command["renderPath"]);
+    await mkdir(join(test.dataDir, "renders", attemptId), { recursive: true });
+    await writeFile(renderPath, grayPng(1200, 900));
+    const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
+      homeworkId: nextId(),
+      commandId: command["commandId"],
+      lessonId: "light-01-shadow-tile",
+      score: 1,
+      passed: true,
+    });
+    expect(saved.status).toBe(201);
+    expect(saved.body).toMatchObject({ available: false, imageState: "missing", image: null });
   });
 });

@@ -348,6 +348,7 @@ export function parseFrameState(value: unknown): FrameState | null {
 
 /** 扩展心跳里带的窗口实测状态。字段缺一眼就当没报，不许猜。 */
 export interface WindowReport {
+  revision?: number;
   hwnd: number;
   pid: number;
   visible: boolean;
@@ -374,6 +375,9 @@ export function parseWindowReport(value: unknown): WindowReport | null {
     : null;
   return {
     hwnd: Math.round(hwnd),
+    ...(typeof value["revision"] === "number" && Number.isSafeInteger(value["revision"])
+      ? { revision: value["revision"] }
+      : {}),
     pid: typeof value["pid"] === "number" ? Math.round(value["pid"] as number) : 0,
     visible: flag("visible"),
     minimized: flag("minimized"),
