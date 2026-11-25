@@ -155,11 +155,9 @@ export function gainPages(unit: Unit): GainPage[] {
   return pages;
 }
 
-export function doPages(unit: Unit): DoPage[] {
-  const planned = plannedDoLessons(unit);
-  return planned.length > 0
-    ? planned.map((lessonId) => ({ step: "do" as const, lessonId }))
-    : [{ step: "do" }];
+/** REQ-012：每个单元统一收敛为 1 页分步实练工作区，不再拆出 4～5 张冗余练习页。 */
+export function doPages(_unit: Unit): DoPage[] {
+  return [{ step: "do" }];
 }
 
 export function pagesForUnit(unit: Unit): UnitPage[] {

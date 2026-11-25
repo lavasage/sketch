@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { blenderState, extensionState, type Connection } from "./classroom-helpers";
 import { ConnectionLine, DiagnosisLine } from "./connection-status";
+import { resetProgress } from "./reset-progress";
 import { usePrepareTools } from "./use-prepare-tools";
 
 export function PrepareTools({
@@ -37,6 +39,15 @@ export function PrepareTools({
     action,
     scrollToPair,
   } = usePrepareTools(status, onStatus);
+  const [resetStage, setResetStage] = useState<"idle" | "confirm" | "working" | "done">("idle");
+  const [resetMessage, setResetMessage] = useState("");
+
+  async function runReset() {
+    setResetStage("working");
+    const outcome = await resetProgress();
+    setResetMessage(outcome.message);
+    setResetStage("done");
+  }
 
   return (
     <>
@@ -312,6 +323,45 @@ export function PrepareTools({
                 {checking ? "处理中…" : "重新取码"}
               </button>
             </div>
+          )}
+        </section>
+        <section className="game-preflight game-sheet" aria-labelledby="game-progress-title">
+          <h2 id="game-progress-title">学习进度与本地缓存</h2>
+          <p>
+            重置会清空本机保存的课件阅读、看图判断、实练步骤与图上标注，下次从第一课重新开始。
+            已经存进连接器的作业画面不受影响。
+          </p>
+          {resetStage === "idle" && (
+            <div className="game-actions">
+              <button
+                type="button"
+                className="game-secondary"
+                onClick={() => setResetStage("confirm")}
+              >
+                重置学习进度
+              </button>
+            </div>
+          )}
+          {resetStage === "confirm" && (
+            <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
+              <p>确认清空本机课堂进度吗？这一步不能撤销。</p>
+              <button type="button" className="game-primary" onClick={() => void runReset()}>
+                确认重置
+              </button>
+              <button
+                type="button"
+                className="game-secondary"
+                onClick={() => setResetStage("idle")}
+              >
+                取消
+              </button>
+            </div>
+          )}
+          {resetStage === "working" && <p role="status">正在重置学习进度……</p>}
+          {resetStage === "done" && (
+            <p role="status" className="game-annotation">
+              {resetMessage}
+            </p>
           )}
         </section>
       </div>

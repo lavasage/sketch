@@ -1,0 +1,985 @@
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createLiveBackend } from "../exercises/backend";
+import { listHomework, requestLocal, type HomeworkEntry } from "../blender-classroom-live";
+import type { AttemptRef, CheckResult, ImageMark } from "../exercises/contracts";
+import { imageStateOf, imageUrlOf, originalShotOf } from "../homework-image";
+import { useRenderWatch } from "../render-watch";
+import type { Unit } from "./course-data";
+import { LocalImage } from "./local-image";
+import { unifiedDoSteps, type DoDiagram, type DoStep } from "./unified-do-steps";
+import "./unified-do-workspace.css";
+
+const MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
+  { label: "亮面", kind: "point" },
+  { label: "灰面", kind: "point" },
+  { label: "暗面", kind: "point" },
+  { label: "投影", kind: "rect" },
+];
+
+const currentKey = (unitId: string) => `sketch.do.current.${unitId}`;
+const doneKey = (unitId: string) => `sketch.do.done.${unitId}`;
+const marksKey = (unitId: string, step: DoStep) =>
+  `sketch.do.marks.${unitId}.${step.lessonId}.${step.stepId}`;
+const stepKey = (step: DoStep) => `${step.lessonId}:${step.stepId}`;
+
+function readCurrent(unitId: string, count: number): number {
+  try {
+    const raw = window.localStorage.getItem(currentKey(unitId));
+    const index = raw === null ? 0 : Number(raw);
+    return Number.isInteger(index) && index >= 0 && index < count ? index : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function readDone(unitId: string): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(doneKey(unitId));
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeDone(unitId: string, done: Set<string>) {
+  try {
+    window.localStorage.setItem(doneKey(unitId), JSON.stringify([...done]));
+  } catch {
+    // 本机存储不可用时，本次页面内的勾选仍然有效。
+  }
+}
+
+function readMarks(unitId: string, step: DoStep): ImageMark[] {
+  try {
+    const raw = window.localStorage.getItem(marksKey(unitId, step));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as ImageMark[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeMarks(unitId: string, step: DoStep, marks: ImageMark[]) {
+  try {
+    window.localStorage.setItem(marksKey(unitId, step), JSON.stringify(marks));
+  } catch {
+    // 同上，标记只保留在页面里。
+  }
+}
+
+/** 作业归档里属于本步的那一张：没有 stepId 的旧条目按本关整体作业处理。 */
+function stepEntryOf(entries: readonly HomeworkEntry[] | undefined, step: DoStep) {
+  if (!entries) return undefined;
+  return [...entries]
+    .filter((entry) => !entry.stepId || entry.stepId === step.stepId)
+    .sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))[0];
+}
+
+/** 本关最近的一张实机图；标注步需要借用上一步取回的同一张画面。 */
+function latestLessonEntry(entries: readonly HomeworkEntry[] | undefined) {
+  if (!entries) return undefined;
+  return [...entries].sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))[0];
+}
+
+/** 检查结果的三态文案：通过、待调整、还没检查。 */
+function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined) {
+  const passed = Boolean(result?.score?.passed ?? entry?.passed);
+  if (passed) {
+    return {
+      ok: true,
+      title: `第 ${index + 1} 步已到位 · ${step.title}`,
+      desc: "这一步已经通过检查，画面只归本步存档。可以接着做下一步。",
+    };
+  }
+  if (result?.score || entry) {
+    const pending = (result?.score?.terms ?? entry?.terms ?? []).find((term) => term.hit < 1);
+    return {
+      ok: false,
+      title: `第 ${index + 1} 步还差一点 · ${step.title}`,
+      desc: pending
+        ? "有一项还没完全到位：对照上方操作再调一调，点「检查这一步」重新看。"
+        : "上次检查还没完全通过，按上方操作再试一次。",
+    };
+  }
+  return {
+    ok: false,
+    title: `第 ${index + 1} 步待完成 · ${step.title}`,
+    desc: step.brief,
+  };
+}
+
+/** 一步的参考示范小图；全部内联绘制，放大后仍然清晰。 */
+function StepDiagram({ kind }: { kind: DoDiagram }) {
+  const ink = "#24211e";
+  const paper = "#e8e1d4";
+  const well = "#d4cab8";
+  const white = "#f9f6f0";
+  const blue = "#2c5b82";
+  const red = "#c64528";
+  const text = (x: number, y: number, value: string, color = blue, size = 10) => (
+    <text x={x} y={y} fontSize={size} fill={color} fontWeight={700}>
+      {value}
+    </text>
+  );
+  const table = (
+    <>
+      <polygon points="16,84 144,84 154,64 6,64" fill={well} stroke="#837a6d" strokeWidth="1" />
+    </>
+  );
+  const cube = (x: number, y: number, w: number, h: number) => (
+    <>
+      <rect x={x} y={y} width={w} height={h} fill={white} stroke={ink} strokeWidth="1.6" />
+      <polygon
+        points={`${x},${y} ${x + 14},${y - 12} ${x + w + 14},${y - 12} ${x + w},${y}`}
+        fill="#ffffff"
+        stroke={ink}
+        strokeWidth="1.3"
+      />
+      <polygon
+        points={`${x + w},${y} ${x + w + 14},${y - 12} ${x + w + 14},${y + h - 12} ${x + w},${y + h}`}
+        fill="#dcd3c4"
+        stroke={ink}
+        strokeWidth="1.3"
+      />
+    </>
+  );
+  const sphere = (cx: number, cy: number, r: number, fill = "#f2eee5") => (
+    <circle cx={cx} cy={cy} r={r} fill={fill} stroke={ink} strokeWidth="1.5" />
+  );
+  const frame = (x: number, y: number, w: number, h: number) => (
+    <rect x={x} y={y} width={w} height={h} fill="none" stroke={ink} strokeWidth="1.5" />
+  );
+
+  let body: ReactNode;
+  switch (kind) {
+    case "studio-front":
+    case "studio-oblique":
+    case "studio-side": {
+      const cx = kind === "studio-front" ? 46 : kind === "studio-oblique" ? 62 : 92;
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {sphere(66, 50, 16)}
+          {cube(82, 34, 34, 30)}
+          <path d={`M ${cx} 94 Q 80 8 ${cx + 34} ${kind === "studio-front" ? 72 : 40}`} fill="none" stroke={red} strokeWidth="1.4" strokeDasharray="4 3" />
+          <circle cx={cx} cy="92" r="3" fill={red} />
+          {text(8, 18, kind === "studio-front" ? "正面观察位" : kind === "studio-oblique" ? "斜侧面观察位" : "侧面观察位", red)}
+        </>
+      );
+      break;
+    }
+    case "identify":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(30, 44, 28, 26)}
+          {sphere(88, 56, 16)}
+          <rect x="25" y="39" width="38" height="36" fill="none" stroke={blue} strokeWidth="1.4" strokeDasharray="3 2" />
+          <path d="M 96 26 L 62 40" stroke={red} strokeWidth="1.4" />
+          <circle cx="96" cy="26" r="3" fill={red} />
+          {text(6, 18, "点选物体看名字", blue)}
+        </>
+      );
+      break;
+    case "ortho-front":
+    case "ortho-side":
+    case "ortho-top":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {kind === "ortho-top" ? (
+            <>
+              <rect x="32" y="22" width="96" height="62" fill="#f5f1e9" stroke="#b8af9f" />
+              <rect x="46" y="42" width="26" height="24" fill="none" stroke={ink} strokeWidth="1.5" />
+              <circle cx="96" cy="54" r="12" fill="none" stroke={ink} strokeWidth="1.5" />
+            </>
+          ) : (
+            <>
+              {table}
+              {cube(52, 42, 36, 32)}
+              {kind === "ortho-side" ? <circle cx="46" cy="58" r="14" fill="none" stroke={ink} strokeWidth="1.5" /> : null}
+              <line x1="80" y1="20" x2="80" y2="90" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
+            </>
+          )}
+          {text(8, 18, kind === "ortho-front" ? "前视图" : kind === "ortho-side" ? "右视图" : "顶视图", blue)}
+        </>
+      );
+      break;
+    case "place":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(30, 46, 32, 28)}
+          {sphere(102, 58, 17)}
+          <line x1="66" y1="32" x2="82" y2="32" stroke={red} strokeWidth="1.4" />
+          <line x1="66" y1="28" x2="66" y2="36" stroke={red} strokeWidth="1.4" />
+          <line x1="82" y1="28" x2="82" y2="36" stroke={red} strokeWidth="1.4" />
+          {text(66, 24, "留空隙", red, 9)}
+        </>
+      );
+      break;
+    case "focal":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {frame(18, 20, 124, 68)}
+          {cube(52, 46, 24, 22)}
+          {sphere(92, 58, 12)}
+          <path d="M 26 58 L 39 58" stroke={blue} strokeWidth="1.4" />
+          <path d="M 121 58 L 134 58" stroke={blue} strokeWidth="1.4" />
+          {text(8, 16, "只改焦距看留白", blue, 9)}
+        </>
+      );
+      break;
+    case "camera":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {frame(18, 20, 124, 68)}
+          {cube(88, 44, 26, 24)}
+          <path d="M 30 54 Q 64 30 118 46" fill="none" stroke={blue} strokeWidth="1.3" strokeDasharray="4 3" />
+          {text(8, 16, "只转相机找位置", blue, 9)}
+        </>
+      );
+      break;
+    case "box-add":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(52, 40, 46, 34)}
+          {text(8, 18, "24×16×14 厘米", red, 9)}
+        </>
+      );
+      break;
+    case "box-size":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          <line x1="12" y1="76" x2="150" y2="76" stroke={blue} strokeWidth="1.4" strokeDasharray="4 3" />
+          {cube(54, 44, 44, 32)}
+          <line x1="126" y1="32" x2="126" y2="76" stroke={red} strokeWidth="1.2" />
+          <circle cx="126" cy="76" r="2.6" fill={red} />
+          {text(100, 30, "Z = 0.07", red, 9)}
+          {text(14, 94, "盒底贴住静物台", blue, 9)}
+        </>
+      );
+      break;
+    case "box-rotate":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(56, 42, 42, 32)}
+          <path d="M 40 34 A 30 30 0 0 1 100 22" fill="none" stroke={red} strokeWidth="1.4" />
+          <polygon points="100,22 93,17 94,27" fill={red} />
+          {text(8, 18, "按 R Z 转正", red, 9)}
+        </>
+      );
+      break;
+    case "box-angle":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {frame(18, 20, 124, 68)}
+          {cube(64, 42, 34, 30)}
+          <line x1="30" y1="40" x2="60" y2="56" stroke={blue} strokeWidth="1.2" />
+          <path d="M 54 44 A 16 16 0 0 1 62 53" fill="none" stroke={red} strokeWidth="1.3" />
+          {text(8, 16, "夹角 < 5°", red, 9)}
+        </>
+      );
+      break;
+    case "box-corner":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(48, 42, 44, 30)}
+          <line x1="20" y1="30" x2="48" y2="42" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
+          <line x1="140" y1="30" x2="108" y2="42" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
+          {text(8, 18, "两个侧面都看见", blue, 9)}
+        </>
+      );
+      break;
+    case "box-pitch":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          <line x1="10" y1="46" x2="150" y2="46" stroke="#837a6d" strokeWidth="1" strokeDasharray="4 3" />
+          {cube(54, 48, 44, 30)}
+          <path d="M 76 92 L 76 66" stroke={red} strokeWidth="1.4" />
+          <polygon points="76,62 71,70 81,70" fill={red} />
+          {text(8, 18, "俯仰 > 15°", red, 9)}
+        </>
+      );
+      break;
+    case "ortho-compare":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          <rect x="10" y="22" width="66" height="64" fill="#f5f1e9" stroke="#b8af9f" />
+          <line x1="20" y1="36" x2="56" y2="34" stroke={blue} strokeWidth="1.2" />
+          <line x1="20" y1="48" x2="56" y2="42" stroke={blue} strokeWidth="1.2" />
+          <line x1="20" y1="60" x2="56" y2="50" stroke={blue} strokeWidth="1.2" />
+          <rect x="84" y="22" width="66" height="64" fill="#f5f1e9" stroke="#b8af9f" />
+          <line x1="94" y1="36" x2="130" y2="36" stroke={ink} strokeWidth="1.2" />
+          <line x1="94" y1="48" x2="130" y2="48" stroke={ink} strokeWidth="1.2" />
+          <line x1="94" y1="60" x2="130" y2="60" stroke={ink} strokeWidth="1.2" />
+          {text(10, 18, "透视", blue, 9)}
+          {text(84, 18, "正交", ink, 9)}
+        </>
+      );
+      break;
+    case "lamp":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          <rect x="56" y="70" width="48" height="10" fill="#e4dccd" stroke={ink} strokeWidth="1.4" />
+          <rect x="76" y="40" width="8" height="30" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
+          <polygon points="54,40 106,40 96,22 64,22" fill="#f7f3eb" stroke={ink} strokeWidth="1.3" />
+          <line x1="80" y1="20" x2="80" y2="82" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
+          {text(8, 18, "底座 + 灯杆对齐", blue, 9)}
+        </>
+      );
+      break;
+    case "jar":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          <path d="M 64 26 Q 46 46 56 72 Q 60 80 80 80 Q 100 80 104 72 Q 114 46 96 26 Z" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
+          <ellipse cx="80" cy="26" rx="16" ry="5" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
+          <ellipse cx="80" cy="28" rx="10" ry="3" fill="#e2d8c7" stroke={ink} strokeWidth="1" />
+          <line x1="80" y1="18" x2="80" y2="84" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
+          {text(8, 18, "鼓肚 + 收口", blue, 9)}
+        </>
+      );
+      break;
+    case "book":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          <polygon points="42,50 112,42 126,54 56,62" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
+          <polygon points="42,50 56,62 56,70 42,58" fill="#dcd3c4" stroke={ink} strokeWidth="1.3" />
+          <polygon points="56,62 126,54 126,62 56,70" fill="#e4dccd" stroke={ink} strokeWidth="1.3" />
+          <path d="M 44 56 Q 52 62 60 60" fill="none" stroke={red} strokeWidth="1.4" />
+          {text(8, 18, "书脊倒角", red, 9)}
+        </>
+      );
+      break;
+    case "primitives":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(26, 46, 26, 24)}
+          {sphere(74, 60, 14)}
+          <path d="M 100 44 L 118 44 L 126 72 L 92 72 Z" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
+          {text(8, 18, "1–3 个基本体", blue, 9)}
+        </>
+      );
+      break;
+    case "light-move":
+    case "light-planes":
+    case "light-kind":
+    case "light-preset":
+    case "light-contrast": {
+      const showLabels = kind === "light-planes";
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(52, 44, 44, 32)}
+          {showLabels && (
+            <>
+              <rect x="52" y="44" width="14" height="32" fill="#f3ede2" stroke="none" />
+              <rect x="66" y="44" width="12" height="32" fill="#cfc6b6" stroke="none" />
+              <rect x="78" y="44" width="18" height="32" fill="#8f887c" stroke="none" />
+              {text(46, 40, "亮", red, 9)}
+              {text(68, 40, "灰", blue, 9)}
+              {text(86, 40, "暗", ink, 9)}
+              {text(96, 96, "投影", blue, 9)}
+            </>
+          )}
+          {kind === "light-kind" ? (
+            <>
+              <circle cx="36" cy="26" r="7" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
+              <circle cx="120" cy="26" r="12" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" opacity="0.8" />
+              <line x1="36" y1="34" x2="52" y2="44" stroke="#d9a441" strokeWidth="1.2" />
+              <line x1="120" y1="38" x2="96" y2="46" stroke="#d9a441" strokeWidth="1.2" />
+              {text(20, 100, "点光 · 硬投影", blue, 9)}
+              {text(98, 100, "面光 · 软投影", blue, 9)}
+            </>
+          ) : (
+            <>
+              <circle cx="34" cy="24" r="8" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
+              <line x1="39" y1="30" x2="56" y2="46" stroke="#d9a441" strokeWidth="1.2" />
+              <polygon points="100,76 124,76 132,86 92,86" fill="rgba(0,0,0,0.18)" />
+              {text(8, 18, kind === "light-preset" ? "窗光从侧面来" : "亮 · 灰 · 暗", blue, 9)}
+            </>
+          )}
+        </>
+      );
+      break;
+    }
+    case "value":
+    case "roughness":
+    case "metal":
+    case "glass":
+    case "assign": {
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {kind === "value" ? (
+            <>
+              {sphere(58, 54, 18, "#b9b0a1")}
+              {sphere(100, 54, 18, "#6e685f")}
+              {text(36, 88, "浅", blue, 9)}
+              {text(84, 88, "深", blue, 9)}
+            </>
+          ) : kind === "roughness" ? (
+            <>
+              {sphere(56, 54, 18)}
+              <ellipse cx="50" cy="46" rx="5" ry="3" fill="#ffffff" stroke="#cfc5b4" />
+              {sphere(102, 54, 18, "#e4dccd")}
+              <ellipse cx="94" cy="46" rx="11" ry="6" fill="#f7f3eb" stroke="#cfc5b4" opacity="0.8" />
+              {text(28, 88, "光滑", blue, 9)}
+              {text(78, 88, "粗糙", blue, 9)}
+            </>
+          ) : kind === "metal" ? (
+            <>
+              {sphere(80, 54, 22, "#cfd6dc")}
+              <path d="M 64 44 Q 80 34 96 44" fill="none" stroke="#ffffff" strokeWidth="2" />
+              <path d="M 62 62 Q 80 74 98 62" fill="none" stroke="#8b98a5" strokeWidth="2" />
+              {text(8, 18, "映出周围的明暗", blue, 9)}
+            </>
+          ) : kind === "glass" ? (
+            <>
+              <line x1="20" y1="60" x2="140" y2="60" stroke="#8b98a5" strokeWidth="1.2" strokeDasharray="3 2" />
+              <path d="M 60 26 L 100 26 L 94 78 L 66 78 Z" fill="rgba(226,236,242,0.55)" stroke={ink} strokeWidth="1.4" />
+              <line x1="64" y1="44" x2="96" y2="44" stroke="#8b98a5" strokeWidth="1" strokeDasharray="3 2" />
+              {text(8, 18, "背景线透出来", blue, 9)}
+            </>
+          ) : (
+            <>
+              {sphere(40, 56, 15, "#e9e2d5")}
+              {cube(62, 46, 26, 24)}
+              <path d="M 102 40 L 122 40 L 130 72 L 94 72 Z" fill="rgba(226,236,242,0.6)" stroke={ink} strokeWidth="1.3" />
+              {text(20, 92, "石膏", blue, 9)}
+              {text(64, 92, "陶", blue, 9)}
+              {text(98, 92, "玻璃", blue, 9)}
+            </>
+          )}
+        </>
+      );
+      break;
+    }
+    case "layer-front":
+    case "layer-middle":
+    case "layer-back": {
+      const active = kind === "layer-front" ? 0 : kind === "layer-middle" ? 1 : 2;
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          <g opacity={active === 0 ? 1 : 0.45}>{cube(32, 52, 30, 26)}</g>
+          <g opacity={active === 1 ? 1 : 0.45}>{sphere(84, 62, 15)}</g>
+          <g opacity={active === 2 ? 1 : 0.45}>
+            <path d="M 104 46 L 122 46 L 130 78 L 96 78 Z" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
+          </g>
+          <rect
+            x={active === 0 ? 28 : active === 1 ? 66 : 92}
+            y="34"
+            width={active === 0 ? 38 : active === 1 ? 36 : 42}
+            height="48"
+            fill="none"
+            stroke={red}
+            strokeWidth="1.3"
+            strokeDasharray="3 2"
+          />
+          {text(8, 18, active === 0 ? "前景 · 最近" : active === 1 ? "中景 · 错开" : "后景 · 最远", red, 9)}
+        </>
+      );
+      break;
+    }
+    case "overlap":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(34, 46, 34, 30)}
+          {sphere(78, 60, 18)}
+          <line x1="68" y1="54" x2="94" y2="54" stroke={red} strokeWidth="1.4" />
+          <line x1="68" y1="50" x2="68" y2="58" stroke={red} strokeWidth="1.4" />
+          <line x1="94" y1="50" x2="94" y2="58" stroke={red} strokeWidth="1.4" />
+          {text(8, 18, "只横移前景", red, 9)}
+        </>
+      );
+      break;
+    case "dof":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(30, 44, 36, 32)}
+          <circle cx="106" cy="60" r="18" fill="#e4dccd" stroke="#9c958a" strokeWidth="1.3" strokeDasharray="2 3" />
+          <line x1="30" y1="34" x2="66" y2="34" stroke={red} strokeWidth="1.4" />
+          {text(8, 18, "前景实 · 远景虚", red, 9)}
+        </>
+      );
+      break;
+    case "mark-layers":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(30, 48, 30, 26)}
+          {sphere(82, 60, 15)}
+          <path d="M 102 44 L 120 44 L 128 76 L 94 76 Z" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
+          <rect x="24" y="40" width="42" height="42" fill="none" stroke="#c64528" strokeWidth="1.3" />
+          <rect x="66" y="42" width="34" height="38" fill="none" stroke="#36598c" strokeWidth="1.3" />
+          <rect x="92" y="36" width="42" height="46" fill="none" stroke="#2e6b4a" strokeWidth="1.3" />
+          {text(26, 36, "前", red, 9)}
+          {text(68, 38, "中", blue, 9)}
+          {text(96, 32, "后", "#2e6b4a", 9)}
+        </>
+      );
+      break;
+    case "finish":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {frame(22, 20, 116, 66)}
+          {table}
+          {cube(54, 44, 26, 22)}
+          {sphere(96, 56, 12)}
+          <line x1="22" y1="20" x2="36" y2="20" stroke={red} strokeWidth="2" />
+          <line x1="22" y1="20" x2="22" y2="34" stroke={red} strokeWidth="2" />
+          {text(8, 16, "16:9 画幅", red, 9)}
+        </>
+      );
+      break;
+    default:
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          {cube(58, 44, 44, 32)}
+        </>
+      );
+  }
+  return (
+    <svg viewBox="0 0 160 104" role="img" aria-label="本步参考示范" preserveAspectRatio="xMidYMid meet">
+      {body}
+    </svg>
+  );
+}
+
+/**
+ * REQ-012 统一分步实练工作区：一个单元一张「做」页，所有步骤在页内切换。
+ *
+ * 左栏给出要求与每步参考小图；右栏给出当前步零基础操作详解、本步实机作答框与检查按钮。
+ * 固定 1920×1080 画布内零内滚：左栏步骤卡为紧凑单行信息，右栏只在预留框里换内容。
+ */
+export function UnifiedDoWorkspace({
+  unit,
+  onLessonChange,
+}: {
+  unit: Unit;
+  onLessonChange?: (lessonId: string) => void;
+}) {
+  const steps = useMemo(() => unifiedDoSteps(unit.id), [unit.id]);
+  const lessons = useMemo(() => [...new Set(steps.map((step) => step.lessonId))], [steps]);
+  const [backend] = useState(createLiveBackend);
+  const attempts = useRef(new Map<string, AttemptRef>());
+  const [stepIndex, setStepIndex] = useState(() => readCurrent(unit.id, steps.length));
+  const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
+  const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
+  const [results, setResults] = useState<Record<string, CheckResult>>({});
+  const [marks, setMarks] = useState<ImageMark[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
+  const [zoom, setZoom] = useState<{ title: string; step?: DoStep; image?: string }>();
+
+  const current = steps[Math.min(stepIndex, Math.max(0, steps.length - 1))];
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(currentKey(unit.id), String(stepIndex));
+    } catch {
+      // 存不下位置不影响当次浏览。
+    }
+  }, [unit.id, stepIndex]);
+
+  useEffect(() => {
+    onLessonChange?.(current?.lessonId ?? "");
+  }, [current?.lessonId, onLessonChange]);
+
+  useEffect(() => {
+    let active = true;
+    const lessonIds = lessons;
+    void Promise.all(
+      lessonIds.map(async (lessonId) => [lessonId, await listHomework(lessonId).catch(() => [])] as const),
+    ).then((pairs) => {
+      if (!active) return;
+      const next: Record<string, HomeworkEntry[]> = {};
+      for (const [lessonId, list] of pairs) next[lessonId] = list;
+      setHomework(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [lessons, reloadTick]);
+
+  const pendingRender = Object.values(homework).some((list) =>
+    list.some((entry) => imageStateOf(entry) === "rendering"),
+  );
+  useRenderWatch(pendingRender, () => setReloadTick((tick) => tick + 1));
+
+  const currentMarks = marks;
+
+  useEffect(() => {
+    if (!current) return;
+    setMarks(readMarks(unit.id, current));
+  }, [unit.id, current?.lessonId, current?.stepId]);
+
+  if (!current) {
+    return (
+      <section className="udo-empty" aria-label="分步实练">
+        <h1>这一单元的分步实练正在接入。</h1>
+        <p>可以先去「读」和「看」，准备好 Blender 再回来。</p>
+      </section>
+    );
+  }
+
+  const entry = stepEntryOf(homework[current.lessonId], current);
+  // 标注步要落在上一步取回的那张实机图上；这一步自己的作业只用于判定是否已检查。
+  const displayEntry = entry ?? (current.annotate ? latestLessonEntry(homework[current.lessonId]) : undefined);
+  const shot = originalShotOf(displayEntry);
+  const shotUrl = shot.url ?? (displayEntry ? imageUrlOf(displayEntry) : undefined);
+  const shotState = displayEntry ? imageStateOf(displayEntry) : "missing";
+  const progress = Math.round(
+    (steps.filter((step) => done.has(stepKey(step)) || Boolean(stepEntryOf(homework[step.lessonId], step)?.passed)).length /
+      steps.length) *
+      100,
+  );
+  const evaluation = evalCopy(current, stepIndex, entry, results[stepKey(current)]);
+  const annotateReady = !current.annotate || (Boolean(shotUrl) && marks.length >= MARKS.length);
+
+  function markDone(step: DoStep) {
+    setDone((previous) => {
+      if (previous.has(stepKey(step))) return previous;
+      const next = new Set(previous);
+      next.add(stepKey(step));
+      writeDone(unit.id, next);
+      return next;
+    });
+  }
+
+  async function openBlender() {
+    setNotice("");
+    try {
+      await requestLocal("/setup/blender-launch", {});
+      setNotice("已请求切到 Blender 独立窗口；没反应时请从任务栏切过去。");
+    } catch {
+      setNotice("没找到 Blender 窗口，请到准备工具页启动并连接。");
+    }
+  }
+
+  async function checkThisStep() {
+    if (checking || !current) return;
+    setChecking(true);
+    setError("");
+    setNotice("");
+    const step = current;
+    try {
+      let attempt = attempts.current.get(step.lessonId);
+      if (!attempt) {
+        attempt = await backend.open(step.lessonId);
+        attempts.current.set(step.lessonId, attempt);
+      }
+      const next = await backend.check({
+        attemptId: attempt.attemptId,
+        lessonId: step.lessonId,
+        stepId: step.stepId,
+        ...(step.annotate ? { marksReady: currentMarks.length >= MARKS.length && Boolean(shotUrl) } : {}),
+      });
+      setResults((previous) => ({ ...previous, [stepKey(step)]: next }));
+      if (next.score?.passed) markDone(step);
+      setNotice(
+        next.score?.passed
+          ? "这一步已经通过，实机画面已按本步存档。"
+          : "分数已记下，按上方详解再调一调后重新检查。",
+      );
+      setReloadTick((tick) => tick + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "检查没有完成，请确认 Blender 已连接。");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  function placeMark(event: MouseEvent<HTMLButtonElement>) {
+    if (!current?.annotate || !shotUrl || marks.length >= MARKS.length) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const at: [number, number] = [
+      Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)),
+      Math.max(0, Math.min(1, (event.clientY - box.top) / box.height)),
+    ];
+    const spec = MARKS[marks.length]!;
+    const next: ImageMark[] =
+      spec.kind === "rect"
+        ? [
+            ...marks,
+            {
+              label: spec.label,
+              kind: "rect",
+              at: [Math.max(0.02, Math.min(0.82, at[0] - 0.08)), Math.max(0.02, Math.min(0.86, at[1] - 0.05))],
+              size: [0.16, 0.1],
+            },
+          ]
+        : [...marks, { label: spec.label, kind: "point", at }];
+    setMarks(next);
+    writeMarks(unit.id, current, next);
+  }
+
+  function undoMark() {
+    if (!current) return;
+    const next = marks.slice(0, -1);
+    setMarks(next);
+    writeMarks(unit.id, current, next);
+  }
+
+  function clearMarks() {
+    if (!current) return;
+    setMarks([]);
+    writeMarks(unit.id, current, []);
+  }
+
+  const eyebrow = `${String(unit.index + 1).padStart(2, "0")} ${unit.title} · 分步实练`;
+
+  return (
+    <section className="udo-root" aria-label={`${unit.title} 分步实练`}>
+      <aside className="udo-left">
+        <header className="udo-task-head">
+          <p className="udo-eyebrow">{eyebrow}</p>
+          <h1 className="udo-title">{current.title}</h1>
+          <p className="udo-goal">{current.brief}</p>
+        </header>
+
+        <section className="udo-steps" aria-label="分步操作与参考示范小图">
+          {steps.map((step, index) => {
+            const doneHere = done.has(stepKey(step)) || Boolean(stepEntryOf(homework[step.lessonId], step)?.passed);
+            return (
+              <div
+                key={`${step.lessonId}:${step.stepId}`}
+                className={`udo-step-card${index === stepIndex ? " is-active" : ""}${doneHere ? " is-done" : ""}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => setStepIndex(index)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setStepIndex(index);
+                  }
+                }}
+              >
+                <div className="udo-step-copy">
+                  <div className="udo-step-meta">
+                    <span className="udo-step-num">{doneHere ? "✓" : index + 1}</span>
+                    <span className="udo-step-name">第 {index + 1} 步 · {step.title}</span>
+                  </div>
+                  <p className="udo-step-brief">{step.brief}</p>
+                </div>
+                <button
+                  type="button"
+                  className="udo-step-thumb"
+                  aria-label={`放大第 ${index + 1} 步参考示范图`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step });
+                  }}
+                >
+                  <StepDiagram kind={step.diagram} />
+                  <span className="udo-step-tag">{step.thumbTag}</span>
+                </button>
+              </div>
+            );
+          })}
+        </section>
+
+        <section className="udo-progress" aria-label="进度与评价">
+          <div className="udo-progress-row">
+            <strong>本单元进度：已完成 {steps.filter((step) => done.has(stepKey(step)) || Boolean(stepEntryOf(homework[step.lessonId], step)?.passed)).length} / {steps.length} 步</strong>
+            <span>完成度：{progress}%</span>
+          </div>
+          <div className="udo-progress-track" aria-hidden="true">
+            <div className="udo-progress-fill" style={{ width: `${Math.max(6, progress)}%` }} />
+          </div>
+          <div className={`udo-eval${evaluation.ok ? " is-ok" : ""}`}>
+            <p className="udo-eval-title">{evaluation.title}</p>
+            <p className="udo-eval-desc">{evaluation.desc}</p>
+          </div>
+        </section>
+      </aside>
+
+      <section className="udo-right">
+        <div className="udo-guide">
+          <div className="udo-guide-copy">
+            <p className="udo-guide-eyebrow">当前操作详解 · 第 {stepIndex + 1} 步（零基础照做）</p>
+            <div className="udo-guide-actions">
+              {current.walkthrough.map((action, index) => (
+                <span key={`${action.before}-${index}`} className="udo-guide-action">
+                  <b>{["①", "②", "③", "④"][index] ?? `${index + 1}.`}</b>
+                  {action.before}
+                  {action.kbd?.map((key) => <kbd key={key}>{key}</kbd>)}
+                  {action.after}
+                </span>
+              ))}
+            </div>
+          </div>
+          <button type="button" className="udo-secondary" onClick={() => void openBlender()}>
+            打开或切到 Blender 独立窗口
+          </button>
+        </div>
+
+        <figure className="udo-answer">
+          <div className="udo-answer-head">
+            <strong>学生实机作业回传区 · 第 {stepIndex + 1} 步作答框</strong>
+            <span>只保存这一步的实机画面</span>
+          </div>
+          <div className={`udo-answer-slot${shotUrl ? " is-filled" : ""}`}>
+            {shotUrl ? (
+              <button
+                type="button"
+                className="udo-answer-image"
+                onClick={(event) => {
+                  if (current.annotate) {
+                    placeMark(event);
+                    return;
+                  }
+                  setZoom({ title: "学生实机作业大图", image: shotUrl });
+                }}
+                aria-label={current.annotate ? "在实机画面上点出本步标记" : "放大本步学生实机作业大图"}
+              >
+                <LocalImage src={shotUrl} alt={`第 ${stepIndex + 1} 步学生实机作业`} />
+                {marks.map((mark, index) => (
+                  <span
+                    key={`${mark.label}-${index}`}
+                    className="udo-mark"
+                    data-kind={mark.kind}
+                    style={{
+                      left: `${mark.at[0] * 100}%`,
+                      top: `${mark.at[1] * 100}%`,
+                      ...(mark.size
+                        ? { width: `${mark.size[0] * 100}%`, height: `${mark.size[1] * 100}%` }
+                        : {}),
+                    }}
+                  >
+                    {mark.label}
+                  </span>
+                ))}
+                {!current.annotate && <span className="udo-answer-zoom">点图放大</span>}
+                {shotState === "preview" && <span className="udo-answer-badge">预览图</span>}
+              </button>
+            ) : (
+              <div className="udo-placeholder">
+                <h3>预设作答框 · 等待第 {stepIndex + 1} 步实机回传</h3>
+                <p>
+                  {current.annotate
+                    ? "先完成上一步并回传画面，再在这里点出亮面、灰面、暗面和投影。"
+                    : "照着上方「当前操作详解」在 Blender 里做完，再点右下角「检查这一步」，你的实机画面会自动回到这里。"}
+                </p>
+                {shotState === "rendering" && <p className="udo-placeholder-note">画面正在生成，稍等一下就会自动出现。</p>}
+              </div>
+            )}
+          </div>
+          {current.annotate && (
+            <div className="udo-marks-bar">
+              <span className="udo-marks-hint">
+                已标 {marks.length} / {MARKS.length} 处
+              </span>
+              <div className="udo-marks">
+                {MARKS.map((spec) => (
+                  <span key={spec.label} className="udo-mark-chip" data-placed={marks.some((mark) => mark.label === spec.label) || undefined}>
+                    {spec.label}
+                  </span>
+                ))}
+              </div>
+              <button type="button" className="udo-link" onClick={undoMark} disabled={marks.length === 0}>
+                撤销上一点
+              </button>
+              <button type="button" className="udo-link" onClick={clearMarks} disabled={marks.length === 0}>
+                清空重标
+              </button>
+            </div>
+          )}
+        </figure>
+
+        <div className="udo-actions">
+          <div className="udo-status" role="status" data-error={error ? true : undefined}>
+            {error
+              ? error
+              : notice
+                ? notice
+                : entry
+                  ? `最近一次检查：${new Date(entry.savedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })} · 本步画面已独立存档。`
+                  : `第 ${stepIndex + 1} 步还没有检查。做完后点右侧「检查这一步」。`}
+          </div>
+          <div className="udo-action-buttons">
+            <button type="button" className="udo-secondary" onClick={() => setReloadTick((tick) => tick + 1)}>
+              重新读取画面
+            </button>
+            <button
+              type="button"
+              className="udo-primary"
+              disabled={checking || !annotateReady}
+              onClick={() => void checkThisStep()}
+            >
+              {checking ? "正在检查…" : "检查这一步"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {zoom && (
+        <div
+          className="udo-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={zoom.title}
+          onClick={() => setZoom(undefined)}
+        >
+          <div className="udo-lightbox-card" onClick={(event) => event.stopPropagation()}>
+            <div className="udo-lightbox-head">
+              <strong>{zoom.title}</strong>
+              <button type="button" className="udo-secondary" onClick={() => setZoom(undefined)}>
+                收起
+              </button>
+            </div>
+            {zoom.image ? (
+              <div className="udo-lightbox-image">
+                <LocalImage src={zoom.image} alt={zoom.title} />
+              </div>
+            ) : zoom.step ? (
+              <div className="udo-lightbox-diagram">
+                <StepDiagram kind={zoom.step.diagram} />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
