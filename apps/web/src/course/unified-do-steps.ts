@@ -147,10 +147,10 @@ const COPY: Record<string, Copy> = {
   },
   "composition-01-how-big:composition-01-how-big": {
     title: "调主体大小",
-    brief: "只改相机焦距，看静物在画框里变大还是变小。",
+    brief: "只改相机焦距，让静物占满约四成画面且四周留白。",
     walkthrough: [
       { before: "在右上角大纲视图点选「主相机」，按小键盘", kbd: ["0"], after: "进相机视角。" },
-      { before: "点右下角属性栏绿色相机图标「数据」，把「镜头 → 焦距」调到 35～65 毫米再点检查。" },
+      { before: "点右下角属性栏绿色相机图标「数据」，把「镜头 → 焦距」调到 70～85 毫米（如 75 毫米）再点检查。" },
     ],
     diagram: "focal",
     thumbTag: "大小示范",
@@ -228,8 +228,8 @@ const COPY: Record<string, Copy> = {
     title: "抬高或压低视线",
     brief: "让主相机俯拍或仰拍超过 15°，观察竖直棱边收拢。",
     walkthrough: [
-      { before: "在右上角大纲视图点选「主相机」，按", kbd: ["N"], after: "打开视口右侧栏「条目 → 变换」。" },
-      { before: "把「旋转 X」改为 65°（俯拍 25°，只要小于 74° 或大于 106° 即超过 15°），也可按", kbd: ["R"], after: "再按 X 转动后点检查。" },
+      { before: "先在右上角大纲视图点选「主相机」，再把鼠标移回 3D 视口按", kbd: ["N"], after: "打开右侧栏「条目 → 变换」。" },
+      { before: "把「旋转 X」改为 65°（安全俯拍范围 30°～74° 或仰拍 106°～150°），也可按", kbd: ["R"], after: "再按 X 转动后点检查。" },
     ],
     diagram: "box-pitch",
     thumbTag: "俯仰示范",
@@ -239,8 +239,8 @@ const COPY: Record<string, Copy> = {
     title: "切到正交视图对照",
     brief: "把 3D 视口切到正交模式，观察平行边不再向消失点收拢。",
     walkthrough: [
-      { before: "鼠标移到 Blender 3D 视口内，按小键盘", kbd: ["5"], after: "（或顶部菜单「视图 → 透视/正交」）。" },
-      { before: "看到视口左上角变成「用户正交」后，直接点「检查这一步」。" },
+      { before: "看 3D 视口左上角：若已是「用户正交」可直接检查；若是「用户透视」，鼠标移入视口按小键盘", kbd: ["5"], after: "（或顶部「视图 → 透视/正交」）。" },
+      { before: "确认左上角显示「用户正交」后，点击右下角「检查这一步」。" },
     ],
     diagram: "ortho-compare",
     thumbTag: "正交对照",
@@ -308,10 +308,10 @@ const COPY: Record<string, Copy> = {
   },
   "light-04-three-planes:move-light": {
     title: "把主光移到侧面",
-    brief: "让亮面、灰面、暗面分得清楚。",
+    brief: "把主光移到方体侧上方，让亮面、灰面、暗面分明。",
     walkthrough: [
-      { before: "选中主光，按", kbd: ["G"], after: "移到方体侧上方。" },
-      { before: "看金色光线方向，明暗分明后点「检查这一步」取图。" },
+      { before: "在右上角大纲视图点选「主光」，鼠标移回视口按", kbd: ["N"], after: "把「位置」改为 X=0.45、Y=-0.45、Z=0.55（离初始位 >0.25 米）。" },
+      { before: "也可按", kbd: ["G"], after: "移到侧上方，确认方体明暗分明后点「检查这一步」取图。" },
     ],
     diagram: "light-planes",
     thumbTag: "受光示范",
@@ -331,10 +331,10 @@ const COPY: Record<string, Copy> = {
   },
   "light-04-kinds:light-04-kinds": {
     title: "对比点光和面光",
-    brief: "在属性栏切换灯型，看投影边缘变硬还是变软。",
+    brief: "先换点光看硬投影，再切回面光看软投影。",
     walkthrough: [
-      { before: "用", kbd: ["鼠标左键"], after: "在右上角大纲视图点选「主光」，再点右下角属性栏绿色灯泡图标「数据」。" },
-      { before: "把顶部类型切成「面光」，保持位置不动、能量大于 1 瓦后点「检查这一步」。" },
+      { before: "用", kbd: ["鼠标左键"], after: "在大纲点选「主光」，点右下角属性栏绿色灯泡图标「数据」。" },
+      { before: "先切「点光」观察硬投影，再切回「面光」（能量 > 1 瓦）感受软阴影后点检查。" },
     ],
     diagram: "light-kind",
     thumbTag: "灯型示范",
@@ -342,10 +342,10 @@ const COPY: Record<string, Copy> = {
   },
   "light-06-real-source:light-06-real-source": {
     title: "模拟真实光源",
-    brief: "选一种光源，调灯位、强度和冷暖。",
+    brief: "用面光模拟侧上方窗光，调好位置、能量和色温。",
     walkthrough: [
-      { before: "在右上角大纲视图点选「主光」，按", kbd: ["G"], after: "把灯移到侧上方。" },
-      { before: "点右下角属性栏绿色灯泡图标「数据」，按需调整「能量」与「颜色」冷暖后点检查。" },
+      { before: "在大纲点选「主光」，按", kbd: ["G"], after: "移到侧上方（仰角约 30°）。" },
+      { before: "点右下角绿色灯泡「数据」，选「面光」、能量设 40 瓦、颜色微冷白后点检查。" },
     ],
     diagram: "light-preset",
     thumbTag: "窗光示范",
@@ -353,10 +353,10 @@ const COPY: Record<string, Copy> = {
   },
   "light-07-contrast:light-07-contrast": {
     title: "调主辅光对比",
-    brief: "保持主光，在属性栏调辅光能量看暗部层次。",
+    brief: "保持主光，把辅光调到主光的三分之一到一半看暗部层次。",
     walkthrough: [
-      { before: "用", kbd: ["鼠标左键"], after: "在右上角大纲视图点选「辅光」，点右下角属性栏绿色灯泡图标「数据」。" },
-      { before: "调高或调低「能量」观察暗面反光层次变化，满意后点「检查这一步」。" },
+      { before: "用", kbd: ["鼠标左键"], after: "在大纲点选「辅光」，点右下角属性栏绿色灯泡图标「数据」。" },
+      { before: "把「能量」调到 15～25 瓦（使主辅光比在 1～3 之间），看暗部柔和反光后点检查。" },
     ],
     diagram: "light-contrast",
     thumbTag: "对比示范",
@@ -377,10 +377,10 @@ const COPY: Record<string, Copy> = {
   },
   "material-02-roughness:material-02-roughness": {
     title: "调粗糙度看高光",
-    brief: "在材质属性里调整粗糙度，比较高光大小与边缘。",
+    brief: "先试 0.15 看小高光，最终调到 0.75（哑光）提交。",
     walkthrough: [
       { before: "用", kbd: ["鼠标左键"], after: "选中陶罐，点右下角属性栏红色棋盘球图标「材质 → 表面」。" },
-      { before: "把「粗糙度」调到 0.15（光滑小高光）或 0.75（哑光漫反射）后点「检查这一步」。" },
+      { before: "可先试 0.15 观察锐利高光，最终请把「粗糙度」设为 0.75（须 ≥ 0.60）后再点检查。" },
     ],
     diagram: "roughness",
     thumbTag: "粗糙示范",
@@ -456,10 +456,10 @@ const COPY: Record<string, Copy> = {
   },
   "space-02-overlap:space-02-overlap": {
     title: "调前景与中景的遮挡",
-    brief: "只横移前景，让两件分开、相切或重叠。",
+    brief: "横移前景方体，先让前景与中景清晰分开（不遮挡）后提交。",
     walkthrough: [
-      { before: "选中前景，按", kbd: ["G"], after: "再按 X，左右移动。" },
-      { before: "按你想要的关系停住，再点「检查这一步」。" },
+      { before: "选中前景方体，按", kbd: ["G"], after: "再按 X 左右横移，观察分开与遮挡的区别。" },
+      { before: "最终停在前景与中景完全分开（无遮挡）的位置，再点「检查这一步」。" },
     ],
     diagram: "overlap",
     thumbTag: "遮挡示范",
@@ -489,10 +489,10 @@ const COPY: Record<string, Copy> = {
   },
   "space-05-finish:space-05-finish": {
     title: "交一张成图",
-    brief: "把主相机对齐到当前满意的观察视角（16:9 画幅）。",
+    brief: "把输出分辨率设为 1920×1080（16:9），再把主相机对齐当前视角。",
     walkthrough: [
-      { before: "用鼠标中键转到最满意的构图角度，按", kbd: ["Ctrl + Alt + 小键盘 0"], after: "让主相机对齐当前视角。" },
-      { before: "确认画面构图完整（16:9 横幅）后点「检查这一步」，需要出图可再按", kbd: ["F12"], after: "渲染保存。" },
+      { before: "点右下角属性栏打印机图标「输出 → 格式」，把分辨率改为 X=1920、Y=1080（16:9 横幅）。" },
+      { before: "转到满意角度按", kbd: ["Ctrl + Alt + 小键盘 0"], after: "对齐主相机后点检查（需要出图可再按 F12）。" },
     ],
     diagram: "finish",
     thumbTag: "成图示范",

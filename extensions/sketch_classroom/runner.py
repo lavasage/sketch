@@ -55,6 +55,7 @@ def _ensure_guards():
     """只有课堂模板才挂关卡边界；别的文件不该被扩展改锁定状态。"""
     if roles.template_identity() is not None:
         roles.ensure_level_guards()
+        _apply_lesson_operability(bpy.context.scene.get(guides_overlay.LESSON_ATTR))
 
 
 def _add_image(result, command, view=None):

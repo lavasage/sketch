@@ -5,10 +5,13 @@
  *   由开发按 `BackendCapability` 逐项补齐后把能力加进 `LIVE_CAPABILITIES`。
  */
 import { archiveHomework, listHomework, requestLocal } from "../blender-classroom-live";
-import { scoreLevel } from "../course/score-reference.js";
+import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
 import { imageStateOf, imageUrlOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
+import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
+import modeling from "../../../../docs/design/levels/modeling.levels.json";
+import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
 import { asPracticeSource } from "./practice-source";
 import { recognizeSelection, sceneReadings } from "./scene-names";
 import type {
@@ -171,17 +174,73 @@ class PendingCapability extends Error {
   }
 }
 
+type LevelTermSpec = {
+  id: string;
+  label?: string;
+  quantity?: string;
+  min?: number;
+  max?: number;
+  target?: number;
+  tol?: number;
+};
+
 type ScorableLevel = {
   id: string;
   scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
+  setup?: { objects?: unknown[] };
+  scoring?: { terms?: LevelTermSpec[]; passScore?: number; hardFloor?: number; stars?: unknown[] };
   steps?: Array<{ id: string }>;
 };
 
+const ALL_CATALOGS = [batch3, batch4, modeling, studioFrame, lightUnit] as const;
+
 function lessonLevel(lessonId: string): ScorableLevel | undefined {
-  const levels = [...batch3.levels, ...batch4.levels] as ScorableLevel[];
-  const found = levels.find((item) => item.id === lessonId);
-  if (!found) return undefined;
-  return found.scene ? found : { ...found, scene: { groundPlaneZ: 0, objects: {} } };
+  for (const catalog of ALL_CATALOGS) {
+    const found = (catalog.levels as ScorableLevel[]).find((item) => item.id === lessonId);
+    if (found) {
+      const resolved = resolveLevel(catalog, found) as ScorableLevel;
+      return resolved.scene ? resolved : { ...resolved, scene: { groundPlaneZ: 0, objects: {} } };
+    }
+  }
+  return undefined;
+}
+
+function buildTermAdvice(
+  spec: LevelTermSpec | undefined,
+  rawTerm: { id: string; hit: number; advice?: string; value?: unknown },
+): string | undefined {
+  if (rawTerm.hit >= 1) return undefined;
+  if (typeof rawTerm.advice === "string" && rawTerm.advice.trim()) return rawTerm.advice.trim();
+  const num = typeof rawTerm.value === "number" && Number.isFinite(rawTerm.value) ? rawTerm.value : undefined;
+  switch (spec?.quantity) {
+    case "camera.pitch":
+      return `当前俯仰 ${num !== undefined ? `${num.toFixed(1)}°` : "不足"}，需要至少 ${spec.min ?? 15}°（请把主相机「旋转 X」改为 65°）`;
+    case "view.orthographic":
+      return "当前视口仍为透视视图，请将鼠标移入 3D 视口按小键盘 5 切为「用户正交」";
+    case "view.faceAngle":
+      if (spec.target !== undefined) {
+        return `当前夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏差较大"}，需要约 ${spec.target}°±${spec.tol ?? 15}°（请在 N 侧栏把立方体「旋转 Z」设为 45°）`;
+      }
+      return `当前正面夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，需要 ≤ ${spec.max ?? 5}°（请把立方体「旋转 Z」改为 0°）`;
+    case "material.roughness":
+      return `当前粗糙度 ${num !== undefined ? num.toFixed(2) : "未达标"}，提交需要 ≥ ${spec.min ?? 0.6}（请设为 0.75 后检查）`;
+    case "material.value":
+      return `当前基础色明度 ${num !== undefined ? num.toFixed(2) : "偏亮"}，需要 ≤ ${spec.max ?? 0.35}（请调深至深灰或深褐）`;
+    case "material.metallic":
+      return `当前金属度 ${num !== undefined ? num.toFixed(2) : "偏低"}，需要 ≥ ${spec.min ?? 0.8}（请调到 0.9～1.0）`;
+    case "material.transmission":
+      return `当前透射权重 ${num !== undefined ? num.toFixed(2) : "偏低"}，需要 ≥ ${spec.min ?? 0.5}（请调到 0.9～1.0）`;
+    case "camera.aspect":
+      return `当前画幅比例 ${num !== undefined ? num.toFixed(2) : "不符"}，需要 16:9（请在「输出 → 格式」把分辨率设为 1920×1080）`;
+    case "camera.align":
+      return `当前相机与视口偏差 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，请按 Ctrl + Alt + 小键盘 0 对齐当前视角`;
+    case "light.displacement":
+      return "主光还未明显移动，请把主光移到方体侧上方（如 N 侧栏位置 X=0.45、Y=-0.45、Z=0.55）";
+    default:
+      return spec?.label
+        ? `「${spec.label}」未达标${num !== undefined ? `（当前读数 ${Number(num.toFixed(2))}）` : ""}，请按上方操作详解调整数值后重查`
+        : undefined;
+  }
 }
 
 /**
@@ -330,7 +389,7 @@ export function createLiveBackend(): ExerciseBackend {
           lessonId: request.lessonId,
           score: recognition.selected ? 1 : 0,
           stars: 0,
-          passed: false,
+          passed: recognition.selected,
           terms: [{ id: "names", hit: recognition.selected ? 1 : 0 }],
           stepId: "select",
         }).catch(() => undefined);
@@ -343,23 +402,93 @@ export function createLiveBackend(): ExerciseBackend {
           image: { state: "rendering" },
         };
       }
+      // 摆静物（composition-00-place）走 setup 参数摆放核对，不再误报缺判分配置。
+      const isSetupOnly =
+        Boolean(level.setup?.objects?.length) && (level.scoring?.terms?.length ?? 0) === 0;
+      const effectiveLevel: ScorableLevel =
+        request.lessonId === "perspective-00-box" && request.stepId === "add" && level.scoring?.terms
+          ? {
+              ...level,
+              scoring: {
+                ...level.scoring,
+                terms: level.scoring.terms.filter((term) => term.id === "size"),
+              },
+            }
+          : level;
       const stepId =
-        request.stepId && level.steps?.some((step) => step.id === request.stepId)
+        request.stepId && effectiveLevel.steps?.some((step) => step.id === request.stepId)
           ? request.stepId
           : undefined;
-      const score = scoreLevel(level, snapshot, {
-        ...(request.intentId ? { intentId: request.intentId } : {}),
-        ...(stepId ? { stepId } : {}),
+      const rawScore = isSetupOnly
+        ? (() => {
+            const setupReport = checkSetup(level.setup, snapshot);
+            const failed = setupReport.items.filter((item) => !item.ok);
+            const hitRatio =
+              setupReport.items.length > 0
+                ? (setupReport.items.length - failed.length) / setupReport.items.length
+                : 0;
+            return {
+              score: setupReport.passed ? 1 : hitRatio,
+              passed: setupReport.passed,
+              stars: setupReport.passed ? 1 : 0,
+              terms:
+                failed.length > 0
+                  ? failed.slice(0, 3).map((item) => ({
+                      id: `${item.role}-${item.field}${item.axis ? `-${item.axis}` : ""}`,
+                      label: `${item.role === "subject-sphere" ? "球体" : "立方体"}${item.field === "dimensions" ? "尺寸" : "位置"}${item.axis ? ` ${item.axis.toUpperCase()}` : ""}`,
+                      hit: 0,
+                      advice: `当前 ${item.value ?? "缺失"}，目标 ${item.target ?? "按上方数值填写"}`,
+                    }))
+                  : [{ id: "setup", label: "静物尺寸与位置", hit: 1 }],
+            };
+          })()
+        : scoreLevel(effectiveLevel, snapshot, {
+            ...(request.intentId ? { intentId: request.intentId } : {}),
+            ...(stepId ? { stepId } : {}),
+          });
+      const specById = new Map((effectiveLevel.scoring?.terms ?? []).map((spec) => [spec.id, spec]));
+      const enrichedTerms = rawScore.terms.map((term) => {
+        const spec = specById.get(term.id);
+        const advice = buildTermAdvice(
+          spec,
+          term as { id: string; hit: number; advice?: string; value?: unknown },
+        );
+        const label =
+          ("label" in term && typeof term.label === "string" && term.label) || spec?.label;
+        return {
+          ...term,
+          ...(label ? { label } : {}),
+          ...(advice ? { advice } : {}),
+        };
       });
+      const score = { ...rawScore, terms: enrichedTerms };
       lessons.set(commandId, request.lessonId);
       // REQ-012：归档保留页面请求的 stepId，即使关卡配置还没把该步登记进 steps；
       // 这样同一关卡的先后步骤各自留一张实机画面，不会互相顶替。
       const archiveStepId = request.side === "before" ? "before" : request.stepId;
       const plan = findPlan(request.lessonId);
-      const marksRequired = plan?.kind === "annotate" && (plan.marks?.length ?? 0) > 0;
-      const marksBlocked = marksRequired && request.marksReady !== true;
+      // 只有真正的标注步（如 mark-planes）才要求先标满四处；移动主光取图步（move-light）不被标注锁挡住。
+      const isAnnotateStep =
+        plan?.kind === "annotate" &&
+        (plan.marks?.length ?? 0) > 0 &&
+        (!request.stepId || request.stepId === "mark-planes");
+      const marksBlocked = isAnnotateStep && request.marksReady !== true;
       const passed = request.side === "before" ? false : score.passed && !marksBlocked;
-      const reported = marksBlocked ? { ...score, passed: false } : score;
+      const reported = marksBlocked
+        ? {
+            ...score,
+            passed: false,
+            terms: [
+              ...score.terms,
+              {
+                id: "marks",
+                label: "图上标注",
+                hit: 0,
+                advice: "请先在右侧实机画面上依次点出「亮面、灰面、暗面、投影」四处，再点检查",
+              },
+            ],
+          }
+        : score;
       const saved = await archiveHomework(request.attemptId, {
         homeworkId: commandId,
         commandId,

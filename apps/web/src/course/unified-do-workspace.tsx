@@ -100,25 +100,17 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
       .map((term) => {
         const advice = "advice" in term && typeof term.advice === "string" ? term.advice.trim() : "";
         const label = "label" in term && typeof term.label === "string" ? term.label.trim() : "";
-        if (advice && label) return `${label}：${advice}`;
+        if (advice && label && !advice.includes(label)) return `${label}：${advice}`;
         return advice || (label ? `「${label}」还没达标` : "");
       })
       .filter(Boolean);
-    const readingEntries = result?.readings ? Object.entries(result.readings) : [];
-    const readingHint =
-      readingEntries.length > 0
-        ? `（当前读数：${readingEntries
-            .slice(0, 2)
-            .map(([key, value]) => `${key} ${String(value)}`)
-            .join("，")}）`
-        : "";
     return {
       ok: false,
       title: `第 ${index + 1} 步还差一点 · ${step.title}`,
       desc:
         advices.length > 0
-          ? `${advices.join("；")}${readingHint}`
-          : `还没有达到本步要求${readingHint}，请逐条核对上方「当前操作详解」的按键与数值后再点「检查这一步」。`,
+          ? advices.join("；")
+          : "还没有达到本步要求，请逐条核对上方「当前操作详解」的按键与数值后再点「检查这一步」。",
     };
   }
   return {

@@ -184,7 +184,7 @@ def main():
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.33", api.ADDON_VERSION == "0.2.33", api.ADDON_VERSION)
+    check("插件版本已升至 0.2.34", api.ADDON_VERSION == "0.2.34", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -294,7 +294,7 @@ def main():
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.33 headless checks passed")
+    print("viewport capture 0.2.34 headless checks passed")
 
 
 main()
