@@ -146,8 +146,8 @@
       "id": "structure-01-lamp-frame",
       "courseUnit": "structure",
       "index": 1,
-      "title": "台灯的骨架",
-      "goal": "用方体做底座、圆柱做灯杆。从侧面看杆底是否贴实，从上面看灯杆是否居中。",
+      "title": "完整台灯",
+      "goal": "用方体做底座、圆柱做灯杆、圆锥做灯罩，从侧面看接缝贴实、从上面看同轴居中，再设为父子级。",
       "mode": "hands-on",
       "skills": ["mesh.edit"],
       "scoring": {
@@ -157,22 +157,22 @@
             "kind": "atLeast",
             "quantity": "pair.contact",
             "of": ["lamp-rod", "lamp-base"],
-            "max": 0.002,
+            "max": 0.004,
             "zero": 0.05,
-            "weight": 0.3,
+            "weight": 0.2,
             "hard": true,
-            "label": "杆底和座顶接实"
+            "label": "灯杆底部和底座顶面接实"
           },
           {
             "id": "axis",
             "kind": "atLeast",
             "quantity": "pair.axisAligned",
             "of": ["lamp-rod", "lamp-base"],
-            "max": 0.002,
+            "max": 0.004,
             "zero": 0.06,
-            "weight": 0.2,
+            "weight": 0.15,
             "hard": true,
-            "label": "杆在底座水平中心"
+            "label": "灯杆在底座水平中心"
           },
           {
             "id": "proportion",
@@ -181,9 +181,9 @@
             "object": "lamp-rod",
             "axes": ["z", "x"],
             "target": 6.667,
-            "tol": 0.5,
-            "weight": 0.2,
-            "label": "杆高与直径比"
+            "tol": 0.6,
+            "weight": 0.1,
+            "label": "灯杆高与直径比"
           },
           {
             "id": "base-dimensions",
@@ -193,7 +193,7 @@
             "dimensions": [0.14, 0.14, 0.03],
             "max": 0.008,
             "zero": 0.06,
-            "weight": 0.15,
+            "weight": 0.1,
             "label": "底座 14×14×3 厘米"
           },
           {
@@ -204,7 +204,7 @@
             "location": [0, -0.12, 0.015],
             "max": 0.015,
             "zero": 0.12,
-            "weight": 0.15,
+            "weight": 0.1,
             "hard": true,
             "label": "底座贴实台面（X=0、Y=-0.12、Z=0.015）"
           },
@@ -216,8 +216,30 @@
             "dimensions": [0.03, 0.03, 0.2],
             "max": 0.006,
             "zero": 0.04,
-            "weight": 0.15,
-            "label": "杆 Ø3×20 厘米"
+            "weight": 0.1,
+            "label": "灯杆 Ø3×20 厘米"
+          },
+          {
+            "id": "shade-dimensions",
+            "kind": "atLeast",
+            "quantity": "mesh.dimensions",
+            "object": "lamp-shade",
+            "dimensions": [0.16, 0.16, 0.1],
+            "max": 0.012,
+            "zero": 0.06,
+            "weight": 0.1,
+            "hard": true,
+            "label": "圆锥灯罩 16×16×10 厘米"
+          },
+          {
+            "id": "shade-axis",
+            "kind": "atLeast",
+            "quantity": "pair.axisAligned",
+            "of": ["lamp-shade", "lamp-rod"],
+            "max": 0.008,
+            "zero": 0.06,
+            "weight": 0.05,
+            "label": "灯罩与灯杆同轴居中"
           },
           {
             "id": "parented",
@@ -227,7 +249,7 @@
             "parent": "lamp-base",
             "min": 1,
             "zero": 0.5,
-            "weight": 0.15,
+            "weight": 0.1,
             "hard": true,
             "label": "灯杆是底座的子级"
           }
@@ -245,18 +267,18 @@
       "steps": [
         {
           "id": "frame",
-          "title": "骨架",
-          "goal": "底座和灯杆尺寸对上，杆底接实并落在座心。",
-          "terms": ["contact", "axis", "proportion", "base-dimensions", "base-location", "rod-dimensions"],
-          "hint": "在 N 面板里直接填尺寸和位置。底座 14×14×3 厘米，杆 Ø3×20 厘米，杆中心 z 0.13。"
+          "title": "骨架与灯罩",
+          "goal": "底座、灯杆、圆锥灯罩尺寸对上并同轴接实。",
+          "terms": ["contact", "axis", "proportion", "base-dimensions", "base-location", "rod-dimensions", "shade-dimensions", "shade-axis"],
+          "hint": "在 N 面板里直接填尺寸和位置。底座 14×14×3 厘米，灯杆 Ø3×20 厘米，圆锥灯罩 16×16×10 厘米放在灯杆顶端（Z=0.25）。"
         },
         {
           "id": "assemble",
           "title": "收尾 · 设为父子级",
-          "goal": "让底座带着灯杆一起移动，底座和灯杆仍能各自选中。",
+          "goal": "让底座带着灯杆与灯罩一起移动，各零件仍能各自选中。",
           "terms": ["parented"],
-          "hint": "先点选灯杆，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
-          "done": "底座已经能带着灯杆整组移动了。"
+          "hint": "先点选灯杆和灯罩，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
+          "done": "底座已经能带着灯杆与灯罩整组移动了。"
         }
       ],
       "imageOnly": ["穿插：判分读不到有符号距离，穿进底座时只提示接缝错开，需顶视／侧视图证"],

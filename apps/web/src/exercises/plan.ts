@@ -64,25 +64,11 @@ const refs = "/blender-lessons/references/";
 export const exercisePlans: ExercisePlan[] = [
   // ---------- 01 走进画室 ----------
   {
-    lessonId: "studio-01-walk-around",
-    unit: "studio",
-    kind: "view-capture",
-    title: "绕静物走一圈",
-    goal: "在同一组静物前换三个位置，找出球体和立方体的前后关系在哪一张最容易看清。",
-    status: "live",
-    terms: [
-      { id: "spread", label: "三个位置拉开距离" },
-      { id: "framed", label: "每次都对准静物" },
-    ],
-    needs: [],
-    sample: `${levels}studio-view-oblique.jpg`,
-  },
-  {
     lessonId: "studio-02-identify",
     unit: "studio",
     kind: "modeling-steps",
     title: "认一认静物",
-    goal: "点选一件静物，确认它的名称。再从正前、右侧和上方各看一次，比比哪些轮廓被挡住。",
+    goal: "点选一件静物，确认它的名称。再从正前、右侧（隐藏挡住视线的右墙）和上方各看一次，比比哪些轮廓被挡住。",
     status: "live",
     steps: [
       {
@@ -101,9 +87,9 @@ export const exercisePlans: ExercisePlan[] = [
       },
       {
         id: "side",
-        title: "侧视图",
-        goal: "从右侧看，比较哪件物体在前。",
-        keys: "小键盘 3",
+        title: "侧视图（关闭右墙遮挡）",
+        goal: "切到右视图后，在右上角大纲视图点击「右墙」右侧的眼睛图标隐藏墙壁，看清前后轮廓。",
+        keys: "小键盘 3；大纲视图点击「右墙」眼睛图标",
         scored: true,
       },
       {
@@ -186,26 +172,12 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "perspective",
     kind: "perspective",
     title: "一点透视",
-    goal: "让方盒正面正对相机，看看向里伸的那组边朝哪里收拢。",
+    goal: "确认方盒正面正对相机（夹角小于 5°），观察向里伸的那组纵深边如何朝视平线中心消失点收拢。",
     status: "live",
     predict: {
       prompt: "正面正对相机时，你猜画面里有几组边在收拢？",
       options: ["一组", "两组", "三组"],
     },
-    steps: [
-      {
-        id: "align-face",
-        title: "① 先猜一猜，再在 Blender 转正方盒",
-        goal: "在 Blender 独立窗口中按 R Z 旋转方盒，观察 3D 视窗里的蓝色纵深辅助线，让正面正对相机。",
-        keys: "先点上方选项猜一猜 · 选中方盒按 R 再按 Z 旋转，左键确认",
-      },
-      {
-        id: "check-face",
-        title: "② 点「检查」看实机画面与夹角结果",
-        goal: "正面与相机夹角小于 5° 即过关，右侧同步刷新你的实机画面。",
-        keys: "夹角偏大时回到 Blender 继续按 R Z 微调",
-      },
-    ],
     terms: [{ id: "face", label: "正面与相机的夹角小于 5°" }],
     needs: [],
     sample: `${refs}per-01-web.jpg`,
@@ -253,8 +225,8 @@ export const exercisePlans: ExercisePlan[] = [
     lessonId: "structure-01-lamp-frame",
     unit: "structure",
     kind: "modeling-steps",
-    title: "台灯的骨架",
-    goal: "用方体做底座、圆柱做灯杆。从侧面看杆底是否贴实，从上面看灯杆是否居中。",
+    title: "完整台灯",
+    goal: "用方体做底座、圆柱做灯杆、圆锥做灯罩，对齐同轴并设为父子级。",
     status: "live",
     needs: [],
     sample: `${refs}str-01-web.jpg`,

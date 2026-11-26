@@ -44,6 +44,15 @@
       "card": "正前、正侧、正上方三个标准视角，帮你看清形体真实的比例。"
     },
     {
+      "id": "view.visibility",
+      "name": "开关图层显隐",
+      "unit": "studio",
+      "phase": "A",
+      "keys": "大纲视图右侧眼睛图标（或按 H 隐藏 / Alt+H 显示）",
+      "menu": "大纲视图 → 隐藏/显示物体",
+      "card": "从侧面观察静物被墙壁挡住时，点大纲里「右墙」旁的眼睛图标即可临时隐藏遮挡物。"
+    },
+    {
       "id": "select.object",
       "name": "选择",
       "unit": "composition",

@@ -134,38 +134,13 @@
         },
         "do": [
           {
-            "levels": "../levels/studio-frame.levels.json",
-            "level": "studio-01-walk-around"
+            "levels": "../levels/batch4.levels.json",
+            "level": "studio-02-identify"
           }
         ],
-        "compare": {
-          "mine": "three-views",
-          "prompt": "把三张并排看：哪一张最能看清球体和立方体谁在前？",
-          "recall": "你当时猜：{prediction}。对照第 1、2 张，球体挡住立方体的部分怎样变了？",
-          "reflect": {
-            "prompt": "写一句话，指出哪一张里谁在前，并说出你在轮廓上看到的依据。",
-            "template": "第 ____ 张里，____ 在 ____ 前面，它挡住了 ____ 的 ____。",
-            "selfCheck": ["我写了是第几张", "我写了哪个形体在前", "我指出了被挡住的那段轮廓"]
-          },
-          "references": [],
-          "demonstrations": [
-            {
-              "image": "studio-view-front.jpg",
-              "title": "正面"
-            },
-            {
-              "image": "studio-view-oblique.jpg",
-              "title": "斜侧面"
-            },
-            {
-              "image": "studio-view-side.jpg",
-              "title": "侧面"
-            }
-          ]
-        },
         "gain": {
-          "skills": ["view.orbit", "view.pan", "view.zoom"],
-          "optionalSkills": ["view.axis"]
+          "skills": ["view.axis", "view.visibility", "view.orbit", "view.pan", "view.zoom"],
+          "optionalSkills": []
         }
       }
     },

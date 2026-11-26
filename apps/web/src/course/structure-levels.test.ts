@@ -37,6 +37,8 @@ describe("结构三关步骤卡", () => {
       "base-dimensions",
       "base-location",
       "rod-dimensions",
+      "shade-dimensions",
+      "shade-axis",
       "parented",
     ]);
   });
@@ -84,6 +86,7 @@ describe("结构三关步骤卡", () => {
         added: [
           added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
           added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2], "lamp-base"),
+          added("lamp-shade", [0, -0.12, 0.25], [0.16, 0.16, 0.1], "lamp-base"),
         ],
       },
       undefined,

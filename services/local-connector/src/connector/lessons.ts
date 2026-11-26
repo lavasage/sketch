@@ -143,6 +143,7 @@ export const lessonTemplates: Record<
       objects: [
         { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
         { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
+        { role: "lamp-shade", primitive: "cone", location: [0, -0.12, 0.25] },
       ],
     },
   },
@@ -150,13 +151,13 @@ export const lessonTemplates: Record<
     template: "studio-room-structure",
     unit: "studio",
     slot: "structure-02-jar",
-    setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0, -0.12, 0.1] }] },
+    setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0.24, -0.04, 0.1] }] },
   },
   "structure-03-book": {
     template: "studio-room-structure",
     unit: "studio",
     slot: "structure-03-book",
-    setup: { objects: [{ role: "book", primitive: "cube", location: [0, -0.12, 0.015] }] },
+    setup: { objects: [{ role: "book", primitive: "cube", location: [-0.24, 0.04, 0.015] }] },
   },
   "structure-04-bull": {
     template: "studio-room-structure",

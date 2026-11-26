@@ -90,7 +90,10 @@ describe("REQ-012 每一步都讲得清、看得见", () => {
         .filter((step) => step.annotate)
         .map((step) => `${step.lessonId}:${step.stepId}`),
     );
-    expect(annotate).toEqual(["light-04-three-planes:mark-planes"]);
+    expect(annotate).toEqual([
+      "light-04-three-planes:mark-planes",
+      "space-04-mark-layers:space-04-mark-layers",
+    ]);
   });
 });
 

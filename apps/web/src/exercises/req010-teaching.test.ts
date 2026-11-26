@@ -23,11 +23,10 @@ describe("REQ-010 前端教学交互修复", () => {
     expect(backendSource).not.toContain("sampleOverlay");
   });
 
-  it("03 透视一点透视补齐实机指引，并把 subject-cube 等开发术语转译为老师人话", () => {
+  it("03 透视一点透视合并冗余步为单步，并把 subject-cube 等开发术语转译为老师人话", () => {
     const plan = findPlan("perspective-01-face");
-    expect(plan?.steps?.length).toBeGreaterThanOrEqual(2);
-    expect(plan?.steps?.map((s) => `${s.title} ${s.goal}`).join(" ")).toContain("R Z");
-    expect(plan?.steps?.map((s) => `${s.title} ${s.goal}`).join(" ")).toContain("蓝色纵深辅助线");
+    expect(plan?.goal).toContain("夹角小于 5°");
+    expect(plan?.goal).toContain("消失点");
 
     const humanized = humanizeFeedback("快照缺少对象 subject-cube");
     expect(humanized).toContain("方盒");

@@ -73,7 +73,7 @@ describe("completedUnitIds · 单元完成只看已开放的关卡", () => {
   });
 
   it("走进画室：第一关过关即完成", () => {
-    expect(completedUnitIds(new Set(["studio-01-walk-around"]))).toContain("studio");
+    expect(completedUnitIds(new Set(["studio-02-identify"]))).toContain("studio");
   });
 
   it("构图：三关都过才完成，摆静物也算", () => {
@@ -105,9 +105,9 @@ describe("loadProgress · 关卡过关与单元完成（开放名单口径）", 
   });
 
   it("走进画室的作业过关 → 单元完成", async () => {
-    mockFetch(connectorWith(["studio-01-walk-around"]));
+    mockFetch(connectorWith(["studio-02-identify"]));
     const result = await loadProgress();
-    expect(result.passedLessons).toEqual(["studio-01-walk-around"]);
+    expect(result.passedLessons).toEqual(["studio-02-identify"]);
     expect(result.completedUnits).toContain("studio");
   });
 

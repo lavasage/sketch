@@ -417,7 +417,10 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   // 画室按三次拍摄的固定顺序入位：第 1/2/3 张各占一个图位，缺位不补、不移动。
   const threeViewFrames = threeViews ? mineFrames.slice(-3) : [];
   // 示范图由 P0-33 出图，清单里给了才显示；没有示范的单元仍走名作占位。
-  const demonstrations = "demonstrations" in compare ? (compare.demonstrations ?? []) : [];
+  const demonstrations: ReadonlyArray<{ image: string; title: string }> =
+    "demonstrations" in compare && Array.isArray(compare.demonstrations)
+      ? (compare.demonstrations as ReadonlyArray<{ image: string; title: string }>)
+      : [];
   const hasDemonstrations = demonstrations.length > 0;
   const mineLabel = threeViews ? "我的三张观察位置" : "我的取景画面";
   const emptyHint =

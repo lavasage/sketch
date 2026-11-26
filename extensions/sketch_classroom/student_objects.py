@@ -201,6 +201,99 @@ def _cube_mesh(name, size):
     return _box_mesh(name, (size, size, size))
 
 
+def _cylinder_mesh(name, radius, height, segments=24):
+    import bmesh
+
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(
+        bm,
+        cap_ends=True,
+        cap_tris=False,
+        segments=segments,
+        radius1=float(radius),
+        radius2=float(radius),
+        depth=float(height),
+    )
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return mesh
+
+
+def _uv_sphere_mesh(name, radius, segments=24, ring_count=16):
+    import bmesh
+
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(
+        bm,
+        u_segments=segments,
+        v_segments=ring_count,
+        radius=float(radius),
+    )
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    return mesh
+
+
+def _make_principled_material(
+    name,
+    base_color=(0.75, 0.75, 0.75, 1.0),
+    roughness=0.35,
+    metallic=0.0,
+    transmission=0.0,
+):
+    material = bpy.data.materials.new(name=name)
+    material.use_nodes = True
+    bsdf = next(
+        (node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"),
+        None,
+    )
+    if bsdf is not None:
+        color = _input(bsdf, ("Base Color",))
+        if color is not None:
+            color.default_value = tuple(base_color)
+        rough = _input(bsdf, ("Roughness",))
+        if rough is not None:
+            rough.default_value = float(roughness)
+        metal = _input(bsdf, ("Metallic",))
+        if metal is not None:
+            metal.default_value = float(metallic)
+        trans = _input(bsdf, ("Transmission Weight", "Transmission"))
+        if trans is not None:
+            trans.default_value = float(transmission)
+    return material
+
+
+def _ensure_object_material(obj, name, **kwargs):
+    if material_readback(obj) is not None:
+        return
+    material = _make_principled_material(name, **kwargs)
+    if len(obj.data.materials) == 0:
+        obj.data.materials.append(material)
+    else:
+        obj.active_material = material
+
+
+def _spawn_subject(scene, name, role, mesh, location, material_kwargs=None):
+    existing = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == role), None)
+    if existing is not None:
+        existing.hide_set(False)
+        existing.hide_render = False
+        if material_kwargs is not None:
+            _ensure_object_material(existing, "%s材质" % name, **material_kwargs)
+        return existing
+    obj = bpy.data.objects.new(name, mesh)
+    scene.collection.objects.link(obj)
+    obj[ROLE_ATTR] = role
+    _place_on_table(scene, obj, location)
+    if material_kwargs is not None:
+        _ensure_object_material(obj, "%s材质" % name, **material_kwargs)
+    return obj
+
+
 def _place_on_table(scene, obj, location):
     from . import work_volume
 
@@ -226,7 +319,7 @@ def _find_student_cube(scene):
 
 
 def ensure_requested_subjects(scene, lesson_id=None):
-    """缺承接方盒时补一个可判分的 subject-cube。学生自建方盒关（perspective-00-box）不预填。"""
+    """缺承接静物时自动补齐可判分的练习物体。学生自建关（perspective-00-box / composition-00-place）不预填。"""
     if lesson_id in ("perspective-00-box", "composition-00-place"):
         return
 
@@ -242,6 +335,94 @@ def ensure_requested_subjects(scene, lesson_id=None):
         scene.collection.objects.link(subject)
         subject[ROLE_ATTR] = "subject-cube"
         _place_on_table(scene, subject, (0.0, 0.0, 0.07))
+        return
+
+    # 材质单元（material-01..05）：缺对应角色时自动补齐带原理化材质（或待配材质）的静物，学生开练即可操作。
+    if isinstance(lesson_id, str) and lesson_id.startswith("material-"):
+        if lesson_id in ("material-01-value", "material-02-roughness", "material-03-metal"):
+            _spawn_subject(
+                scene,
+                "陶罐",
+                "jar",
+                _cylinder_mesh("陶罐网格", 0.08, 0.20),
+                (0.0, 0.0, 0.10),
+                {
+                    "base_color": (0.76, 0.76, 0.76, 1.0),
+                    "roughness": 0.35,
+                    "metallic": 0.0,
+                    "transmission": 0.0,
+                },
+            )
+            return
+        if lesson_id == "material-04-glass":
+            _spawn_subject(
+                scene,
+                "陶罐",
+                "jar",
+                _cylinder_mesh("陶罐网格", 0.08, 0.20),
+                (-0.14, 0.04, 0.10),
+                {
+                    "base_color": (0.45, 0.42, 0.40, 1.0),
+                    "roughness": 0.65,
+                    "metallic": 0.0,
+                    "transmission": 0.0,
+                },
+            )
+            _spawn_subject(
+                scene,
+                "玻璃杯",
+                "cup",
+                _cylinder_mesh("玻璃杯网格", 0.045, 0.12),
+                (0.12, -0.06, 0.06),
+                {
+                    "base_color": (0.88, 0.92, 0.95, 1.0),
+                    "roughness": 0.08,
+                    "metallic": 0.0,
+                    "transmission": 0.0,
+                },
+            )
+            return
+        if lesson_id == "material-05-assign":
+            _spawn_subject(
+                scene,
+                "陶罐",
+                "jar",
+                _cylinder_mesh("陶罐网格", 0.08, 0.20),
+                (-0.18, 0.04, 0.10),
+                {
+                    "base_color": (0.30, 0.28, 0.26, 1.0),
+                    "roughness": 0.72,
+                    "metallic": 0.0,
+                    "transmission": 0.0,
+                },
+            )
+            _spawn_subject(
+                scene,
+                "金属球",
+                "middle",
+                _uv_sphere_mesh("金属球网格", 0.08),
+                (0.02, -0.04, 0.08),
+                None,
+            )
+            _spawn_subject(
+                scene,
+                "玻璃杯",
+                "cup",
+                _cylinder_mesh("玻璃杯网格", 0.045, 0.12),
+                (0.20, -0.08, 0.06),
+                None,
+            )
+            return
+
+    # 空间单元（space-01..05）：缺前/中/后三层时自动补齐。第 1 步同排齐放，让学生亲自拉开前后；后续步骤默认拉开三层。
+    if isinstance(lesson_id, str) and lesson_id.startswith("space-"):
+        if lesson_id == "space-01-layers":
+            front_loc, middle_loc, back_loc = (-0.22, 0.0, 0.07), (0.0, 0.0, 0.085), (0.22, 0.0, 0.11)
+        else:
+            front_loc, middle_loc, back_loc = (-0.18, -0.22, 0.07), (0.0, 0.0, 0.085), (0.18, 0.22, 0.11)
+        _spawn_subject(scene, "前景方体", "front", _cube_mesh("前景方体网格", 0.14), front_loc, None)
+        _spawn_subject(scene, "中景球体", "middle", _uv_sphere_mesh("中景球体网格", 0.085), middle_loc, None)
+        _spawn_subject(scene, "后景圆柱", "back", _cylinder_mesh("后景圆柱网格", 0.07, 0.22), back_loc, None)
         return
 
     raw = scene.get(SETUP_ATTR)

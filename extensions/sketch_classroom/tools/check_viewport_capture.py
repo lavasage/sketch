@@ -184,7 +184,7 @@ def main():
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.34", api.ADDON_VERSION == "0.2.34", api.ADDON_VERSION)
+    check("插件版本已升至 0.2.35", api.ADDON_VERSION == "0.2.35", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -289,12 +289,37 @@ def main():
     guides_overlay.unregister()
     check("guides_overlay.clear/unregister 幂等注销无异常", not guides_overlay.is_active())
 
+    # 7. 材质与空间单元自动补齐可判分静物（0.2.35）
+    mat_scene = bpy.data.scenes.new("probe-material")
+    student_objects.ensure_requested_subjects(mat_scene, "material-01-value")
+    jar_obj = next((o for o in mat_scene.objects if o.get(student_objects.ROLE_ATTR) == "jar"), None)
+    check(
+        "material-01-value 自动补齐带原理化材质的陶罐",
+        jar_obj is not None and student_objects.material_readback(jar_obj) is not None,
+    )
+    student_objects.ensure_requested_subjects(mat_scene, "material-04-glass")
+    cup_obj = next((o for o in mat_scene.objects if o.get(student_objects.ROLE_ATTR) == "cup"), None)
+    check(
+        "material-04-glass 自动补齐带原理化材质的玻璃杯",
+        cup_obj is not None and student_objects.material_readback(cup_obj) is not None,
+    )
+    space_scene = bpy.data.scenes.new("probe-space")
+    student_objects.ensure_requested_subjects(space_scene, "space-02-overlap")
+    space_roles = {o.get(student_objects.ROLE_ATTR) for o in space_scene.objects}
+    check(
+        "space-02-overlap 自动补齐前/中/后三层静物",
+        {"front", "middle", "back"}.issubset(space_roles),
+        "roles=%s" % sorted(r for r in space_roles if r),
+    )
+    bpy.data.scenes.remove(mat_scene)
+    bpy.data.scenes.remove(space_scene)
+
     failed = [name for name, ok, _ in checks if not ok]
     print("\n%d/%d checks passed" % (len(checks) - len(failed), len(checks)))
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.34 headless checks passed")
+    print("viewport capture 0.2.35 headless checks passed")
 
 
 main()

@@ -34,7 +34,6 @@ describe("前三单元页序", () => {
       "看:question",
       "看:predict",
       "do",
-      "比:images",
       "得:tools",
       "得:knowledge",
     ]);
@@ -87,7 +86,7 @@ describe("第四批练习页", () => {
 describe("开放名单", () => {
   it("只从 steps.do 派生，doLater 的两关不算", () => {
     expect([...openLessonIds]).toEqual([
-      "studio-01-walk-around",
+      "studio-02-identify",
       "composition-00-place",
       "composition-01-how-big",
       "composition-02-where",

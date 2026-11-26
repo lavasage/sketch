@@ -144,8 +144,9 @@ export function lookPages(unit: Unit): LookPage[] {
   return pages;
 }
 
-/** 对照与判断统一在证据图页面直接完成，不再单拆手写句子＋自勾清单页。 */
-export function comparePages(_unit: Unit): ComparePage[] {
+/** 对照与判断统一在证据图页面直接完成，不再单拆手写句子＋自勾清单页；清单未配 compare 的单元（如 01 走进画室）不展示比对页。 */
+export function comparePages(unit: Unit): ComparePage[] {
+  if (!stepsOf(unit)?.compare) return [];
   return [{ step: "compare", kind: "images" }];
 }
 
