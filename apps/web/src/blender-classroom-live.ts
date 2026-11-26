@@ -196,6 +196,7 @@ export type HomeworkEntry = {
   intentId?: string | string[];
   /** P0-51 B：步骤卡的单步取证；连接器据此把它排除在「下一单元作品来源」之外。 */
   stepId?: string;
+  creation?: { theme?: string; reflection?: string; renderUrl?: string; projectUrl?: string };
   annotation?: { frameId: string; marks: import("./exercises/contracts").ImageMark[] };
 };
 
@@ -214,6 +215,7 @@ export function archiveHomework(
     terms?: HomeworkTerm[];
     /** 单步检查带上步骤 ID；整关检查不带，用作承接来源。 */
     stepId?: string;
+    creation?: { theme: string; reflection?: string };
     annotation?: HomeworkEntry["annotation"];
   },
 ) {

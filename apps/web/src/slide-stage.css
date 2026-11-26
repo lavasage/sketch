@@ -55,7 +55,7 @@ body {
 }
 .slide-stage .course-header-unit {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr) 160px;
+  grid-template-columns: 160px minmax(0, 1fr) 245px;
   align-items: center;
   gap: 16px;
 }

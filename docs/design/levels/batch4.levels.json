@@ -4,6 +4,17 @@
   "about": "第四批：空间单元和走进画室认一认。网页按 lessonId 开练。",
   "levels": [
     {
+      "id": "creation-01",
+      "title": "静物创作结业实练",
+      "steps": [
+        { "id": "theme", "terms": ["subjects"] },
+        { "id": "compose", "terms": ["subjects", "framing"] },
+        { "id": "contrast", "terms": ["lighting", "materials"] },
+        { "id": "submit", "terms": ["subjects", "framing", "lighting", "materials"] }
+      ],
+      "scoring": { "passScore": 1, "terms": [], "stars": [{ "stars": 3, "minScore": 1, "title": "完成结业创作" }] }
+    },
+    {
       "id": "space-01-layers",
       "title": "摆出前、中、后三层",
       "scoring": {

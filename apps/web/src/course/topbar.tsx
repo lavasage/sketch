@@ -176,6 +176,7 @@ export function CourseTopbarHome() {
         <span>{courseTitle}</span>
       </span>
       <nav aria-label="课程导航">
+        <a className="topbar-action-link" href="#/portfolio">我的画册</a>
         <SetupLink />
       </nav>
     </header>
@@ -191,6 +192,7 @@ export function CourseTopbarUnit({ center }: { center?: ReactNode }) {
       </div>
       <div className="course-header-center">{center}</div>
       <div className="course-header-right">
+        <a className="topbar-action-link" href="#/portfolio">我的画册</a>
         <SetupLink />
       </div>
     </header>

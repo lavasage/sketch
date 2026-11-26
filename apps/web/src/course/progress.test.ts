@@ -87,8 +87,8 @@ describe("completedUnitIds · 单元完成只看已开放的关卡", () => {
     ).toContain("composition");
   });
 
-  it("明暗：未开放的第二、三关不计入，只过第一关即完成", () => {
-    expect(completedUnitIds(new Set(["light-01-shadow-tile"]))).toContain("light");
+  it("明暗第一关只计入部分进度", () => {
+    expect(completedUnitIds(new Set(["light-01-shadow-tile"]))).not.toContain("light");
   });
 });
 
@@ -126,11 +126,11 @@ describe("loadProgress · 关卡过关与单元完成（开放名单口径）", 
     expect(result.completedUnits).toContain("composition");
   });
 
-  it("明暗只过开放的第一关即完成，未开放的第二关不影响", async () => {
+  it("明暗旧档保留首关，后续四关仍可继续", async () => {
     mockFetch(connectorWith(["light-01-shadow-tile"]));
     const result = await loadProgress();
     expect(result.passedLessons).toEqual(["light-01-shadow-tile"]);
-    expect(result.completedUnits).toContain("light");
+    expect(result.completedUnits).not.toContain("light");
   });
 
   it("未开放的关卡即使有 passed 作业也不计入过关", async () => {

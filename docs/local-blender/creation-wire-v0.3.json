@@ -1,0 +1,304 @@
+{
+  "command": {
+    "sessionId": "cf35fb43-eb5c-4f80-a789-8d8f179b6929",
+    "attemptId": "f9a08d00-05fe-4132-864e-2e314bc55bae",
+    "templateId": "light",
+    "templateVersion": 1,
+    "commandId": "199662ee-65c3-432e-ace2-f77d06a53ed0",
+    "leaseId": "9a7de1cf-3b75-4ae7-b732-2c5b5e505aad",
+    "leaseExpiresAt": "2026-11-26T07:06:34.630Z",
+    "type": "read_scene",
+    "exercisePath": "C:\\Sketch\\classroom\\student-cache\\attempts\\f9a08d00-05fe-4132-864e-2e314bc55bae\\exercise.blend",
+    "stepId": "submit",
+    "creationRenderPath": "C:\\Sketch\\classroom\\student-cache\\creation\\f9a08d00-05fe-4132-864e-2e314bc55bae\\199662ee-65c3-432e-ace2-f77d06a53ed0\\final.png",
+    "creationProjectPath": "C:\\Sketch\\classroom\\student-cache\\creation\\f9a08d00-05fe-4132-864e-2e314bc55bae\\199662ee-65c3-432e-ace2-f77d06a53ed0\\final.blend",
+    "lessonId": "creation-01",
+    "framePath": "C:\\Sketch\\classroom\\student-cache\\frames\\f9a08d00-05fe-4132-864e-2e314bc55bae\\199662ee-65c3-432e-ace2-f77d06a53ed0.png"
+  },
+  "receipt": {
+    "attemptId": "f9a08d00-05fe-4132-864e-2e314bc55bae",
+    "leaseId": "9a7de1cf-3b75-4ae7-b732-2c5b5e505aad",
+    "templateId": "light",
+    "templateVersion": 1,
+    "commandId": "199662ee-65c3-432e-ace2-f77d06a53ed0",
+    "protocolVersion": "0.2",
+    "instanceId": "ed59fa19-059b-463c-ba96-37261c23d6d3",
+    "outcome": "succeeded",
+    "document": {
+      "path": "C:\\Sketch\\classroom\\student-cache\\attempts\\f9a08d00-05fe-4132-864e-2e314bc55bae\\exercise.blend",
+      "template": {
+        "templateId": "light",
+        "templateVersion": 1
+      }
+    },
+    "result": {
+      "snapshot": {
+        "sessionId": "cf35fb43-eb5c-4f80-a789-8d8f179b6929",
+        "attemptId": "f9a08d00-05fe-4132-864e-2e314bc55bae",
+        "templateId": "light",
+        "templateVersion": 1,
+        "capturedAt": "2026-11-26T07:01:34Z",
+        "objects": {
+          "key-light": {
+            "location": [-1.850000024, -2.0, 1.600000024],
+            "rotationQuaternion": [0.796177745, 0.48285687, -0.189077973, -0.31176883],
+            "scale": [1.0, 1.0, 1.0]
+          },
+          "camera-main": {
+            "location": [0.0, -1.649999976, 0.600000024],
+            "rotationQuaternion": [0.803121209, 0.595815659, 0.0, 0.0],
+            "scale": [1.0, 1.0, 1.0]
+          }
+        },
+        "cameras": {
+          "camera-main": {
+            "lens": 48.0,
+            "sensorWidth": 36.0,
+            "aspect": 1.777778,
+            "projection": {
+              "type": "PERSP",
+              "min": [-0.37499998882412944, -0.21093749371357282],
+              "max": [0.37499998882412944, 0.21093749371357282]
+            },
+            "dof": {
+              "enabled": false,
+              "focus": null,
+              "aperture": 2.8
+            }
+          }
+        },
+        "added": [
+          {
+            "name": "中景静物",
+            "primitive": "unknown",
+            "role": "middle",
+            "parent": null,
+            "location": [0.0, 0.0, 0.085000001],
+            "rotationDeg": [0.0, -0.0, 0.0],
+            "dimensions": [0.16999995, 0.169999972, 0.170000002],
+            "bounds": {
+              "min": [-0.085, -0.085, 0.0],
+              "max": [0.085, 0.085, 0.17]
+            },
+            "renderVisible": true,
+            "mesh": {
+              "vertexCount": 362,
+              "faceCount": 384,
+              "profile": [
+                0.0, 0.040301, 0.055662, 0.065832, 0.0732, 0.078728, 0.081951, 0.083954, 0.085,
+                0.083954, 0.081951, 0.078728, 0.0732, 0.065832, 0.055662, 0.040301, 0.0
+              ],
+              "bevelled": false,
+              "smooth": false
+            },
+            "material": {
+              "value": 0.75,
+              "roughness": 0.85,
+              "metallic": 0.0,
+              "transmission": 0.0
+            },
+            "tableLocation": [0.0, 0.0, 0.085000001],
+            "tableBounds": {
+              "min": [-0.085, -0.085, 0.0],
+              "max": [0.085, 0.085, 0.17]
+            }
+          },
+          {
+            "name": "前景静物",
+            "primitive": "cube",
+            "role": "front",
+            "parent": null,
+            "location": [-0.180000007, -0.219999999, 0.07],
+            "rotationDeg": [0.0, -0.0, 0.0],
+            "dimensions": [0.140000001, 0.140000001, 0.140000001],
+            "bounds": {
+              "min": [-0.25, -0.29, 0.0],
+              "max": [-0.11, -0.15, 0.14]
+            },
+            "renderVisible": true,
+            "mesh": {
+              "vertexCount": 8,
+              "faceCount": 6,
+              "profile": [
+                0.098995, 0.098995, 0.098995, 0.098995, 0.098995, 0.098995, 0.098995, 0.098995,
+                0.098995, 0.098995, 0.098995, 0.098995, 0.098995, 0.098995, 0.098995, 0.098995,
+                0.098995
+              ],
+              "bevelled": false,
+              "smooth": false
+            },
+            "material": {
+              "value": 0.75,
+              "roughness": 0.15,
+              "metallic": 0.0,
+              "transmission": 0.0
+            },
+            "edges": [
+              [
+                [-0.25, -0.29, 0.0],
+                [-0.25, -0.15, 0.0]
+              ],
+              [
+                [-0.25, -0.29, 0.0],
+                [-0.11, -0.29, 0.0]
+              ],
+              [
+                [-0.11, -0.29, 0.0],
+                [-0.11, -0.15, 0.0]
+              ],
+              [
+                [-0.11, -0.15, 0.0],
+                [-0.25, -0.15, 0.0]
+              ],
+              [
+                [-0.25, -0.29, 0.14],
+                [-0.11, -0.29, 0.14]
+              ],
+              [
+                [-0.25, -0.29, 0.14],
+                [-0.25, -0.15, 0.14]
+              ],
+              [
+                [-0.11, -0.15, 0.14],
+                [-0.25, -0.15, 0.14]
+              ],
+              [
+                [-0.11, -0.29, 0.14],
+                [-0.11, -0.15, 0.14]
+              ],
+              [
+                [-0.25, -0.29, 0.0],
+                [-0.25, -0.29, 0.14]
+              ],
+              [
+                [-0.11, -0.29, 0.0],
+                [-0.11, -0.29, 0.14]
+              ],
+              [
+                [-0.11, -0.15, 0.0],
+                [-0.11, -0.15, 0.14]
+              ],
+              [
+                [-0.25, -0.15, 0.0],
+                [-0.25, -0.15, 0.14]
+              ]
+            ],
+            "tableLocation": [-0.180000007, -0.219999999, 0.07],
+            "tableBounds": {
+              "min": [-0.25, -0.29, 0.0],
+              "max": [-0.11, -0.15, 0.14]
+            }
+          },
+          {
+            "name": "后景静物",
+            "primitive": "unknown",
+            "role": "back",
+            "parent": null,
+            "location": [0.180000007, 0.219999999, 0.109999999],
+            "rotationDeg": [0.0, -0.0, 0.0],
+            "dimensions": [0.140000001, 0.140000001, 0.219999999],
+            "bounds": {
+              "min": [0.11, 0.15, 0.0],
+              "max": [0.25, 0.29, 0.22]
+            },
+            "renderVisible": true,
+            "mesh": {
+              "vertexCount": 48,
+              "faceCount": 26,
+              "profile": [
+                0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07,
+                0.07, 0.07, 0.07
+              ],
+              "bevelled": true,
+              "smooth": false
+            },
+            "material": {
+              "value": 0.75,
+              "roughness": 0.55,
+              "metallic": 0.0,
+              "transmission": 0.0
+            },
+            "tableLocation": [0.180000007, 0.219999999, 0.109999999],
+            "tableBounds": {
+              "min": [0.11, 0.15, 0.0],
+              "max": [0.25, 0.29, 0.22]
+            }
+          }
+        ],
+        "tableOrigin": [0.0, 0.0, 0],
+        "outside": [],
+        "lights": {
+          "key-light": {
+            "type": "AREA",
+            "energy": 60.0,
+            "color": [1.0, 1.0, 1.0],
+            "size": 0.0,
+            "location": [-1.850000024, -2.0, 1.600000024],
+            "direction": [0.602158785, 0.650982499, -0.462197512]
+          },
+          "fill-light": {
+            "type": "AREA",
+            "energy": 30.0,
+            "color": [1.0, 1.0, 1.0],
+            "size": 0.0,
+            "location": [1.75, -0.699999988, 1.480000019],
+            "direction": [-0.764308929, 0.30572331, -0.56777221]
+          }
+        },
+        "viewport": "PERSP",
+        "viewportRotation": [0.803121, 0.595816, 0.0, 0.0],
+        "viewportCardinal": "other",
+        "cameraAlignDeg": 0.0
+      },
+      "frameState": {
+        "status": "unavailable",
+        "reason": "headless_no_window"
+      },
+      "creationDigests": {
+        "render": "584945fa2d8f7428071635e96091ebe5b5df5604a70ad9dd028da6690ee4690e",
+        "project": "10787ac9cac228e10249400210de91eb5801d61080a99b91ff6ea97c782e1339"
+      }
+    },
+    "extensionSession": "97e8f23b-cab8-41a9-9207-2cbd8e0d2e34",
+    "addonVersion": "0.2.37",
+    "hostPid": 47660
+  },
+  "homework": {
+    "creation": {
+      "theme": "午后的灰蓝色",
+      "reflection": "降低辅光并增加前后距离，让暗面的轮廓更清楚。",
+      "renderUrl": "/local-blender/v1/homework/199662ee-65c3-432e-ace2-f77d06a53ed0/final.png",
+      "projectUrl": "/local-blender/v1/homework/199662ee-65c3-432e-ace2-f77d06a53ed0/final.blend"
+    },
+    "homeworkId": "199662ee-65c3-432e-ace2-f77d06a53ed0",
+    "attemptId": "f9a08d00-05fe-4132-864e-2e314bc55bae",
+    "lessonId": "creation-01",
+    "stepId": "submit",
+    "commandId": "199662ee-65c3-432e-ace2-f77d06a53ed0",
+    "score": 1,
+    "stars": 3,
+    "passed": true,
+    "savedAt": "2026-11-26T07:01:43.112Z",
+    "terms": [
+      {
+        "id": "subjects",
+        "hit": 1
+      },
+      {
+        "id": "framing",
+        "hit": 1
+      },
+      {
+        "id": "lighting",
+        "hit": 1
+      },
+      {
+        "id": "materials",
+        "hit": 1
+      }
+    ],
+    "imageState": "missing",
+    "available": false,
+    "image": null
+  }
+}

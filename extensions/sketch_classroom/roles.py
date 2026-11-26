@@ -299,9 +299,24 @@ def snapshot(session_id, attempt_id):
                 if isinstance(role, str) or role is None:
                     item["role"] = role
                 result["outside"].append(item)
+    creation = scene.get(PRACTICE_LESSON_ATTR) == "creation-01"
+    renderable = None
+    if creation:
+        renderable = set()
+        def include(layer):
+            if layer.exclude or layer.collection.hide_render:
+                return
+            renderable.update(obj.name for obj in layer.collection.objects if not obj.hide_render)
+            for child in layer.children:
+                include(child)
+        include(bpy.context.view_layer.layer_collection)
+        for item in result.get("added", []):
+            item["renderVisible"] = item["name"] in renderable
     lights = {}
     for obj in scene.objects:
         if obj.type != "LIGHT" or obj.data is None:
+            continue
+        if creation and obj.name not in renderable:
             continue
         role = obj.get(ROLE_ATTR)
         key = role if isinstance(role, str) and role else obj.name
@@ -314,7 +329,7 @@ def snapshot(session_id, attempt_id):
             "location": _vec(obj.matrix_world.translation),
             "direction": _vec(obj.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))),
         }
-    if "key-light" in lights and "fill-light" not in lights:
+    if not creation and "key-light" in lights and "fill-light" not in lights:
         extras = [name for name in lights if name != "key-light"]
         if len(extras) == 1:
             lights["fill-light"] = dict(lights[extras[0]])
@@ -536,7 +551,7 @@ def _apply_bounds(obj, bounds=None):
 
 def set_practice_lesson(lesson):
     scene = _scene()
-    if lesson in (*OBSERVE_LESSONS, "space-05-finish"):
+    if lesson in (*OBSERVE_LESSONS, "space-05-finish", "creation-01"):
         if scene.get(PRACTICE_LESSON_ATTR) != lesson:
             scene[PRACTICE_LESSON_ATTR] = lesson
     elif PRACTICE_LESSON_ATTR in scene:
@@ -558,6 +573,9 @@ def guard_spec():
     practice = scene.get(PRACTICE_LESSON_ATTR)
     if practice in OBSERVE_LESSONS:
         spec["operable"] = [{"role": role} for role in STUDIO_STILL_LIFE]
+    elif practice == "creation-01":
+        spec["operable"] = [{"role": role, "translate": True, "rotate": True}
+                            for role in ("camera-main", "key-light", "fill-light")]
     elif practice == "space-05-finish":
         spec["operable"] = [{"role": "camera-main", "translate": True, "rotate": True}]
     elif scene.get(COMPOSITION_CAMERA_ATTR) is not None:

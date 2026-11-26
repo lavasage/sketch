@@ -22,8 +22,8 @@ describe("课程书签", () => {
     expect(clamped).toEqual(normalizeResume(placeFromHash("#/unit/light/look/1000")!));
   });
 
-  it("已关闭和未知单元不作为续学位置", () => {
-    expect(normalizeResume(placeFromHash("#/unit/creation/do")!)).toBeUndefined();
+  it("创作支持续学，未知单元回到首页", () => {
+    expect(normalizeResume(placeFromHash("#/unit/creation/do")!)).toEqual({ unitId: "creation", step: "do", page: 0 });
     expect(normalizeResume(placeFromHash("#/unit/unknown/do")!)).toBeUndefined();
   });
 });

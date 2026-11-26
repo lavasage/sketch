@@ -127,6 +127,11 @@ export interface HomeworkRecord {
    */
   stepId?: string;
   annotation?: FrameAnnotation;
+  creation?: {
+    theme?: string;
+    reflection?: string;
+    files?: { render: string; project: string };
+  };
   score: number;
   stars: number | null;
   passed: boolean;

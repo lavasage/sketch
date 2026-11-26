@@ -53,6 +53,7 @@ export type ErrorCode =
   | "viewport_missing"
   | "answer_not_found"
   | "frame_unavailable"
+  | "creation_adjustment"
   | "annotation_adjustment"
   | "annotation_frame_expired"
   | "startup_timeout";
@@ -213,7 +214,7 @@ export interface AttemptView {
   /** 请求里给的关卡 ID；省略时不下发。 */
   lessonId?: string;
   /** 这份副本属于哪个单元。三份老副本的 `templateId` 都是 `light`，靠它区分。 */
-  unit?: "light" | "studio" | "composition" | "perspective" | "material" | "space";
+  unit?: "light" | "studio" | "composition" | "perspective" | "material" | "space" | "creation";
   practiceSource?: "preset" | "composition" | "previous-lesson";
   state: AttemptState;
   initialSnapshot: Snapshot | null;
@@ -286,7 +287,10 @@ export interface ExtensionCommandView {
   leaseExpiresAt: string;
   type: CommandType;
   exercisePath: string;
-  practiceLessonId?: "studio-02-identify" | "studio-01-walk-around" | "space-05-finish";
+  practiceLessonId?: "studio-02-identify" | "studio-01-walk-around" | "space-05-finish" | "creation-01";
+  stepId?: string;
+  creationRenderPath?: string;
+  creationProjectPath?: string;
   artifactPath?: string;
   lessonId?: string;
   goalGhost?: { roles: string[] };

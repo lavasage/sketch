@@ -30,6 +30,7 @@ import {
   spaceCheckpointLessons,
   studioRoomSample,
 } from "./lessons.ts";
+import { creationPaths, requireCreationSteps } from "./creation.ts";
 import { framePath, renderPath } from "./media.ts";
 import { startBlender } from "./pairing.ts";
 import {
@@ -204,6 +205,13 @@ export async function enqueueCommand(
     }
   }
 
+  if (attempt.lessonId === "creation-01") {
+    const version = targetAddonVersion(ctx);
+    if (!isSemanticVersion(version) || compareVersions(version, "0.2.37") < 0) {
+      fail(409, "extension_outdated", "请到准备工具页更新课堂插件，再打开结业静物。");
+    }
+    if (type === "read_scene" && stepId === "submit") requireCreationSteps(ctx, attempt.attemptId);
+  }
   const state = attemptState(ctx, attempt);
   if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
   if (type !== "open_exercise" && state !== "connected") {
@@ -371,7 +379,9 @@ export async function dispatch(
     const leaseId = ctx.hooks.newId();
     const now = ctx.hooks.now();
     const addonVersion = targetAddonVersion(ctx);
+    const creationFinal = attempt.lessonId === "creation-01" && command.stepId === "submit" && command.type === "read_scene";
     const renderRequested =
+      attempt.lessonId !== "creation-01" &&
       (command.type === "read_scene" || (command.type === "capture_view" && !command.stepId)) &&
       isSemanticVersion(addonVersion) &&
       compareVersions(addonVersion, "0.2.11") >= 0;
@@ -382,7 +392,7 @@ export async function dispatch(
       isSemanticVersion(addonVersion) &&
       compareVersions(addonVersion, "0.2.7") >= 0;
     const leaseExpiresAt = iso(
-      new Date(now.getTime() + (litFrame ? LIT_FRAME_LEASE_MS : LEASE_MS)),
+      new Date(now.getTime() + (creationFinal ? 300_000 : litFrame ? LIT_FRAME_LEASE_MS : LEASE_MS)),
     );
     await ctx.store.mutate((next) => {
       const record = next.commands[command.commandId];
@@ -425,7 +435,7 @@ export async function dispatch(
       ...(command.type === "open_exercise" &&
       (attempt.lessonId === "studio-02-identify" ||
         attempt.lessonId === "studio-01-walk-around" ||
-        attempt.lessonId === "space-05-finish")
+        attempt.lessonId === "space-05-finish" || attempt.lessonId === "creation-01")
         ? { practiceLessonId: attempt.lessonId }
         : {}),
       ...(command.type === "read_scene" &&
@@ -441,6 +451,8 @@ export async function dispatch(
       compareVersions(addonVersion, "0.2.25") >= 0
         ? { spaceCheckpointPath: spaceCheckpoint(attempt, command.commandId) }
         : {}),
+      ...(attempt.lessonId === "creation-01" && command.stepId ? { stepId: command.stepId } : {}),
+      ...(creationFinal ? creationPaths(ctx, attempt.attemptId, command.commandId) : {}),
       ...(artifactPath ? { artifactPath } : {}),
       ...(command.composition
         ? { lessonId: command.composition.lessonId }

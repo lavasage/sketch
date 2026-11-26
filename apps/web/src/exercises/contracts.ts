@@ -17,7 +17,7 @@ export type { HomeworkImageState, IntentOption, ScoreReport, SetupReport };
 
 /** 课程单元 ID，与课程清单 `units[].id` 一致。 */
 export type UnitId =
-  "studio" | "composition" | "perspective" | "structure" | "light" | "material" | "space";
+  "studio" | "composition" | "perspective" | "structure" | "light" | "material" | "space" | "creation";
 
 /**
  * 练习类型决定页面骨架。同一类型的练习共用一个页面组件，差别只在 `ExercisePlan` 的数据里。
@@ -76,6 +76,7 @@ export type CheckRequest = {
   stepId?: string;
   /** 仅「摆静物」类关卡：显示目标轮廓的角色；空数组关闭，省略保持。 */
   goalGhost?: { roles: string[] };
+  creation?: { theme: string; reflection?: string };
   /** param-compare：这一张是对照的哪一边。 */
   side?: "before" | "after";
   /** 标三层：三处标记都点完才允许把这一关记成通过。 */

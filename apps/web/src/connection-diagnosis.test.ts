@@ -64,12 +64,12 @@ describe("P0-38 连接诊断", () => {
 
   it("课堂工具区提示更新本课要求的插件，继续识别选定窗口", () => {
     const s = status();
-    s.extension.target!.addonVersion = "0.2.36";
-    s.extension.selection = { state: "selected_online", addonVersion: "0.2.35" };
+    s.extension.target!.addonVersion = "0.2.37";
+    s.extension.selection = { state: "selected_online", addonVersion: "0.2.36" };
     expect(classroomPluginNeedsUpdate(s)).toBe(true);
-    s.extension.selection.addonVersion = "0.2.36";
-    expect(classroomPluginNeedsUpdate(s)).toBe(false);
     s.extension.selection.addonVersion = "0.2.37";
+    expect(classroomPluginNeedsUpdate(s)).toBe(false);
+    s.extension.selection.addonVersion = "0.2.38";
     expect(classroomPluginNeedsUpdate(s)).toBe(false);
   });
 
@@ -236,6 +236,12 @@ describe("P0-38 错误码映射", () => {
       expect(errorRecovery[code]).toBeTruthy();
       expect(receiptError({ code, message: "原始" }).message).toBe(errorRecovery[code]);
     }
+  });
+
+  it("保留结业检查对这份作品的修正提示", () => {
+    const message = "请先返回第一步确认新主题。";
+    expect(receiptError({ code: "creation_adjustment", message }).message).toBe(message);
+    expect(receiptError({ code: "save_failed", message: "Disk full" }).message).toContain("磁盘空间");
   });
 
   it("未知码显示中文建议并保留原始错误供排查", () => {

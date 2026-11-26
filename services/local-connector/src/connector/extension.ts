@@ -486,6 +486,7 @@ export async function receiveReceipt(
       record.lastSnapshot = snapshot;
       record.updatedAt = iso(ctx.hooks.now());
     });
+    const creationDigests = resultRecord["creationDigests"];
     let stored = null;
     if (frame || command.renderRequested) {
       stored = await recordFrame(
@@ -509,6 +510,7 @@ export async function receiveReceipt(
       snapshot,
       ...(stored === null ? {} : { frame: await frameView(ctx, attempt.attemptId, stored) }),
       ...(frameState === null ? {} : { frameState }),
+      ...(attempt.lessonId === "creation-01" && command.stepId === "submit" ? { creationDigests } : {}),
     });
     return;
   }

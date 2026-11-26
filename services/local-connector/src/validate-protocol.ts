@@ -78,10 +78,13 @@ async function main(): Promise<void> {
       $id: string;
       definitions: Record<string, object>;
     };
+    schemas[version] = schema;
+  }
+  for (const version of Object.keys(schemas) as ProtocolDoc[]) {
     const ajv = new Ajv({ allErrors: true, schemaId: "auto" });
     if (version === "0.3") ajv.addSchema(schemas["0.2"]);
-    ajv.addSchema(schema as unknown as object);
-    schemas[version] = schema;
+    if (version === "0.2") ajv.addSchema(schemas["0.3"]);
+    ajv.addSchema(schemas[version]);
     ajvs[version] = ajv;
   }
 
@@ -144,6 +147,35 @@ async function main(): Promise<void> {
       }
     }
   }
+
+  // Actual 4.5.16/0.2.37 traffic from a carried 07 scene. Only the workstation path was normalized.
+  const creation = JSON.parse(await readFile(join(docsDir, "creation-wire-v0.3.json"), "utf8")) as {
+    command: { creationProjectPath?: string };
+    receipt: { result: { creationDigests?: { render: string; project: string } } };
+    homework: { creation: { renderUrl: string; projectUrl?: string } };
+  };
+  function creationCase(definition: string, payload: unknown, expected = true) {
+    const validate = validator("0.3", definition);
+    checked += 1;
+    if (validate(payload) !== expected) {
+      failures.push(`结业样本 ${definition} 应为 ${expected}：${JSON.stringify(validate.errors)}`);
+    }
+  }
+  creationCase("extensionCommand", creation.command);
+  creationCase("creationFinalReceipt", creation.receipt);
+  creationCase("homework", creation.homework);
+  const partialCommand = structuredClone(creation.command);
+  delete partialCommand.creationProjectPath;
+  creationCase("extensionCommand", partialCommand, false);
+  const partialReceipt = structuredClone(creation.receipt);
+  delete partialReceipt.result.creationDigests;
+  creationCase("creationFinalReceipt", partialReceipt, false);
+  const damagedDigest = structuredClone(creation.receipt);
+  damagedDigest.result.creationDigests!.render = "truncated";
+  creationCase("creationFinalReceipt", damagedDigest, false);
+  const partialWork = structuredClone(creation.homework);
+  delete partialWork.creation.projectUrl;
+  creationCase("homework", partialWork, false);
 
   const root = await mkdtemp(join(tmpdir(), "sketch-protocol-"));
   const dataDir = join(root, "data");

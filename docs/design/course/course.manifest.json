@@ -255,7 +255,28 @@
           "answer": 1,
           "explain": "现实中平行的这组边，在画面里朝同一个点收拢，这个点就是消失点。接下来在 Blender 里自己摆一个方盒，转一转看三种透视。"
         },
-        "do": [],
+        "do": [
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "perspective-00-box"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "perspective-01-face"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "perspective-02-corner"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "perspective-03-pitch"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "perspective-04-ortho"
+          }
+        ],
         "compare": {
           "mine": "camera-frame",
           "prompt": "把你的几张画面并排：哪一张只有一组边收拢，哪一张有两组，哪一张竖直的边也收拢了？",
@@ -418,6 +439,22 @@
           {
             "levels": "../levels/light-unit.levels.json",
             "level": "light-01-shadow-tile"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "light-04-three-planes"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "light-04-kinds"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "light-06-real-source"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "light-07-contrast"
           }
         ],
         "doLater": [
@@ -504,7 +541,28 @@
           "answer": 0,
           "explain": "耳环上有一处集中的亮点，衣料的亮部铺开了。这是画中可见的质感线索。实练时固定形体、光线和视角，只改粗糙度，再看亮斑怎样变化。"
         },
-        "do": [],
+        "do": [
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "material-01-value"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "material-02-roughness"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "material-03-metal"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "material-04-glass"
+          },
+          {
+            "levels": "../levels/batch3.levels.json",
+            "level": "material-05-assign"
+          }
+        ],
         "compare": {
           "mine": "camera-frame",
           "prompt": "把对照前后的两张并排：只改了一个参数，高光、暗部和轮廓哪里变了？",
@@ -560,7 +618,28 @@
           "answer": 0,
           "explain": "人物的衣纹更清楚，身后的建筑用线更淡，读起来更远。这是这幅画处理前后层次的办法。把焦点移到中景时，画面最清楚的位置也会随之改变。"
         },
-        "do": [],
+        "do": [
+          {
+            "levels": "../levels/batch4.levels.json",
+            "level": "space-01-layers"
+          },
+          {
+            "levels": "../levels/batch4.levels.json",
+            "level": "space-02-overlap"
+          },
+          {
+            "levels": "../levels/batch4.levels.json",
+            "level": "space-03-depth-of-field"
+          },
+          {
+            "levels": "../levels/batch4.levels.json",
+            "level": "space-04-mark-layers"
+          },
+          {
+            "levels": "../levels/batch4.levels.json",
+            "level": "space-05-finish"
+          }
+        ],
         "compare": {
           "mine": "camera-frame",
           "prompt": "把你的画面并排：前中后三层，哪一处边线最能让人读出前后？",
@@ -580,13 +659,50 @@
     {
       "id": "creation",
       "index": 7,
-      "title": "赏析与创作",
+      "title": "创作",
       "phase": "C",
       "slides": [13, 14, 15, 16, 17, 18],
       "minutes": 30,
       "question": "向名作学什么？摆一组自己的静物。",
       "advancesTo": "finish",
-      "plannedSkills": ["render.image", "file.save"]
+      "image": "still-life-finish.jpg",
+      "steps": {
+        "read": [
+          {
+            "slide": 14,
+            "image": "image32.jpeg",
+            "title": "先找一处会吸引目光的地方",
+            "points": [
+              "眯起眼看维梅尔笔下的耳环。亮点很小，周围一圈暗色让它显眼。把手指遮住这个亮点，再看你的目光停在哪里。",
+              "把这个办法借给自己的静物。选一件做主角，另外两件陪衬，再决定把最亮的一小块留在哪里。"
+            ]
+          },
+          {
+            "slide": 14,
+            "image": "still-life-finish.jpg",
+            "title": "把一个词摆成一张画",
+            "points": [
+              "例如想表现「平静」，让三件静物有高有低地排开，使每个轮廓都留一点呼吸的地方。想表现「上升」，可以把其中一件抬离台面。",
+              "固定相机，只改一次灯光或材质。看同一条轮廓、同一个高光，选出更接近主题的一版。最后把选择的理由和画一起留下。"
+            ]
+          }
+        ],
+        "look": {
+          "slide": 14,
+          "image": "image32.jpeg",
+          "prompt": "遮住耳环的小亮点，再移开手。哪条观察最能解释这里为什么引人注意？",
+          "options": ["耳环是画面里最大的形体", "一小块亮色紧贴深色，明暗差别很明显", "所有衣纹都朝着耳环"],
+          "answer": 1,
+          "explain": "沿耳环的边缘看，亮部很小，旁边马上变暗。创作时也可以用一件静物上的亮斑来引导视线。"
+        },
+        "do": [{ "levels": "../levels/batch4.levels.json", "level": "creation-01" }],
+        "compare": {
+          "mine": "camera-frame",
+          "prompt": "先看自己的主角，再看耳环的亮点。两张画分别用什么吸引目光？哪一处留白、轮廓或亮斑帮助你表达了主题？",
+          "references": [{ "slide": 14, "image": "image32.jpeg" }]
+        },
+        "gain": { "skills": ["render.image", "file.save"], "optionalSkills": [] }
+      }
     }
   ],
   "library": {

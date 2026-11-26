@@ -138,13 +138,24 @@ def _input(node, names):
     return None
 
 
-def material_readback(obj):
+def material_readback(obj, primary=False):
     """原理化材质的四个教学旋钮。没有节点材质时不报，避免把缺省当成石膏。"""
-    used_slots = {face.material_index for face in obj.data.polygons}
-    if len(used_slots) != 1:
+    if primary:
+        # 结业创作允许书脊、果梗等单独配色，按占表面积最多的材质读回。
+        coverage = Counter()
+        for face in obj.data.polygons:
+            coverage[face.material_index] += face.area
+        if not coverage:
+            return None
+        slot = max(coverage, key=coverage.get)
+    else:
+        used_slots = {face.material_index for face in obj.data.polygons}
+        if len(used_slots) != 1:
+            return None
+        slot = next(iter(used_slots))
+    if slot >= len(obj.material_slots):
         return None
-    slot = next(iter(used_slots))
-    material = obj.material_slots[slot].material if slot < len(obj.material_slots) else None
+    material = obj.material_slots[slot].material
     if material is None or not material.use_nodes or material.node_tree is None:
         return None
     output = next((node for node in material.node_tree.nodes
@@ -670,7 +681,7 @@ def added_objects(scene, included, excluded):
             "renderVisible": not obj.hide_render,
             "mesh": mesh_readback(obj, scale),
         }
-        material = material_readback(obj)
+        material = material_readback(obj, primary=scene.get("sketch_practice_lesson") == "creation-01")
         if material is not None:
             item["material"] = material
         if primitive == "cube":

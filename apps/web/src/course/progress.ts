@@ -1,3 +1,4 @@
+import { lessonPassed } from "./portfolio-records";
 import { listHomework, requestLocal } from "../blender-classroom-live";
 import type { HomeworkImageState } from "../homework-image";
 import { furthestStage, openDoLevels, openLessonIds, units } from "./course-data";
@@ -61,12 +62,7 @@ function frameState(value: unknown): HomeworkImageState | undefined {
 
 async function loadLedger(): Promise<LedgerEntry[]> {
   try {
-    const response = await fetch(`${localApi}/capabilities`, {
-      signal: AbortSignal.timeout(2500),
-      cache: "no-store",
-    });
-    if (!response.ok) return [];
-    const body: unknown = await response.json();
+    const body = await requestLocal<unknown>("/capabilities");
     if (!isRecord(body) || !Array.isArray(body["capabilities"])) return [];
     return body["capabilities"].filter(isRecord).flatMap((entry) => {
       const id = entry["capabilityId"];
@@ -198,24 +194,11 @@ async function loadCaptureFrames(attemptId: string | undefined): Promise<FrameVi
   }
 }
 
-/** A 期单元的已开放 do 关卡。完成口径只看这些关卡，未开放的不计入。 */
-function aPhaseDoLessons(): Map<string, string[]> {
-  const result = new Map<string, string[]>();
-  for (const unit of units) {
-    if (unit.phase !== "A") continue;
-    result.set(unit.id, openDoLevels(unit));
-  }
-  return result;
-}
-
-/**
- * 纯函数：单元完成 = 该单元全部已开放的 do 关卡都过关；只过部分不算完成。
- * 未开放的关卡不在名单里，不影响完成。
- */
 export function completedUnitIds(passed: ReadonlySet<string>): string[] {
-  return [...aPhaseDoLessons().entries()]
-    .filter(([, levels]) => levels.length > 0 && levels.every((id) => passed.has(id)))
-    .map(([id]) => id);
+  return units.filter((unit) => {
+    const lessons = openDoLevels(unit);
+    return lessons.length > 0 && lessons.every((id) => passed.has(id));
+  }).map((unit) => unit.id);
 }
 
 /**
@@ -227,7 +210,7 @@ async function loadPassedLessons(): Promise<{ passedLessons: string[]; unavailab
   const checks = await Promise.all(
     openLessonIds.map(async (lessonId) => {
       const homework = await listHomework(lessonId, { strict: true }).catch(() => undefined);
-      if (homework?.some((entry) => entry.passed)) return lessonId;
+      if (homework && lessonPassed(lessonId, homework)) return lessonId;
       if (lessonId === "light-01-shadow-tile") {
         try {
           const body = await requestLocal<{ submissions: unknown[] }>(

@@ -15,7 +15,7 @@ import uuid
 
 import bpy
 
-from . import api, composition_carry, detect, frame, goal_ghost, guides_overlay, roles, window_control
+from . import api, composition_carry, creation, detect, frame, goal_ghost, guides_overlay, roles, window_control
 
 POLL_INTERVAL = 1.0
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
@@ -112,6 +112,8 @@ def run_command(command):
             ):
                 raise roles.RoleError("different_project", "请先在网页打开当前步骤的练习。")
         if kind == "read_scene":
+            if lesson == creation.LESSON:
+                creation.require_owner(command)
             _ensure_guards()
             result = {"snapshot": _as_snapshot(command)}
             if lesson == roles.COMPOSITION_PLACE:
@@ -122,6 +124,8 @@ def run_command(command):
             _persist_classroom_file()
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             _add_image(result, command)
+            if lesson == creation.LESSON and command.get("stepId") == "submit":
+                result["creationDigests"] = creation.export_work(command)
             return Outcome(True, result)
         if kind == "select_key_light":
             _ensure_guards()
@@ -250,7 +254,8 @@ def _open_exercise(command):
     current = bpy.data.filepath
     if not roles.same_path(current, target):
         if current and bpy.data.is_dirty:
-            if roles.template_identity() is not None:
+            if (roles.template_identity() is not None and command.get("lessonId") != creation.LESSON
+                    and creation.SUBMISSION not in bpy.context.scene):
                 # 当前已经是课堂练习副本时，自动先保存再切下一关，不阻断正常跨关接续。
                 try:
                     bpy.ops.wm.save_mainfile()
@@ -278,8 +283,11 @@ def _open_exercise(command):
         if bpy.context.scene.get("sketch_setup") != setup:
             bpy.context.scene["sketch_setup"] = setup
         apply_isolate(bpy.context.scene)
-    ensure_requested_subjects(bpy.context.scene, lesson_id)
-    roles.set_practice_lesson(command.get("practiceLessonId"))
+    if lesson_id == creation.LESSON:
+        creation.prepare(command)
+    else:
+        ensure_requested_subjects(bpy.context.scene, lesson_id)
+    roles.set_practice_lesson(lesson_id if lesson_id == creation.LESSON else command.get("practiceLessonId"))
     if isinstance(lesson_id, str) and lesson_id:
         bpy.context.scene[guides_overlay.LESSON_ATTR] = lesson_id
     goal_ghost.clear()

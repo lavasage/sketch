@@ -37,7 +37,7 @@ export const STUDENT_CACHE_DIR = "student-cache";
 /** 老插件不报会话，所有轮询都记在这一个键下：只能按「单窗口」解析，分不出窗口数。 */
 export const LEGACY_SESSION_KEY = "legacy";
 
-export type UnitName = "light" | "studio" | "composition" | "perspective" | "material" | "space";
+export type UnitName = "light" | "studio" | "composition" | "perspective" | "material" | "space" | "creation";
 
 export interface ConnectorHooks {
   now(): Date;

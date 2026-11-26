@@ -1,5 +1,5 @@
 /**
- * REQ-012：全课程七个开放单元的统一分步实练步骤表。
+ * REQ-012：全课程八个开放单元的统一分步实练步骤表。
  *
  * 每个单元只保留一张「做」页；页内的 Step 1..N 全部从现有练习规划派生：
  * - 有 `plan.steps` 的练习按配置里的 stepId 逐步展开；
@@ -471,6 +471,44 @@ const COPY: Record<string, Copy> = {
     thumbTag: "成图示范",
     scored: true,
   },
+  "creation-01:theme": {
+    title: "给这组静物取个题目",
+    brief: "先选想让人感到的主题，再观察倾斜或悬浮怎样改变轮廓。",
+    walkthrough: [
+      { before: "在下方选一个主题，或选「自定义」给作品起名。看看这个词让你想到怎样的姿态。" },
+      { before: "在 Blender 点一件静物，依次按", kbd: ["R", "Y", "15", "回车"], after: "让它倾斜 15°。也可用 G、Z、0.04、回车把它抬高一点。用 Ctrl+Z 比较原来的轮廓。" },
+    ],
+    diagram: "box-rotate", thumbTag: "倾斜观察", scored: true,
+  },
+  "creation-01:compose": {
+    title: "摆三件静物，留出画边",
+    brief: "把前、中、后三件静物摆开，使它们的轮廓都留在相机框内。",
+    walkthrough: [
+      { before: "在大纲选「前景静物」，鼠标移进视口，按", kbd: ["G", "Y", "−0.12", "回车"], after: "向前移 12 厘米。选「后景静物」，用 G、Y、0.12、回车向后移。沿 X 微调，使三件轮廓错开。" },
+      { before: "鼠标移进视口，按小键盘 0（或「视图 → 相机 → 活动相机」）。看主角的轮廓有没有被挡死，至少留出约一指宽的四边。" },
+      { before: "如有出框，在大纲选「取景相机」，点绿色相机图标，把焦距逐渐调小。输出属性可选横幅 960×540 或竖幅 540×960。" },
+    ],
+    diagram: "layer-front", thumbTag: "取景留白", scored: true,
+  },
+  "creation-01:contrast": {
+    title: "让光线和表面有对比",
+    brief: "调一强一弱的两盏灯，给两件静物做出宽软和细亮的高光。",
+    walkthrough: [
+      { before: "在大纲分别选「主光」「辅光」。在绿色灯泡图标的「功率」里分别填 60 W 和 30 W。按", kbd: ["Z"], after: "选「渲染」，看暗面是否仍有层次。" },
+      { before: "选「前景静物」，打开红色棋盘球「材质属性 → 表面」，把粗糙度设为 0.20。选「中景静物」，把它的粗糙度设为 0.75。" },
+      { before: "保持相机不动，互换两件的粗糙度，再比较主角的亮斑。留下更合题意的一版，点检查。" },
+    ],
+    diagram: "roughness", thumbTag: "两种表面", scored: true,
+  },
+  "creation-01:submit": {
+    title: "为作品落款",
+    brief: "写一句你的调整依据，将成图和能继续编辑的创作文件一起交进画册。",
+    walkthrough: [
+      { before: "想先看成图时，在 Blender 按", kbd: ["F12"], after: "渲染预览，按 F11 返回。看主角是否突出，确认三件静物都在画内。" },
+      { before: "用一句话记下改了什么、画面怎样变化。点「渲染并提交作品」，等待成图和创作文件保存。随后在「我的画册」里查看并下载。" },
+    ],
+    diagram: "finish", thumbTag: "结业成图", scored: true,
+  },
 };
 
 function fallbackCopy(plan: ExercisePlan, stepTitle: string, stepKeys: string): Copy {
@@ -524,7 +562,7 @@ export function unifiedDoSteps(unitId: string): DoStep[] {
   return steps;
 }
 
-/** 七个开放单元。 */
+/** 八个开放单元。 */
 export const openDoUnits: readonly UnitId[] = [
   "studio",
   "composition",
@@ -533,4 +571,5 @@ export const openDoUnits: readonly UnitId[] = [
   "light",
   "material",
   "space",
+  "creation",
 ];

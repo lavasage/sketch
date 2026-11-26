@@ -23,6 +23,7 @@ const levelImages = resolve(HERE, "../../../apps/web/public/blender-lessons/leve
 
 const problems = [];
 const levelCache = new Map();
+const actualLevels = new Map();
 const levelsOf = (rel) => {
   const path = resolve(HERE, rel);
   if (!levelCache.has(path)) levelCache.set(path, existsSync(path) ? read(path) : null);
@@ -37,6 +38,12 @@ const needImage = (name, at) => {
 
 const stages = new Set(manifest.drawingStages.map((s) => s.id));
 for (const stage of manifest.drawingStages) needImage(stage.image, `绘画阶段 ${stage.id}`);
+if (manifest.units.length !== 8 || new Set(manifest.units.map((unit) => unit.id)).size !== 8) {
+  problems.push("课程必须包含八个不同单元");
+}
+if (manifest.units.at(-1)?.id !== "creation" || !manifest.units.at(-1)?.steps?.compare) {
+  problems.push("第 08 单元缺少结业创作或作品对照页");
+}
 manifest.units.forEach((unit, i) => {
   const at = `单元 ${unit.id}`;
   needImage(unit.image, at);
@@ -46,10 +53,10 @@ manifest.units.forEach((unit, i) => {
   for (const id of unit.plannedSkills ?? []) needSkill(id, at);
   const s = unit.steps;
   if (!s) {
-    if (unit.phase === "A") problems.push(`${at}：A 期单元缺少 steps`);
+    problems.push(`${at}：缺少 steps`);
     return;
   }
-  if (unit.phase === "A" && s.do.length === 0) problems.push(`${at}：A 期单元缺少实练`);
+  if (!s.do?.length) problems.push(`${at}：缺少实练`);
   for (const r of s.read) needImage(r.image, `${at}.read 第 ${r.slide} 页`);
   needImage(s.look.image, `${at}.look`);
   for (const img of s.look.images ?? []) needImage(img, `${at}.look`);
@@ -59,17 +66,36 @@ manifest.units.forEach((unit, i) => {
   for (const demo of s.compare?.demonstrations ?? []) needImage(demo.image, `${at}.compare`);
   for (const id of [...s.gain.skills, ...(s.gain.optionalSkills ?? [])])
     needSkill(id, `${at}.gain`);
-  for (const ex of s.do) {
+  for (const ex of s.do ?? []) {
     const doc = levelsOf(ex.levels);
     const level = doc?.levels.find((l) => l.id === ex.level);
     if (!level) {
       problems.push(`${at}.do：找不到关卡 ${ex.level}（${ex.levels}）`);
       continue;
     }
+    if (actualLevels.has(level.id)) problems.push(`${at}.do：关卡 ${level.id} 重复`);
+    actualLevels.set(level.id, level);
     for (const id of level.skills ?? []) needSkill(id, `${at}.do ${ex.level}`);
   }
 });
 
+for (const unit of read(join(HERE, "knowledge-tree.json")).units) {
+  for (const point of unit.points) {
+    for (const source of point.evidenceSources) {
+      if (source.kind !== "exerciseCriterion") continue;
+      // Earlier editions can still contribute evidence from lessons in the same catalogs.
+      const level = [...levelCache.values()].flatMap((doc) => doc?.levels ?? [])
+        .find((item) => item.id === source.levelId);
+      const criteria = new Set([
+        ...(level?.scoring?.terms ?? []).map((term) => term.id),
+        ...(level?.steps ?? []).flatMap((step) => step.terms ?? []),
+      ]);
+      for (const id of source.criteria ?? []) {
+        if (!criteria.has(id)) problems.push(`${point.id}：找不到判分项 ${source.levelId} / ${id}`);
+      }
+    }
+  }
+}
 const writtenUnits = manifest.units.filter((u) => u.steps);
 const exercises = writtenUnits.reduce((n, u) => n + u.steps.do.length, 0);
 console.log(

@@ -1,3 +1,4 @@
+import { exercisePlans } from "../exercises/plan";
 import { describe, expect, it } from "vitest";
 import { findUnit, openLessonIds } from "./course-data";
 import { lookPages, pagesForUnit, plannedDoLessons, predictOf, readPages } from "./unit-sequence";
@@ -85,16 +86,9 @@ describe("第四批练习页", () => {
 
 describe("开放名单", () => {
   it("只从 steps.do 派生，doLater 的两关不算", () => {
-    expect([...openLessonIds]).toEqual([
-      "studio-02-identify",
-      "composition-00-place",
-      "composition-01-how-big",
-      "composition-02-where",
-      "structure-01-lamp-frame",
-      "structure-02-jar",
-      "structure-03-book",
-      "structure-04-bull",
-      "light-01-shadow-tile",
-    ]);
+    expect([...openLessonIds]).toEqual(
+      exercisePlans.filter((plan) => plan.status === "live").map((plan) => plan.lessonId),
+    );
+    expect(openLessonIds).not.toContain("light-02-rembrandt-key");
   });
 });

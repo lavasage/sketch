@@ -1,0 +1,221 @@
+.album-spread {
+  display: grid;
+  grid-template: 114px minmax(0, 1fr) / 266px minmax(0, 1fr) 314px;
+  column-gap: 42px;
+  margin: 38px 130px 90px;
+  color: var(--pencil-8b);
+}
+.album-spread > header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 28px;
+}
+.album-spread h1 {
+  margin: 0;
+  font: 700 62px/1.2 var(--font-display);
+}
+.album-spread header p {
+  font-size: 22px;
+  color: var(--pencil-4b);
+}
+.album-spread header button {
+  margin-left: auto;
+}
+.album button,
+.album select {
+  font: inherit;
+  color: inherit;
+}
+.album-spread button,
+.album-dialog button {
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--pencil-2h);
+  border-radius: 2px;
+  padding: 8px 14px;
+}
+.album-index {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  border-top: 2px solid var(--pencil-4b);
+}
+.album-index button {
+  min-height: 82px;
+  border: 0;
+  border-bottom: 1px solid var(--pencil-2h);
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+}
+.album-index strong {
+  font: 600 24px/1.3 var(--font-display);
+}
+.album-index small,
+.album-index span {
+  color: var(--pencil-4b);
+  font-size: 18px;
+}
+.album-index span {
+  margin-left: auto;
+}
+.album-index button[aria-pressed="true"] {
+  background: var(--paper-dim, #e7e1d4);
+  box-shadow: inset 3px 0 var(--pencil-6b);
+}
+.album-work,
+.album-evidence,
+.album-history {
+  min-width: 0;
+}
+.album-mat {
+  height: 467px;
+  padding: 16px;
+  border: 1px solid var(--pencil-2h);
+  background: var(--paper-light, #fffdf7);
+  box-shadow: 3px 4px 0 var(--pencil-2h);
+}
+.album-mat .album-zoom,
+.album-empty {
+  width: 100%;
+  height: 100%;
+  background: var(--paper-dim, #e7e1d4);
+}
+.album-mat .album-zoom {
+  display: block;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+.album-zoom img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.album-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+}
+.album-empty strong {
+  font: 500 30px var(--font-display);
+}
+.album a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+.album-caption {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  padding-top: 26px;
+}
+.album-caption h2 {
+  font: 600 27px/1.32 var(--font-display);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.album-caption p,
+.album-caption small {
+  font-size: 17px;
+  line-height: 1.5;
+  margin: 5px 0;
+}
+.album-history select {
+  display: block;
+  width: 100%;
+  padding: 8px 4px;
+  margin: 6px 0;
+  background: transparent;
+}
+.album-final {
+  border-top: 1px solid var(--pencil-2h);
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.album-final p {
+  margin: 8px 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.album-final button {
+  margin-right: 10px;
+}
+.album-evidence {
+  border-left: 1px solid var(--pencil-2h);
+  padding: 0 0 0 26px;
+}
+.album-evidence h3 {
+  font: 600 27px/1.4 var(--font-display);
+  margin: 0 0 15px;
+}
+.album-evidence h3:not(:first-child) {
+  margin-top: 28px;
+}
+.album-evidence ul {
+  padding: 0;
+  list-style: none;
+}
+.album-evidence li {
+  margin: 10px 0;
+}
+.album-evidence a,
+.album-evidence li button {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+}
+.album-evidence li button {
+  border: 0;
+  padding: 3px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.album-evidence li button,
+.album-evidence li a {
+  font-size: 16px;
+  color: var(--pencil-4b);
+}
+.album-review {
+  margin-top: 28px;
+}
+.album-dialog {
+  box-sizing: border-box;
+  width: min(92vw, 1500px);
+  height: 88vh;
+  padding: 18px;
+  background: var(--paper-light, #fffdf7);
+  border: 1px solid var(--pencil-4b);
+}
+.album-dialog::backdrop {
+  background: rgb(26 24 20 / 76%);
+}
+.album-dialog img {
+  display: block;
+  width: 100%;
+  height: calc(100% - 52px);
+  margin-top: 8px;
+  object-fit: contain;
+}
+.album-dialog button {
+  display: block;
+  margin-left: auto;
+}
+.album-offline {
+  grid-column: 2 / -1;
+  text-align: center;
+  align-self: center;
+}
+
+.album-thumb {
+  width: 46px;
+  height: 40px;
+  flex: none;
+  object-fit: cover;
+  border: 1px solid var(--pencil-2h);
+}

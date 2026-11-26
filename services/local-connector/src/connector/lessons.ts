@@ -46,6 +46,7 @@ export const lessonCarry: Record<string, string> = {
   "space-03-depth-of-field": "space-02-overlap",
   "space-04-mark-layers": "space-03-depth-of-field",
   "space-05-finish": "space-04-mark-layers",
+  "creation-01": "space-05-finish",
 };
 
 /** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
@@ -76,6 +77,7 @@ export const spaceCheckpointLessons = new Set([
   "space-02-overlap",
   "space-03-depth-of-field",
   "space-04-mark-layers",
+  "space-05-finish",
 ]);
 
 export const studioRoomSample = "p048-composition-sample";
@@ -303,6 +305,12 @@ export const lessonTemplates: Record<
     slot: "space-05-finish",
     setup: { objects: SPACE_LAYER_ROLES },
   },
+  "creation-01": {
+    template: structureRoomTemplate,
+    unit: "creation",
+    slot: "creation-01",
+    setup: { objects: [] },
+  },
   "studio-02-identify": {
     template: "studio-room-walk-around",
     unit: "studio",
@@ -425,7 +433,7 @@ export function spaceCheckpointFor(
         item.attemptId === attempt.attemptId &&
         item.lessonId === lessonId &&
         item.passed &&
-        item.stepId === undefined,
+        (item.stepId === undefined || (lessonId === "space-05-finish" && item.stepId === lessonId)),
     )
     .reverse()
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
@@ -443,7 +451,12 @@ export function upstreamCarryPath(ctx: ConnectorContext, lessonId: string | null
   const carryAttempt = attemptForSlot(ctx, carryLesson);
   if (!carryAttempt) return null;
   if (spaceCheckpointLessons.has(carryLesson)) {
-    return spaceCheckpointFor(ctx, carryAttempt, carryLesson);
+    const checkpoint = spaceCheckpointFor(ctx, carryAttempt, carryLesson);
+    if (checkpoint || carryLesson !== "space-05-finish") return checkpoint;
+    // Wave 1 did not write checkpoints for the last space lesson.
+    const passed = Object.values(ctx.store.read().homework).some((item) =>
+      item.attemptId === carryAttempt.attemptId && item.lessonId === carryLesson && item.passed);
+    return passed && existsSync(carryAttempt.exercisePath) ? carryAttempt.exercisePath : null;
   }
   return existsSync(carryAttempt.exercisePath) ? carryAttempt.exercisePath : null;
 }

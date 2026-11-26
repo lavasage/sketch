@@ -943,8 +943,56 @@ function termsForIntent(level, intentId) {
   });
 }
 
+const creationRoles = ["front", "middle", "back"];
+const creationChecks = {
+  theme: ["subjects"],
+  compose: ["subjects", "framing"],
+  contrast: ["lighting", "materials"],
+  submit: ["subjects", "framing", "lighting", "materials"],
+};
+
+/** 浏览器预检和连接器归档复核共用真实场景读数。 */
+export function scoreCreation(snapshot, stepId) {
+  const subjects = creationRoles.map((role) => snapshot.added?.find((item) =>
+    item.role === role && item.renderVisible !== false && item.dimensions.every((size) => size > 0)));
+  const present = subjects.every(Boolean);
+  let framed = false;
+  if (present && snapshot.cameras?.["camera-main"] && snapshot.objects?.["camera-main"]) {
+    const aspect = snapshot.cameras["camera-main"].aspect;
+    const depth = subjects.map((item) => item.location[1]);
+    const separated = subjects.every((item, i) => subjects.slice(i + 1).every((other) =>
+      Math.hypot(...sub(item.location, other.location)) >= 0.05 - 1e-6));
+    const box = subjectFrameBox(snapshot, {}, creationRoles, "camera-main");
+    framed = !box.behind && aspect >= 0.5 && aspect <= 2 && separated &&
+      Math.max(...depth) - Math.min(...depth) >= 0.08 - 1e-6 &&
+      Math.min(box.minU, box.minV, 1 - box.maxU, 1 - box.maxV) >= 0.02;
+  }
+  const key = snapshot.lights?.["key-light"];
+  const fill = snapshot.lights?.["fill-light"];
+  const ratio = fill?.energy > 0 ? key?.energy / fill.energy : NaN;
+  const materials = subjects.map((item) => item?.material).filter(Boolean);
+  const contrasted = materials.some((one, i) => materials.slice(i + 1).some((other) =>
+    ["roughness", "metallic", "transmission"].some((field) =>
+      Math.abs(one[field] - other[field]) >= 0.3 - 1e-6)));
+  const checks = {
+    subjects: [present, "三件静物", "保留前、中、后三件静物，并在渲染中显示它们。"],
+    framing: [framed, "前后层次与取景", "沿 Y 轴错开至少 8 厘米，三件静物彼此相距至少 5 厘米。用相机看全三件，四边留白。"],
+    lighting: [ratio >= 1.5 && ratio <= 4, "主光与辅光", "打开主光和辅光，把辅光功率调到主光的四分之一至三分之二。"],
+    materials: [contrasted, "材质对比", "分别为两件静物设置材质，让金属度、粗糙度或透射权重至少相差 0.30。"],
+  };
+  const terms = (creationChecks[stepId] ?? []).map((id) => {
+    const [ok, label, advice] = checks[id];
+    return { id, label, hit: Number(ok), ...(ok ? {} : { advice }) };
+  });
+  const passed = terms.length > 0 && terms.every((term) => term.hit === 1);
+  return { levelId: "creation-01", passed, hardOk: passed,
+    score: terms.length ? terms.reduce((sum, term) => sum + term.hit, 0) / terms.length : 0,
+    stars: passed ? (stepId === "submit" ? 3 : 1) : 0, terms };
+}
+
 /** 单关判分。 */
 export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId } = {}) {
+  if (level.id === "creation-01") return scoreCreation(snapshot, stepId);
   if (level.id === "space-05-finish" && intentId === undefined) {
     const aspect = snapshot.cameras?.["camera-main"]?.aspect;
     intentId = aspect < 1 ? "portrait" : "landscape";

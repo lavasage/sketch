@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BlenderClassroom } from "./blender-classroom";
 import { subscribeToProgressReset } from "./classroom/reset-progress";
+import { Portfolio } from "./course/portfolio";
 import { CourseHome } from "./course/course-home";
 import { findUnit, unitAvailability } from "./course/course-data";
 import { normalizeResume, placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
@@ -22,6 +23,7 @@ import "./slide-stage.css";
 
 type Route =
   | { kind: "home" }
+  | { kind: "portfolio" }
   | { kind: "classroom" }
   | { kind: "locked"; title: string }
   | ({ kind: "unit"; unit: NonNullable<ReturnType<typeof findUnit>> } & ResumePlace);
@@ -52,6 +54,7 @@ function readRoute(): Route {
     window.history.replaceState(null, "", url);
   }
 
+  if (url.hash === "#/portfolio") return { kind: "portfolio" };
   if (url.hash === "#prepare") return { kind: "classroom" };
   const place = placeFromHash(url.hash);
   if (place) {
@@ -119,6 +122,8 @@ function App() {
   );
 
   switch (route.kind) {
+    case "portfolio":
+      return <Portfolio />;
     case "classroom":
       return <BlenderClassroom />;
     case "locked":

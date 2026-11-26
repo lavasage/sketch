@@ -28,10 +28,10 @@ describe("知识点取证来源", () => {
     expect(points.every((point) => point.evidenceSources.length > 0)).toBe(true);
   });
 
-  it("未开放单元（透视、结构等）目前都是无来源，页面不应计入取证", () => {
+  it("已开放单元可从真实作答或实练判分项取证", () => {
     for (const unitId of ["perspective", "structure", "space", "creation"]) {
       const points = pointsForUnit(unitId);
-      expect(points.every((point) => point.evidenceSources.length === 0)).toBe(true);
+      expect(points.some((point) => point.evidenceSources.length > 0)).toBe(true);
     }
   });
 });

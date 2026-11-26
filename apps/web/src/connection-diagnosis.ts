@@ -92,7 +92,7 @@ export function classroomPluginNeedsUpdate(status: ConnectionStatus | undefined)
   if (!status) return false;
   if (status.extension.state === "incompatible") return true;
   const window = status.extension.selection ?? status.extension.target;
-  return Boolean(window?.addonVersion && !versionAtLeast(window.addonVersion, [0, 2, 36]));
+  return Boolean(window?.addonVersion && !versionAtLeast(window.addonVersion, [0, 2, 37]));
 }
 
 const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
@@ -255,6 +255,7 @@ export const errorRecovery: Record<string, string> = {
   target_ambiguous: "请切到你要用的 Blender 窗口，在「课堂」面板点「接入此窗口」。",
   extension_outdated: "请在准备工具页下载并安装最新版课堂插件，再按原步骤继续。",
   version_mismatch: "请使用 Blender 4.5 LTS 和准备工具页提供的课堂插件。",
+  save_failed: "未能保存作品。请等渲染结束，确认磁盘空间足够后再提交。",
   storage_failed: "本机暂时无法保存课堂记录。请确认磁盘有剩余空间，再试一次。",
   startup_timeout: "Blender 还没有准备好。请切回 Blender 查看是否有弹窗，再试一次。",
   extension_busy: "Blender 正在处理上一步，请等它完成后再试。",
@@ -264,7 +265,8 @@ export function receiptError(
   error: { code?: string; message?: string } | undefined,
   fallback = "Blender 暂时没有完成这一步，请回到选定的窗口看一下，再试一次。",
 ) {
-  if ((error?.code === "annotation_adjustment" || error?.code === "annotation_frame_expired") && error.message) {
+  if ((error?.code === "annotation_adjustment" || error?.code === "annotation_frame_expired" ||
+       error?.code === "creation_adjustment") && error.message) {
     return new Error(error.message, { cause: error });
   }
   const message = error?.code && Object.hasOwn(errorRecovery, error.code)

@@ -7,12 +7,13 @@
 import { archiveHomework, listHomework, requestLocal } from "../blender-classroom-live";
 import { receiptError } from "../connection-diagnosis";
 import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
-import { imageStateOf, imageUrlOf } from "../homework-image";
+import { imageStateOf, imageUrlOf, originalShotOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
 import modeling from "../../../../docs/design/levels/modeling.levels.json";
 import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
+import { isGraduationWork } from "./creation";
 import { asPracticeSource } from "./practice-source";
 import { recognizeSelection, sceneReadings } from "./scene-names";
 import type {
@@ -172,8 +173,9 @@ function toStepCapture(request: StepCaptureRequest, frame: CommandFrame | undefi
 async function waitForCommand(
   attemptId: string,
   commandId: string,
+  timeoutMs = 20_000,
 ): Promise<CommandResult> {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + timeoutMs;
   let receipt = await requestLocal<{
     state: string;
     error?: { code?: string; message?: string };
@@ -417,7 +419,9 @@ export function createLiveBackend(): ExerciseBackend {
     },
     async check(request: CheckRequest): Promise<CheckResult> {
       const commandId = request.annotation?.commandId ?? await requestStepCommand(request, "read_scene");
-      const { snapshot, frame } = await waitForCommand(request.attemptId, commandId);
+      const creation = request.lessonId === "creation-01";
+      const finalRender = creation && request.stepId === "submit";
+      const { snapshot, frame } = await waitForCommand(request.attemptId, commandId, finalRender ? 300_000 : 20_000);
       if (!snapshot) throw new Error("Blender 没有读到本步练习，请重新检查。");
       if (request.annotation && (!frame?.available || frame.frameId !== request.annotation.frameId ||
           frame.lessonId !== request.lessonId || frame.stepId !== request.stepId)) {
@@ -574,10 +578,28 @@ export function createLiveBackend(): ExerciseBackend {
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
         ...(archiveStepId ? { stepId: archiveStepId } : {}),
+        ...(creation && request.creation ? { creation: request.creation } : {}),
         ...(request.annotation ? {
           annotation: { frameId: request.annotation.frameId, marks: request.annotation.marks },
         } : {}),
       });
+      if (creation) {
+        if (finalRender && saved.passed && !isGraduationWork(saved)) {
+          throw new Error("成图或创作文件未保存完整，请回到这份静物重新渲染并提交。");
+        }
+        const image = originalShotOf(saved);
+        return {
+          homeworkId: saved.homeworkId,
+          checkedAt: saved.savedAt,
+          score: {
+            score: saved.score, stars: saved.stars, passed: saved.passed,
+            terms: (saved.terms ?? []).map((term) => ({
+              ...enrichedTerms.find((item) => item.id === term.id), ...term,
+            })),
+          },
+          image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
+        };
+      }
       const savedState = imageStateOf(saved);
       const savedUrl = savedState !== "missing" ? imageUrlOf(saved) : undefined;
       return {

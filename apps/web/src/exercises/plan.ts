@@ -1,5 +1,5 @@
 /**
- * 全课程练习规划（单元 01–07）。每一项对应一张练习页，按 `kind` 选页面骨架。
+ * 全课程练习规划（单元 01–08）。每一项对应一张练习页，按 `kind` 选页面骨架。
  *
  * 这里是前端的「目录」：页面要显示什么、学生要做什么、需要后端什么能力。
  * 学生看到的正式文案仍以课程清单与关卡配置为准（docs/design/course、docs/design/levels）；
@@ -535,6 +535,28 @@ export const exercisePlans: ExercisePlan[] = [
     needs: [],
     sample: `${levels}still-life-finish.jpg`,
   },
+  {
+    lessonId: "creation-01",
+    unit: "creation",
+    kind: "modeling-steps",
+    title: "静物创作结业实练",
+    terms: [
+      { id: "subjects", label: "三件可见静物" },
+      { id: "framing", label: "前后层次与画框留白" },
+      { id: "lighting", label: "主辅光的强弱关系" },
+      { id: "materials", label: "两种表面的质感对比" },
+    ],
+    goal: "把一个主题摆成静物，比较不同的光与表面，留下自己的终稿。",
+    status: "live",
+    steps: [
+      { id: "theme", title: "定下主题", goal: "从四类题目中选一个，或写自己的题目。", keys: "选静物；R 旋转；Ctrl+Z 撤销", scored: true },
+      { id: "compose", title: "摆放与取景", goal: "摆开三件静物，在相机画框里观察轮廓和留白。", keys: "G 移动；小键盘 0 进相机", scored: true },
+      { id: "contrast", title: "试光与材质", goal: "留下较强的主光与较弱的辅光，让两件静物的表面有对比。", keys: "灯光数据 → 功率；材质 → 表面 → 粗糙度", scored: true },
+      { id: "submit", title: "提交作品", goal: "写下调整依据，渲染成图并保存创作文件。", keys: "F12 预览；返回课堂 → 渲染并提交作品", scored: true },
+    ],
+    needs: [],
+    sample: `${levels}still-life-finish.jpg`,
+  },
 ];
 
 export const blueprintUnits: Array<{ id: UnitId; index: string; title: string }> = [
@@ -545,6 +567,7 @@ export const blueprintUnits: Array<{ id: UnitId; index: string; title: string }>
   { id: "light", index: "05", title: "光影" },
   { id: "material", index: "06", title: "材质" },
   { id: "space", index: "07", title: "空间" },
+  { id: "creation", index: "08", title: "创作" },
 ];
 
 export function plansForUnit(unit: UnitId) {

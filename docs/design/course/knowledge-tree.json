@@ -32,6 +32,11 @@
               "kind": "exerciseCriterion",
               "levelId": "studio-01-walk-around",
               "criteria": ["spread", "framed"]
+            },
+            {
+              "kind": "exerciseCriterion",
+              "levelId": "studio-02-identify",
+              "criteria": ["side", "wall-hidden"]
             }
           ]
         }
@@ -91,21 +96,27 @@
           "title": "一点透视与消失点",
           "referenceSlides": [8],
           "relatedSkillIds": ["view.perspective"],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "perspective-01-face", "criteria": ["face"] }
+          ]
         },
         {
           "id": "sketch.perspective.two-point",
           "title": "两点透视与转角",
           "referenceSlides": [8],
           "relatedSkillIds": ["view.perspective"],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "perspective-02-corner", "criteria": ["corner"] }
+          ]
         },
         {
           "id": "sketch.perspective.three-point",
           "title": "三点透视与俯仰",
           "referenceSlides": [9],
           "relatedSkillIds": ["view.perspective"],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "perspective-03-pitch", "criteria": ["pitch"] }
+          ]
         }
       ]
     },
@@ -120,14 +131,18 @@
           "title": "基本形、轴线与转折面",
           "referenceSlides": [6],
           "relatedSkillIds": [],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "structure-01-lamp-frame", "criteria": ["axis", "contact"] }
+          ]
         },
         {
           "id": "sketch.structure.simplification",
           "title": "从外形到结构提炼",
           "referenceSlides": [12],
           "relatedSkillIds": [],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "structure-04-bull", "criteria": ["count", "fit"] }
+          ]
         }
       ]
     },
@@ -236,21 +251,27 @@
           "title": "固有色深浅与明暗层次",
           "referenceSlides": [14],
           "relatedSkillIds": ["material.value"],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "material-01-value", "criteria": ["value"] }
+          ]
         },
         {
           "id": "sketch.material.roughness",
           "title": "粗糙度与高光的大小、软硬",
           "referenceSlides": [14],
           "relatedSkillIds": ["material.roughness"],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "material-02-roughness", "criteria": ["roughness"] }
+          ]
         },
         {
           "id": "sketch.material.metal-glass",
           "title": "金属反射与透明物体的轮廓",
           "referenceSlides": [14],
           "relatedSkillIds": ["material.metallic"],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "material-05-assign", "criteria": ["metal", "glass"] }
+          ]
         }
       ]
     },
@@ -265,36 +286,42 @@
           "title": "遮挡与前后层次",
           "referenceSlides": [6, 7],
           "relatedSkillIds": [],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "space-02-overlap", "criteria": ["overlap"] }
+          ]
         },
         {
           "id": "sketch.space.edge-depth",
           "title": "边缘虚实与空间层次",
           "referenceSlides": [6, 7],
           "relatedSkillIds": [],
-          "evidenceSources": []
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "space-03-depth-of-field", "criteria": ["enabled", "focus"] }
+          ]
         }
       ]
     },
     {
       "unitId": "creation",
-      "title": "赏析与创作",
+      "title": "创作",
       "phase": "C",
       "referenceSlides": [13, 14, 15, 16, 17, 18],
       "points": [
         {
           "id": "sketch.creation.work-analysis",
-          "title": "用画面证据赏析作品",
-          "referenceSlides": [13, 14, 15, 16, 17, 18],
+          "title": "用亮点与暗部的对照赏析作品",
+          "referenceSlides": [14],
           "relatedSkillIds": [],
-          "evidenceSources": []
+          "evidenceSources": [{ "kind": "observationQuestion", "step": "look" }]
         },
         {
           "id": "sketch.creation.still-life-review",
           "title": "布置静物并比较创作结果",
           "referenceSlides": [13, 14, 15, 16, 17, 18],
-          "relatedSkillIds": ["render.image", "file.save"],
-          "evidenceSources": []
+          "relatedSkillIds": ["camera.view", "material.roughness", "render.image", "file.save"],
+          "evidenceSources": [
+            { "kind": "exerciseCriterion", "levelId": "creation-01", "criteria": ["subjects", "framing", "lighting", "materials"] }
+          ]
         }
       ]
     }

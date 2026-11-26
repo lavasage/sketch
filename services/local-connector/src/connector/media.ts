@@ -11,6 +11,7 @@ import { fail, parseFrameReport, parseFrameState, parseHomeworkBody } from "../p
 import type { AttemptRecord, FrameRecord, HomeworkRecord } from "../store.ts";
 import { annotationLabels, missingLabels, validateMarkRegions } from "./annotation.ts";
 import { markAttemptProblem } from "./attempts.ts";
+import { checkCreationHomework, creationView } from "./creation.ts";
 import { homeworkLesson } from "./lessons.ts";
 import {
   MAX_FRAMES,
@@ -267,6 +268,7 @@ export async function homeworkView(
   );
   const imageUrl = `/local-blender/v1/homework/${record.homeworkId}/image.png`;
   return {
+    ...(record.creation ? await creationView(ctx, record) : {}),
     homeworkId: record.homeworkId,
     attemptId: record.attemptId,
     lessonId: record.lessonId,
@@ -404,6 +406,8 @@ export async function archiveHomework(
     }
     validateMarkRegions(frame.annotationRegions, labels, request.annotation.marks);
   }
+  const creationGrade = lessonId === "creation-01"
+    ? await checkCreationHomework(ctx, command, request, body["creation"]) : undefined;
   let imagePath: string | null = null;
   let image: { width: number; height: number; bytes: number } | null = null;
   if (frame) {
@@ -441,7 +445,8 @@ export async function archiveHomework(
     imageWidth: image?.width ?? null,
     imageHeight: image?.height ?? null,
     imageBytes: image?.bytes ?? null,
-    ...(frame?.source || parseFrameState(command.result?.["frameState"])
+    ...creationGrade,
+    ...(creationGrade || frame?.source || parseFrameState(command.result?.["frameState"])
       ? { originalOnly: true as const }
       : {}),
     ...(frame?.render ? { render: frame.render } : {}),

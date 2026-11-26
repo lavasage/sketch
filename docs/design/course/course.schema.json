@@ -37,7 +37,7 @@
         }
       }
     },
-    "units": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/unit" } },
+    "units": { "type": "array", "minItems": 8, "maxItems": 8, "items": { "$ref": "#/definitions/unit" } },
     "library": { "type": "object" }
   },
   "definitions": {
@@ -45,7 +45,7 @@
     "slide": { "type": "integer", "minimum": 1, "maximum": 21 },
     "unit": {
       "type": "object",
-      "required": ["id", "index", "title", "phase", "slides", "minutes", "question", "advancesTo"],
+      "required": ["id", "index", "title", "phase", "slides", "minutes", "question", "advancesTo", "steps"],
       "properties": {
         "id": { "$ref": "#/definitions/id" },
         "index": { "type": "integer", "minimum": 0 },
@@ -58,11 +58,6 @@
         "advancesTo": { "type": ["string", "null"] },
         "steps": { "$ref": "#/definitions/steps" },
         "plannedSkills": { "type": "array", "items": { "$ref": "#/definitions/id" } }
-      },
-      "if": { "properties": { "phase": { "const": "A" } } },
-      "then": {
-        "required": ["steps"],
-        "properties": { "steps": { "properties": { "do": { "minItems": 1 } } } }
       }
     },
     "steps": {
@@ -100,6 +95,7 @@
         },
         "do": {
           "type": "array",
+          "minItems": 1,
           "items": {
             "type": "object",
             "required": ["levels", "level"],

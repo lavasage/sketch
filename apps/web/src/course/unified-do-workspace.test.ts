@@ -20,7 +20,7 @@ const CHINESE = /[\u4e00-\u9fa5]/u;
 const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
 
 describe("REQ-012 每个单元只有一页「做」", () => {
-  it("七个开放单元都收敛为单页统一工作区，计划练习仍保留在课程清单里", () => {
+  it("八个开放单元都收敛为单页统一工作区，计划练习仍保留在课程清单里", () => {
     for (const unitId of openDoUnits) {
       const unit = findUnit(unitId);
       expect(unit, unitId).toBeTruthy();
@@ -114,7 +114,7 @@ describe("REQ-012 工作区与页面接线", () => {
     expect(workspaceTsx).not.toMatch(/IMG-|独立图号|subject-cube/);
   });
 
-  it("七个开放单元的「做」页都渲染统一工作区并同步当前关卡", () => {
+  it("八个开放单元的「做」页都渲染统一工作区并同步当前关卡", () => {
     expect(unitPageTsx).toContain("<UnifiedDoWorkspace");
     expect(unitPageTsx).toContain("onLessonChange={setActiveLessonId}");
     expect(unitPageTsx).toContain("unifiedDoSteps(unit.id)");

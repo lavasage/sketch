@@ -34,16 +34,12 @@ export function openDoLevels(unit: Unit): string[] {
 
 export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLevels(unit));
 
-/**
- * 单元能不能进：01–07 全部核心教学单元开放；08 赏析与创作按规划保持待开放。
- */
 export function unitAvailability(unit: Unit): "open" | "building" | "locked" {
-  if (unit.id !== "creation") return "open";
+  if (openDoLevels(unit).length) return "open";
   return unit.steps ? "building" : "locked";
 }
 
-/** 顶部进度条与首页目录列出的单元：01–07（赏析与创作暂不进进度条）。 */
-export const progressUnits = units.filter((unit) => unit.id !== "creation");
+export const progressUnits = units.filter((unit) => unitAvailability(unit) === "open");
 
 const unitIndex = new Map(units.map((unit) => [unit.id, unit]));
 const skillIndex = new Map(skills.map((skill) => [skill.id, skill]));
@@ -74,10 +70,8 @@ export function furthestStage(completedUnitIds: readonly string[]) {
   };
 }
 
-/** 下一单元按作画顺序取第一个未完成单元；B/C 期单元不阻断 A 期课程。 */
 export function nextUnit(completedUnitIds: readonly string[]): Unit | undefined {
-  const aPhase = units.filter((unit) => unit.phase === "A");
-  return aPhase.find((unit) => !completedUnitIds.includes(unit.id)) ?? aPhase[0];
+  return progressUnits.find((unit) => !completedUnitIds.includes(unit.id));
 }
 
 export function imageForSlide(image: string | null | undefined): string | undefined {

@@ -98,6 +98,7 @@ export async function createOrReuseAttempt(
       lesson.lessonId.startsWith("perspective-") ||
       lesson.lessonId.startsWith("material-") ||
       lesson.lessonId.startsWith("space-") ||
+      lesson.lessonId === "creation-01" ||
       lesson.lessonId === "studio-02-identify" ||
       lesson.lessonId === "light-04-three-planes" ||
       lesson.lessonId === "light-04-kinds" ||
@@ -265,6 +266,9 @@ export async function recordOutcome(
     }
     score = rawScore;
   }
+  if (attempt.lessonId === "creation-01" && achieved && !Object.values(ctx.store.read().homework).some(
+    (item) => item.attemptId === attempt.attemptId && item.stepId === "submit" && item.passed && item.creation?.files,
+  )) fail(409, "receipt_conflict", "完成本次创作并提交成图后才能记录结业。");
   const now = iso(ctx.hooks.now());
   await ctx.store.mutate((state) => {
     const record = state.attempts[attempt.attemptId];

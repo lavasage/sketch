@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isGraduationWork } from "../exercises/creation";
 import { getCheckAnchor } from "./check-anchor";
 import { recordAnswerEvidence } from "./knowledge";
 import { KnowledgeSummary } from "./knowledge-summary";
@@ -411,7 +412,8 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
 
   const threeViews = compare.mine === "three-views";
   // 当前练习没有画面时退回作业归档：两者都是学员自己的实机原图。
-  const mineFrames = frames.length > 0 ? frames : archived;
+  const finals = unit.id === "creation" ? archived.filter((frame) => frame.source === "graduation") : [];
+  const mineFrames = finals.length ? finals : frames.length > 0 ? frames : archived;
   const usingArchive = frames.length === 0 && archived.length > 0;
   // 画室按三次拍摄的固定顺序入位：第 1/2/3 张各占一个图位，缺位不补、不移动。
   const threeViewFrames = threeViews ? mineFrames.slice(-3) : [];
@@ -421,7 +423,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
       ? (compare.demonstrations as ReadonlyArray<{ image: string; title: string }>)
       : [];
   const hasDemonstrations = demonstrations.length > 0;
-  const mineLabel = threeViews ? "我的三张观察位置" : "我的取景画面";
+  const mineLabel = finals.length ? "我的结业成图" : threeViews ? "我的三张观察位置" : "我的取景画面";
   const emptyHint =
     unit.id === "light" &&
     (anchor || (progress.passedLessons ?? []).includes("light-01-shadow-tile"))
@@ -471,7 +473,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
         // 归档里的图就是实机原图：没有当前练习时按作业列表补位，不再空着。
         setArchived(
           entries
-            .filter((entry) => entry.image?.url || entry.frameUrl || entry.available === false)
+            .filter((entry) => isGraduationWork(entry) || entry.image?.url || entry.frameUrl || entry.available === false)
             .sort((left, right) => Date.parse(left.savedAt) - Date.parse(right.savedAt))
             .map((entry) => ({
               frameId: entry.homeworkId,
@@ -486,6 +488,9 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
               imageState: (entry.imageState ?? "ready") as HomeworkImageState,
               ...(entry.frameUrl ? { frameUrl: entry.frameUrl } : {}),
               ...(entry.available === undefined ? {} : { available: entry.available }),
+              ...(isGraduationWork(entry) ? {
+                source: "graduation", available: true, frameUrl: entry.creation!.renderUrl!,
+              } : {}),
             })),
         );
         const passed = entries.some((entry) => entry.passed);
@@ -898,6 +903,10 @@ const COMPARE_CHOICES: Record<string, string[]> = {
   light: ["投影总是伸向背离主光的一侧", "主光方向与辅光强弱决定了三大面与暗部层次"],
   material: ["光滑与粗糙改变了高光大小和边缘软硬", "金属反射环境、玻璃透出背景线"],
   space: ["遮挡和近实远虚共同交代了前中后三层"],
+  creation: [
+    "主角的亮斑和旁边的暗面让视线先停在这里",
+    "前后错开的轮廓和四边留白表达了我的主题",
+  ],
 };
 
 function CompareQuickJudge({ unit }: { unit: Unit }) {
@@ -967,8 +976,8 @@ function GainNext({ unit }: { unit: Unit }) {
           <span className="course-primary-name">{following.title}</span>
         </a>
       ) : (
-        <a className="course-primary" href="#/">
-          回到画纸
+        <a className="course-primary" href="#/portfolio">
+          打开我的画册
         </a>
       )}
     </div>
@@ -1005,7 +1014,10 @@ function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; pa
         <ul className="unit-gain-skills">
           {learned.map((skill) => {
             // 能力复盘按 P0-34 的实际账本显示，不把「本单元会用到」当成「已经学会」。
-            const status = skillStatus(progress.ledger, skill.id);
+            const usedInFinal = unit.id === "creation" && progress.completedUnits.includes("creation") &&
+              (skill.id === "render.image" || skill.id === "file.save");
+            const recorded = skillStatus(progress.ledger, skill.id);
+            const status = usedInFinal && recorded !== "proficient" ? "mastered" : recorded;
             const label =
               status === "proficient"
                 ? "练得熟练"
@@ -1025,7 +1037,7 @@ function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; pa
             );
           })}
         </ul>
-        {gainPageCount(unit.id) === 1 && <GainNext unit={unit} />}
+        {(unit.id === "creation" || gainPageCount(unit.id) === 1) && <GainNext unit={unit} />}
       </div>
     </section>
   );
@@ -1048,8 +1060,6 @@ export function UnitPage({
   const defaultLessonId =
     unifiedSteps[0]?.lessonId ?? unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0];
   const [activeLessonId, setActiveLessonId] = useState<string | undefined>(defaultLessonId);
-  // REQ-012：七个开放单元的「做」已收敛为一张统一分步页，步骤内自行同步当前关卡；
-  // 只有尚未接入统一工作区的单元（赏析与创作）才沿用逐页计划练习。
   const currentPlannedLessonId =
     step === "do" && !unifiedDone ? plannedDoLessons(unit)[page] : undefined;
 

@@ -21,6 +21,7 @@ import type { AnswerRecord, AttemptRecord } from "../store.ts";
 import type { ViewportMode, ViewportRect, ViewportSlot } from "../viewport-bridge.ts";
 import { createLegacyCopy, createOrReuseAttempt, recordOutcome } from "./attempts.ts";
 import { enqueueCommand, enqueueSubmission, sweep } from "./commands.ts";
+import { sendCreationFile } from "./creation.ts";
 import { handleExtension } from "./extension.ts";
 import {
   applyCorsHeaders,
@@ -526,6 +527,11 @@ async function handleHomeworkRoutes(
   if (segments.length === 2) {
     sendJson(response, 200, await homeworkView(ctx, homework));
     await touchSession(ctx, sessionId);
+    return;
+  }
+
+  if (segments.length === 3 && (segments[2] === "final.png" || segments[2] === "final.blend")) {
+    await sendCreationFile(ctx, response, homework, segments[2]);
     return;
   }
 

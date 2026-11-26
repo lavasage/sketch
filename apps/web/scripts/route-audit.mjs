@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /** Run against the built classroom with its own connector and data directory. */
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -11,7 +12,7 @@ const viewports = [
   { width: 1366, height: 768 },
   { width: 1440, height: 900 },
 ];
-const units = ["studio", "composition", "perspective", "structure", "light", "material", "space"];
+const units = ["studio", "composition", "perspective", "structure", "light", "material", "space", "creation"];
 const sections = ["read", "look", "do", "compare", "gain"];
 const leaked =
   /\b(?:subject-cube|subject-sphere|wall-right|lamp-base|lamp-rod|lamp-shade|stepId|groundPlaneZ|viewportCardinal|selected_online|window_focus_failed)\b|场景快照|回执|MCP/;
@@ -194,10 +195,20 @@ async function linksAndHistory(page, report) {
   ];
   for (const [old, current] of redirects) await open(page, old, current);
   await open(page, "#/unit/light/look/999", await lastLookHash(page));
-  await open(page, "#/unit/creation/do", "#/unit/creation");
-  await page.getByRole("heading", { name: /暂未开放/ }).waitFor();
-  await page.getByRole("link", { name: "返回课程目录" }).waitFor();
-  await report("08 暂未开放");
+  await open(page, "#/unit/space/gain/1");
+  await page.getByRole("link", { name: /进入下一单元/ }).click();
+  await page.waitForURL(/#\/unit\/creation\/read$/);
+  await open(page, "#/unit/creation/do");
+  assert.equal(await page.locator(".udo-step-card").count(), 4);
+  await open(page, "#/unit/creation/gain/1");
+  await page.getByRole("link", { name: "打开我的画册" }).click();
+  await page.waitForURL(/#\/portfolio$/);
+  assert.equal(await page.locator(".album-index button").count(), 8);
+  for (const chapter of await page.locator(".album-index button").all()) {
+    await chapter.click();
+    await settled(page);
+    await report("画册 · " + await chapter.innerText());
+  }
   await open(page, "#/unit/studio/read");
   await page.getByRole("button", { name: "下一页" }).click();
   await page.waitForURL(/#\/unit\/studio\/read\/1$/);
@@ -286,7 +297,7 @@ async function verifyProgressAndPicture(page, report) {
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.36",
+              addonVersion: "0.2.37",
             },
           },
         },
@@ -335,7 +346,7 @@ async function verifyProgressAndPicture(page, report) {
   await page.getByText("暂时读不到学习进度。连接恢复后会自动更新。").waitFor();
   await report("首页离线");
   online = true;
-  await page.getByText("已学", { exact: false }).first().waitFor();
+  await page.locator(".course-unit-details").first().filter({ hasText: /练习/ }).waitFor();
   await report("首页回连");
   await open(page, "#/unit/studio/do");
   await page.locator(".udo-step-copy").first().click();
@@ -424,12 +435,69 @@ async function auditViewport(browser, viewport) {
       await report(state);
       if (evidence) await page.screenshot({ path: join(evidence, `${label}-${state}.png`) });
     });
+    await verifyAlbumFixtures(page, report, label);
   } catch (error) {
     failures.push(`${label} ${page.url()} ${error.message}`);
   } finally {
     await context.close();
   }
   return { label, slides, practiceSteps, failures };
+}
+
+/** Explicit fixtures for historical grades, a lost image, and a complete eight-chapter album. */
+async function verifyAlbumFixtures(page, report, label) {
+  const manifest = JSON.parse(readFileSync(new URL("../../../docs/design/course/course.manifest.json", import.meta.url)));
+  const chapterOf = new Map(manifest.units.flatMap((u) => u.steps.do.map((l) => [l.level, u])));
+  let mode = "offline";
+  const image = "/blender-lessons/levels/studio-view-front.jpg";
+  await page.route("**/local-blender/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    const lessonId = url.searchParams.get("lessonId");
+    if (mode === "offline") return route.fulfill({ status: 503, json: {} });
+    if (/\/attempts\/sample-[^/]+\/capabilities$/.test(url.pathname)) {
+      return route.fulfill({ json: { attemptId: url.pathname.split("/").at(-2), capabilities: [] } });
+    }
+    if (!url.pathname.endsWith("/homework")) return route.fallback();
+    const unit = chapterOf.get(lessonId);
+    if (!unit) return route.fulfill({ json: { homework: [] } });
+    const creation = unit.id === "creation";
+    const row = { lessonId, attemptId: "sample-" + unit.id, commandId: lessonId,
+      homeworkId: lessonId, savedAt: "2001-01-01T10:00:00Z", score: 1, stars: 3, passed: true,
+      imageState: "ready", frameUrl: image,
+      ...(creation ? { stepId: "submit", creation: { theme: "画册校样", reflection: "自验样本",
+        renderUrl: image, projectUrl: "/fixture.blend" } } : {}) };
+    const missing = { ...row, homeworkId: lessonId + "-new", savedAt: "2001-01-02T10:00:00Z",
+      imageState: "missing", frameUrl: null };
+    const lost = { ...row, homeworkId: lessonId + "-lost", savedAt: "2001-01-03T10:00:00Z",
+      frameUrl: "/audit-undecodable.jpg" };
+    const homework = mode === "empty" ? [] : mode === "legacy" ? (unit.id === "studio" ? [missing] : []) :
+      unit.id === "studio" ? [lost, missing, row] : [row];
+    return route.fulfill({ json: { homework } });
+  });
+  await page.route("**/audit-undecodable.jpg", (route) => route.fulfill({ contentType: "image/jpeg", body: "lost image" }));
+  await open(page, "#/portfolio");
+  await page.getByText(/暂时读不到本课作业/).waitFor();
+  for (mode of ["empty", "legacy", "full"]) {
+    await page.getByRole("button", { name: "重新读取" }).click();
+    if (mode === "empty") {
+      await page.getByText("已完成 0 / 8 个单元").waitFor();
+      await page.getByText("这一页等你的作品").waitFor();
+    } else if (mode === "legacy") {
+      await page.locator(".album-index button").filter({ hasText: "走进画室" }).click();
+      await page.getByText("成绩已存，尚缺画面").waitFor();
+    } else {
+      await page.getByText("已完成 8 / 8 个单元").waitFor();
+      await page.getByText(/展示较早的合格作品/).waitFor();
+      for (const button of await page.locator(".album-index button").all()) {
+        await button.click();
+        await page.waitForFunction(() => document.querySelector(".album-zoom img")?.naturalWidth > 0);
+        await report("八课画册样本 · " + await button.innerText());
+        await checkFocus(page, page.getByRole("button", { name: "放大这张作品" }), ".album-dialog");
+      }
+    }
+    await report("画册 " + mode);
+    if (evidence) await page.screenshot({ path: join(evidence, label + "-画册校样-" + mode + ".png") });
+  }
 }
 
 async function verifyResetAcrossTabs(browser) {

@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import type { HomeworkEntry } from "../blender-classroom-live";
+import { findUnit } from "./course-data";
+import { coverOf, lessonPassed, orderedWork } from "./portfolio-records";
+
+const base: HomeworkEntry = {
+  homeworkId: "whole",
+  attemptId: "original",
+  lessonId: "studio-02-identify",
+  commandId: "whole",
+  score: 1,
+  stars: 3,
+  passed: true,
+  savedAt: "2026-11-01",
+  imageState: "ready",
+  image: { url: "/archived.png", width: 800, height: 600, bytes: 50000 },
+};
+
+describe("画册按本课原始作业归属取证", () => {
+  it("旧整关成绩可回看，跨尝试的单步记录不能拼成整关", () => {
+    const steps = ["select", "front", "side", "top"].map((stepId) => ({ ...base, stepId }));
+    expect(lessonPassed(base.lessonId, [base])).toBe(true);
+    expect(lessonPassed(base.lessonId, steps.slice(1))).toBe(false);
+    expect(lessonPassed(base.lessonId, steps)).toBe(true);
+    expect(
+      lessonPassed(base.lessonId, [{ ...steps[0]!, attemptId: "other" }, ...steps.slice(1)]),
+    ).toBe(false);
+  });
+  it("最新缺图或损坏时保留旧作业的日期和成绩，拒绝其他单元", () => {
+    const latest = { ...base, homeworkId: "newest", savedAt: "2026-11-05", image: null };
+    const broken = { ...base, homeworkId: "broken", savedAt: "2026-11-03", frameUrl: "/lost.png" };
+    const wrong = { ...base, lessonId: "space-05-finish" };
+    const rows = orderedWork(findUnit("studio")!, [wrong, base, latest, broken]);
+    expect(rows).toEqual([latest, broken, base]);
+    expect(coverOf(rows, new Set())).toBe(broken);
+    expect(coverOf(rows, new Set(["/lost.png"]))).toBe(base);
+    expect(coverOf([], new Set())).toBeUndefined();
+  });
+  it("结业要有同次提交的两份成品，预览或过程成绩都不能计为毕业", () => {
+    const final = {
+      ...base,
+      lessonId: "creation-01",
+      stepId: "submit",
+      creation: { theme: "午后", renderUrl: "/final.png", projectUrl: "/final.blend" },
+    };
+    expect(lessonPassed(final.lessonId, [{ ...final, stepId: "compose" }])).toBe(false);
+    expect(
+      lessonPassed(final.lessonId, [
+        { ...final, creation: { theme: "午后", renderUrl: "/final.png" } },
+      ]),
+    ).toBe(false);
+    expect(lessonPassed(final.lessonId, [final])).toBe(true);
+    expect(coverOf([{ ...final, stepId: "compose" }, final], new Set())).toBe(final);
+  });
+});

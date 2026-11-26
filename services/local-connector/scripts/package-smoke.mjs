@@ -1,5 +1,5 @@
 /**
- * 离线包烟测：**用课堂包自己的 Node 与自己的连接器**串开 01–07 的关键练习。
+ * 离线包烟测：**用课堂包自己的 Node 与自己的连接器**串开 01–08 的关键练习。
  *
  *   node services/local-connector/scripts/package-smoke.mjs --package <课堂包根目录> [--port 47839]
  *
@@ -34,6 +34,7 @@ const lessons = [
   "material-01-value",
   "space-01-layers",
   "space-05-finish",
+  "creation-01",
 ];
 
 function argument(name) {

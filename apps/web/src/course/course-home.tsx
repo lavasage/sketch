@@ -50,7 +50,8 @@ export function CourseHome() {
   const passedLessons = progress?.passedLessons ?? [];
   const stageIndex = progress?.stageIndex ?? -1;
   const resume = nextUnit(completed);
-  const saved = readResume();
+  const last = readResume();
+  const saved = last && !completed.includes(last.unitId) ? last : undefined;
   const savedUnit = saved ? findUnit(saved.unitId) : undefined;
   const hasProgress = passedLessons.length > 0 || Boolean(saved);
 
@@ -75,12 +76,13 @@ export function CourseHome() {
                 className={hasProgress ? "course-primary" : "course-secondary"}
                 href={saved ? resumeHash(saved) : `#/unit/${resume?.id ?? "studio"}/read`}
               >
-                {hasProgress ? "继续上次" : "走进画室"}
+                {saved ? "继续上次" : hasProgress ? "继续学习" : "走进画室"}
                 {(savedUnit ?? resume) && (savedUnit ?? resume)?.title !== "走进画室" && (
                   <span className="course-primary-name">{(savedUnit ?? resume)?.title}</span>
                 )}
               </a>
             )}
+            <a className="course-secondary" href="#/portfolio">我的作品集</a>
           </div>
           <p className="course-progress-note" role="status">
             {progressStatus === "loading" && "正在读取学习进度…"}

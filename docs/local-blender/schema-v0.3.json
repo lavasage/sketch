@@ -3,6 +3,12 @@
   "$id": "urn:sketch:blender-local:0.3",
   "title": "Sketch × Blender 本机协议 v0.3 增量",
   "anyOf": [
+    { "$ref": "#/definitions/attempt" },
+    { "$ref": "#/definitions/command" },
+    { "$ref": "#/definitions/homework" },
+    { "$ref": "#/definitions/homeworkArchiveRequest" },
+    { "$ref": "#/definitions/extensionReceipt" },
+    { "$ref": "#/definitions/extensionCommand" },
     {
       "$ref": "#/definitions/snapshot"
     },
@@ -20,6 +26,25 @@
     }
   ],
   "definitions": {
+    "extensionCommand": { "$ref": "urn:sketch:blender-local:0.2#/definitions/extensionCommand" },
+    "extensionReceipt": { "$ref": "urn:sketch:blender-local:0.2#/definitions/extensionReceipt" },
+    "homeworkArchiveRequest": { "$ref": "urn:sketch:blender-local:0.2#/definitions/homeworkArchiveRequest" },
+    "homework": { "$ref": "urn:sketch:blender-local:0.2#/definitions/homework" },
+    "command": { "$ref": "urn:sketch:blender-local:0.2#/definitions/command" },
+    "attempt": { "$ref": "urn:sketch:blender-local:0.2#/definitions/attempt" },
+    "creationFinalReceipt": {
+      "allOf": [
+        { "$ref": "#/definitions/extensionReceipt" },
+        {
+          "type": "object",
+          "required": ["result"],
+          "properties": {
+            "outcome": { "const": "succeeded" },
+            "result": { "type": "object", "required": ["snapshot", "creationDigests"] }
+          }
+        }
+      ]
+    },
     "snapshot": {
       "type": "object",
       "additionalProperties": false,
