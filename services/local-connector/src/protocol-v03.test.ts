@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseSnapshot } from "./protocol.ts";
 
 describe("protocol v0.3 snapshot passthrough", () => {
-  it("preserves parent, smooth, lights, viewport, material, edges, bounds and camera dof", () => {
+  it("preserves visibility, projection, light direction and material parameters", () => {
     const parsed = parseSnapshot({
       sessionId: "11111111-1111-4111-8111-111111111111",
       attemptId: "22222222-2222-4222-8222-222222222222",
@@ -18,6 +18,7 @@ describe("protocol v0.3 snapshot passthrough", () => {
           lens: 50,
           sensorWidth: 36,
           aspect: 1.5,
+          projection: { type: "PERSP", min: [-0.36, -0.24], max: [0.36, 0.24] },
           dof: { enabled: true, focus: "middle", aperture: 2.8 },
         },
       },
@@ -28,6 +29,7 @@ describe("protocol v0.3 snapshot passthrough", () => {
           color: [1, 0.9, 0.8],
           size: 0.6,
           location: [-1, -1, 2],
+          direction: [0.4, 0.4, -0.82],
         },
         "fill-light": { type: "POINT", energy: 20, color: [1, 1, 1], size: 0.2 },
       },
@@ -38,6 +40,7 @@ describe("protocol v0.3 snapshot passthrough", () => {
       studioObservation: {
         objects: [{ role: "shape-cone", name: "圆锥" }],
         selectedRole: "shape-cone",
+        wallRightVisible: false,
       },
       added: [
         {
@@ -45,6 +48,7 @@ describe("protocol v0.3 snapshot passthrough", () => {
           primitive: "cylinder",
           role: "lamp-rod",
           parent: "lamp-base",
+          renderVisible: false,
           location: [0, -0.12, 0.13],
           tableLocation: [0, -0.12, 0.13],
           rotationDeg: [0, 0, 0],
@@ -70,20 +74,26 @@ describe("protocol v0.3 snapshot passthrough", () => {
     });
 
     expect(parsed.lights?.["key-light"]?.type).toBe("AREA");
+    expect(parsed.lights?.["key-light"]?.direction).toEqual([0.4, 0.4, -0.82]);
     expect(parsed.lights?.["fill-light"]?.energy).toBe(20);
     expect(parsed.viewport).toBe("ORTHO");
     expect(parsed.viewportCardinal).toBe("front");
     expect(parsed.studioObservation).toEqual({
       objects: [{ role: "shape-cone", name: "圆锥" }],
       selectedRole: "shape-cone",
+      wallRightVisible: false,
     });
     expect(parsed.cameraAlignDeg).toBe(2.5);
+    expect(parsed.cameras?.["camera-main"]?.projection).toEqual({
+      type: "PERSP", min: [-0.36, -0.24], max: [0.36, 0.24],
+    });
     expect(parsed.cameras?.["camera-main"]?.dof).toEqual({
       enabled: true,
       focus: "middle",
       aperture: 2.8,
     });
     expect(parsed.added?.[0]?.parent).toBe("lamp-base");
+    expect(parsed.added?.[0]?.renderVisible).toBe(false);
     expect(parsed.added?.[0]?.mesh?.smooth).toBe(true);
     expect(parsed.added?.[0]?.material?.transmission).toBe(0.85);
     expect(parsed.added?.[0]?.edges).toHaveLength(1);

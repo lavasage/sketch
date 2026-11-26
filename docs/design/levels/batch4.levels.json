@@ -150,7 +150,11 @@
             "tol": 0.05,
             "zero": 0.4,
             "weight": 0.5,
-            "label": "画幅比例"
+            "label": "画幅比例",
+            "advice": {
+              "low": "在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。",
+              "high": "在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。"
+            }
           },
           {
             "id": "aligned",
@@ -158,22 +162,59 @@
             "quantity": "camera.align",
             "max": 8,
             "zero": 30,
-            "weight": 0.5,
-            "label": "相机对齐当前视角"
+            "weight": 0.2,
+            "label": "相机对齐当前视角",
+            "advice": {
+              "high": "在 3D 视口按 Ctrl + Alt + 小键盘 0，把主相机对齐当前视角。",
+              "missing": "回到 3D 视口对齐主相机后再检查。"
+            }
+          },
+          {
+            "id": "front-margin",
+            "kind": "atLeast",
+            "quantity": "frame.marginMin",
+            "subjects": ["front"],
+            "min": 0.03,
+            "zero": 0.03,
+            "weight": 0.1,
+            "label": "前景方体完整入画",
+            "advice": { "low": "前景方体贴边或不在画面里。按小键盘 0 查看画框，把它移回或稍稍拉远相机。" }
+          },
+          {
+            "id": "middle-margin",
+            "kind": "atLeast",
+            "quantity": "frame.marginMin",
+            "subjects": ["middle"],
+            "min": 0.03,
+            "zero": 0.03,
+            "weight": 0.1,
+            "label": "中景球体完整入画",
+            "advice": { "low": "中景球体贴边或不在画面里。按小键盘 0 查看画框，把它移回或稍稍拉远相机。" }
+          },
+          {
+            "id": "back-margin",
+            "kind": "atLeast",
+            "quantity": "frame.marginMin",
+            "subjects": ["back"],
+            "min": 0.03,
+            "zero": 0.03,
+            "weight": 0.1,
+            "label": "后景圆柱完整入画",
+            "advice": { "low": "后景圆柱贴边或不在画面里。按小键盘 0 查看画框，把它移回或稍稍拉远相机。" }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "可以出图了" }]
       },
-      "note": "画幅意图 landscape 是 16:9，portrait 是 9:16。camera.align 是相机和当前视口差多少度，对齐之后应小于 8。手动 F12 由学生自己渲染，这里不另判文件。"
+      "note": "检查横幅或竖幅、相机对齐以及三件主体各自的 3% 安全留白。PNG 与工程由学生独立保存。"
     },
     {
       "id": "studio-02-identify",
       "title": "认一认静物",
       "steps": [
         { "id": "front", "terms": ["front"] },
-        { "id": "side", "terms": ["side"] },
+        { "id": "side", "terms": ["side", "wall-hidden"] },
         { "id": "top", "terms": ["top"] }
       ],
       "scoring": {
@@ -198,7 +239,22 @@
             "zero": 1,
             "weight": 1,
             "stepOnly": true,
-            "label": "右侧"
+            "label": "右侧",
+            "advice": { "low": "把鼠标移入 3D 视口，按小键盘 3 切到右视图。" }
+          },
+          {
+            "id": "wall-hidden",
+            "kind": "atLeast",
+            "quantity": "view.wallRightHidden",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "stepOnly": true,
+            "label": "右墙已隐藏",
+            "advice": {
+              "low": "在大纲视图找到「右墙」，点右边的眼睛图标，或点选右墙后把鼠标移进 3D 视口按 H，等静物露出来再检查。",
+              "missing": "还没读到右墙的显隐状态。请从课堂打开本步并重新检查，若仍无读数请在准备工具页更新课件插件。"
+            }
           },
           {
             "id": "top",
@@ -216,7 +272,7 @@
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "看过了" }]
       },
-      "note": "点选认名字由网页看大纲。前、侧、顶按当前视口朝向判，检查时带 stepId：front、side、top。侧视图认的是从右往左看。"
+      "note": "前、侧、顶按当前视口朝向判，右视还要求右墙在当前视图层实际隐藏。"
     }
   ]
 }

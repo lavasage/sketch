@@ -39,7 +39,7 @@ describe("前三单元页序", () => {
     ]);
     expect(lookPages(unit).some((page) => page.kind === "observation")).toBe(false);
     expect(unit.steps?.look.explain).toContain("先猜");
-    expect(predictOf(unit)?.transition).toContain("拍下三个位置");
+    expect(predictOf(unit)?.transition).toContain("从正面、右侧和上方观察");
   });
 
   it("构图：观察题后面是 CMP-01 与 CMP-02，没有 CMP-03，再进实练", () => {

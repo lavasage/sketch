@@ -80,6 +80,21 @@ export type CheckRequest = {
   side?: "before" | "after";
   /** 标三层：三处标记都点完才允许把这一关记成通过。 */
   marksReady?: boolean;
+  annotation?: { commandId: string; frameId: string; marks: ImageMark[] };
+};
+
+export type StepCaptureRequest = Pick<CheckRequest, "attemptId" | "lessonId"> & {
+  stepId: string;
+  annotate: boolean;
+};
+
+export type StepCapture = {
+  attemptId: string;
+  commandId: string;
+  capturedAt?: string;
+  image: ExerciseImage;
+  frameId?: string;
+  annotationMissing?: string[];
 };
 
 /** 作业图：分数先回，图片异步渲染。 */
@@ -104,6 +119,7 @@ export type CheckResult = {
   setup?: SetupReport;
   score?: ScoreReport;
   image: ExerciseImage;
+  annotation?: Pick<NonNullable<CheckRequest["annotation"]>, "frameId" | "marks">;
   /** 机器读不出、要看图核对的项，例如陶罐口腔、书脊倒角。页面显示「待图证」，不算通过。 */
   imageOnly?: Array<{ id: string; label: string; view?: string }>;
   /** 「认一认」读到的物体名字，用来对照大纲。 */
@@ -162,6 +178,8 @@ export interface ExerciseBackend {
   refreshImage(homeworkId: string): Promise<ExerciseImage>;
   /** 拍一张（view-capture）。 */
   capture?(attemptId: string): Promise<{ captured: number; image: ExerciseImage }>;
+  retake?(request: StepCaptureRequest): Promise<StepCapture>;
+  restoreCapture?(request: StepCaptureRequest): Promise<StepCapture | undefined>;
   saveAnswer(questionId: string, payload: AnswerPayload): Promise<void>;
   /** 光影预设：需要 `command.applyLightPreset`。 */
   applyLightPreset?(attemptId: string, presetId: string): Promise<void>;

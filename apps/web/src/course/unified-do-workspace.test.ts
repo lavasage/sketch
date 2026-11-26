@@ -108,7 +108,7 @@ describe("REQ-012 工作区与页面接线", () => {
   it("右栏有当前步操作详解、实机作答框与检查按钮，且不露出工程口吻", () => {
     expect(workspaceTsx).toContain("当前操作详解");
     expect(workspaceTsx).toContain("打开或切到 Blender 独立窗口");
-    expect(workspaceTsx).toContain("预设作答框");
+    expect(workspaceTsx).toContain("作答框");
     expect(workspaceTsx).toContain("检查这一步");
     expect(workspaceTsx).toContain("<kbd key={key}>{key}</kbd>");
     expect(workspaceTsx).not.toMatch(/IMG-|独立图号|subject-cube/);
@@ -120,8 +120,8 @@ describe("REQ-012 工作区与页面接线", () => {
     expect(unitPageTsx).toContain("unifiedDoSteps(unit.id)");
   });
 
-  it("固定画布内左栏 420px，步骤卡不使用纵向滚动", () => {
-    expect(workspaceCss).toContain("grid-template-columns: 420px minmax(0, 1fr)");
+  it("固定画布内给示范小图和文字留出宽度，步骤卡不使用纵向滚动", () => {
+    expect(workspaceCss).toContain("grid-template-columns: 456px minmax(0, 1fr)");
     expect(workspaceCss).not.toContain("overflow-y: auto");
     expect(workspaceCss).not.toContain("overflow-y: scroll");
     const left = workspaceCss.slice(
@@ -164,10 +164,10 @@ describe("REQ-012 重置学习进度", () => {
 
     const outcome = await resetProgress(async (path, body) => {
       calls.push(body === undefined ? { path } : { path, body });
-      return {};
+      return { ok: true };
     }, storage);
 
-    expect(calls).toEqual([{ path: "/progress/reset", body: {} }]);
+    expect(calls).toEqual([{ path: "/progress/reset", body: { requestId: expect.any(String) } }]);
     expect(storage.all()).toEqual(["sketch.connector.origin", "other.key"]);
     expect(storage.getItem("sketch.look.studio")).toBeNull();
     expect(storage.getItem("sketch.connector.origin")).toBe("http://127.0.0.1:47821");
@@ -176,14 +176,28 @@ describe("REQ-012 重置学习进度", () => {
     expect(outcome.message).toContain("学习进度已重置");
   });
 
-  it("连接器暂时没响应也会清掉本机课程缓存，并给出可照做的中文提示", async () => {
+  it("连接器未确认时保留网页记录，重试沿用同一个请求编号", async () => {
     const storage = fakeStorage({ "sketch.predict.studio": "0" });
-    const outcome = await resetProgress(async () => {
+    const requests: unknown[] = [];
+    const outcome = await resetProgress(async (_path, body) => {
+      requests.push(body);
       throw new Error("connector down");
     }, storage);
-    expect(storage.getItem("sketch.predict.studio")).toBeNull();
+    expect(storage.getItem("sketch.predict.studio")).toBe("0");
     expect(outcome.connectorOk).toBe(false);
-    expect(outcome.message).toContain("本机课堂记录已清空");
+    expect(outcome.message).toContain("网页记录已保留");
+    await expect(resetProgress(async (_path, body) => {
+      requests.push(body);
+      return {};
+    }, storage)).resolves.toMatchObject({ connectorOk: false, cleared: 0 });
+    expect(storage.getItem("sketch.predict.studio")).toBe("0");
+    await expect(resetProgress(async (_path, body) => {
+      requests.push(body);
+      return { ok: true };
+    }, storage)).resolves.toMatchObject({ connectorOk: true, cleared: 1 });
+    expect(requests[1]).toEqual(requests[0]);
+    expect(requests[2]).toEqual(requests[0]);
+    expect(storage.getItem("sketch.predict.studio")).toBeNull();
   });
 
   it("准备工具页提供页内两步确认，不使用 window.confirm", () => {

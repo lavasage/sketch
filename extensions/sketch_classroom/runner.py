@@ -70,7 +70,8 @@ def _add_image(result, command, view=None):
     try:
         # 参考体积的虚线只当堂提示用，不进回图：截屏前先让它别画。
         with goal_ghost.hide_during_capture():
-            report = frame.capture_viewport(frame_path)
+            lesson = command.get("lessonId") if command.get("annotationCapture") else None
+            report = frame.capture_viewport(frame_path, lesson)
     except Exception:
         traceback.print_exc()
         report = None
@@ -104,13 +105,13 @@ def run_command(command):
                     code="different_project",
                     message="当前打开的不是这份练习，请切回课堂个人副本。",
                 )
-        if kind == "read_scene":
             lesson = command.get("lessonId")
             if (
                 lesson in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION)
                 and bpy.context.scene.get(roles.COMPOSITION_LESSON_ATTR) != lesson
             ):
-                raise roles.RoleError("different_project", "请先在网页打开这一关，再检查。")
+                raise roles.RoleError("different_project", "请先在网页打开当前步骤的练习。")
+        if kind == "read_scene":
             _ensure_guards()
             result = {"snapshot": _as_snapshot(command)}
             if lesson == roles.COMPOSITION_PLACE:
@@ -224,6 +225,7 @@ def _apply_lesson_operability(lesson_id):
         if lesson_id in ("perspective-03-pitch", "composition-02-where"):
             cam.hide_select = False
             cam.lock_rotation = (False, False, False)
+            roles.expose_rotation_degrees(cam)
         elif lesson_id in ("perspective-04-ortho", "space-03-depth-of-field", "composition-01-how-big"):
             cam.hide_select = False
         elif lesson_id == "space-05-finish":
@@ -235,6 +237,9 @@ def _apply_lesson_operability(lesson_id):
             if obj.type == "LIGHT":
                 obj.hide_select = False
                 obj.lock_location = (False, False, False)
+                if lesson_id == "light-06-real-source" and obj.get("sketch_role") == "key-light":
+                    obj.lock_rotation = (False, False, False)
+                    roles.expose_rotation_degrees(obj)
 
 
 def _open_exercise(command):

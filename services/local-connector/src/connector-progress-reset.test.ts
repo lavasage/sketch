@@ -1,4 +1,6 @@
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { request as httpRequest } from "node:http";
+import { mkdir, readdir, readFile, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
@@ -227,6 +229,8 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     const legacyDir = join(test.dataDir, "frames", "legacy-attempt");
     await mkdir(legacyDir, { recursive: true });
     await writeFile(join(legacyDir, "old.png"), grayPng(32, 32));
+    const exported = join(test.dataDir, "自行另存的作品.blend");
+    await writeFile(exported, "EXPORTED-BLEND");
 
     // 6. 执行清空进度
     const reset = await test.browser.call("POST", "/local-blender/v1/progress/reset", {});
@@ -245,6 +249,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     // 7. 磁盘验证：student-cache 存在且为空，遗留目录已删除
     expect(await readdir(cacheRoot)).toEqual([]);
     await expect(stat(join(test.dataDir, "frames"))).rejects.toThrow();
+    expect(await readFile(exported, "utf8")).toBe("EXPORTED-BLEND");
 
     // 8. state.json 验证：学习数据清空，Blender 配置、配对与会话完好保留
     const state = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as Record<
@@ -295,6 +300,119 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     });
     expect(pollAfterReset.status).toBe(200);
     expect(pollAfterReset.body["command"]).toBeNull();
+  });
+
+  it("连接器重启后仍能确认已执行的重置，重试不会删除重新开始的作答", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const route = "/local-blender/v1/progress/reset";
+    const body = { requestId: nextId() };
+    expect(
+      (
+        await test.browser.call("POST", "/local-blender/v1/answers", {
+          questionId: "light:look",
+          choice: 1,
+          answer: 1,
+        })
+      ).status,
+    ).toBe(200);
+    const original = await test.browser.call("POST", route, body);
+    expect(original.status).toBe(200);
+    expect(original.body["cleared"]).toMatchObject({ answers: 1 });
+    await test.connector.close();
+
+    const reopened = await Connector.open({
+      dataDir: test.dataDir,
+      webRoot: test.webRoot,
+      templatesDir: test.templatesDir,
+      viewportHostPath: null,
+    });
+    const port = await reopened.listen(0);
+    cleanups.push(() => reopened.close());
+    const browser = new HttpClient(`http://127.0.0.1:${port}`);
+    await browser.bootstrap();
+    expect(
+      (
+        await browser.call("POST", "/local-blender/v1/answers", {
+          questionId: "light:look",
+          choice: 2,
+          answer: 2,
+        })
+      ).status,
+    ).toBe(200);
+    const retry = await browser.call("POST", route, body);
+    expect(retry.body).toEqual(original.body);
+    const saved = await browser.call("GET", "/local-blender/v1/answers");
+    expect(saved.body["answers"]).toEqual([
+      expect.objectContaining({ questionId: "light:look", choice: 2 }),
+    ]);
+  });
+
+  it("重置未写入磁盘时保留课堂记录和文件，并允许再次重置", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    expect(
+      (
+        await test.browser.call("POST", "/local-blender/v1/answers", {
+          questionId: "light:look",
+          choice: 1,
+          answer: 1,
+        })
+      ).status,
+    ).toBe(200);
+    const cache = join(test.dataDir, "student-cache", "homework");
+    await mkdir(cache, { recursive: true });
+    const image = join(cache, "existing.png");
+    await writeFile(image, grayPng(32, 32));
+    const temp = join(test.dataDir, "state.json.tmp");
+    await mkdir(temp);
+    const route = "/local-blender/v1/progress/reset";
+    const body = { requestId: nextId() };
+    try {
+      expect((await test.browser.call("POST", route, body)).status).toBe(500);
+      expect((await stat(image)).isFile()).toBe(true);
+    } finally {
+      await rmdir(temp);
+    }
+    const saved = await test.browser.call("GET", "/local-blender/v1/answers");
+    expect(saved.body["answers"]).toHaveLength(1);
+    expect((await test.browser.call("POST", route, body)).body["cleared"]).toMatchObject({
+      answers: 1,
+    });
+  });
+
+  it("重置前已到达的旧作答不会在清空后重新出现", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const body = JSON.stringify({ questionId: "light:look", choice: 1, answer: 1 });
+    const delayed = httpRequest(`${test.base}/local-blender/v1/answers`, {
+      method: "POST",
+      headers: {
+        cookie: test.browser.cookie ?? "",
+        origin: test.base,
+        "content-type": "application/json",
+        "content-length": Buffer.byteLength(body),
+        expect: "100-continue",
+      },
+    });
+    const response = once(delayed, "response");
+    const continued = once(delayed, "continue");
+    delayed.flushHeaders();
+    await continued;
+
+    try {
+      const reset = await test.browser.call("POST", "/local-blender/v1/progress/reset", {
+        requestId: nextId(),
+      });
+      expect(reset.status).toBe(200);
+    } finally {
+      delayed.end(body);
+    }
+    const [reply] = await response;
+    reply.resume();
+    expect(reply.statusCode).toBe(409);
+    const answers = await test.browser.call("GET", "/local-blender/v1/answers");
+    expect(answers.body["answers"]).toEqual([]);
   });
 
   it("POST /progress/reset 要求合法浏览器会话与同源校验", async () => {

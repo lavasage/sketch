@@ -1,10 +1,18 @@
+import { findUnit, unitAvailability } from "./course-data";
+import { stepPages, type StepId } from "./unit-sequence";
+import {
+  hasPendingExternalReset,
+  readProgressResetMarker,
+  RECONNECT_KEY,
+} from "../classroom/reset-progress";
+
 /** 学生最后停留的课件页。首页「继续上次」和断线之后都回到这里。 */
 
 const STORAGE_KEY = "sketch.resume.page";
-export const RECONNECT_KEY = "sketch.reconnect";
+export { RECONNECT_KEY };
 
-const steps = ["read", "look", "do", "compare", "gain"] as const;
-export type ResumeStep = (typeof steps)[number];
+const steps: readonly StepId[] = ["read", "look", "do", "compare", "gain"];
+export type ResumeStep = StepId;
 
 export type ResumePlace = {
   unitId: string;
@@ -17,7 +25,24 @@ export function resumeHash(place: ResumePlace): string {
   return `#/unit/${place.unitId}/${place.step}${page}`;
 }
 
+export function normalizeResume(place: ResumePlace): ResumePlace | undefined {
+  const unit = findUnit(place.unitId);
+  if (!unit || unitAvailability(unit) === "locked") return undefined;
+  const count = stepPages(unit, place.step).length;
+  if (!count) return { unitId: unit.id, step: "read", page: 0 };
+  const page = Number.isFinite(place.page) ? Math.floor(place.page) : 0;
+  return { unitId: unit.id, step: place.step, page: Math.max(0, Math.min(page, count - 1)) };
+}
+
+export function placeFromHash(hash: string): ResumePlace | undefined {
+  const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(hash);
+  if (!match?.[1]) return undefined;
+  const step = steps.find((id) => id === match[2]);
+  return { unitId: match[1], step: step ?? "read", page: step ? Number(match[3] ?? 0) : 0 };
+}
+
 export function writeResume(place: ResumePlace): void {
+  if (hasPendingExternalReset()) return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(place));
   } catch {
@@ -31,18 +56,33 @@ export function readResume(): ResumePlace | undefined {
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as Partial<ResumePlace>;
     if (typeof parsed.unitId !== "string" || !parsed.unitId) return undefined;
-    if (typeof parsed.step !== "string" || !steps.includes(parsed.step as ResumeStep)) return undefined;
-    const page = typeof parsed.page === "number" && parsed.page > 0 ? Math.floor(parsed.page) : 0;
-    return { unitId: parsed.unitId, step: parsed.step as ResumeStep, page };
+    if (typeof parsed.step !== "string" || !steps.includes(parsed.step as ResumeStep))
+      return undefined;
+    return normalizeResume({
+      unitId: parsed.unitId,
+      step: parsed.step as ResumeStep,
+      page: typeof parsed.page === "number" ? parsed.page : 0,
+    });
   } catch {
     return undefined;
   }
 }
 
+function normalizedHash(hash: string): string | undefined {
+  const place = placeFromHash(hash);
+  const normalized = place && normalizeResume(place);
+  return normalized ? resumeHash(normalized) : undefined;
+}
+
 export function rememberReconnect(hash: string): void {
-  if (!hash.startsWith("#/unit/")) return;
+  if (hasPendingExternalReset()) return;
+  const location = normalizedHash(hash);
+  if (!location) return;
   try {
-    window.sessionStorage.setItem(RECONNECT_KEY, hash);
+    window.sessionStorage.setItem(
+      RECONNECT_KEY,
+      JSON.stringify({ hash: location, reset: readProgressResetMarker() }),
+    );
   } catch {
     // 会话记不住时，仍靠本机保存的最后一页。
   }
@@ -50,9 +90,15 @@ export function rememberReconnect(hash: string): void {
 
 export function takeReconnect(): string | undefined {
   try {
-    const hash = window.sessionStorage.getItem(RECONNECT_KEY);
+    const saved = window.sessionStorage.getItem(RECONNECT_KEY);
     window.sessionStorage.removeItem(RECONNECT_KEY);
-    return hash && hash.startsWith("#/unit/") ? hash : undefined;
+    if (!saved) return undefined;
+    const marker = readProgressResetMarker();
+    if (saved.startsWith("#")) return marker === null ? normalizedHash(saved) : undefined;
+    const place = JSON.parse(saved) as { hash?: string; reset?: string | null };
+    return place.reset === marker && typeof place.hash === "string"
+      ? normalizedHash(place.hash)
+      : undefined;
   } catch {
     return undefined;
   }

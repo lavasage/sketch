@@ -98,7 +98,8 @@ export class Connector {
       courseTemplateDigest,
       roomTemplates,
       port: 0,
-      attemptCreationQueue: Promise.resolve(),
+      progressWriteQueue: Promise.resolve(),
+      progressRevision: 0,
       address: () => this.address,
     };
     this.server = createServer((request, response) => {

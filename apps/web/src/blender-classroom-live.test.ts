@@ -64,6 +64,13 @@ describe("requestLocal · 会话失效自动重建（P0-42 遗留）", () => {
     await expect(requestLocal("/attempts/a/commands/b")).rejects.toThrow();
     expect(stub.sessionCount()).toBe(0);
   });
+
+  it("没有错误正文的失败响应也会拒绝，并用中文提示下一步", async () => {
+    mockFetch([{ status: 503, body: {} }]);
+    await expect(requestLocal("/progress/reset", {})).rejects.toThrow("请重新检测");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(requestLocal("/status")).rejects.toThrow("请确认课堂已启动");
+  });
 });
 
 describe("ensureSession", () => {

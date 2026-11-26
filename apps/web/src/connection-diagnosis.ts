@@ -88,6 +88,13 @@ function versionAtLeast(version: string | null | undefined, min: [number, number
   return true;
 }
 
+export function classroomPluginNeedsUpdate(status: ConnectionStatus | undefined): boolean {
+  if (!status) return false;
+  if (status.extension.state === "incompatible") return true;
+  const window = status.extension.selection ?? status.extension.target;
+  return Boolean(window?.addonVersion && !versionAtLeast(window.addonVersion, [0, 2, 36]));
+}
+
 const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
   // 第一次用还没选窗口：这是正常起点，不是「诊断信息有限」或故障。
   unpaired: {
@@ -99,19 +106,19 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
   connector_unsupported: {
     kind: "connector_unsupported",
     title: "连接器版本不支持这一步",
-    detail: "本机课堂连接器还不认识这条指令，插件更新也不会有用。",
+    detail: "请关闭当前课堂，再从最新版课堂文件夹打开「启动课堂」。",
     action: "update_connector",
   },
   extension_outdated: {
     kind: "extension_outdated",
     title: "课堂插件版本太旧",
-    detail: "「拍一张」需要插件 0.2.2 或更新，且要能报出自己的版本。",
+    detail: "请安装准备工具页提供的课堂插件，然后回到你正在用的 Blender 窗口。",
     action: "update_extension",
   },
   extension_unknown: {
     kind: "extension_unknown",
     title: "无法确认是哪一扇 Blender 窗口",
-    detail: "当前插件没有报告窗口身份，网页无法判断指令该送到哪里。",
+    detail: "请安装准备工具页提供的课堂插件，在你要用的窗口接入课堂。",
     action: "update_extension",
   },
   target_ambiguous: {
@@ -123,13 +130,13 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
   target_offline: {
     kind: "target_offline",
     title: "目标 Blender 窗口掉线",
-    detail: "已配对的那扇窗口不再心跳，指令不会自动改派给别的窗口。",
-    action: "repair",
+    detail: "切回先前选定的 Blender 窗口。若已关闭，请到准备工具页重新连接。",
+    action: "connect",
   },
   limited: {
     kind: "limited",
-    title: "诊断信息有限",
-    detail: "本机连接器未提供会话与版本信息；旧流程仍可使用，但无法区分多窗口。",
+    title: "还没确认 Blender 窗口",
+    detail: "请切到要使用的 Blender 窗口，打开「课堂」面板并点「接入此窗口」。",
     action: "none",
   },
 };
@@ -228,29 +235,40 @@ export function blockingDiagnosis(
 
 /** 回执错误码 → 学生下一步（§8 四个新码 + 既有码）。 */
 export const errorRecovery: Record<string, string> = {
+  attempt_not_found: "找不到这份练习，请刷新课堂页面，再从这一步打开练习。",
   attempt_not_connected: "这份练习还没在 Blender 里连上。先点「打开练习」。",
-  different_project: "Blender 当前打开的是别的工程。请切回这份课堂练习。",
-  edit_in_progress: "请先在 Blender 里按 Enter 完成移动，或按 Esc 取消，再回来检查。",
-  unsupported_command: "当前课堂连接器还不支持这一步。请更新本机连接器。",
-  viewport_missing: "把 Blender 的 3D 视图切到前面，让视口可见，再拍一张。",
-  blender_unavailable: "没找到可用的 Blender。请到准备工具页检查安装路径。",
-  extension_unpaired: "课堂插件还没和网页配对。请到准备工具页生成配对码。",
+  different_project: "选定的 Blender 窗口打开了别的工程。请先保存手头的编辑，再从这一步打开课堂练习。",
+  edit_in_progress: "请先确认或取消 Blender 里的操作。若还在编辑模式，按 Tab 回到物体模式，再检查。",
+  unsupported_command: "这一步需要新版课堂。请从最新版课堂文件夹打开「启动课堂」。",
+  viewport_missing: "请从任务栏切回选定的 Blender 窗口，确认能看到 3D 视图，再拍一张。",
+  blender_unavailable: "Blender 没能启动。请到准备工具页检查安装路径，再试一次。",
+  extension_unpaired: "课堂还没连上 Blender。在准备工具页启动 Blender，或在已开窗口的「课堂」面板接入。",
   object_missing: "练习里的参考形体不见了。请重新打开练习。",
-  duplicate_role: "练习里有重复的角色标记。请重新打开练习。",
-  unsaved_changes: "Blender 里有未保存的改动。请先处理，再打开课堂练习。",
-  execution_unknown: "这次操作未获 Blender 确认。请看一眼目标窗口，再重试。",
-  session_not_target: "这条回执来自另一扇 Blender 窗口。请回到已配对的那扇再试。",
+  duplicate_role: "练习里有重复的参考物体。请重新打开练习。",
+  unsaved_changes: "请先在 Blender 保存手头的工程，再打开课堂练习。",
+  execution_unknown: "Blender 还没完成操作。请切回选定的窗口查看是否有弹窗，再试一次。",
+  session_not_target: "当前处理的是另一扇 Blender 窗口。请切回原先选定的窗口再试。",
   selection_required:
     "还没选定 Blender 窗口。到准备工具页「启动并连接 Blender」，或在已开的窗口里接入。",
   selection_in_use: "另一扇窗口正在使用课堂。要换窗，请在那扇窗口的「课堂」面板确认。",
-  target_offline: "已配对的窗口掉线了。回到那扇窗口，或到准备页重新配对。",
-  target_ambiguous: "本机有多个窗口，暂时无法确定目标。请到准备页重新配对。",
-  extension_outdated: "请升级课堂插件到 0.2.4 后重新配对：「拍一张」需要 ≥0.2.2 且报告版本。",
+  target_offline: "先前选定的 Blender 窗口离线了。请切回那扇窗口，或到准备工具页重新连接。",
+  target_ambiguous: "请切到你要用的 Blender 窗口，在「课堂」面板点「接入此窗口」。",
+  extension_outdated: "请在准备工具页下载并安装最新版课堂插件，再按原步骤继续。",
+  version_mismatch: "请使用 Blender 4.5 LTS 和准备工具页提供的课堂插件。",
+  storage_failed: "本机暂时无法保存课堂记录。请确认磁盘有剩余空间，再试一次。",
+  startup_timeout: "Blender 还没有准备好。请切回 Blender 查看是否有弹窗，再试一次。",
+  extension_busy: "Blender 正在处理上一步，请等它完成后再试。",
 };
 
 export function receiptError(
   error: { code?: string; message?: string } | undefined,
-  fallback = "没有读到 Blender 的回执，请重试。",
+  fallback = "Blender 暂时没有完成这一步，请回到选定的窗口看一下，再试一次。",
 ) {
-  return new Error((error?.code && errorRecovery[error.code]) || error?.message || fallback);
+  if ((error?.code === "annotation_adjustment" || error?.code === "annotation_frame_expired") && error.message) {
+    return new Error(error.message, { cause: error });
+  }
+  const message = error?.code && Object.hasOwn(errorRecovery, error.code)
+    ? errorRecovery[error.code]
+    : fallback;
+  return new Error(message, { cause: error });
 }

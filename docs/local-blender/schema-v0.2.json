@@ -100,6 +100,9 @@
             "command_not_found",
             "submission_not_found",
             "frame_not_found",
+            "frame_unavailable",
+            "annotation_adjustment",
+            "annotation_frame_expired",
             "homework_not_found",
             "homework_image_not_found",
             "answer_not_found",
@@ -292,6 +295,7 @@
         "protocolVersion": {
           "enum": ["0.1", "0.2"]
         },
+        "viewport": { "$ref": "#/definitions/viewportStatus" },
         "blender": {
           "type": "object",
           "additionalProperties": false,
@@ -488,6 +492,11 @@
         },
         "type": {
           "enum": ["open_exercise", "select_key_light", "read_scene", "capture_view"]
+        },
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "stepId": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
         }
       }
     },
@@ -1013,7 +1022,87 @@
         "captureMs": {
           "type": "number",
           "minimum": 0
+        },
+        "annotationRegions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["columns", "rows", "tiles"],
+          "properties": {
+            "columns": { "type": "integer", "minimum": 1, "maximum": 128 },
+            "rows": { "type": "integer", "minimum": 1, "maximum": 128 },
+            "tiles": { "type": "string", "pattern": "^[0-4]+$", "maxLength": 16384 }
+          }
         }
+      }
+    },
+    "viewportRect": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
+      }
+    },
+    "viewportStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported", "state", "mode", "docked", "pid", "rect", "slot", "detail",
+        "message", "failure", "desktopReady", "desktop", "fullscreenExitRequested", "diagnostics"
+      ],
+      "properties": {
+        "supported": { "type": "boolean" },
+        "state": { "enum": ["disconnected", "connected", "viewport_ready", "input_active", "fullscreen", "released"] },
+        "mode": { "const": "detached" },
+        "docked": { "const": false },
+        "pid": { "type": ["integer", "null"], "minimum": 1 },
+        "rect": { "$ref": "#/definitions/viewportRect" },
+        "slot": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["left", "top", "width", "height"],
+          "properties": {
+            "left": { "type": "number" },
+            "top": { "type": "number" },
+            "width": { "type": "number", "minimum": 0 },
+            "height": { "type": "number", "minimum": 0 }
+          }
+        },
+        "detail": { "type": "string" },
+        "message": { "type": "string" },
+        "failure": { "type": ["string", "null"] },
+        "desktopReady": { "type": "boolean" },
+        "desktop": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["hwnd", "pid", "visible", "minimized", "foreground", "onScreen", "rect", "failure"],
+          "properties": {
+            "revision": { "type": "integer", "minimum": 0 },
+            "hwnd": { "type": "integer", "minimum": 0 },
+            "pid": { "type": "integer", "minimum": 0 },
+            "visible": { "type": "boolean" },
+            "minimized": { "type": "boolean" },
+            "foreground": { "type": "boolean" },
+            "onScreen": { "type": "boolean" },
+            "rect": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["x", "y", "w", "h"],
+              "properties": {
+                "x": { "type": "integer" },
+                "y": { "type": "integer" },
+                "w": { "type": "integer", "minimum": 0 },
+                "h": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "failure": { "type": ["string", "null"] }
+          }
+        },
+        "fullscreenExitRequested": { "const": false },
+        "diagnostics": { "type": "null" }
       }
     },
     "attemptFrames": {
@@ -1039,19 +1128,32 @@
               },
               "url": {
                 "type": "string",
-                "pattern": "^/local-blender/v1/attempts/[0-9a-f-]{36}/frames/[0-9a-f-]{36}\\.png$"
+                "pattern": "^/local-blender/v1/attempts/[0-9a-f-]{36}/frames/[0-9a-f-]{36}\\.png(\\?image=[a-z]+)?$"
               },
+              "frameUrl": {
+                "type": "string",
+                "pattern": "^/local-blender/v1/attempts/[0-9a-f-]{36}/frames/[0-9a-f-]{36}\\.png\\?image=frame$"
+              },
+              "available": { "type": "boolean" },
+              "frameId": { "type": "string", "format": "uuid" },
+              "lessonId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+              "stepId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+              "currentWindow": { "type": "boolean" },
+              "annotationMissing": { "type": "array", "items": { "type": "string" } },
+              "imageState": { "type": "string" },
+              "source": { "enum": ["viewport_area", "viewport_window_crop"] },
+              "status": { "enum": ["ok", "fallback", "unavailable"] },
               "width": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 0
               },
               "height": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 0
               },
               "bytes": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 0
               },
               "captureMs": {
                 "type": "number",
@@ -1184,6 +1286,16 @@
         },
         "superseded": {
           "type": "boolean"
+        },
+        "windowHint": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["revision", "mode", "focus"],
+          "properties": {
+            "revision": { "type": "integer", "minimum": 0 },
+            "mode": { "const": "detached" },
+            "focus": { "type": "boolean" }
+          }
         }
       }
     },
@@ -1336,7 +1448,8 @@
             },
             "framePath": {
               "$ref": "#/definitions/managedWindowsPngPath"
-            }
+            },
+            "annotationCapture": { "const": true }
           }
         },
         {
@@ -2013,6 +2126,7 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
+        "annotation": { "$ref": "#/definitions/frameAnnotation" },
         "terms": {
           "anyOf": [
             {
@@ -2150,6 +2264,36 @@
         }
       }
     },
+    "frameAnnotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["frameId", "marks"],
+      "properties": {
+        "frameId": { "type": "string", "format": "uuid" },
+        "marks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "kind", "at"],
+            "properties": {
+              "label": { "enum": ["亮面", "灰面", "暗面", "投影", "前景", "中景", "后景"] },
+              "kind": { "enum": ["point", "rect"] },
+              "at": { "$ref": "#/definitions/imageCoordinates" },
+              "size": { "$ref": "#/definitions/imageCoordinates" }
+            }
+          }
+        }
+      }
+    },
+    "imageCoordinates": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number", "minimum": 0, "maximum": 1 }
+    },
     "homework": {
       "type": "object",
       "additionalProperties": false,
@@ -2187,6 +2331,7 @@
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,63}$"
         },
+        "annotation": { "$ref": "#/definitions/frameAnnotation" },
         "score": {
           "type": "number",
           "minimum": 0,

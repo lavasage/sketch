@@ -39,17 +39,21 @@ describe("结构三关步骤卡", () => {
       "rod-dimensions",
       "shade-dimensions",
       "shade-axis",
+      "shade-joint",
       "parented",
+      "shade-parented",
     ]);
   });
 
-  it("台灯收口为 3 步不重复：第 1 步严查底座尺寸与位置，第 2 步合并灯杆尺寸比例接实同轴，第 3 步查父子级", () => {
+  it("台灯按底座、灯杆与灯罩、父子级分成三步", () => {
     const lamp = levels[0];
     expect(lamp?.steps).toHaveLength(3);
     expect(lamp?.steps?.[0]?.terms).toEqual(["base-dimensions", "base-location"]);
     expect(lamp?.steps?.[0]?.setupFields).toEqual(["location", "dimensions"]);
-    expect(lamp?.steps?.[1]?.terms).toEqual(["rod-dimensions", "proportion", "contact", "axis"]);
-    expect(lamp?.steps?.[2]?.terms).toEqual(["parented"]);
+    expect(lamp?.steps?.[1]?.terms).toEqual([
+      "rod-dimensions", "proportion", "contact", "axis", "shade-dimensions", "shade-axis", "shade-joint",
+    ]);
+    expect(lamp?.steps?.[2]?.terms).toEqual(["parented", "shade-parented"]);
     expect(levels[1]?.steps?.[3]?.terms).toEqual(["smooth"]);
     expect(levels[3]?.steps?.[0]?.summary).toBe(true);
     expect(levels[1]?.steps?.[4]?.imageCheck).toBe(true);
@@ -110,20 +114,23 @@ describe("结构三关步骤卡", () => {
     expect(base?.deltaCm).toBeGreaterThan(0);
   });
 
-  it("收尾步单独查父子级，整关不因没设子级而失败", () => {
+  it("只绑定灯杆时收尾和整关均失败，灯罩也绑定后才通过", () => {
     const lamp = levels[0];
     if (!lamp) throw new Error("缺少台灯关");
     const bare = {
       added: [
         added("lamp-base", [0, -0.12, 0.015], [0.14, 0.14, 0.03]),
-        added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2]),
+        added("lamp-rod", [0, -0.12, 0.13], [0.03, 0.03, 0.2], "lamp-base"),
+        added("lamp-shade", [0, -0.12, 0.25], [0.16, 0.16, 0.1]),
       ],
     };
     const whole = scorePractice(lamp, bare, undefined, []);
-    expect(whole.terms.find((term) => term.id === "parented")?.hit).toBe(0);
+    expect(whole.terms.find((term) => term.id === "parented")?.hit).toBe(1);
     expect(whole.passed).toBe(false);
     const step = scorePractice(lamp, bare, undefined, [], undefined, "assemble");
-    expect(step.terms.find((term) => term.id === "parented")?.hit).toBe(0);
+    expect(step.terms.find((term) => term.id === "shade-parented")?.hit).toBe(0);
     expect(step.passed).toBe(false);
+    bare.added[2] = added("lamp-shade", [0, -0.12, 0.25], [0.16, 0.16, 0.1], "lamp-base");
+    expect(scorePractice(lamp, bare, undefined, [], undefined, "assemble").passed).toBe(true);
   });
 });

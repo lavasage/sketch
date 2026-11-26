@@ -1,4 +1,4 @@
-"""后台核对 0.2.28：检查回图改走「实机视窗原图」，以及窗口唤起的实测状态。
+"""后台核对 0.2.36：回图、窗口唤起、右墙显隐及课程网格。
 
 后台没有窗口，所以这里验的是四件在无头环境里也应该成立的事：
 
@@ -16,15 +16,20 @@ Sage 真人桌面验收，后台脚本替不了。
 """
 
 import os
+import math
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 import bpy
+import bmesh
 import numpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from sketch_classroom import api, frame, guides_overlay, runner, student_objects, window_control  # noqa: E402
+from sketch_classroom import api, frame, guides_overlay, roles, runner, student_objects, window_control  # noqa: E402
 
 checks = []
 
@@ -184,7 +189,7 @@ def main():
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.35", api.ADDON_VERSION == "0.2.35", api.ADDON_VERSION)
+    check("插件版本已升至 0.2.36", api.ADDON_VERSION == "0.2.36", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -289,7 +294,7 @@ def main():
     guides_overlay.unregister()
     check("guides_overlay.clear/unregister 幂等注销无异常", not guides_overlay.is_active())
 
-    # 7. 材质与空间单元自动补齐可判分静物（0.2.35）
+    # 7. 材质与空间单元自动补齐可判分静物。
     mat_scene = bpy.data.scenes.new("probe-material")
     student_objects.ensure_requested_subjects(mat_scene, "material-01-value")
     jar_obj = next((o for o in mat_scene.objects if o.get(student_objects.ROLE_ATTR) == "jar"), None)
@@ -300,9 +305,26 @@ def main():
     student_objects.ensure_requested_subjects(mat_scene, "material-04-glass")
     cup_obj = next((o for o in mat_scene.objects if o.get(student_objects.ROLE_ATTR) == "cup"), None)
     check(
-        "material-04-glass 自动补齐带原理化材质的玻璃杯",
-        cup_obj is not None and student_objects.material_readback(cup_obj) is not None,
+        "material-04-glass 自动补齐带可视透射配置的原理化玻璃杯",
+        cup_obj is not None and student_objects.material_readback(cup_obj) is not None
+        and mat_scene.eevee.use_raytracing and cup_obj.active_material.use_raytrace_refraction,
     )
+    assert cup_obj is not None
+    bm = bmesh.new()
+    bm.from_mesh(cup_obj.data)
+    location, normal, _, _ = BVHTree.FromBMesh(bm).ray_cast(Vector((0, 0, .08)), Vector((0, 0, -1)))
+    check("杯口贯通到内杯底且玻璃壁是封闭流形",
+          location is not None and abs(location.z + .05) < 1e-5 and normal.z > 0
+          and all(edge.is_manifold for edge in bm.edges))
+    bm.free()
+    old_cup = student_objects._cylinder_mesh("玻璃杯网格", .045, .12)
+    material = cup_obj.active_material
+    old_cup.materials.append(material)
+    cup_obj.data = old_cup
+    student_objects.ensure_requested_subjects(mat_scene, "material-04-glass")
+    check("封口旧杯保留角色、位置及材质并升级杯体",
+          cup_obj.data != old_cup and cup_obj.active_material == material
+          and math.dist(cup_obj.location, (.12, -.06, .06)) < 1e-7)
     space_scene = bpy.data.scenes.new("probe-space")
     student_objects.ensure_requested_subjects(space_scene, "space-02-overlap")
     space_roles = {o.get(student_objects.ROLE_ATTR) for o in space_scene.objects}
@@ -314,12 +336,35 @@ def main():
     bpy.data.scenes.remove(mat_scene)
     bpy.data.scenes.remove(space_scene)
 
+    # 8. 真模板检查当前视图层的墙显隐，与渲染开关独立。
+    template = Path(__file__).resolve().parents[3] / "apps/web/public/blender-lessons/studio-room-walk-around.blend"
+    bpy.ops.wm.open_mainfile(filepath=str(template))
+    roles.set_practice_lesson("studio-02-identify")
+    view_layer = bpy.context.view_layer
+    wall = next(obj for obj in bpy.context.scene.objects if obj.get("sketch_role") == "wall-right")
+    session, attempt = str(uuid.uuid4()), str(uuid.uuid4())
+    wall.hide_set(False, view_layer=view_layer)
+    wall.hide_render = True
+    visible = roles.snapshot(session, attempt)["studioObservation"]["wallRightVisible"]
+    wall.hide_set(True, view_layer=view_layer)
+    hidden = roles.snapshot(session, attempt)["studioObservation"]["wallRightVisible"]
+    wall.hide_set(False, view_layer=view_layer)
+    revealed = roles.snapshot(session, attempt)["studioObservation"]["wallRightVisible"]
+    check("右墙初始显示、用视图层隐藏、恢复显示可被区分", (visible, hidden, revealed) == (True, False, True))
+    camera = bpy.context.scene.camera
+    camera.rotation_mode = "QUATERNION"
+    camera.rotation_quaternion = (0.8, 0.6, 0, 0)
+    before = camera.rotation_quaternion.copy()
+    roles.expose_rotation_degrees(camera)
+    check("练习显示可填写的旋转角度且同姿态",
+          camera.rotation_mode == "XYZ" and abs(camera.rotation_euler.to_quaternion().dot(before) - 1) < 1e-6)
+
     failed = [name for name, ok, _ in checks if not ok]
     print("\n%d/%d checks passed" % (len(checks) - len(failed), len(checks)))
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.35 headless checks passed")
+    print("viewport capture 0.2.36 headless checks passed")
 
 
 main()

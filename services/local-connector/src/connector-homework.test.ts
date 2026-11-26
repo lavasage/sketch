@@ -53,7 +53,7 @@ describe("作业归档 v0.2", () => {
     const queued = await test.browser.call(
       "POST",
       `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
+      { commandId: nextId(), type: "open_exercise", lessonId },
     );
     expect(queued.status).toBe(202);
     await settle();
@@ -91,13 +91,18 @@ describe("作业归档 v0.2", () => {
   async function check(
     test: Harness,
     opened: Opened,
-    options?: { withFrame?: boolean; height?: number },
+    options?: {
+      withFrame?: boolean;
+      height?: number;
+      stepId?: string;
+      regions?: { columns: number; rows: number; tiles: string };
+    },
   ): Promise<{ commandId: string; bytes: number }> {
     const commandId = nextId();
     const queued = await test.browser.call(
       "POST",
       `/local-blender/v1/attempts/${opened.attemptId}/commands`,
-      { commandId, type: "read_scene" },
+      { commandId, type: "read_scene", ...(options?.stepId ? { stepId: options.stepId } : {}) },
     );
     expect(queued.status).toBe(202);
     const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
@@ -107,6 +112,7 @@ describe("作业归档 v0.2", () => {
     });
     expect(polled.status).toBe(200);
     const command = polled.body["command"] as Record<string, unknown>;
+    if (options?.regions) expect(command["annotationCapture"]).toBe(true);
     const png = grayPng(1200, options?.height ?? 900);
     let result: Record<string, unknown> = {
       snapshot: snapshotFor(opened.sessionId, opened.attemptId),
@@ -123,6 +129,9 @@ describe("作业归档 v0.2", () => {
           height: options?.height ?? 900,
           bytes: png.length,
           captureMs: 180,
+          ...(options?.regions ? {
+            source: "viewport_area", status: "ok", annotationRegions: options.regions,
+          } : {}),
         },
       };
     }
@@ -147,6 +156,100 @@ describe("作业归档 v0.2", () => {
   function archive(test: Harness, attemptId: string, body: Record<string, unknown>) {
     return test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, body);
   }
+
+  it.each([
+    { lessonId: "light-04-three-planes", stepId: "mark-planes", labels: ["亮面", "灰面", "暗面", "投影"] },
+    { lessonId: "space-04-mark-layers", stepId: "space-04-mark-layers", labels: ["前景", "中景", "后景"] },
+  ])("$lessonId 按所见区域和原图存档，拒绝错区、叠点与已换的画面", async ({ lessonId, stepId, labels }) => {
+    const test = await harness({ withRoomTemplates: true, withStructureTemplates: true });
+    if (test.extension.identity) test.extension.identity.addonVersion = "0.2.36";
+    const connected = await openConnectedExercise(test, { lessonId });
+    const opened = {
+      ...connected, document: { path: connected.exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    };
+    const columns = labels.length;
+    const regions = { columns, rows: 1, tiles: labels.map((_, i) => String(i + 1)).join("") };
+    const frameOf = async (commandId: string) => {
+      const receipt = await test.browser.call("GET", `/local-blender/v1/attempts/${opened.attemptId}/commands/${commandId}`);
+      return (receipt.body["result"] as { frame: { frameId: string; annotationMissing: string[] } }).frame;
+    };
+    const first = await check(test, opened, { stepId, regions });
+    const firstFrame = await frameOf(first.commandId);
+    expect(firstFrame.annotationMissing).toEqual([]);
+    const second = await check(test, opened, { stepId, regions });
+    const secondFrame = await frameOf(second.commandId);
+    const marks = labels.map((label, index) => label === "投影"
+      ? { label, kind: "rect", at: [(index + 0.5) / columns - 0.08, 0.45], size: [0.16, 0.1] }
+      : { label, kind: "point", at: [(index + 0.5) / columns, 0.5] });
+    const request = (commandId: string, frameId: string, points = marks) => ({
+      homeworkId: commandId, commandId, lessonId, stepId, score: 1, passed: true,
+      annotation: { frameId, marks: points },
+    });
+    const stale = await archive(test, opened.attemptId, request(first.commandId, firstFrame.frameId));
+    expect(stale.status).toBe(409);
+    const wrongStep = await archive(test, opened.attemptId, { ...request(second.commandId, secondFrame.frameId), stepId: "another-step" });
+    expect(wrongStep.status).toBe(409);
+    const wrongFrame = await archive(test, opened.attemptId, request(second.commandId, firstFrame.frameId));
+    expect(wrongFrame.status).toBe(409);
+    const wrong = await archive(test, opened.attemptId, request(second.commandId, secondFrame.frameId, [
+      { ...marks[0]!, at: marks[1]!.at }, { ...marks[1]!, at: marks[0]!.at }, ...marks.slice(2),
+    ]));
+    expect(wrong.status).toBe(422);
+    expect(wrong.body["error"]).toMatchObject({ code: "annotation_adjustment", message: expect.stringContaining(labels[0]!) });
+    const overlap = await archive(test, opened.attemptId, request(second.commandId, secondFrame.frameId, [
+      { ...marks[0]!, at: marks[1]!.at }, ...marks.slice(1),
+    ]));
+    expect(overlap.status).toBe(422);
+    const archiveBody = request(second.commandId, secondFrame.frameId);
+    const saved = await archive(test, opened.attemptId, archiveBody);
+    expect(saved.status).toBe(201);
+    expect(saved.body).toMatchObject({ annotation: archiveBody.annotation, stepId, available: true });
+  });
+
+  it("构图非标注步重拍两次，返回新的当前步骤画面，成绩和旧观察次数维持原样", async () => {
+    const test = await harness({ withCompositionTemplate: true });
+    if (test.extension.identity) test.extension.identity.addonVersion = "0.2.36";
+    const lessonId = "composition-01-how-big";
+    const { attemptId, sessionId, exercisePath } = await openAnother(test, lessonId);
+    const attempt = `/local-blender/v1/attempts/${attemptId}`;
+    const stepId = "framing";
+    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+
+    async function retake(width: number) {
+      const commandId = nextId();
+      const png = grayPng(width, 90);
+      const queued = await test.browser.call("POST", `${attempt}/commands`, {
+        commandId, lessonId, stepId, type: "capture_view",
+      });
+      expect(queued.status).toBe(202);
+      const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2", instanceId: test.instanceId, document,
+      });
+      const command = polled.body["command"] as Record<string, unknown>;
+      expect(command).toMatchObject({ commandId, lessonId, type: "capture_view" });
+      expect(command["renderPath"]).toBeUndefined();
+      const path = String(command["framePath"]);
+      await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
+      await writeFile(path, png);
+      const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
+        protocolVersion: "0.2", instanceId: test.instanceId, sessionId, attemptId, commandId,
+        templateId: "light", templateVersion: 1, leaseId: command["leaseId"],
+        type: "capture_view", document, outcome: "succeeded",
+        result: {
+          frame: { path, width, height: 90, bytes: png.length, captureMs: 5, source: "viewport_area", status: "ok" },
+          view: { viewRotation: [1, 0, 0, 0], viewLocation: [0, 0, 0], viewDistance: 1 },
+        },
+      });
+      expect(receipt.status).toBe(200);
+      const read = await test.browser.call("GET", `${attempt}/commands/${commandId}`);
+      const { frame } = read.body["result"] as { frame: { frameUrl: string } };
+      expect(frame).toMatchObject({ commandId, lessonId, stepId, width, available: true });
+      return frame.frameUrl;
+    }
+    expect(await retake(120)).not.toBe(await retake(150));
+    expect((await test.browser.call("GET", attempt)).body["views"]).toEqual([]);
+    expect((await test.browser.call("GET", `${attempt}/homework`)).body["homework"]).toEqual([]);
+  });
 
   /** 把扩展的「当前文档」切回某一份练习（不取指令，只报文档）。 */
   async function switchTo(test: Harness, opened: Opened): Promise<void> {

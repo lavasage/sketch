@@ -7,6 +7,8 @@ from collections import Counter
 
 import bpy
 
+from .lathe_mesh import GLASS_PROFILE, lathe_geometry
+
 ROLE_ATTR = "sketch_role"
 ROOM_OBJECTS_ATTR = "sketch_studio_objects"
 SETUP_ATTR = "sketch_setup"
@@ -138,11 +140,20 @@ def _input(node, names):
 
 def material_readback(obj):
     """原理化材质的四个教学旋钮。没有节点材质时不报，避免把缺省当成石膏。"""
-    material = obj.active_material
+    used_slots = {face.material_index for face in obj.data.polygons}
+    if len(used_slots) != 1:
+        return None
+    slot = next(iter(used_slots))
+    material = obj.material_slots[slot].material if slot < len(obj.material_slots) else None
     if material is None or not material.use_nodes or material.node_tree is None:
         return None
-    bsdf = next((node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
-    if bsdf is None:
+    output = next((node for node in material.node_tree.nodes
+                   if node.type == "OUTPUT_MATERIAL" and node.is_active_output), None)
+    surface = output.inputs["Surface"] if output is not None else None
+    if surface is None or not surface.is_linked:
+        return None
+    bsdf = surface.links[0].from_node
+    if bsdf.type != "BSDF_PRINCIPLED":
         return None
     color = _input(bsdf, ("Base Color",))
     rough = _input(bsdf, ("Roughness",))
@@ -150,9 +161,11 @@ def material_readback(obj):
     transmission = _input(bsdf, ("Transmission Weight", "Transmission"))
     if color is None or rough is None or metal is None or transmission is None:
         return None
+    if any(slot.is_linked for slot in (color, rough, metal, transmission)):
+        return None
     rgb = [float(color.default_value[channel]) for channel in range(3)]
     return {
-        "value": round(sum(rgb) / 3, 4),
+        "value": round(max(rgb), 4),
         "roughness": round(float(rough.default_value), 4),
         "metallic": round(float(metal.default_value), 4),
         "transmission": round(float(transmission.default_value), 4),
@@ -219,6 +232,46 @@ def _cylinder_mesh(name, radius, height, segments=24):
     bm.free()
     mesh.update()
     return mesh
+
+
+def _lathe_subject_mesh(name, profile, origin_z):
+    vertices, faces, smooth = lathe_geometry((height - origin_z, radius) for height, radius in profile)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    for polygon, enabled in zip(mesh.polygons, smooth):
+        polygon.use_smooth = enabled
+    mesh.update()
+    return mesh
+
+
+def _glass_mesh():
+    return _lathe_subject_mesh("玻璃杯网格", GLASS_PROFILE, 0.06)
+
+
+def _glass_subject(scene, location, material=None):
+    cup = _spawn_subject(scene, "玻璃杯", "cup", _glass_mesh, location)
+    old_mesh = cup.data
+    if old_mesh.name.split(".")[0] == "玻璃杯网格" and len(old_mesh.vertices) == 48:
+        # 原杯体是自动生成的封口圆柱。保留对象的变换、角色和材质槽。
+        mesh = _glass_mesh()
+        for slot in old_mesh.materials:
+            mesh.materials.append(slot)
+        cup.data = mesh
+    if material is not None:
+        _ensure_object_material(cup, "玻璃杯材质", **material)
+    # Eevee 默认仅从光照探头近似透射。玻璃练习要看到杯身后的桌面。
+    scene.eevee.use_raytracing = True
+    if cup.active_material is not None:
+        cup.active_material.use_raytrace_refraction = True
+    return cup
+
+
+def _reference_vase_mesh():
+    profile = (
+        (0, 0), (0, .044), (.032, .061), (.09, .07), (.12, .058), (.155, .033),
+        (.196, .037), (.20, .036), (.20, .029), (.193, .029), (.042, .033), (.035, 0),
+    )
+    return _lathe_subject_mesh("参考花瓶网格", profile, 0.10)
 
 
 def _uv_sphere_mesh(name, radius, segments=24, ring_count=16):
@@ -288,7 +341,7 @@ def _spawn_subject(scene, name, role, mesh, location, material_kwargs=None):
         if material_kwargs is not None:
             _ensure_object_material(existing, "%s材质" % name, **material_kwargs)
         return existing
-    obj = bpy.data.objects.new(name, mesh)
+    obj = bpy.data.objects.new(name, mesh() if callable(mesh) else mesh)
     scene.collection.objects.link(obj)
     obj[ROLE_ATTR] = role
     _place_on_table(scene, obj, location)
@@ -326,6 +379,13 @@ def ensure_requested_subjects(scene, lesson_id=None):
     if lesson_id in ("perspective-00-box", "composition-00-place"):
         return
 
+    if lesson_id == "light-07-contrast" and not scene.get("sketch_wave1_contrast_initialized"):
+        light_watts = {"key-light": 40, "fill-light": 5}
+        for obj in scene.objects:
+            if obj.type == "LIGHT" and obj.get(ROLE_ATTR) in light_watts:
+                obj.data.energy = light_watts[obj[ROLE_ATTR]]
+        scene["sketch_wave1_contrast_initialized"] = True
+
     # 结构第 4 关（用基本体概括静物）：确保台面上有带 asset-vase 角色的「参考花瓶」，让 group.fit 稳定有参照。
     if lesson_id == "structure-04-bull":
         from .still_life import ASSET_ATTR
@@ -334,7 +394,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
             (
                 obj
                 for obj in scene.objects
-                if isinstance(obj.get(ROLE_ATTR), str) and obj.get(ROLE_ATTR).startswith("asset-")
+                if obj.get(ROLE_ATTR) == "asset-vase"
             ),
             None,
         )
@@ -343,7 +403,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
                 scene,
                 "参考花瓶",
                 "asset-vase",
-                _cylinder_mesh("参考花瓶网格", 0.07, 0.20),
+                _reference_vase_mesh,
                 (0.26, 0.14, 0.10),
                 {
                     "base_color": (0.72, 0.68, 0.62, 1.0),
@@ -372,19 +432,25 @@ def ensure_requested_subjects(scene, lesson_id=None):
     # 材质单元（material-01..05）：缺对应角色时自动补齐带原理化材质（或待配材质）的静物，学生开练即可操作。
     if isinstance(lesson_id, str) and lesson_id.startswith("material-"):
         if lesson_id in ("material-01-value", "material-02-roughness", "material-03-metal"):
-            _spawn_subject(
+            starting_roughness = 0.15 if lesson_id == "material-02-roughness" else 0.35
+            jar = _spawn_subject(
                 scene,
                 "陶罐",
                 "jar",
-                _cylinder_mesh("陶罐网格", 0.08, 0.20),
+                lambda: _cylinder_mesh("陶罐网格", 0.08, 0.20),
                 (0.0, 0.0, 0.10),
-                {
-                    "base_color": (0.76, 0.76, 0.76, 1.0),
-                    "roughness": 0.35,
-                    "metallic": 0.0,
-                    "transmission": 0.0,
-                },
             )
+            if scene.get("sketch_material_preset") != lesson_id:
+                if jar.data.users > 1:
+                    jar.data = jar.data.copy()
+                jar.data.materials.clear()
+                jar.data.materials.append(_make_principled_material(
+                    "陶罐练习材质", base_color=(0.76, 0.76, 0.76, 1.0),
+                    roughness=starting_roughness,
+                ))
+                for polygon in jar.data.polygons:
+                    polygon.material_index = 0
+                scene["sketch_material_preset"] = lesson_id
             return
         if lesson_id == "material-04-glass":
             _spawn_subject(
@@ -400,19 +466,12 @@ def ensure_requested_subjects(scene, lesson_id=None):
                     "transmission": 0.0,
                 },
             )
-            _spawn_subject(
-                scene,
-                "玻璃杯",
-                "cup",
-                _cylinder_mesh("玻璃杯网格", 0.045, 0.12),
-                (0.12, -0.06, 0.06),
-                {
+            _glass_subject(scene, (0.12, -0.06, 0.06), {
                     "base_color": (0.88, 0.92, 0.95, 1.0),
                     "roughness": 0.08,
                     "metallic": 0.0,
                     "transmission": 0.0,
-                },
-            )
+            })
             return
         if lesson_id == "material-05-assign":
             _spawn_subject(
@@ -436,14 +495,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
                 (0.02, -0.04, 0.08),
                 None,
             )
-            _spawn_subject(
-                scene,
-                "玻璃杯",
-                "cup",
-                _cylinder_mesh("玻璃杯网格", 0.045, 0.12),
-                (0.20, -0.08, 0.06),
-                None,
-            )
+            _glass_subject(scene, (0.20, -0.08, 0.06), {"roughness": 0.5})
             return
 
     # 空间单元（space-01..05）：缺前/中/后三层时自动补齐。第 1 步同排齐放，让学生亲自拉开前后；后续步骤默认拉开三层。
@@ -615,6 +667,7 @@ def added_objects(scene, included, excluded):
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
             "bounds": object_world_bounds(obj),
+            "renderVisible": not obj.hide_render,
             "mesh": mesh_readback(obj, scale),
         }
         material = material_readback(obj)

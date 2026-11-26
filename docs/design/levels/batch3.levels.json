@@ -241,28 +241,59 @@
         {
           "id": "source",
           "options": [
-            { "id": "window", "overrides": { "type": { "target": 3 }, "direction": { "target": 30, "tol": 20 }, "energy": { "target": 40, "tol": 30 }, "warmth": { "target": -0.05, "tol": 0.25 } } },
-            { "id": "overcast", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 8, "tol": 6 }, "warmth": { "target": 0, "tol": 0.15 } } },
-            { "id": "desk-lamp", "overrides": { "type": { "target": 0 }, "direction": { "target": 35, "tol": 20 }, "energy": { "target": 80, "tol": 50 }, "warmth": { "target": 0.25, "tol": 0.25 } } },
-            { "id": "candle", "overrides": { "type": { "target": 0 }, "direction": { "target": 12, "tol": 12 }, "energy": { "target": 5, "tol": 4 }, "warmth": { "target": 0.55, "tol": 0.25 } } },
-            { "id": "noon", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 20, "tol": 15 }, "warmth": { "target": 0.05, "tol": 0.2 } } },
-            { "id": "dusk", "overrides": { "type": { "target": 1 }, "direction": { "target": 15, "tol": 12 }, "energy": { "target": 12, "tol": 8 }, "warmth": { "target": 0.45, "tol": 0.25 } } },
-            { "id": "stage", "overrides": { "type": { "target": 2 }, "direction": { "target": 40, "tol": 20 }, "energy": { "target": 120, "tol": 80 }, "warmth": { "target": 0, "tol": 0.2 } } }
+            { "id": "window", "overrides": {} },
+            { "id": "overcast", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 8, "tol": 6 }, "warmth": { "target": 0, "tol": 0.15 }, "aim": { "max": 180 } } },
+            { "id": "desk-lamp", "overrides": { "type": { "target": 0 }, "direction": { "target": 35, "tol": 20 }, "energy": { "target": 80, "tol": 50 }, "warmth": { "target": 0.25, "tol": 0.25 }, "aim": { "max": 180 } } },
+            { "id": "candle", "overrides": { "type": { "target": 0 }, "direction": { "target": 12, "tol": 12 }, "energy": { "target": 5, "tol": 4 }, "warmth": { "target": 0.55, "tol": 0.25 }, "aim": { "max": 180 } } },
+            { "id": "noon", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 20, "tol": 15 }, "warmth": { "target": 0.05, "tol": 0.2 }, "aim": { "max": 180 } } },
+            { "id": "dusk", "overrides": { "type": { "target": 1 }, "direction": { "target": 15, "tol": 12 }, "energy": { "target": 12, "tol": 8 }, "warmth": { "target": 0.45, "tol": 0.25 }, "aim": { "max": 180 } } },
+            { "id": "stage", "overrides": { "type": { "target": 2 }, "direction": { "target": 40, "tol": 20 }, "energy": { "target": 120, "tol": 80 }, "warmth": { "target": 0, "tol": 0.2 }, "aim": { "max": 180 } } }
           ]
         }
       ],
       "scoring": {
         "terms": [
-          { "id": "type", "kind": "band", "quantity": "light.type", "light": "student-or-key", "target": 3, "tol": 0, "zero": 1, "weight": 0.25, "label": "灯光种类" },
-          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "student-or-key", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.25, "label": "来光高度" },
-          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "student-or-key", "target": 40, "tol": 30, "zero": 80, "weight": 0.25, "label": "灯光强度" },
-          { "id": "warmth", "kind": "band", "quantity": "light.warmth", "light": "student-or-key", "target": -0.05, "tol": 0.25, "zero": 0.6, "weight": 0.25, "label": "灯光冷暖" }
+          { "id": "type", "kind": "band", "quantity": "light.type", "light": "key-light", "target": 3, "tol": 0, "zero": 1, "weight": 0.2, "hard": true, "label": "灯光种类" },
+          { "id": "direction", "kind": "band", "quantity": "key.elevation", "light": "key-light", "subject": "subject-cube", "camera": "camera-main", "target": 30, "tol": 20, "zero": 40, "weight": 0.2, "hard": true, "label": "来光高度" },
+          { "id": "energy", "kind": "band", "quantity": "light.energy", "light": "key-light", "target": 40, "tol": 10, "zero": 80, "weight": 0.2, "hard": true, "label": "灯光强度" },
+          {
+            "id": "warmth",
+            "kind": "band",
+            "quantity": "light.warmth",
+            "light": "key-light",
+            "target": -0.1,
+            "tol": 0.06,
+            "zero": 0.6,
+            "weight": 0.2,
+            "hard": true,
+            "label": "灯光冷暖",
+            "advice": {
+              "low": "颜色偏蓝太多。选主光，点绿色灯泡的「颜色」色块，在 RGB 中填 R=0.90、G=0.95、B=1.00。",
+              "high": "颜色还不够冷。选主光，点绿色灯泡的「颜色」色块，在 RGB 中填 R=0.90、G=0.95、B=1.00。"
+            }
+          },
+          {
+            "id": "aim",
+            "kind": "atLeast",
+            "quantity": "light.aim",
+            "light": "key-light",
+            "subject": "subject-cube",
+            "max": 28,
+            "zero": 30,
+            "weight": 0.2,
+            "hard": true,
+            "label": "面光照向静物",
+            "advice": {
+              "high": "面光没有朝向静物。选中主光，在 N 侧栏把旋转设为 X=62°、Y=0°、Z=-24°。",
+              "missing": "先确认主光照向静物，再点「检查这一步」重读灯光。"
+            }
+          }
         ],
         "passScore": 0.75,
-        "hardFloor": 0.6,
+        "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 0.75, "title": "这盏光对上了" }]
       },
-      "note": "检查要带意图 id：window、overcast、desk-lamp、candle、noon、dusk、stage。light 写 student-or-key：快照里除 key-light、fill-light 以外有灯，就读那盏学生新加的灯；没有就读 key-light。方向用这盏灯的 location。light.type 点光 0、日光 1、聚光 2、面光 3。light.warmth 是红减蓝。数值是起步标定。"
+      "note": "窗光按主光的灯型、来光角度、功率、线性颜色及面光实际朝向检查。"
     },
     {
       "id": "light-07-contrast",
@@ -271,8 +302,20 @@
         {
           "id": "contrast",
           "options": [
-            { "id": "soft", "overrides": { "ratio": { "target": 2, "tol": 1 } } },
-            { "id": "strong", "overrides": { "ratio": { "target": 8, "tol": 3 } } }
+            { "id": "soft", "overrides": {} },
+            {
+              "id": "strong",
+              "overrides": {
+                "ratio": {
+                  "min": 0.10,
+                  "max": 0.20,
+                  "advice": {
+                    "low": "辅光太暗。主光是 40 瓦时，把辅光提高到 4～8 瓦。",
+                    "high": "辅光太亮。主光是 40 瓦时，把辅光降低到 4～8 瓦。"
+                  }
+                }
+              }
+            }
           ]
         }
       ],
@@ -280,22 +323,27 @@
         "terms": [
           {
             "id": "ratio",
-            "kind": "band",
-            "quantity": "keyFillRatio",
+            "kind": "atLeast",
+            "quantity": "light.fillShare",
             "key": "key-light",
             "fill": "fill-light",
-            "target": 2,
-            "tol": 1,
-            "zero": 8,
+            "min": 0.375,
+            "max": 0.625,
+            "zero": 0.4,
             "weight": 1,
-            "label": "主辅光强度比"
+            "label": "辅光功率占主光的比例",
+            "advice": {
+              "low": "辅光太暗。主光是 40 瓦时，把辅光提高到 15～25 瓦。",
+              "high": "辅光太亮。主光是 40 瓦时，把辅光降低到 15～25 瓦。",
+              "missing": "确保场景中有主光与辅光，并将主光保持为 40 瓦。"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "对比对上了" }]
       },
-      "note": "柔和约 2:1，强烈约 8:1。除主光外只有一盏灯时，快照会把它同时记成 fill-light。"
+      "note": "主光 40 瓦时，柔和辅光 15～25 瓦，强烈辅光 4～8 瓦。主光变化时按相同比例调整。"
     },
     {
       "id": "material-02-roughness",
@@ -367,20 +415,58 @@
       "scoring": {
         "terms": [
           {
-            "id": "assigned",
+            "id": "ceramic",
             "kind": "atLeast",
-            "quantity": "material.assigned",
+            "quantity": "material.matches",
+            "object": "jar",
+            "parameters": { "roughness": { "min": 0.5 }, "metallic": { "max": 0.2 }, "transmission": { "max": 0.2 } },
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "陶罐是哑光不透明的",
+            "advice": { "low": "给陶罐用独立材质，把粗糙度设为 0.70，金属度、透射权重都设为 0。" }
+          },
+          {
+            "id": "metal",
+            "kind": "atLeast",
+            "quantity": "material.matches",
+            "object": "middle",
+            "parameters": { "roughness": { "max": 0.45 }, "metallic": { "min": 0.8 }, "transmission": { "max": 0.2 } },
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "金属球带清楚的反光",
+            "advice": { "low": "给金属球单独新建材质，把金属度设为 1、粗糙度设为 0.25，透射权重保持 0。" }
+          },
+          {
+            "id": "glass",
+            "kind": "atLeast",
+            "quantity": "material.matches",
+            "object": "cup",
+            "parameters": { "roughness": { "max": 0.2 }, "metallic": { "max": 0.12 }, "transmission": { "min": 0.8 } },
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "玻璃杯表面光滑并透光",
+            "advice": { "low": "给玻璃杯单独新建材质，把透射权重设为 1、粗糙度设为 0.10，金属度保持 0。" }
+          },
+          {
+            "id": "distinct",
+            "kind": "atLeast",
+            "quantity": "material.distinct",
+            "of": ["jar", "middle", "cup"],
             "min": 3,
-            "zero": 2,
-            "weight": 1,
-            "label": "至少三件静物有材质"
+            "zero": 3,
+            "weight": 0.25,
+            "label": "三种材质参数各自不同",
+            "advice": { "low": "请分别点选陶罐、金属球和玻璃杯，按卡片为三件设置各自的材质。" }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "配上了" }]
       },
-      "note": "只数带原理化材质读数的学生物体。石膏、陶、金属、玻璃各是什么，由网页收那一句。"
+      "note": "只读陶罐、金属球与玻璃杯实际用于表面的原理化材质。三个角色必须各自达到陶质、金属与透射要求。"
     }
   ]
 }

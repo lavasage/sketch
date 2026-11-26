@@ -100,7 +100,7 @@ const lessonTitles = new Map<string, string>([
 ]);
 
 export function lessonTitle(lessonId: string) {
-  return lessonTitles.get(lessonId) ?? lessonId;
+  return lessonTitles.get(lessonId) ?? "课堂练习";
 }
 
 /**

@@ -8,6 +8,8 @@ HTTP 路径仍为 `/local-blender/v1`，配对和指令流程沿用 v0.2。用 [
 - `objects` 保留 `camera-main`、`key-light` 和实际存在的预置 `shape-cube`、`shape-sphere`。台面留空的副本允许省略两项预置静物。若练习用学生添加的形体，按 `added[].role` 读取。环境网格和预置静物都属于模板。
 - `added` 每项有 `name`、`primitive`、`role`、`location`、`rotationDeg`、`dimensions`。角色未分配时为 `null`。基本体枚举为 `cube`、`uv_sphere`、`cylinder`、`cone` 和 `unknown`。位置是世界坐标，旋转是世界 XYZ 欧拉角（度），尺寸是应用缩放后的物体局部轴全长。尺寸不随物体旋转改变。
 - 摆放要求随练习副本保存。插件按关卡中角色的声明顺序，优先保留已有的有效 `sketch_role`，再从同类型未分配形体中按世界距离选最近的物体。改名或拖动后沿用标签，无需发新指令。
+- 插件 0.2.36 起，01 的 `studioObservation.wallRightVisible` 记录右墙在当前视图层是否可见。读取不到时省略，侧视步骤可重新检查。渲染开关独立。
+- 相机的 `projection` 记录 Blender 实际画框的最小和最大坐标。透视相机使用相机坐标除以深度后的斜率，正交相机使用相机坐标。灯光的 `direction` 是世界坐标系里的发光方向。网格的 `renderVisible` 对应物体的渲染开关，`material.value` 是线性 HSV 明度。新增读数均可省略，旧快照仍可读取。
 
 ## 作答
 

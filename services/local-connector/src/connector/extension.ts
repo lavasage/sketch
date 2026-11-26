@@ -32,6 +32,7 @@ import { dispatch, failCommand, finishCommand, sweep } from "./commands.ts";
 import { readBody, requireExtensionToken, requireKnownInstance, sendJson } from "./http.ts";
 import { frameView, recordFrame } from "./media.ts";
 import { attachWindow, pairExtension } from "./pairing.ts";
+import { queueProgressWrite } from "./reset.ts";
 import { legacyWithModernWindow } from "./status.ts";
 import {
   LEGACY_SESSION_KEY,
@@ -403,16 +404,18 @@ export async function receiveReceipt(
     const frameReport = resultRecord["frame"];
     const frame = frameReport === undefined ? null : parseFrameReport(frameReport);
     const record: ViewRecord = { commandId, capturedAt: iso(ctx.hooks.now()), ...view };
-    await ctx.store.mutate((next) => {
-      const current = next.attempts[attempt.attemptId];
-      if (!current) return;
-      // 按回执 ID 去重：同一张回执只对应一个观察位置。
-      current.views = [
-        ...current.views.filter((item) => item.commandId !== commandId),
-        record,
-      ].slice(-MAX_VIEWS);
-      current.updatedAt = iso(ctx.hooks.now());
-    });
+    if (!command.stepId) {
+      await ctx.store.mutate((next) => {
+        const current = next.attempts[attempt.attemptId];
+        if (!current) return;
+        // 只在旧的视角采集练习记下一个观察位置。
+        current.views = [
+          ...current.views.filter((item) => item.commandId !== commandId),
+          record,
+        ].slice(-MAX_VIEWS);
+        current.updatedAt = iso(ctx.hooks.now());
+      });
+    }
     if (frame || command.renderRequested) {
       const stored = await recordFrame(
         ctx,
@@ -522,6 +525,7 @@ export async function handleExtension(
 ): Promise<void> {
   if (method !== "POST")
     fail(405 as unknown as number, "invalid_request", "扩展接口只接受 POST。");
+  const progressRevision = ctx.progressRevision;
 
   if (path === "/extension/pair") {
     const body = asBody(await readBody(request));
@@ -544,21 +548,21 @@ export async function handleExtension(
 
   if (path === "/extension/poll") {
     const body = asBody(await readBody(request));
-    const result = await poll(ctx, body);
+    const result = await queueProgressWrite(ctx, () => poll(ctx, body), progressRevision);
     sendJson(response, 200, result);
     return;
   }
 
   if (path === "/extension/capability-events") {
     const body = asBody(await readBody(request));
-    const result = await receiveCapabilityEvents(ctx, body);
+    const result = await queueProgressWrite(ctx, () => receiveCapabilityEvents(ctx, body), progressRevision);
     sendJson(response, 200, result);
     return;
   }
 
   if (path === "/extension/receipts") {
     const body = asBody(await readBody(request));
-    await receiveReceipt(ctx, body);
+    await queueProgressWrite(ctx, () => receiveReceipt(ctx, body), progressRevision);
     sendJson(response, 200, { accepted: true });
     return;
   }

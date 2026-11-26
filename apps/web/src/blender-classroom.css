@@ -611,6 +611,18 @@
 .game-preflight h2 {
   margin: 0 0 8px;
 }
+.game-setup-next {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.game-repair summary {
+  min-height: 44px;
+  cursor: pointer;
+  line-height: 44px;
+}
+.game-repair .game-attach-guide {
+  margin: 4px 0 12px;
+}
 .game-status-list {
   margin: 13px 0;
 }

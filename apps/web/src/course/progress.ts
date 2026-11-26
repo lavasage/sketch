@@ -33,6 +33,7 @@ export type FrameView = {
 };
 
 export type Progress = {
+  unavailable?: boolean;
   completedUnits: string[];
   ledger: LedgerEntry[];
   stageIndex: number;
@@ -222,11 +223,11 @@ export function completedUnitIds(passed: ReadonlySet<string>): string[] {
  * 明暗第一关另外认可过关提交（/submissions，仅接入的关卡可查）。
  * 查询失败的关卡按未过关算，不在前端臆造成绩。
  */
-async function loadPassedLessons(): Promise<string[]> {
+async function loadPassedLessons(): Promise<{ passedLessons: string[]; unavailable: boolean }> {
   const checks = await Promise.all(
     openLessonIds.map(async (lessonId) => {
-      const homework = await listHomework(lessonId).catch(() => []);
-      if (homework.some((entry) => entry.passed)) return lessonId;
+      const homework = await listHomework(lessonId, { strict: true }).catch(() => undefined);
+      if (homework?.some((entry) => entry.passed)) return lessonId;
       if (lessonId === "light-01-shadow-tile") {
         try {
           const body = await requestLocal<{ submissions: unknown[] }>(
@@ -237,10 +238,13 @@ async function loadPassedLessons(): Promise<string[]> {
           // 查不到就按未过关。
         }
       }
-      return null;
+      return homework ? null : undefined;
     }),
   );
-  return checks.filter((id): id is string => id !== null);
+  return {
+    passedLessons: checks.filter((id): id is string => typeof id === "string"),
+    unavailable: checks.includes(undefined),
+  };
 }
 
 export async function loadProgress(
@@ -260,6 +264,7 @@ export async function loadProgress(
   }
   if (!status) {
     return {
+      unavailable: true,
       completedUnits: [],
       ledger: [],
       stageIndex: -1,
@@ -272,7 +277,7 @@ export async function loadProgress(
   const attemptLessonId = status.attempt?.lessonId;
   // 显式指定 lessonId 时，如果连接器返回的 attempt 属于其它关卡（例如老连接器回退默认槽），绝不串图。
   const lessonMismatch = Boolean(lessonId && attemptLessonId && attemptLessonId !== lessonId);
-  const [ledger, frames, passedLessons] = await Promise.all([
+  const [ledger, frames, { passedLessons, unavailable }] = await Promise.all([
     loadLedger(),
     lessonMismatch
       ? Promise.resolve([])
@@ -284,6 +289,7 @@ export async function loadProgress(
   const completedUnits = completedUnitIds(new Set(passedLessons));
   const stage = furthestStage(completedUnits);
   return {
+    ...(unavailable ? { unavailable: true } : {}),
     completedUnits,
     ledger,
     stageIndex: stage.index,

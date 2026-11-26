@@ -157,6 +157,7 @@ function SetupLink() {
       data-conn={connection}
       aria-label={`准备 Blender（${label}）`}
       data-tip={tip}
+      onClick={() => rememberReconnect(window.location.hash)}
     >
       <img src={`${topbarRoot}/setup.png`} alt="" aria-hidden="true" width={24} height={24} />
       <span className="topbar-conn-dot" aria-hidden="true" />

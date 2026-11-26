@@ -11,7 +11,6 @@ import {
 } from "./classroom-references";
 import {
   findSkill,
-  findUnit,
   imageForCourseImage,
   stageOrder,
   unitAvailability,
@@ -30,7 +29,7 @@ import { useRenderWatch } from "../render-watch";
 import { loadProgress, skillStatus, type FrameView, type Progress } from "./progress";
 import { Observation } from "./observation";
 import { lookPages, predictOf, readPages, recallOf, stepPages, type StepId } from "./unit-sequence";
-import { clearReconnect, resumeHash, writeResume, type ResumeStep } from "./resume-page";
+import { clearReconnect, resumeHash, writeResume } from "./resume-page";
 import { UnitProgressBar } from "./unit-progress-bar";
 import { LocalImage } from "./local-image";
 import { StillLife } from "./still-life";
@@ -1026,7 +1025,6 @@ function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; pa
             );
           })}
         </ul>
-        {learned.length === 0 && <p className="course-note">本单元的 Blender 能力尚未接入。</p>}
         {gainPageCount(unit.id) === 1 && <GainNext unit={unit} />}
       </div>
     </section>
@@ -1034,39 +1032,35 @@ function GainStep({ unit, progress, page }: { unit: Unit; progress: Progress; pa
 }
 
 export function UnitPage({
-  unitId,
-  initialStep = "read",
-  initialPage = 0,
+  unit,
+  step,
+  page,
 }: {
-  unitId: string;
-  initialStep?: StepId;
-  initialPage?: number;
+  unit: Unit;
+  step: StepId;
+  page: number;
 }) {
-  const unit = findUnit(unitId);
-  const [step, setStep] = useState<StepId>(initialStep);
-  const [page, setPage] = useState(initialPage);
   const [progress, setProgress] = useState<Progress | undefined>();
-  const unifiedSteps = unit ? unifiedDoSteps(unit.id) : [];
+  const unifiedSteps = unifiedDoSteps(unit.id);
   const unifiedDone = unifiedSteps.length > 0;
   // 走进画室的画面来自三次「拍一张」，其余单元来自各关卡槽位自己的「检查」回图。
   const frameSource = unit?.id === "studio" ? "views" : "checks";
-  const defaultLessonId = unit
-    ? (unifiedSteps[0]?.lessonId ?? unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0])
-    : undefined;
+  const defaultLessonId =
+    unifiedSteps[0]?.lessonId ?? unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0];
   const [activeLessonId, setActiveLessonId] = useState<string | undefined>(defaultLessonId);
   // REQ-012：七个开放单元的「做」已收敛为一张统一分步页，步骤内自行同步当前关卡；
   // 只有尚未接入统一工作区的单元（赏析与创作）才沿用逐页计划练习。
   const currentPlannedLessonId =
-    unit && step === "do" && !unifiedDone ? plannedDoLessons(unit)[page] : undefined;
+    step === "do" && !unifiedDone ? plannedDoLessons(unit)[page] : undefined;
 
   // 切换单元或切到通用练习页里的不同关卡时，同步本单元当前关卡 ID，绝不沿用上一单元的槽位。
   useEffect(() => {
     setActiveLessonId(currentPlannedLessonId ?? defaultLessonId);
-  }, [unitId, currentPlannedLessonId, defaultLessonId]);
+  }, [currentPlannedLessonId, defaultLessonId]);
 
   const effectiveLessonId = currentPlannedLessonId ?? activeLessonId ?? defaultLessonId;
 
-  // 进入单元与每次切到「比」时重新取本关卡自己的画面，严禁省略 lessonId 读全局默认槽。
+  // 翻页换到另一栏时重新读取进度和当前练习的画面。
   useEffect(() => {
     let active = true;
     void loadProgress(effectiveLessonId, frameSource).then((value) => {
@@ -1075,7 +1069,7 @@ export function UnitPage({
     return () => {
       active = false;
     };
-  }, [step === "compare", effectiveLessonId, frameSource]);
+  }, [step, effectiveLessonId, frameSource]);
 
   // P0-51：检查图异步渲染。分数已在「做」步给出，这里等到正式图或预览图再换，不让学生手动刷。
   const renderPending = progress?.frames.some((frame) => frame.imageState === "rendering") ?? false;
@@ -1084,47 +1078,18 @@ export function UnitPage({
   });
 
   useEffect(() => {
-    document.title = unit ? `${unit.title} · 素描场景` : "素描场景";
+    document.title = `${unit.title} · 素描场景`;
   }, [unit]);
 
   useEffect(() => {
-    if (!unit) return;
-    const place = { unitId: unit.id, step: step as ResumeStep, page };
+    const place = { unitId: unit.id, step, page };
+    if (window.location.hash !== resumeHash(place)) return;
     writeResume(place);
     clearReconnect();
-    const hash = resumeHash(place);
-    if (window.location.hash !== hash) {
-      const url = new URL(window.location.href);
-      url.hash = hash;
-      window.history.replaceState(null, "", url);
-    }
   }, [unit, step, page]);
 
-  useEffect(() => {
-    const sync = () => {
-      const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(window.location.hash);
-      if (!match || match[1] !== unitId) return;
-      const nextStep = steps.find((item) => item.id === match[2])?.id;
-      if (nextStep) setStep(nextStep);
-      setPage(Number(match[3] ?? 0) || 0);
-    };
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, [unitId]);
-
-  if (!unit) {
-    return (
-      <main className="blender-course unit-page unit-slides">
-        <p>没有找到这个单元。</p>
-        <a href="#/">返回主页</a>
-      </main>
-    );
-  }
-
   const visibleSteps = steps.filter((item) => stepPages(unit, item.id).length > 0);
-  const effectiveStep: StepId = visibleSteps.some((item) => item.id === step)
-    ? step
-    : (visibleSteps[0]?.id ?? "read");
+  const effectiveStep = step;
   const pageCount = (section: StepId) => Math.max(1, stepPages(unit, section).length);
   const comparePage = stepPages(unit, "compare")[page];
   const compareKind = comparePage?.step === "compare" ? comparePage.kind : "images";
@@ -1136,8 +1101,7 @@ export function UnitPage({
     1;
   const totalSlides = visibleSteps.reduce((total, item) => total + pageCount(item.id), 0);
   function goTo(nextStep: StepId, nextPage = 0) {
-    setStep(nextStep);
-    setPage(nextPage);
+    window.location.hash = resumeHash({ unitId: unit.id, step: nextStep, page: nextPage });
   }
   const previous = page > 0 ? effectiveStep : visibleSteps[stepIndex - 1]?.id;
   const next = page + 1 < count ? effectiveStep : visibleSteps[stepIndex + 1]?.id;
@@ -1208,8 +1172,8 @@ export function UnitPage({
                 <Slide label="Blender 实练" images={[]}>
                   <p className="slide-lead">
                     {hasLevels
-                      ? "实练正在接入，请先用准备工具页完成连接。"
-                      : "这一单元的实练尚未接入，可先读课件、看名作。"}
+                      ? "请先在准备工具页连接 Blender。"
+                      : "可以先读课件、看名作。"}
                   </p>
                 </Slide>
               )}

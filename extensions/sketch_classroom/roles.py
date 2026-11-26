@@ -12,6 +12,7 @@ import uuid
 
 import bpy
 from bpy_extras.view3d_utils import location_3d_to_region_2d
+from mathutils import Quaternion, Vector
 
 from . import work_volume
 from .student_objects import RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, template_objects
@@ -171,11 +172,22 @@ def _camera_intrinsics():
     height = max(1.0, render.resolution_y * scale)
     role = camera.get(ROLE_ATTR)
     key = role if isinstance(role, str) and role else camera.name
+    data = camera.data
+    projection = {}
+    if data.type in ("PERSP", "ORTHO"):
+        # 直接读取 Blender 的取景框，兼容竖幅、感光元件适配、镜头偏移与像素宽高比。
+        frame = data.view_frame(scene=scene)
+        x, y = zip(*((point.x / -point.z, point.y / -point.z)
+                     if data.type == "PERSP" else (point.x, point.y) for point in frame))
+        projection = {"projection": {
+            "type": data.type, "min": [min(x), min(y)], "max": [max(x), max(y)],
+        }}
     return {
         key: {
             "lens": round(float(camera.data.lens), 6),
             "sensorWidth": round(float(camera.data.sensor_width), 6),
-            "aspect": round(width / height, 6),
+            "aspect": round(width * render.pixel_aspect_x / (height * render.pixel_aspect_y), 6),
+            **projection,
             "dof": {
                 "enabled": bool(camera.data.dof.use_dof),
                 "focus": (
@@ -229,7 +241,8 @@ def snapshot(session_id, attempt_id):
             obj[ROLE_ATTR]: obj for obj in members or ()
             if obj.get(ROLE_ATTR) in STUDIO_STILL_LIFE
         }
-        active = bpy.context.view_layer.objects.active
+        view_layer = bpy.context.view_layer
+        active = view_layer.objects.active
         selected = next(
             (role for role, obj in still_life.items() if obj == active and obj.select_get()),
             None,
@@ -241,6 +254,9 @@ def snapshot(session_id, attempt_id):
             ],
             "selectedRole": selected,
         }
+        right_wall = next((obj for obj in members or () if obj.get(ROLE_ATTR) == "wall-right"), None)
+        if right_wall is not None:
+            result["studioObservation"]["wallRightVisible"] = right_wall.visible_get(view_layer=view_layer)
     if members is not None:
         inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
         result["added"] = added_objects(scene, inside, outside)
@@ -296,6 +312,7 @@ def snapshot(session_id, attempt_id):
             "color": [round(float(color[channel]), 4) for channel in range(3)],
             "size": round(float(getattr(obj.data, "shadow_soft_size", getattr(obj.data, "size", 0.0))), 4),
             "location": _vec(obj.matrix_world.translation),
+            "direction": _vec(obj.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))),
         }
     if "key-light" in lights and "fill-light" not in lights:
         extras = [name for name in lights if name != "key-light"]
@@ -336,11 +353,27 @@ def _view_cardinal(rotation):
 def _align_degrees(camera, rotation):
     """相机相对当前视口偏了多少度。对齐当前视角之后应接近 0。"""
     import math
-    from mathutils import Quaternion
 
     view = Quaternion(tuple(rotation))
     dot = min(1.0, abs(float(camera.matrix_world.to_quaternion().dot(view))))
     return round(math.degrees(2 * math.acos(dot)), 3)
+
+
+def _rotation_quaternion(obj):
+    if obj.rotation_mode == "QUATERNION":
+        return obj.rotation_quaternion.copy()
+    if obj.rotation_mode == "AXIS_ANGLE":
+        angle, *axis = obj.rotation_axis_angle
+        return Quaternion(axis, angle)
+    return obj.rotation_euler.to_quaternion()
+
+
+def expose_rotation_degrees(obj):
+    """保留朝向，把学生需要填写的旋转项显示为 XYZ 欧拉角。"""
+    if obj.rotation_mode != "XYZ":
+        euler = _rotation_quaternion(obj).to_euler("XYZ")
+        obj.rotation_mode = "XYZ"
+        obj.rotation_euler = euler
 
 
 def same_path(left, right):
@@ -547,7 +580,7 @@ def activate_composition_lesson(lesson):
     if previous == COMPOSITION_SIZE:
         scene["sketch_size_lens"] = camera.data.lens
     elif previous == COMPOSITION_POSITION:
-        scene["sketch_position_rotation"] = tuple(camera.rotation_quaternion)
+        scene["sketch_position_rotation"] = tuple(_rotation_quaternion(camera))
     camera.rotation_mode = "QUATERNION"
     camera.rotation_quaternion = (
         scene.get("sketch_position_rotation", baseline["positionRotation"])

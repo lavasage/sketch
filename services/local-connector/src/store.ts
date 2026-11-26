@@ -11,6 +11,8 @@ import process from "node:process";
 import type { CompositionCommand, IntentId } from "./composition.ts";
 import {
   type AnswerBody,
+  type AnnotationRegions,
+  type FrameAnnotation,
   type AttemptState,
   type CompositionSource,
   type CommandState,
@@ -82,6 +84,7 @@ export interface FrameRecord {
   frameId?: string;
   /** 归属关卡 ID，防止共用同一作业文件或跨单元时串图。 */
   lessonId?: string;
+  annotationRegions?: AnnotationRegions;
   commandId: string;
   filePath: string;
   width: number;
@@ -123,6 +126,7 @@ export interface HomeworkRecord {
    * 旧的整关作业没有这个字段。
    */
   stepId?: string;
+  annotation?: FrameAnnotation;
   score: number;
   stars: number | null;
   passed: boolean;
@@ -158,6 +162,8 @@ export interface CommandRecord {
   attemptId: string;
   /** 发起本次指令的关卡 ID（共用副本时用于把回传画面隔离到各自关卡）。 */
   lessonId?: string;
+  stepId?: string;
+  extensionSession?: string;
   type: CommandType;
   composition?: CompositionCommand;
   renderRequested?: true;
@@ -272,6 +278,13 @@ export interface ConnectorState {
   answers: Record<string, AnswerRecord>;
   /** 每题保留被替换的反思，最新版仍在 answers。 */
   reflectionHistory?: Record<string, ReflectionRecord[]>;
+  /** A retry may arrive after the original reset was saved and the response was lost. */
+  completedProgressResets?: Record<string, {
+    attempts: number;
+    homework: number;
+    answers: number;
+    submissions: number;
+  }>;
   /** 记录了指令但制品未确认的提交，重启后不得作为已提交列出。 */
   quarantined: { commandId: string; artifactPath: string | null; notedAt: string }[];
   /** requestId 去重：同 ID 同参数复用，同 ID 不同参数报 409。 */
@@ -413,35 +426,39 @@ export class StateStore {
     return this.current;
   }
 
-  /**
-   * 就地修改并落盘。传入函数必须是同步的，保证同一状态快照内的一致性；
-   * 落盘排队串行，调用方 await 后状态一定已经写入成功。
-   */
-  async mutate<T>(change: (state: ConnectorState) => T): Promise<T> {
-    const before = structuredClone(this.current);
-    try {
-      const result = change(this.current);
-      await this.flush();
-      return result;
-    } catch (error) {
-      // 落盘失败的改动留在内存里，会被下一次无关写入顺带写进磁盘。
-      this.current = before;
-      throw error;
-    }
+  /** 串行修改并落盘。重置先在副本里写入成功，再让并行读请求看见新状态。 */
+  async mutate<T>(
+    change: (state: ConnectorState) => T,
+    options: { publishAfterWrite?: boolean } = {},
+  ): Promise<T> {
+    const run = this.chain.then(async () => {
+      const before = structuredClone(this.current);
+      const target = options.publishAfterWrite ? before : this.current;
+      try {
+        const result = change(target);
+        await this.persist(target);
+        if (options.publishAfterWrite) this.current = target;
+        return result;
+      } catch (error) {
+        if (!options.publishAfterWrite) this.current = before;
+        throw error;
+      }
+    });
+    this.chain = run.then(() => undefined, () => undefined);
+    return run;
   }
 
   /** 不做修改地把当前状态写下去，用于定时维护（过期租约、失联降级）。 */
   async flush(): Promise<void> {
-    const snapshot = JSON.stringify(this.current, null, 2);
-    const run = this.chain.then(async () => {
-      const temporary = `${this.file}.tmp`;
-      await writeFile(temporary, snapshot, "utf8");
-      await rename(temporary, this.file);
-      const readBack = await readFile(this.file, "utf8");
-      JSON.parse(readBack);
-    });
+    const run = this.chain.then(() => this.persist(this.current));
     this.chain = run.catch(() => undefined);
     await run;
+  }
+
+  private async persist(state: ConnectorState): Promise<void> {
+    const temporary = `${this.file}.tmp`;
+    await writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
+    await rename(temporary, this.file);
   }
 
   /** 释放锁文件；仅在本进程正常退出时调用。 */

@@ -87,6 +87,7 @@
           "maxItems": 3,
           "items": [{ "type": "number" }, { "type": "number" }, { "const": 0 }]
         },
+        "tableOrigin": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
         "lights": {
           "type": "object",
           "additionalProperties": {
@@ -102,7 +103,9 @@
                 "maxItems": 3,
                 "items": { "type": "number" }
               },
-              "size": { "type": "number", "minimum": 0 }
+              "size": { "type": "number", "minimum": 0 },
+              "location": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
+              "direction": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" }
             }
           }
         },
@@ -137,7 +140,8 @@
             },
             "selectedRole": {
               "enum": [null, "shape-cube", "shape-sphere", "shape-cylinder", "shape-cone"]
-            }
+            },
+            "wallRightVisible": { "type": "boolean" }
           }
         },
         "outside": {
@@ -153,7 +157,11 @@
               },
               "location": {
                 "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3"
-              }
+              },
+              "tableLocation": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
+              "primitive": { "type": "string" },
+              "dimensions": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
+              "role": { "type": ["string", "null"] }
             }
           }
         }
@@ -179,6 +187,16 @@
         "lens": { "type": "number", "exclusiveMinimum": 0 },
         "sensorWidth": { "type": "number", "exclusiveMinimum": 0 },
         "aspect": { "type": "number", "exclusiveMinimum": 0 },
+        "projection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "min", "max"],
+          "properties": {
+            "type": { "enum": ["PERSP", "ORTHO"] },
+            "min": { "$ref": "#/definitions/vec2" },
+            "max": { "$ref": "#/definitions/vec2" }
+          }
+        },
         "dof": {
           "type": "object",
           "additionalProperties": false,
@@ -189,6 +207,21 @@
             "aperture": { "type": "number", "exclusiveMinimum": 0 }
           }
         }
+      }
+    },
+    "vec2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max"],
+      "properties": {
+        "min": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
+        "max": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" }
       }
     },
     "addedObject": {
@@ -222,6 +255,10 @@
         "location": {
           "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3"
         },
+        "tableLocation": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
+        "bounds": { "$ref": "#/definitions/bounds" },
+        "tableBounds": { "$ref": "#/definitions/bounds" },
+        "renderVisible": { "type": "boolean" },
         "rotationDeg": {
           "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3"
         },

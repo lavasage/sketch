@@ -1,482 +1,496 @@
-/**
- * 全路由巡检（固定 1920×1080 画布 · 零内滚 · 焦点与切换稳定）。
- *
- * 用法：先另开预览，再运行
- *   node apps/web/scripts/route-audit.mjs http://127.0.0.1:5188/blender
- *
- * 断言（Design-UX A1–A6 落地）：
- *   A1 含文字或按钮的滚动/裁切容器 scrollHeight − clientHeight ≤ 1（含 .practice-guide-column 与核心练习容器）；
- *   A2 内容区可交互元素完整落在画布 x=0–1920、y=72–1000 内，且不被任何裁切祖先切掉；
- *   A3 步次名、练习名、按钮文字不被 text-overflow: ellipsis 压窄；
- *   A4 练习页签与步次条各占单行，步次圆标点击区 ≥ 44×44；
- *   A5 切「示范与回图 ↔ 实时视窗」、切练习、翻步骤前后，左栏与右侧舞台框 x/y/w/h 不变；
- *   A6 课堂逻辑画布恒为 1920×1080，文档自身不产生滚动；
- *   另外：控制台无报错、无 404、页面正文不出现内部键名与开发口吻、灯箱焦点封闭且关闭后回到触发按钮。
- *
- * 零内滚是硬底线（2026-11-24 Sage 共测一票否决条款）：步骤、正文、操作要点与主检查按钮
- * 必须在固定画布内一次完整呈现。这里把「用 overflow:hidden 偷偷裁掉」也判为失败，
- * 不允许用隐藏内滚冒充装得下。
- */
+/** Run against the built classroom with its own connector and data directory. */
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
 const base = process.argv[2] ?? "http://127.0.0.1:5188/blender";
+const evidence = process.argv[3];
 const viewports = [
   { width: 1920, height: 1080 },
-  { width: 1920, height: 1017 },
   { width: 1366, height: 768 },
+  { width: 1440, height: 900 },
 ];
 const units = ["studio", "composition", "perspective", "structure", "light", "material", "space"];
-const steps = ["read", "look", "do", "compare", "gain"];
-const routes = units.flatMap((unit) => steps.map((step) => `#/unit/${unit}/${step}`));
+const sections = ["read", "look", "do", "compare", "gain"];
 const leaked =
-  /\b(subject-cube|subject-sphere|lamp-base|lamp-rod|stepId|groundPlaneZ|viewportCardinal)\b/;
+  /\b(?:subject-cube|subject-sphere|wall-right|lamp-base|lamp-rod|lamp-shade|stepId|groundPlaneZ|viewportCardinal|selected_online|window_focus_failed)\b|场景快照|回执|MCP/;
+const stageFrames = [".udo-left", ".udo-guide", ".udo-answer", ".udo-actions"];
 
-/** 学生可见文本里不该出现的开发口吻与字符图标（Design-UX 断言 5）。 */
-const devTone = /关卡|本关|这一关|整关|MCP|协议 \d|建模步骤卡|→|▶|★/;
-
-/** 步骤解锁用的 id 表：结构关按「关 id-序号」生成，摆静物关用契约固定 id。 */
-const STEP_IDS = {
-  structure: {
-    "structure-01-lamp-frame": [
-      "structure-01-lamp-frame-1",
-      "structure-01-lamp-frame-2",
-      "assemble",
-    ],
-    "structure-02-jar": [
-      "structure-02-jar-1",
-      "structure-02-jar-2",
-      "structure-02-jar-3",
-      "smooth",
-      "structure-02-jar-4",
-    ],
-    "structure-03-book": ["structure-03-book-1", "structure-03-book-2", "structure-03-book-3"],
-    "structure-04-bull": ["summarize"],
-  },
-  composition: { "composition-00-place": ["add-cube", "size-cube", "add-sphere"] },
-};
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** A1–A4/A6 的页面内检查，坐标统一换算回 1920×1080 画布坐标。 */
-const auditExpression = `(() => {
-  const out = { clipped: [], scrolled: [], cut: [], outside: [], overlap: [], legacy: [], rows: [], dots: [], stage: null, doc: null, tone: "" };
-  const stage = document.querySelector(".slide-stage");
-  if (!stage) return out;
-  const box = stage.getBoundingClientRect();
-  const scale = box.width / 1920 || 1;
-  out.stage = { w: Math.round(box.width / scale), h: Math.round(box.height / scale), scale };
-  const toCanvas = (rect) => ({
-    left: (rect.left - box.left) / scale,
-    top: (rect.top - box.top) / scale,
-    right: (rect.right - box.left) / scale,
-    bottom: (rect.bottom - box.top) / scale,
+async function settled(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
+}
 
-  // 禁止过期嵌入按钮死灰复燃。
-  for (const btn of stage.querySelectorAll("button")) {
-    const label = (btn.textContent || "").trim();
-    if (label === "实时视窗" || label === "尝试贴进网页") {
-      out.legacy.push(label);
+async function open(page, hash, expected = hash) {
+  await page.goto(`${base}${hash}`, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction((value) => location.hash === value, expected);
+  await page.locator(".slide-stage > main").waitFor();
+  await settled(page);
+}
+
+async function inspect(page, where, failures) {
+  const { issues, text } = await page.evaluate(() => {
+    const stage = document.querySelector(".slide-stage");
+    const viewport = document.documentElement;
+    const issues = [];
+    const bounds = stage.getBoundingClientRect();
+    if (stage.clientWidth !== 1920 || stage.clientHeight !== 1080) issues.push("画布尺寸改变");
+    if (
+      viewport.scrollWidth > viewport.clientWidth + 1 ||
+      viewport.scrollHeight > viewport.clientHeight + 1
+    ) {
+      issues.push("文档出现滚动");
     }
-  }
-
-  // A1：含文字或按钮的滚动/裁切容器都要一次装下。
-  for (const el of stage.querySelectorAll("*")) {
-    if (el.closest("details:not([open])")) continue;
-    const style = getComputedStyle(el);
-    const overflow = style.overflowY;
-    if (overflow !== "auto" && overflow !== "scroll" && overflow !== "hidden") continue;
-    if (el.clientHeight <= 0) continue;
-    if (!el.textContent || !el.textContent.trim()) continue;
-    if (el.scrollHeight - el.clientHeight <= 1) continue;
-    const label = (String(el.className) || el.tagName).slice(0, 44);
-    const note = label + " " + el.scrollHeight + ">" + el.clientHeight;
-    if (overflow === "hidden") out.cut.push(note);
-    else out.scrolled.push(note);
-  }
-
-  // A2：可交互元素必须完整落在画布内容区（y 72–1000）内，且不被裁切祖先上下或左右切掉。
-  const interactive = stage.querySelectorAll(
-    "button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])",
-  );
-  for (const el of interactive) {
-    if (el.closest("details:not([open])")) continue;
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) continue;
-    const pos = toCanvas(rect);
-    const text = (el.textContent || el.tagName).trim().slice(0, 16);
-    // 顶栏与页脚是保留区：它们只要求在自己的带内，不套用内容区 72–1000。
-    const inChrome = Boolean(
-      el.closest(".course-header, .unit-directory-tabs, .slide-sheet-foot, .course-footer, .unit-slide-footer, footer"),
-    );
-    if (!inChrome && (pos.left < -1 || pos.right > 1921 || pos.top < 71 || pos.bottom > 1001)) {
-      out.outside.push(text + " @" + Math.round(pos.top) + "-" + Math.round(pos.bottom));
-      continue;
+    if (
+      bounds.left < -1 ||
+      bounds.top < -1 ||
+      bounds.right > innerWidth + 1 ||
+      bounds.bottom > innerHeight + 1
+    ) {
+      issues.push("画布超出窗口");
     }
-    for (let node = el.parentElement; node && node !== stage; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      if (style.overflowY !== "hidden" && style.overflowX !== "hidden") continue;
-      const outer = toCanvas(node.getBoundingClientRect());
+    const describe = (node) => (node.getAttribute("class") || node.tagName).slice(0, 70);
+    const inside = (inner, outer) =>
+      inner.left >= outer.left - 1 &&
+      inner.right <= outer.right + 1 &&
+      inner.top >= outer.top - 1 &&
+      inner.bottom <= outer.bottom + 1;
+    for (const el of stage.querySelectorAll("*")) {
       if (
-        pos.bottom > outer.bottom + 1 ||
-        pos.top < outer.top - 1 ||
-        pos.right > outer.right + 1 ||
-        pos.left < outer.left - 1
+        !el.clientWidth ||
+        el.clientHeight <= 1 ||
+        !el.textContent?.trim() ||
+        el.closest("details:not([open])")
+      )
+        continue;
+      const style = getComputedStyle(el);
+      if (
+        ["auto", "scroll", "hidden"].includes(style.overflowY) &&
+        el.scrollHeight > el.clientHeight + 1
       ) {
-        out.outside.push(text + " 被 " + (String(node.className) || node.tagName).slice(0, 24) + " 裁掉");
-        break;
+        issues.push(`${describe(el)} 纵向裁切或滚动 ${el.scrollHeight}>${el.clientHeight}`);
+      }
+      if (
+        ["auto", "scroll", "hidden"].includes(style.overflowX) &&
+        el.scrollWidth > el.clientWidth + 1
+      ) {
+        issues.push(`${describe(el)} 横向裁切或滚动 ${el.scrollWidth}>${el.clientWidth}`);
       }
     }
-  }
-
-  // 防叠盖断言：右栏示范图绝不与选择题按钮、工具卡或提示条重叠。
-  const mediaFrame = stage.querySelector(".bv-media-frame");
-  if (mediaFrame) {
-    const demoImg = mediaFrame.querySelector(".studio-media-figure img");
-    if (demoImg) {
-      const imgRect = demoImg.getBoundingClientRect();
-      if (imgRect.width > 0 && imgRect.height > 0) {
-        const blockers = mediaFrame.querySelectorAll(".visual-chip, .tool-hint, .studio-media-notes");
-        for (const blocker of blockers) {
-          const bRect = blocker.getBoundingClientRect();
-          if (bRect.width <= 0 || bRect.height <= 0) continue;
-          const ox = Math.min(imgRect.right, bRect.right) - Math.max(imgRect.left, bRect.left);
-          const oy = Math.min(imgRect.bottom, bRect.bottom) - Math.max(imgRect.top, bRect.top);
-          if (ox > 2 && oy > 2) {
-            out.overlap.push("示范图与 " + (String(blocker.className) || blocker.tagName).slice(0, 24) + " 重叠");
-          }
+    const interactive = stage.querySelectorAll(
+      "button, a[href], input, textarea, select, summary, [role='button'], .udo-answer-slot",
+    );
+    for (const el of interactive) {
+      if (el.closest("details:not([open])") && !el.matches("summary")) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      if (!inside(rect, bounds)) issues.push(`${describe(el)} 超出画布`);
+      const inChrome = el.closest(
+        ".course-header, .unit-directory-tabs, .unit-slide-footer, .slide-sheet-foot, footer",
+      );
+      if (!inChrome && !el.closest("[role='dialog']")) {
+        const end = ((rect.bottom - bounds.top) / bounds.height) * 1080;
+        if (end > 1001) issues.push(`${describe(el)} 超出课堂内容区`);
+      }
+      for (
+        let parent = el.parentElement;
+        parent && parent !== stage;
+        parent = parent.parentElement
+      ) {
+        const style = getComputedStyle(parent);
+        if (
+          (style.overflowX === "hidden" || style.overflowY === "hidden") &&
+          !inside(rect, parent.getBoundingClientRect())
+        ) {
+          issues.push(`${describe(el)} 被 ${describe(parent)} 裁掉`);
+          break;
         }
       }
     }
-  }
-
-  // A3：任何被省略号压窄的文字都算失败。
-  for (const el of stage.querySelectorAll("*")) {
-    if (el.children.length > 0) continue;
-    if (!(el.textContent || "").trim()) continue;
-    if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
-    if (el.scrollWidth > el.clientWidth + 1) {
-      out.cut.push("省略号 " + (String(el.className) || el.tagName).slice(0, 30) + " " + el.scrollWidth + ">" + el.clientWidth);
+    for (const image of stage.querySelectorAll("img")) {
+      if (image.complete && image.currentSrc && !image.naturalWidth)
+        issues.push(`图片未加载 ${image.alt}`);
     }
-  }
-
-  // A4：练习页签、步次条各占单行；步次圆标点击区 ≥ 44×44。
-  const rows = [
-    [".studio-level-levels", "练习页签"],
-    [".practice-step-dots", "步次条"],
-  ];
-  for (const [selector, name] of rows) {
-    for (const row of stage.querySelectorAll(selector)) {
-      if (row.clientHeight <= 0) continue;
-      // 单行判定看整行高度是否只等于最大的那个子元素：折行会翻倍。
-      const tallest = Math.max(
-        0,
-        ...[...row.children].map((child) => child.offsetHeight),
-      );
-      if (row.clientHeight > tallest + 10) {
-        out.rows.push(name + " 折成多行（" + row.clientHeight + "px，单项 " + tallest + "px）");
+    if (stage.querySelector(".udo-root")) {
+      const slot = stage.querySelector(".udo-answer-slot").getBoundingClientRect();
+      const guide = stage.querySelector(".udo-guide").getBoundingClientRect();
+      const guideCopy = stage.querySelector(".udo-guide-copy").getBoundingClientRect();
+      if (slot.width < 480 || slot.height < 230) issues.push("作答框过小");
+      if (!inside(guideCopy, guide)) issues.push("操作指导超出说明框");
+      for (const button of stage.querySelectorAll(".udo-actions button, .udo-guide button")) {
+        const rect = button.getBoundingClientRect();
+        if (rect.height < 32 || rect.width < 64) issues.push(`${button.textContent} 点击区过小`);
       }
-      if (row.scrollHeight > row.clientHeight + 1) out.rows.push(name + " 内部溢出");
     }
-  }
-  for (const dot of stage.querySelectorAll(".practice-step-dot")) {
-    const dotBox = toCanvas(dot.getBoundingClientRect());
-    const w = dotBox.right - dotBox.left;
-    const h = dotBox.bottom - dotBox.top;
-    if (w < 43.5 || h < 43.5) out.dots.push(Math.round(w) + "×" + Math.round(h));
-  }
-
-  // A6：文档自身不出现滚动。
-  const root = document.documentElement;
-  out.doc = { sw: root.scrollWidth, cw: root.clientWidth, sh: root.scrollHeight, ch: root.clientHeight };
-  out.tone = (document.body.innerText || "").slice(0, 4000);
-  return out;
-})()`;
-
-const rectsExpression = (selectors) => `(() => {
-  const out = {};
-  for (const sel of ${JSON.stringify(selectors)}) {
-    const el = document.querySelector(sel);
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    out[sel] = [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)].join(",");
-  }
-  return out;
-})()`;
-
-async function main() {
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await audit(await context.newCDPSession(page));
-  } finally {
-    await browser.close();
-  }
+    return { issues, text: stage.innerText };
+  });
+  for (const issue of new Set(issues)) failures.push(`${where} ${issue}`);
+  if (leaked.test(text)) failures.push(`${where} 显示内部用语「${text.match(leaked)[0]}」`);
 }
 
-async function audit(cdp) {
-  const failures = [];
-  /** P2 文案与字符图标属本轮冻结项：只登记提示，不作为合批阻断。 */
-  const toneHits = [];
-  const evaluate = async (expression) => {
-    const result = await cdp.send("Runtime.evaluate", {
-      expression,
-      returnByValue: true,
-      awaitPromise: true,
-    });
-    return result.result?.value;
-  };
-
-  try {
-    for (const viewport of viewports) {
-      await cdp.send("Emulation.setDeviceMetricsOverride", {
-        width: viewport.width,
-        height: viewport.height,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
-      for (const route of routes) {
-        const where = `${viewport.width}x${viewport.height} ${route}`;
-        const errors = [];
-        const missing = [];
-        const onException = (event) =>
-          errors.push(event.exceptionDetails?.text ?? "exception");
-        const onConsole = (event) => {
-          if (event.type === "error") errors.push("console.error");
-        };
-        const onResponse = (event) => {
-          if (event.response?.status === 404 && !String(event.response.url).endsWith("/favicon.ico")) {
-            missing.push(event.response.url);
-          }
-        };
-        cdp.on("Runtime.exceptionThrown", onException);
-        cdp.on("Runtime.consoleAPICalled", onConsole);
-        cdp.on("Network.responseReceived", onResponse);
-        await cdp.send("Page.enable");
-        await cdp.send("Runtime.enable");
-        await cdp.send("Network.enable");
-        await cdp.send("Page.navigate", { url: `${base}${route}` });
-        await sleep(700);
-        const value = (await evaluate(auditExpression)) ?? {};
-        cdp.off("Runtime.exceptionThrown", onException);
-        cdp.off("Runtime.consoleAPICalled", onConsole);
-        cdp.off("Network.responseReceived", onResponse);
-
-        if (!value.stage) failures.push(`${where} 页面没打开`);
-        if (value.stage && (value.stage.w !== 1920 || value.stage.h !== 1080)) {
-          failures.push(`${where} 画布尺寸 ${value.stage.w}×${value.stage.h}`);
-        }
-        if (value.doc && (value.doc.sw > value.doc.cw + 1 || value.doc.sh > value.doc.ch + 1)) {
-          failures.push(`${where} 文档自身出现滚动 ${value.doc.sw}×${value.doc.sh}`);
-        }
-        if (leaked.test(value.tone ?? "")) failures.push(`${where} 露出内部键名`);
-        const tone = (value.tone ?? "").match(devTone);
-        if (tone) toneHits.push(`${where}「${tone[0]}」`);
-        for (const key of ["clipped", "scrolled", "cut", "outside", "overlap", "legacy", "rows", "dots"]) {
-          if ((value[key] ?? []).length) failures.push(`${where} ${key}: ${value[key][0]}`);
-        }
-        if (errors.length) failures.push(`${where} 报错 ${errors[0]}`);
-        if (missing.length) failures.push(`${where} 404 ${missing[0]}`);
-      }
-    }
-
-    // ---- 交互断言只在设计画布 1920×1080 上做 ----
-    await cdp.send("Emulation.setDeviceMetricsOverride", {
-      width: 1920,
-      height: 1080,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
-
-    // A5：切页签（对照示范 ↔ 我的画面） / 翻步骤，左栏与舞台框都得原地不动。
-    const stageSelectors = [".practice-guide-column", ".bv-stage", ".bv-media-frame"];
-    for (const unit of units) {
-      const route = `#/unit/${unit}/do`;
-      await cdp.send("Page.navigate", { url: `${base}${route}` });
-      await sleep(800);
-      const plan = STEP_IDS[unit];
-      if (plan) {
-        await evaluate(`(() => {
-          const plan = ${JSON.stringify(plan)};
-          for (const [id, ids] of Object.entries(plan)) {
-            const checks = {};
-            ids.forEach((stepId, index) => {
-              checks[stepId] = { passed: true, commandId: "seed-" + index, at: "2026-11-24T00:00:00.000Z" };
-            });
-            localStorage.setItem("sketch.steps." + id, JSON.stringify({ current: 0, checks }));
-          }
-        })()`);
-        await cdp.send("Page.reload");
-        await sleep(900);
-      }
-      const before = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-      const switched = await evaluate(
-        `(() => {
-          const tab = [...document.querySelectorAll(".studio-media-tab")].find((b) => b.textContent.includes("我的画面"));
-          if (!tab) return false;
-          tab.click();
-          return true;
-        })()`,
-      );
-      if (switched) {
-        await sleep(400);
-        const mine = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-        await evaluate(
-          `[...document.querySelectorAll(".studio-media-tab")].find((b) => b.textContent.includes("对照示范"))?.click()`,
-        );
-        await sleep(400);
-        const demo = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-        for (const key of Object.keys(before)) {
-          if (mine[key] && before[key] !== mine[key]) {
-            failures.push(`${route} A5 切我的画面位移 ${key} ${before[key]} → ${mine[key]}`);
-          }
-          if (demo[key] && before[key] !== demo[key]) {
-            failures.push(`${route} A5 切回示范位移 ${key} ${before[key]} → ${demo[key]}`);
-          }
-        }
-      }
-      // 多关卡切换（特别是 04 结构全部 4 关：台灯、陶罐、一本书、用基本体概括静物）：零裁切硬断言。
-      const levelCount = (await evaluate(`document.querySelectorAll(".studio-level-levels button").length`)) ?? 0;
-      const checkLevelLayout = async (levelLabel) => {
-        const lvlAudit = (await evaluate(auditExpression)) ?? {};
-        for (const key of ["clipped", "scrolled", "cut", "outside", "overlap", "legacy", "rows", "dots"]) {
-          if ((lvlAudit[key] ?? []).length) {
-            failures.push(`${route} ${levelLabel} ${key}: ${lvlAudit[key][0]}`);
-          }
-        }
-        const extraCut = await evaluate(`(() => {
-          const issues = [];
-          const stage = document.querySelector(".slide-stage");
-          const col = document.querySelector(".practice-guide-column");
-          if (!stage || !col) return issues;
-          const sBox = stage.getBoundingClientRect();
-          const scale = sBox.width / 1920 || 1;
-          const cBox = col.getBoundingClientRect();
-          const cBottom = (cBox.bottom - sBox.top) / scale;
-          for (const sel of [".studio-guide-notes", ".practice-step-hint", ".practice-step-actions", "#practice-check-reason"]) {
-            const el = col.querySelector(sel);
-            if (!el) continue;
-            const r = el.getBoundingClientRect();
-            if (r.height <= 0) continue;
-            const bottom = (r.bottom - sBox.top) / scale;
-            if (bottom > cBottom + 1 || bottom > 1001) {
-              issues.push(sel + " 底部越界 (" + Math.round(bottom) + " > " + Math.round(Math.min(cBottom, 1000)) + ")");
-            }
-          }
-          return issues;
-        })()`);
-        for (const msg of extraCut ?? []) {
-          failures.push(`${route} ${levelLabel} ${msg}`);
-        }
-      };
-
-      if (levelCount > 1) {
-        for (let lv = 0; lv < levelCount; lv += 1) {
-          const lvTitle = await evaluate(`(() => {
-            const btn = document.querySelectorAll(".studio-level-levels button")[${lv}];
-            if (!btn) return "";
-            btn.click();
-            return btn.getAttribute("title") || ("第" + (${lv} + 1) + "关");
-          })()`);
-          await sleep(350);
-          await checkLevelLayout(`关卡${lv + 1}(${lvTitle})`);
-          const lvDots = (await evaluate(`document.querySelectorAll(".practice-step-dot").length`)) ?? 0;
-          for (let sIdx = 1; sIdx < lvDots; sIdx += 1) {
-            await evaluate(
-              `(() => { const dot = document.querySelectorAll(".practice-step-dot")[${sIdx}]; if (dot && !dot.disabled) dot.click(); })()`,
-            );
-            await sleep(250);
-            await checkLevelLayout(`关卡${lv + 1}(${lvTitle}) 第${sIdx + 1}步`);
-          }
-        }
-        // 切回第 1 关，继续后面的 A5 位移检查。
-        await evaluate(`document.querySelectorAll(".studio-level-levels button")[0]?.click()`);
-        await sleep(350);
-      }
-
-      // 翻步骤：每一步之后左栏与舞台框都不许动。
-      const dots = (await evaluate(`document.querySelectorAll(".practice-step-dot").length`)) ?? 0;
-      for (let index = 1; index < dots; index += 1) {
-        await evaluate(
-          `(() => { const dot = document.querySelectorAll(".practice-step-dot")[${index}]; if (dot && !dot.disabled) dot.click(); })()`,
-        );
-        await sleep(300);
-        const now = (await evaluate(rectsExpression(stageSelectors))) ?? {};
-        const stepAudit = (await evaluate(auditExpression)) ?? {};
-        for (const key of ["clipped", "scrolled", "cut", "outside", "overlap", "legacy", "rows", "dots"]) {
-          if ((stepAudit[key] ?? []).length) {
-            failures.push(`${route} 第 ${index + 1} 步 ${key}: ${stepAudit[key][0]}`);
-          }
-        }
-        for (const key of Object.keys(before)) {
-          if (now[key] && before[key] !== now[key]) {
-            failures.push(
-              `${route} A5 翻到第 ${index + 1} 步位移 ${key} ${before[key]} → ${now[key]}`,
-            );
-          }
-        }
-      }
-    }
-
-    // 灯箱：焦点移入、Tab 封闭、Esc 关闭后回到触发按钮。
-    for (const unit of units) {
-      const route = `#/unit/${unit}/compare`;
-      await cdp.send("Page.navigate", { url: `${base}${route}` });
-      await sleep(800);
-      const opened = await evaluate(`(() => {
-        const trigger = [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || "").startsWith("放大"));
-        if (!trigger) return "没找到放大按钮";
-        trigger.focus();
-        trigger.click();
-        return "ok";
-      })()`);
-      if (opened !== "ok") continue;
-      await sleep(400);
-      const focusCheck = await evaluate(`(() => {
-        const dialog = document.querySelector(".frame-lightbox");
-        if (!dialog) return "灯箱没打开";
-        if (!dialog.contains(document.activeElement)) return "焦点没进灯箱：" + (document.activeElement && document.activeElement.tagName);
-        const focusables = [...dialog.querySelectorAll("button:not([disabled])")];
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        last.focus();
-        last.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-        if (document.activeElement !== first) return "Tab 没封闭在灯箱内";
-        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-        return "closed";
-      })()`);
-      await sleep(400);
-      const restore = await evaluate(`(() => {
-        if (document.querySelector(".frame-lightbox")) return "灯箱没关掉";
-        const active = document.activeElement;
-        return active && (active.getAttribute("aria-label") || "").startsWith("放大")
-          ? "ok"
-          : "焦点没回到触发按钮：" + (active && active.tagName + "." + active.className);
-      })()`);
-      if (focusCheck !== "closed") failures.push(`${route} 灯箱 ${focusCheck}`);
-      if (restore !== "ok") failures.push(`${route} 灯箱 ${restore}`);
-    }
-  } finally {
-    await cdp.detach();
-  }
-  if (toneHits.length) {
-    console.log(
-      `提示（P2 文案/字符图标，本轮冻结）：${toneHits.length} 处，例：${toneHits.slice(0, 5).join("；")}`,
-    );
-  }
-  if (failures.length) {
-    console.error(failures.slice(0, 40).join("\n"));
-    console.error(`共 ${failures.length} 项不合规`);
-    process.exitCode = 1;
-    return;
-  }
-  console.log(
-    `巡检通过：${viewports.length} 个分辨率 × ${routes.length} 条路由（零内滚、无裁切、无越界、无 404、无报错），另含 7 张做页的切换/翻页稳定与 7 张比页的灯箱焦点断言`,
+async function frames(page) {
+  return page.evaluate(
+    (selectors) =>
+      selectors.map((selector) => {
+        const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+        return [x, y, width, height];
+      }),
+    stageFrames,
   );
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+async function checkFocus(page, trigger, dialogSelector) {
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.locator(dialogSelector);
+  await dialog.waitFor();
+  assert(
+    await dialog.evaluate((node) => node.contains(document.activeElement)),
+    "打开后焦点进入放大图",
+  );
+  await page.keyboard.press("Shift+Tab");
+  assert(
+    await dialog.evaluate((node) => node.contains(document.activeElement)),
+    "Tab 焦点留在放大图",
+  );
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert(
+    await trigger.evaluate((node) => node === document.activeElement),
+    "关闭后焦点回到放大按钮",
+  );
+}
+
+async function inspectWorkspace(page, where, failures) {
+  const initial = await frames(page);
+  const cards = page.locator(".udo-step-card");
+  for (let i = 0, count = await cards.count(); i < count; i++) {
+    const card = cards.nth(i);
+    await card.locator(".udo-step-copy").click();
+    await settled(page);
+    await inspect(page, `${where} 第 ${i + 1} 步`, failures);
+    assert.deepEqual(await frames(page), initial, `${where} 切步骤后作答框或操作条位移`);
+  }
+  const thumb = cards.first().getByRole("button", { name: /放大/ });
+  await checkFocus(page, thumb, ".udo-lightbox");
+  assert(
+    await thumb.evaluate((node) => getComputedStyle(node).outlineStyle !== "none"),
+    "键盘焦点可辨认",
+  );
+  return cards.count();
+}
+
+async function linksAndHistory(page, report) {
+  const redirects = [
+    ["#map", "#/"],
+    ["#level/2", "#/unit/light/do"],
+    ["#level/3", "#/unit/light/do"],
+    ["#material", "#/unit/material/look"],
+    ["#/unit/studio/compare", "#/unit/studio/read"],
+    ["#/unit/unknown/do", "#/"],
+  ];
+  for (const [old, current] of redirects) await open(page, old, current);
+  await open(page, "#/unit/light/look/999", await lastLookHash(page));
+  await open(page, "#/unit/creation/do", "#/unit/creation");
+  await page.getByRole("heading", { name: /暂未开放/ }).waitFor();
+  await page.getByRole("link", { name: "返回课程目录" }).waitFor();
+  await report("08 暂未开放");
+  await open(page, "#/unit/studio/read");
+  await page.getByRole("button", { name: "下一页" }).click();
+  await page.waitForURL(/#\/unit\/studio\/read\/1$/);
+  await page.goBack();
+  await page.waitForURL(/#\/unit\/studio\/read$/);
+  await page.goForward();
+  await page.waitForURL(/#\/unit\/studio\/read\/1$/);
+  await page.getByRole("link", { name: /准备 Blender/ }).click();
+  await page.waitForURL(/#prepare$/);
+  await page.getByRole("link", { name: /回到|继续上次|返回.*学习/ }).click();
+  await page.waitForURL(/#\/unit\/studio\/read\/1$/);
+  await page.getByRole("link", { name: "返回素描工作室" }).click();
+  await page.waitForURL(/#\/$/);
+  assert.equal(
+    await page.getByRole("link", { name: /继续上次/ }).getAttribute("href"),
+    "#/unit/studio/read/1",
+  );
+}
+
+async function lastLookHash(page) {
+  await open(page, "#/unit/light/look");
+  const next = page.getByRole("button", { name: "下一页" });
+  let last = "#/unit/light/look";
+  while (last.startsWith("#/unit/light/look")) {
+    await next.click();
+    await page.waitForFunction((previous) => location.hash !== previous, last);
+    await settled(page);
+    const current = new URL(page.url()).hash;
+    if (!current.startsWith("#/unit/light/look")) return last;
+    last = current;
+  }
+  throw new Error("没找到光影最后一张看页");
+}
+
+async function verifyProgressAndPicture(page, report) {
+  let online = false;
+  let photo = "missing";
+  let retakeCommand;
+  let retakeAvailable = true;
+  await page.route("**/local-blender/v1/**", async (route) => {
+    const request = route.request();
+    const { pathname, searchParams } = new URL(request.url());
+    if (!online) {
+      await route.fulfill({ status: 503, json: { error: { code: "connector_unavailable" } } });
+      return;
+    }
+    if (pathname.endsWith("/homework") && searchParams.get("lessonId") === "studio-02-identify") {
+      await route.fulfill({
+        json: {
+          homework: [
+            {
+              homeworkId: "layout-audit",
+              attemptId: "layout-audit",
+              commandId: "layout-audit",
+              lessonId: "studio-02-identify",
+              stepId: "select",
+              savedAt: "2000-01-01T00:00:00.000Z",
+              passed: true,
+              score: 1,
+              stars: 3,
+              imageState: photo === "ready" ? "ready" : "missing",
+              available: photo === "ready",
+              ...(photo === "ready"
+                ? { frameUrl: "/blender-lessons/levels/studio-view-front.jpg" }
+                : {}),
+            },
+          ],
+        },
+      });
+      return;
+    }
+    if (
+      photo === "ready" &&
+      pathname.endsWith("/status") &&
+      searchParams.get("lessonId") === "studio-02-identify"
+    ) {
+      await route.fulfill({
+        json: {
+          attempt: {
+            attemptId: "layout-audit",
+            lessonId: "studio-02-identify",
+            state: "connected",
+          },
+          extension: {
+            state: "online",
+            selection: {
+              state: "selected_online",
+              sessionId: "layout-audit",
+              addonVersion: "0.2.36",
+            },
+          },
+        },
+      });
+      return;
+    }
+    if (pathname.endsWith("/attempts/layout-audit/frames")) {
+      await route.fulfill({ json: { frames: [] } });
+      return;
+    }
+    if (pathname.endsWith("/attempts/layout-audit")) {
+      await route.fulfill({ json: { attemptId: "layout-audit", commands: [] } });
+      return;
+    }
+    if (pathname.endsWith("/attempts/layout-audit/commands") && request.method() === "POST") {
+      retakeCommand = request.postDataJSON();
+      await route.fulfill({ status: 201, json: { state: "queued" } });
+      return;
+    }
+    if (retakeCommand && pathname.endsWith(`/commands/${retakeCommand.commandId}`)) {
+      await route.fulfill({
+        json: {
+          state: "succeeded",
+          result: {
+            frame: {
+              commandId: retakeCommand.commandId,
+              frameId: retakeCommand.commandId,
+              lessonId: "studio-02-identify",
+              stepId: "select",
+              capturedAt: new Date().toISOString(),
+              currentWindow: true,
+              available: retakeAvailable,
+              ...(retakeAvailable
+                ? { frameUrl: "/blender-lessons/levels/studio-view-side.jpg" }
+                : {}),
+            },
+          },
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await open(page, "#/");
+  await page.reload();
+  await page.getByText("暂时读不到学习进度。连接恢复后会自动更新。").waitFor();
+  await report("首页离线");
+  online = true;
+  await page.getByText("已学", { exact: false }).first().waitFor();
+  await report("首页回连");
+  await open(page, "#/unit/studio/do");
+  await page.locator(".udo-step-copy").first().click();
+  await page.locator(".udo-eval.is-ok").waitFor();
+  await page.getByText(/成绩已保存.*没取到画面/).waitFor();
+  await report("成绩已存、缺图");
+  const before = await frames(page);
+  photo = "ready";
+  await page.reload();
+  await page.locator(".udo-answer-slot img").waitFor();
+  await page.waitForFunction(
+    () => document.querySelector(".udo-answer-slot img")?.naturalWidth > 0,
+  );
+  await report("成绩已存、有图");
+  assert.deepEqual(await frames(page), before, "有图后作答框或操作条位移");
+  const retake = page.getByRole("button", { name: "重新读取画面" });
+  await retake.click();
+  await page
+    .locator(".udo-status")
+    .filter({ hasText: /已读取当前画面|上方显示刚拍的画面/ })
+    .waitFor({ timeout: 10000 })
+    .catch(async () => {
+      throw new Error(`重拍后未显示新图：${await page.locator(".udo-status").textContent()}`);
+    });
+  assert.equal(retakeCommand?.type, "capture_view");
+  assert.equal(retakeCommand?.stepId, "select");
+  const firstRetake = retakeCommand.commandId;
+  retakeAvailable = false;
+  await retake.click();
+  await page
+    .locator(".udo-status[data-error]")
+    .filter({ hasText: /这次没取到画面/ })
+    .waitFor();
+  assert.notEqual(retakeCommand.commandId, firstRetake);
+  assert(await page.locator(".udo-answer-slot img").isVisible(), "重拍失败保留上一次画面");
+  assert(await page.locator(".udo-eval.is-ok").isVisible(), "重拍失败保留已取得的成绩");
+  await report("重拍失败仍保留最近画面");
+}
+
+async function auditViewport(browser, viewport) {
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+  const failures = [];
+  const label = `${viewport.width}×${viewport.height}`;
+  const report = (where) => inspect(page, `${label} ${where}`, failures);
+  page.on("pageerror", (error) => failures.push(`${label} ${page.url()} ${error.message}`));
+  page.on("response", (response) => {
+    if (response.status() === 404 && !/\/favicon\.ico$/.test(response.url())) {
+      failures.push(`${label} 找不到资源 ${response.url()}`);
+    }
+  });
+  let slides = 0;
+  let practiceSteps = 0;
+  try {
+    for (const hash of ["#/", "#prepare"]) {
+      await open(page, hash);
+      await report(hash);
+    }
+    for (const unit of units) {
+      for (const section of sections) {
+        if (unit === "studio" && section === "compare") continue;
+        const hash = `#/unit/${unit}/${section}`;
+        await open(page, hash);
+        for (;;) {
+          slides++;
+          await report(new URL(page.url()).hash);
+          const previous = new URL(page.url()).hash;
+          const next = page.getByRole("button", { name: "下一页" });
+          if (!(await next.count()) || section === "do") break;
+          await next.click();
+          await page.waitForFunction((value) => location.hash !== value, previous);
+          await settled(page);
+          if (!new URL(page.url()).hash.startsWith(`${hash}/`)) break;
+        }
+        if (section === "do")
+          practiceSteps += await inspectWorkspace(page, `${label} ${hash}`, failures);
+        if (section === "compare") {
+          await open(page, hash);
+          const trigger = page.getByRole("button", { name: /^放大/ }).first();
+          if (await trigger.count()) await checkFocus(page, trigger, ".frame-lightbox");
+        }
+      }
+    }
+    await linksAndHistory(page, report);
+    await verifyProgressAndPicture(page, async (state) => {
+      await report(state);
+      if (evidence) await page.screenshot({ path: join(evidence, `${label}-${state}.png`) });
+    });
+  } catch (error) {
+    failures.push(`${label} ${page.url()} ${error.message}`);
+  } finally {
+    await context.close();
+  }
+  return { label, slides, practiceSteps, failures };
+}
+
+async function verifyResetAcrossTabs(browser) {
+  const context = await browser.newContext({ viewport: viewports[0] });
+  try {
+    const oldTab = await context.newPage();
+    const setup = await context.newPage();
+    await open(oldTab, "#/unit/studio/do");
+    await oldTab.evaluate(() => localStorage.setItem("sketch.do.done.studio", '["fixture"]'));
+    await open(setup, "#prepare");
+    let sent = 0;
+    await setup.route("**/local-blender/v1/progress/reset", async (route) => {
+      sent++;
+      if (sent === 1) {
+        await route.fulfill({ status: 503, json: { error: { code: "connector_unavailable" } } });
+      } else {
+        await route.fulfill({ json: { ok: true } });
+      }
+    });
+    await setup.getByRole("button", { name: "重置学习进度" }).click();
+    await setup.getByRole("button", { name: "取消" }).click();
+    assert.equal(sent, 0, "取消重置不请求清空");
+    await setup.getByRole("button", { name: "重置学习进度" }).click();
+    await setup.getByRole("button", { name: "确认重置" }).click();
+    await setup.getByRole("alert").filter({ hasText: "网页记录已保留" }).waitFor();
+    assert.equal(
+      await oldTab.evaluate(() => localStorage.getItem("sketch.do.done.studio")),
+      '["fixture"]',
+    );
+    assert.match(oldTab.url(), /#\/unit\/studio\/do$/);
+    await setup.getByRole("button", { name: "重试重置" }).click();
+    await setup.getByRole("link", { name: "从第一课开始" }).waitFor();
+    await oldTab.waitForURL(/#\/$/);
+    assert.equal(await oldTab.evaluate(() => localStorage.getItem("sketch.resume.page")), null);
+    assert.equal(await oldTab.evaluate(() => localStorage.getItem("sketch.do.done.studio")), null);
+    await setup.getByRole("link", { name: "从第一课开始" }).click();
+    await setup.waitForURL(/#\/unit\/studio\/read$/);
+    await setup.reload();
+    await setup.getByRole("button", { name: "下一页" }).waitFor();
+    console.log("重置实测通过 · 取消、失败保留、同页重试、旧标签页回到首页、刷新后从第一课开始");
+  } finally {
+    await context.close();
+  }
+}
+
+const browser = await chromium.launch({ headless: true });
+try {
+  if (evidence) await mkdir(evidence, { recursive: true });
+  const reports = await Promise.all(viewports.map((viewport) => auditViewport(browser, viewport)));
+  for (const { label, slides, practiceSteps, failures } of reports) {
+    if (failures.length) {
+      console.error(failures.slice(0, 40).join("\n"));
+      console.error(`${label} 共 ${failures.length} 项未通过`);
+      process.exitCode = 1;
+    } else {
+      console.log(
+        `${label} 通过 · ${slides} 张课件、${practiceSteps} 张实练卡、导航、焦点与画面状态`,
+      );
+    }
+  }
+  if (!process.exitCode) await verifyResetAcrossTabs(browser);
+} finally {
+  await browser.close();
+}

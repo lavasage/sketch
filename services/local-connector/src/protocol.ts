@@ -1,14 +1,12 @@
 /**
- * Sketch × Blender 本机协议 v0.1 的类型与校验。
- *
- * 字段口径以 docs/local-blender/schema-v0.1.json 为准；这里只表达连接器需要读写的部分。
- * 新增或改动字段属于契约变更，须先报 Leader。
+ * Sketch × Blender 本机协议的类型与校验。
+ * v0.2 是现行传输版本，v0.3 的课程场景读数作为可选增量。
+ * 机读定义见 docs/local-blender/schema-v0.2.json 与 schema-v0.3.json。
  */
 
 export const PROTOCOL_VERSION = "0.2" as const;
 /**
- * v0.2 只加了能力事件与读取接口，v0.1 的指令、回执与快照一字未改。
- * 老扩展仍报 0.1，连接器必须继续接受，否则学生装着旧版插件就整节课打不开。
+ * 旧扩展仍可能报告 0.1，已保存的旧数据和原有指令仍按兼容格式读取。
  */
 export const ACCEPTED_PROTOCOL_VERSIONS = ["0.1", "0.2"] as const;
 export type AcceptedProtocolVersion = (typeof ACCEPTED_PROTOCOL_VERSIONS)[number];
@@ -16,7 +14,7 @@ export const TEMPLATE_ID = "light" as const;
 export const TEMPLATE_VERSION = 1 as const;
 export const API_PREFIX = "/local-blender/v1";
 
-/** 协议 v0.1 允许的全部错误码，与 schema 的 error.code 枚举一致。 */
+/** 连接器错误码，与现行机读定义的 error.code 枚举一致。 */
 export type ErrorCode =
   | "invalid_request"
   | "unsupported_command"
@@ -55,6 +53,8 @@ export type ErrorCode =
   | "viewport_missing"
   | "answer_not_found"
   | "frame_unavailable"
+  | "annotation_adjustment"
+  | "annotation_frame_expired"
   | "startup_timeout";
 
 export type BrowserCommandType =
@@ -107,6 +107,8 @@ export interface CameraIntrinsics {
   sensorWidth: number;
   /** 画幅比例（宽／高）。 */
   aspect: number;
+  /** Blender 实际取景界限。透视为斜率，正交为相机空间长度。 */
+  projection?: { type: "PERSP" | "ORTHO"; min: [number, number]; max: [number, number] };
   /** 景深开关、对焦角色与光圈。 */
   dof?: CameraDofReadback;
 }
@@ -118,10 +120,12 @@ export interface LightReadback {
   color: Vec3;
   size: number;
   location?: Vec3;
+  direction?: Vec3;
 }
 
 /** 原理化材质四项教学旋钮（协议 v0.3 增量）。 */
 export interface MaterialReadback {
+  /** 色彩选择器的线性 HSV 明度。 */
   value: number;
   roughness: number;
   metallic: number;
@@ -172,6 +176,7 @@ export interface Snapshot {
 interface StudioObservation {
   objects: Array<{ role: string; name: string }>;
   selectedRole: string | null;
+  wallRightVisible?: boolean;
 }
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
@@ -188,6 +193,7 @@ export interface AddedObject {
   dimensions: Vec3;
   bounds?: BoundsReadback;
   tableBounds?: BoundsReadback;
+  renderVisible?: boolean;
   mesh?: {
     vertexCount: number;
     faceCount: number;
@@ -287,6 +293,7 @@ export interface ExtensionCommandView {
   intentId?: string | string[];
   /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
   framePath?: string;
+  annotationCapture?: true;
   renderPath?: string;
   checkpointPath?: string;
   spaceCheckpointPath?: string;
@@ -313,6 +320,42 @@ export interface FrameReport {
   status?: FrameStatus;
   reason?: string | null;
   viewport?: { x: number; y: number; width: number; height: number };
+  annotationRegions?: AnnotationRegions;
+}
+
+export interface AnnotationRegions {
+  columns: number;
+  rows: number;
+  tiles: string;
+}
+
+export interface FrameAnnotation {
+  frameId: string;
+  marks: Array<{
+    label: string;
+    kind: "point" | "rect";
+    at: [number, number];
+    size?: [number, number];
+  }>;
+}
+
+export function parseAnnotationRegions(value: unknown): AnnotationRegions | undefined {
+  if (!isPlainObject(value)) return undefined;
+  const { columns, rows, tiles } = value;
+  if (
+    typeof columns !== "number" || !Number.isInteger(columns) || columns < 1 || columns > 128 ||
+    typeof rows !== "number" || !Number.isInteger(rows) || rows < 1 || rows > 128 ||
+    typeof tiles !== "string" || tiles.length !== columns * rows || !/^[0-4]+$/.test(tiles)
+  ) return undefined;
+  return { columns, rows, tiles };
+}
+
+export function parseStepId(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(value)) {
+    fail(400, "invalid_request", "没有找到这个练习步骤。");
+  }
+  return value;
 }
 
 export type FrameSource = "viewport_area" | "viewport_window_crop";
@@ -421,6 +464,7 @@ export function parseFrameReport(value: unknown): FrameReport {
         height: Math.round(Number(value["viewport"]["height"])),
       }
     : undefined;
+  const annotationRegions = parseAnnotationRegions(value["annotationRegions"]);
   return {
     path,
     width: width as number,
@@ -435,6 +479,7 @@ export function parseFrameReport(value: unknown): FrameReport {
       : {}),
     ...(typeof reason === "string" && reason !== "" ? { reason } : {}),
     ...(viewport ? { viewport } : {}),
+    ...(annotationRegions ? { annotationRegions } : {}),
   };
 }
 
@@ -856,7 +901,7 @@ function parseLights(value: unknown): Record<string, LightReadback> | undefined 
   const lights: Record<string, LightReadback> = {};
   for (const [id, raw] of Object.entries(value)) {
     if (!isPlainObject(raw)) fail(400, "invalid_request", `灯光 ${id} 的读数不是对象。`);
-    const { type, energy, color, size, location } = raw;
+    const { type, energy, color, size, location, direction } = raw;
     if (
       typeof type !== "string" ||
       !type ||
@@ -871,12 +916,16 @@ function parseLights(value: unknown): Record<string, LightReadback> | undefined 
     if (location !== undefined && !isVec3(location)) {
       fail(400, "invalid_request", `灯光 ${id} 的位置无效。`);
     }
+    if (direction !== undefined && !isVec3(direction)) {
+      fail(400, "invalid_request", `灯光 ${id} 的朝向无效。`);
+    }
     lights[id] = {
       type,
       energy,
       color,
       size,
       ...(location === undefined ? {} : { location }),
+      ...(direction === undefined ? {} : { direction }),
     };
   }
   return lights;
@@ -953,7 +1002,15 @@ function parseStudioObservation(value: unknown): StudioObservation | undefined {
   ) {
     fail(400, "invalid_request", "当前点选对象不在台上静物清单。");
   }
-  return { objects, selectedRole };
+  const wallRightVisible = value["wallRightVisible"];
+  if (wallRightVisible !== undefined && typeof wallRightVisible !== "boolean") {
+    fail(400, "invalid_request", "右墙显隐读数必须是布尔值。");
+  }
+  return {
+    objects,
+    selectedRole,
+    ...(wallRightVisible === undefined ? {} : { wallRightVisible }),
+  };
 }
 
 function parseOutsideObjects(value: unknown): Snapshot["outside"] {
@@ -1000,6 +1057,7 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       dimensions,
       bounds,
       tableBounds,
+      renderVisible,
       mesh,
       material,
       edges,
@@ -1009,6 +1067,9 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
     }
     if (parent !== undefined && parent !== null && typeof parent !== "string") {
       fail(400, "invalid_request", "added 项的 parent 必须是角色名或 null。");
+    }
+    if (renderVisible !== undefined && typeof renderVisible !== "boolean") {
+      fail(400, "invalid_request", "added 项的渲染显隐读数无效。");
     }
     if (
       typeof name !== "string" ||
@@ -1044,6 +1105,7 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       dimensions,
       ...(parsedBounds === undefined ? {} : { bounds: parsedBounds }),
       ...(parsedTableBounds === undefined ? {} : { tableBounds: parsedTableBounds }),
+      ...(renderVisible === undefined ? {} : { renderVisible }),
       ...(readback === undefined ? {} : { mesh: readback }),
       ...(parsedMaterial === undefined ? {} : { material: parsedMaterial }),
       ...(parsedEdges === undefined ? {} : { edges: parsedEdges }),
@@ -1095,6 +1157,22 @@ export function parseCameras(value: unknown): Record<string, CameraIntrinsics> |
         fail(400, "invalid_request", `相机 ${id} 的 ${key} 必须是正数。`);
       }
       entry[key] = item;
+    }
+    const projection = raw["projection"];
+    if (projection !== undefined) {
+      const isPair = (point: unknown): point is [number, number] =>
+        Array.isArray(point) && point.length === 2 && point.every(Number.isFinite);
+      if (
+        !isPlainObject(projection) ||
+        (projection.type !== "PERSP" && projection.type !== "ORTHO") ||
+        !isPair(projection.min) ||
+        !isPair(projection.max) ||
+        projection.min[0] >= projection.max[0] ||
+        projection.min[1] >= projection.max[1]
+      ) {
+        fail(400, "invalid_request", `相机 ${id} 的画框读数无效。`);
+      }
+      entry.projection = { type: projection.type, min: projection.min, max: projection.max };
     }
     const rawDof = raw["dof"];
     if (rawDof !== undefined) {
@@ -1199,6 +1277,36 @@ export interface HomeworkBody {
   terms?: HomeworkTerm[];
   /** 单步检查的步骤。省略表示整关作业，才能成为下一单元的来源。 */
   stepId?: string;
+  annotation?: FrameAnnotation;
+}
+
+function parseFrameAnnotation(value: unknown): FrameAnnotation | undefined {
+  if (value === undefined) return undefined;
+  if (!isPlainObject(value) || !isUuid(value.frameId) ||
+      !Array.isArray(value.marks) || value.marks.length < 1 || value.marks.length > 4) {
+    fail(400, "annotation_adjustment", "请在这一张画面上完成全部标记。");
+  }
+  const marks = value.marks.map((mark): FrameAnnotation["marks"][number] => {
+    if (!isPlainObject(mark) || typeof mark.label !== "string" ||
+        (mark.kind !== "point" && mark.kind !== "rect") || !isImagePoint(mark.at) ||
+        (mark.kind === "rect" && (!isImagePoint(mark.size) ||
+          mark.size[0] <= 0 || mark.size[1] <= 0 ||
+          mark.at[0] + mark.size[0] > 1 || mark.at[1] + mark.size[1] > 1))) {
+      fail(400, "annotation_adjustment", "请把每处标记放在照片范围内。");
+    }
+    return {
+      label: mark.label,
+      kind: mark.kind,
+      at: mark.at,
+      ...(mark.kind === "rect" && isImagePoint(mark.size) ? { size: mark.size } : {}),
+    };
+  });
+  return { frameId: value.frameId, marks };
+}
+
+function isImagePoint(value: unknown): value is [number, number] {
+  return Array.isArray(value) && value.length === 2 &&
+    value.every((item) => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= 1);
 }
 
 /**
@@ -1313,13 +1421,8 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     fail(400, "invalid_request", "字段 lessonId 必须是非空字符串。");
   }
   const terms = parseHomeworkTerms(body["terms"]);
-  const stepId = body["stepId"];
-  if (
-    stepId !== undefined &&
-    (typeof stepId !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(stepId))
-  ) {
-    fail(400, "invalid_request", "字段 stepId 必须是步骤 ID。");
-  }
+  const stepId = parseStepId(body["stepId"]);
+  const annotation = parseFrameAnnotation(body["annotation"]);
   return {
     homeworkId,
     commandId,
@@ -1329,6 +1432,7 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
     ...(stars === undefined ? {} : { stars }),
     ...(terms === undefined ? {} : { terms }),
     ...(stepId === undefined ? {} : { stepId }),
+    ...(annotation === undefined ? {} : { annotation }),
   };
 }
 

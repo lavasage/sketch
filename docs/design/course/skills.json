@@ -197,6 +197,15 @@
       "card": "复制一个形体，再移动、缩放，搭出新的结构。"
     },
     {
+      "id": "mesh.edit",
+      "name": "编辑网格",
+      "unit": "structure",
+      "phase": "B",
+      "keys": "Tab 进入编辑模式",
+      "menu": "编辑模式 → 网格",
+      "card": "在编辑模式里用环切、内插或倒角修改形体的边和面。"
+    },
+    {
       "id": "camera.dof",
       "name": "景深与对焦",
       "unit": "space",

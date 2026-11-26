@@ -106,14 +106,18 @@ async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promi
           body: JSON.stringify(body),
         }),
     signal: AbortSignal.timeout(6000),
+  }).catch((cause: unknown) => {
+    throw new Error("暂时连不上本机课堂。请确认课堂已启动，再试一次。", { cause });
   });
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("请先启动本机课堂连接器。");
+    throw new Error("暂时连不上本机课堂。请打开「启动课堂」，再试一次。");
   }
-  const data = (await response.json()) as T;
+  const data = (await response.json().catch((cause: unknown) => {
+    throw new Error("本机课堂暂时没有返回可用的结果，请再试一次。", { cause });
+  })) as T;
   if (!response.ok) {
-    const error = (data as { error?: LocalError }).error;
-    return error === undefined ? { data } : { data, error };
+    const error = (data as { error?: LocalError } | null)?.error ?? {};
+    return { data, error };
   }
   return { data };
 }
@@ -124,16 +128,11 @@ async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promi
  */
 export async function requestLocal<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   const first = await sendLocal<T>(path, body);
-  if (!first) throw new Error("请先启动本机课堂连接器。");
   if (first.error?.code === "session_required") {
     await ensureSession();
     const retry = await sendLocal<T>(path, body);
-    if (!retry) throw new Error("请先启动本机课堂连接器。");
     if (!retry.error) return retry.data;
-    if (retry.error.code === "session_required") {
-      throw new Error("本机会话没有建立起来，请刷新页面后再试。");
-    }
-    // 错误码统一走 connection-diagnosis 的一张表：新增的四码也在这里落到学生能执行的下一步。
+    if (retry.error.code === "session_required") throw new Error("请刷新页面后再试一次。");
     throw receiptError(retry.error, "课堂连接未就绪，请重新检测。");
   }
   if (first.error) {
@@ -148,7 +147,6 @@ export async function requestLocal<T>(path: string, body?: Record<string, unknow
  * 老连接器缺字段时按可选处理，页面降级为「诊断信息有限」。
  */
 export async function classroomStatus(): Promise<ConnectionStatus> {
-  await requestLocal("/browser/session", {});
   return requestLocal<ConnectionStatus>("/status");
 }
 
@@ -198,6 +196,7 @@ export type HomeworkEntry = {
   intentId?: string | string[];
   /** P0-51 B：步骤卡的单步取证；连接器据此把它排除在「下一单元作品来源」之外。 */
   stepId?: string;
+  annotation?: { frameId: string; marks: import("./exercises/contracts").ImageMark[] };
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */
@@ -215,6 +214,7 @@ export function archiveHomework(
     terms?: HomeworkTerm[];
     /** 单步检查带上步骤 ID；整关检查不带，用作承接来源。 */
     stepId?: string;
+    annotation?: HomeworkEntry["annotation"];
   },
 ) {
   return requestLocal<HomeworkEntry>(`/attempts/${encodeURIComponent(attemptId)}/homework`, entry);

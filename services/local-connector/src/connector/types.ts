@@ -116,7 +116,8 @@ export interface ConnectorContext {
   readonly courseTemplateDigest: string | null;
   readonly roomTemplates: ReadonlySet<string>;
   port: number;
-  attemptCreationQueue: Promise<unknown>;
+  progressWriteQueue: Promise<unknown>;
+  progressRevision: number;
   address(): string;
 }
 

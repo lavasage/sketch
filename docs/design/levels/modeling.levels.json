@@ -149,7 +149,7 @@
       "title": "完整台灯",
       "goal": "用方体做底座、圆柱做灯杆、圆锥做灯罩，从侧面看接缝贴实、从上面看同轴居中，再设为父子级。",
       "mode": "hands-on",
-      "skills": ["mesh.edit"],
+      "skills": ["object.add", "transform.move", "transform.scale"],
       "scoring": {
         "terms": [
           {
@@ -239,7 +239,25 @@
             "max": 0.008,
             "zero": 0.06,
             "weight": 0.05,
-            "label": "灯罩与灯杆同轴居中"
+            "hard": true,
+            "label": "灯罩与灯杆同轴居中",
+            "advice": { "high": "把圆锥灯罩的 X、Y 调得和灯杆一样，让它们同轴。" }
+          },
+          {
+            "id": "shade-joint",
+            "kind": "atLeast",
+            "quantity": "pair.verticalOverlap",
+            "of": ["lamp-shade", "lamp-rod"],
+            "min": 0.015,
+            "max": 0.045,
+            "zero": 0.03,
+            "weight": 0.1,
+            "hard": true,
+            "label": "灯罩套住灯杆顶部约 3 厘米",
+            "advice": {
+              "low": "灯罩太高。保持灯杆位置不动，把灯罩的 Z 设为 0.25。",
+              "high": "灯杆插得太深。保持灯杆位置不动，把灯罩的 Z 设为 0.25。"
+            }
           },
           {
             "id": "parented",
@@ -251,11 +269,25 @@
             "zero": 0.5,
             "weight": 0.1,
             "hard": true,
-            "label": "灯杆是底座的子级"
+            "label": "灯杆是底座的子级",
+            "advice": { "low": "先点灯杆，按住 Shift 加选底座，再按 Ctrl + P 选「物体（保持变换）」。" }
+          },
+          {
+            "id": "shade-parented",
+            "kind": "atLeast",
+            "quantity": "object.parent",
+            "object": "lamp-shade",
+            "parent": "lamp-base",
+            "min": 1,
+            "zero": 0.5,
+            "weight": 0.1,
+            "hard": true,
+            "label": "灯罩是底座的子级",
+            "advice": { "low": "先点圆锥灯罩，按住 Shift 加选底座，再按 Ctrl + P 选「物体（保持变换）」。" }
           }
         ],
         "passScore": 0.75,
-        "hardFloor": 0.6,
+        "hardFloor": 1,
         "stars": [
           {
             "stars": 1,
@@ -269,15 +301,15 @@
           "id": "frame",
           "title": "骨架与灯罩",
           "goal": "底座、灯杆、圆锥灯罩尺寸对上并同轴接实。",
-          "terms": ["contact", "axis", "proportion", "base-dimensions", "base-location", "rod-dimensions", "shade-dimensions", "shade-axis"],
+          "terms": ["contact", "axis", "proportion", "base-dimensions", "base-location", "rod-dimensions", "shade-dimensions", "shade-axis", "shade-joint"],
           "hint": "在 N 面板里直接填尺寸和位置。底座 14×14×3 厘米，灯杆 Ø3×20 厘米，圆锥灯罩 16×16×10 厘米放在灯杆顶端（Z=0.25）。"
         },
         {
           "id": "assemble",
           "title": "收尾 · 设为父子级",
           "goal": "让底座带着灯杆与灯罩一起移动，各零件仍能各自选中。",
-          "terms": ["parented"],
-          "hint": "先点选灯杆和灯罩，再按住 Shift 加选底座，按 Ctrl+P 选「物体」。不要合并成一个网格。",
+          "terms": ["parented", "shade-parented"],
+          "hint": "在视口先选灯杆，按住 Shift 依次加选灯罩、底座，最后点底座。按 Ctrl+P 选「物体（保持变换）」。",
           "done": "底座已经能带着灯杆与灯罩整组移动了。"
         }
       ],
@@ -448,7 +480,7 @@
         "hardFloor": 0.6,
         "stars": [{ "stars": 1, "minScore": 0.75, "title": "概括出来了" }]
       },
-      "note": "新加的、还没有角色的基本体才算概括。台上已经有角色的台灯、陶罐、书和构图方盒不计数。外框和快照里第一件 asset- 静物比。学生写的那一句由网页收，不在这里判。"
+      "note": "新加的、还没有角色的基本体才算概括，外框与指定的参考花瓶对照。"
     }
   ]
 }

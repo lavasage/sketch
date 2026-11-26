@@ -218,7 +218,7 @@ def _remove(path):
         pass
 
 
-def capture_viewport(path):
+def capture_viewport(path, annotation_lesson=None):
     """取一张「现在这块 3D 视窗」的实机原图，返回回执字段。
 
     返回的字段直接进检查回执的 `frame`：`path`／`width`／`height`／`bytes`／
@@ -253,6 +253,13 @@ def capture_viewport(path):
     if byte_count <= 0:
         _remove(path)
         return _unavailable("screenshot_failed")
+    annotation = None
+    if annotation_lesson:
+        try:
+            from . import annotation_regions
+            annotation = annotation_regions.capture(annotation_lesson, window, area, region)
+        except Exception:
+            traceback.print_exc()
     return _report(
         path,
         source,
@@ -263,6 +270,7 @@ def capture_viewport(path):
             "height": int(size[1]),
             "bytes": int(byte_count),
             "captureMs": round((time.perf_counter() - start) * 1000, 1),
+            **({"annotationRegions": annotation} if annotation else {}),
             "viewport": {
                 "x": int(area.x),
                 "y": int(area.y),

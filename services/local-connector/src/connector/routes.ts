@@ -17,7 +17,7 @@ import {
   reject,
 } from "../protocol.ts";
 import { serveStatic } from "../static.ts";
-import type { AnswerRecord } from "../store.ts";
+import type { AnswerRecord, AttemptRecord } from "../store.ts";
 import type { ViewportMode, ViewportRect, ViewportSlot } from "../viewport-bridge.ts";
 import { createLegacyCopy, createOrReuseAttempt, recordOutcome } from "./attempts.ts";
 import { enqueueCommand, enqueueSubmission, sweep } from "./commands.ts";
@@ -46,7 +46,7 @@ import {
   sendSubmissionFile,
 } from "./media.ts";
 import { issuePairingCode, launchClassroomBlender, startPicker } from "./pairing.ts";
-import { resetStudentProgress } from "./reset.ts";
+import { queueProgressWrite, resetStudentProgress } from "./reset.ts";
 import {
   activeBlenderPid,
   answerView,
@@ -118,6 +118,7 @@ async function handleApi(
   const host = assertLocal(ctx, request);
   const path = url.pathname.slice(API_PREFIX.length);
   const method = request.method ?? "GET";
+  const progressRevision = ctx.progressRevision;
 
   // 扩展接口自带 bearer，先于浏览器同源校验。
   if (path.startsWith("/extension/")) {
@@ -195,7 +196,7 @@ async function handleApi(
 
   if (path === "/pairing-codes" && method === "POST") {
     await readBody(request);
-    const code = await issuePairingCode(ctx);
+    const code = await queueProgressWrite(ctx, () => issuePairingCode(ctx), progressRevision);
     sendJson(response, 200, code);
     return;
   }
@@ -203,11 +204,7 @@ async function handleApi(
   if (path === "/attempts" && method === "POST") {
     const body = asBody(await readBody(request));
     // Keep the current-attempt comparison and copy creation in one serial operation.
-    const creation = ctx.attemptCreationQueue.then(() =>
-      createOrReuseAttempt(ctx, sessionId, body),
-    );
-    ctx.attemptCreationQueue = creation.catch(() => undefined);
-    const view = await creation;
+    const view = await queueProgressWrite(ctx, () => createOrReuseAttempt(ctx, sessionId, body), progressRevision);
     sendJson(response, 200, view);
     return;
   }
@@ -231,10 +228,10 @@ async function handleApi(
   }
 
   if (path === "/progress/reset" && method === "POST") {
-    await readBody(request);
-    const reset = ctx.attemptCreationQueue.then(() => resetStudentProgress(ctx));
-    ctx.attemptCreationQueue = reset.catch(() => undefined);
-    const result = await reset;
+    const body = asBody(await readBody(request));
+    const requestId = body["requestId"];
+    if (requestId !== undefined && !isUuid(requestId)) fail(400, "invalid_request", "重置请求无效。");
+    const result = await resetStudentProgress(ctx, requestId);
     sendJson(response, 200, result);
     await touchSession(ctx, sessionId);
     return;
@@ -243,7 +240,7 @@ async function handleApi(
   const segments = path.split("/").filter((segment) => segment.length > 0);
 
   if (segments[0] === "attempts" && segments.length >= 2) {
-    await handleAttemptRoutes(ctx, request, response, url, sessionId, method, segments);
+    await handleAttemptRoutes(ctx, request, response, url, sessionId, method, segments, progressRevision);
     return;
   }
 
@@ -258,7 +255,7 @@ async function handleApi(
   }
 
   if (segments[0] === "answers" && segments.length <= 2) {
-    await handleAnswerRoutes(ctx, request, response, url, sessionId, method, segments);
+    await handleAnswerRoutes(ctx, request, response, url, sessionId, method, segments, progressRevision);
     return;
   }
 
@@ -334,11 +331,19 @@ async function handleAttemptRoutes(
   sessionId: string,
   method: string,
   segments: string[],
+  progressRevision: number,
 ): Promise<void> {
   const attemptId = segments[1];
   if (!isUuid(attemptId)) fail(404, "attempt_not_found", "没有这份练习。");
   const attempt = ctx.store.read().attempts[attemptId];
   if (!attempt) fail(404, "attempt_not_found", "没有这份练习。");
+
+  const writeAttempt = <T>(write: (current: AttemptRecord) => Promise<T>) =>
+    queueProgressWrite(ctx, () => {
+      const current = ctx.store.read().attempts[attemptId];
+      if (!current) fail(404, "attempt_not_found", "没有这份练习。");
+      return write(current);
+    }, progressRevision);
 
   if (segments.length === 2 && method === "GET") {
     sendJson(
@@ -352,7 +357,7 @@ async function handleAttemptRoutes(
 
   if (segments.length === 3 && segments[2] === "commands" && method === "POST") {
     const body = asBody(await readBody(request));
-    const command = await enqueueCommand(ctx, attempt, body);
+    const command = await writeAttempt((current) => enqueueCommand(ctx, current, body));
     sendJson(response, 202, commandView(ctx, command));
     return;
   }
@@ -365,7 +370,7 @@ async function handleAttemptRoutes(
 
   if (segments.length === 3 && segments[2] === "outcome" && method === "POST") {
     const body = asBody(await readBody(request));
-    const view = await recordOutcome(ctx, attempt, body);
+    const view = await writeAttempt((current) => recordOutcome(ctx, current, body));
     sendJson(response, 200, view);
     return;
   }
@@ -409,7 +414,7 @@ async function handleAttemptRoutes(
 
   if (segments.length === 3 && segments[2] === "homework" && method === "POST") {
     const body = asBody(await readBody(request));
-    const archived = await archiveHomework(ctx, attempt, body);
+    const archived = await writeAttempt((current) => archiveHomework(ctx, current, body));
     sendJson(response, archived.status, archived.view);
     return;
   }
@@ -430,7 +435,7 @@ async function handleAttemptRoutes(
 
   if (segments.length === 3 && segments[2] === "submissions" && method === "POST") {
     const body = asBody(await readBody(request));
-    const command = await enqueueSubmission(ctx, attempt, body);
+    const command = await writeAttempt((current) => enqueueSubmission(ctx, current, body));
     sendJson(response, 202, commandView(ctx, command));
     return;
   }
@@ -540,10 +545,11 @@ async function handleAnswerRoutes(
   sessionId: string,
   method: string,
   segments: string[],
+  progressRevision: number,
 ): Promise<void> {
   if (method === "POST" && segments.length === 1) {
     const answer = parseAnswerBody(await readBody(request));
-    const record = await ctx.store.mutate((next): AnswerRecord => {
+    const record = await queueProgressWrite(ctx, () => ctx.store.mutate((next): AnswerRecord => {
       const previous = next.answers[answer.questionId];
       if (previous) {
         if ((previous.kind ?? "look") !== answer.kind) {
@@ -567,7 +573,7 @@ async function handleAnswerRoutes(
           : { ...answer, ...common };
       next.answers[answer.questionId] = current;
       return current;
-    });
+    }), progressRevision);
     sendJson(response, 200, answerView(record));
     await touchSession(ctx, sessionId);
     return;

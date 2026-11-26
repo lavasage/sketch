@@ -1,15 +1,5 @@
 import { requestLocal } from "../blender-classroom-live";
 
-/**
- * REQ-012「重置学习进度」。
- *
- * 两件事一起做：
- * 1. 请连接器清空本机课堂进度（POST /local-blender/v1/progress/reset）；
- * 2. 清掉网页写在 localStorage 里的课程键（阅读、看图、预测、反思、步骤、标注等）。
- *
- * 连接器地址等设备配置键必须保留，否则重置后页面会忘记该连哪台本机服务。
- */
-
 export type ResetableStorage = {
   readonly length: number;
   key(index: number): string | null;
@@ -17,8 +7,11 @@ export type ResetableStorage = {
   removeItem(key: string): void;
 };
 
-/** 这些键是设备配置，不属于学习进度。 */
-const KEEP_KEYS = new Set(["sketch.connector.origin"]);
+export const RECONNECT_KEY = "sketch.reconnect";
+const RESET_MARKER_KEY = "sketch.progress.reset";
+const PENDING_RESET_KEY = "sketch.progress.reset.pending";
+const KEEP_KEYS = new Set(["sketch.connector.origin", RESET_MARKER_KEY]);
+let pendingReset: string | undefined;
 
 export function clearSketchCourseStorage(storage: ResetableStorage): number {
   const keys: string[] = [];
@@ -38,12 +31,78 @@ export function clearSketchCourseStorage(storage: ResetableStorage): number {
   return cleared;
 }
 
-function defaultStorage(): ResetableStorage | undefined {
+function browserStorage(kind: "localStorage" | "sessionStorage"): Storage | undefined {
   try {
-    return typeof window === "undefined" ? undefined : window.localStorage;
+    return typeof window === "undefined" ? undefined : window[kind];
   } catch {
     return undefined;
   }
+}
+
+function getStored(storage: ResetableStorage | undefined, key: string): string | null {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function readProgressResetMarker(): string | null {
+  return getStored(browserStorage("localStorage"), RESET_MARKER_KEY);
+}
+
+export function hasPendingExternalReset(): boolean {
+  const marker = readProgressResetMarker();
+  if (marker === null) return false;
+  const session = browserStorage("sessionStorage");
+  const seen = getStored(session, RESET_MARKER_KEY);
+  return seen === null ? getStored(session, RECONNECT_KEY) !== null : seen !== marker;
+}
+
+function acceptResetInTab(marker: string, session = browserStorage("sessionStorage")) {
+  pendingReset = undefined;
+  try {
+    session?.setItem(RESET_MARKER_KEY, marker);
+    session?.removeItem(RECONNECT_KEY);
+    session?.removeItem(PENDING_RESET_KEY);
+  } catch {
+    // The progress marker is also checked when reading a stored return address.
+  }
+}
+
+/** Reopen the course from its initial page when another browser tab resets it. */
+export function subscribeToProgressReset(listener: () => void): () => void {
+  const session = browserStorage("sessionStorage");
+  let seen = getStored(session, RESET_MARKER_KEY);
+  if (seen === null && getStored(session, RECONNECT_KEY) === null) {
+    seen = readProgressResetMarker() ?? "";
+    try {
+      session?.setItem(RESET_MARKER_KEY, seen);
+    } catch {
+      // Live storage events still work without a writable session store.
+    }
+  }
+
+  const sync = () => {
+    const marker = readProgressResetMarker();
+    if (marker === null || marker === seen) return;
+    seen = marker;
+    if (marker === getStored(session, RESET_MARKER_KEY)) return;
+    acceptResetInTab(marker, session);
+    listener();
+  };
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === RESET_MARKER_KEY) sync();
+  };
+  sync();
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", sync);
+  window.addEventListener("focus", sync);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", sync);
+    window.removeEventListener("focus", sync);
+  };
 }
 
 export type ResetOutcome = {
@@ -54,20 +113,41 @@ export type ResetOutcome = {
 
 export async function resetProgress(
   request: (path: string, body?: Record<string, unknown>) => Promise<unknown> = requestLocal,
-  storage: ResetableStorage | undefined = defaultStorage(),
+  storage: ResetableStorage | undefined = browserStorage("localStorage"),
+  session: Storage | undefined = browserStorage("sessionStorage"),
 ): Promise<ResetOutcome> {
-  let connectorOk = true;
+  const requestId = getStored(session, PENDING_RESET_KEY) ?? pendingReset ?? crypto.randomUUID();
+  pendingReset = requestId;
   try {
-    await request("/progress/reset", {});
+    session?.setItem(PENDING_RESET_KEY, requestId);
   } catch {
-    connectorOk = false;
+    // The current page can still retry with the same request ID.
   }
+
+  let result: { ok?: boolean; cleanupPending?: boolean } | undefined;
+  try {
+    result = (await request("/progress/reset", { requestId })) as typeof result;
+    if (result?.ok !== true) throw new Error();
+  } catch {
+    return {
+      connectorOk: false,
+      cleared: 0,
+      message: "连接器未确认重置，网页记录已保留。请确认课堂已启动，再点「重试重置」。",
+    };
+  }
+
   const cleared = storage ? clearSketchCourseStorage(storage) : 0;
+  acceptResetInTab(requestId, session);
+  try {
+    browserStorage("localStorage")?.setItem(RESET_MARKER_KEY, requestId);
+  } catch {
+    // The initiating tab has already cleared its course records and return address.
+  }
   return {
-    connectorOk,
+    connectorOk: true,
     cleared,
-    message: connectorOk
-      ? "学习进度已重置：本机课堂记录已清空，可以从第一课重新开始。"
-      : "本机课堂记录已清空；连接器没有响应，请启动课堂后再点一次「检测连接」。",
+    message: result.cleanupPending
+      ? "学习进度已重置，可以从第一课开始。若要清理仍被 Blender 占用的练习副本，请关掉对应工程后再次重置。"
+      : "学习进度已重置，可以从第一课重新开始。",
   };
 }

@@ -3,9 +3,9 @@
  *
  *   node docs/design/course/check.mjs [课件图片目录]
  *
- * 检查：单元 id 与序号；A 期单元五步齐全；实练引用的关卡存在；
+ * 检查单元 id 与序号、已编写单元的读／看／做／得、实练引用的关卡；
  * gain 与关卡 skills 里的能力 ID 都在 skills.json；看图题答案在选项范围内；
- * 给出图片目录时，read／look／compare 引用的课件原图必须存在。
+ * 检查课件图与关卡图。可指定课件图目录替代清单中声明的目录。
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -16,7 +16,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (p) => JSON.parse(readFileSync(p, "utf8"));
 const manifest = read(join(HERE, "course.manifest.json"));
 const skills = new Set(read(join(HERE, "skills.json")).skills.map((s) => s.id));
-const imageDir = process.argv[2] ? resolve(process.argv[2]) : null;
+const imageDir = process.argv[2]
+  ? resolve(process.argv[2])
+  : resolve(HERE, "../../..", manifest.source.images);
+const levelImages = resolve(HERE, "../../../apps/web/public/blender-lessons/levels");
 
 const problems = [];
 const levelCache = new Map();
@@ -27,25 +30,33 @@ const levelsOf = (rel) => {
 };
 const needSkill = (id, at) => skills.has(id) || problems.push(`${at}：能力 ${id} 不在 skills.json`);
 const needImage = (name, at) => {
-  if (!imageDir || !name || !/^image\d+\./.test(name)) return;
-  if (!existsSync(join(imageDir, name))) problems.push(`${at}：课件图 ${name} 不存在`);
+  if (!name) return;
+  if (![imageDir, levelImages].some((directory) => existsSync(join(directory, name))))
+    problems.push(`${at}：课程图 ${name} 不存在`);
 };
 
 const stages = new Set(manifest.drawingStages.map((s) => s.id));
+for (const stage of manifest.drawingStages) needImage(stage.image, `绘画阶段 ${stage.id}`);
 manifest.units.forEach((unit, i) => {
   const at = `单元 ${unit.id}`;
+  needImage(unit.image, at);
   if (unit.index !== i) problems.push(`${at}：index 应为 ${i}`);
   if (unit.advancesTo && !stages.has(unit.advancesTo))
     problems.push(`${at}：未知作画阶段 ${unit.advancesTo}`);
   for (const id of unit.plannedSkills ?? []) needSkill(id, at);
-  if (unit.phase !== "A") return;
   const s = unit.steps;
-  if (!s) return problems.push(`${at}：A 期单元缺少 steps`);
+  if (!s) {
+    if (unit.phase === "A") problems.push(`${at}：A 期单元缺少 steps`);
+    return;
+  }
+  if (unit.phase === "A" && s.do.length === 0) problems.push(`${at}：A 期单元缺少实练`);
   for (const r of s.read) needImage(r.image, `${at}.read 第 ${r.slide} 页`);
   needImage(s.look.image, `${at}.look`);
   for (const img of s.look.images ?? []) needImage(img, `${at}.look`);
   if (s.look.answer >= s.look.options.length) problems.push(`${at}.look：答案越界`);
-  for (const ref of s.compare.references) needImage(ref.image, `${at}.compare`);
+  needImage(s.predict?.image, `${at}.predict`);
+  for (const ref of s.compare?.references ?? []) needImage(ref.image, `${at}.compare`);
+  for (const demo of s.compare?.demonstrations ?? []) needImage(demo.image, `${at}.compare`);
   for (const id of [...s.gain.skills, ...(s.gain.optionalSkills ?? [])])
     needSkill(id, `${at}.gain`);
   for (const ex of s.do) {
@@ -59,10 +70,10 @@ manifest.units.forEach((unit, i) => {
   }
 });
 
-const aUnits = manifest.units.filter((u) => u.phase === "A");
-const exercises = aUnits.reduce((n, u) => n + u.steps.do.length, 0);
+const writtenUnits = manifest.units.filter((u) => u.steps);
+const exercises = writtenUnits.reduce((n, u) => n + u.steps.do.length, 0);
 console.log(
-  `课程清单：${manifest.units.length} 个单元，A 期 ${aUnits.length} 个、实练 ${exercises} 个；能力 ${skills.size} 项`,
+  `课程清单：${manifest.units.length} 个单元，已编写 ${writtenUnits.length} 个、实练 ${exercises} 个；能力 ${skills.size} 项`,
 );
 if (problems.length) {
   console.error("不通过：\n- " + problems.join("\n- "));

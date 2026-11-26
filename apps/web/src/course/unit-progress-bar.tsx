@@ -7,7 +7,7 @@ const statusText: Record<UnitState, string> = {
   done: "已学",
   current: "正在学",
   upcoming: "未学",
-  building: "建设中",
+  building: "待开放",
   locked: "暂未开放",
 };
 
@@ -55,7 +55,7 @@ export function UnitProgressBar({
           const isCompleted = completedUnits.includes(item.id);
           const tipDetail =
             state === "building"
-              ? "建设中 · 可预览课件与练习框架"
+              ? "课件预览"
               : state === "locked"
                 ? "暂未开放"
                 : levels.length > 0

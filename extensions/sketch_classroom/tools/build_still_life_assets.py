@@ -9,11 +9,13 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from sketch_classroom.still_life import ASSETS, ASSET_ATTR
+from sketch_classroom.lathe_mesh import GLASS_PROFILE, lathe_geometry
 
 
 def material(name, rgb, roughness, metallic=0, transmission=0):
     value = bpy.data.materials.new(name)
     value.diffuse_color = (*rgb, 1)
+    value.use_raytrace_refraction = transmission > 0
     value.use_nodes = True
     shader = next(node for node in value.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
     shader.inputs["Base Color"].default_value = (*rgb, 1)
@@ -37,29 +39,7 @@ class Geometry:
                            for index in range(len(faces)))
 
     def lathe(self, rings, slot=0, count=48):
-        # 极点用单点，平盖、内壁和口沿连续；轮廓从底到口，再转入内壁。
-        vertices, indices, faces, smooth = [], [], [], []
-        for height, radius in rings:
-            start = len(vertices)
-            if radius == 0:
-                vertices.append((0, 0, height))
-                indices.append([start])
-            else:
-                vertices.extend((radius * math.cos(i * math.tau / count),
-                                 radius * math.sin(i * math.tau / count), height)
-                                for i in range(count))
-                indices.append(list(range(start, start + count)))
-        for low, high in zip(indices, indices[1:]):
-            for index in range(count):
-                successor = (index + 1) % count
-                if len(low) == 1:
-                    face = (low[0], high[successor], high[index])
-                elif len(high) == 1:
-                    face = (low[index], low[successor], high[0])
-                else:
-                    face = (low[index], low[successor], high[successor], high[index])
-                faces.append(face)
-                smooth.append(len(low) > 1 and len(high) > 1)
+        vertices, faces, smooth = lathe_geometry(rings, count)
         self.add(vertices, faces, slot, smooth)
 
     def box(self, size, center, slot):
@@ -106,8 +86,7 @@ def build(asset, target):
                         (.302, .011), (.285, .010), (.021, .032), (.02, 0)])
         paints = [material("深色瓶玻璃", (.08, .14, .055), .17, transmission=.66)]
     elif asset == "asset-glass":
-        geometry.lathe([(0, 0), (0, .035), (.01, .037), (.115, .043), (.12, .043),
-                        (.12, .040), (.012, .033), (.01, 0)])
+        geometry.lathe(GLASS_PROFILE)
         paints = [material("清玻璃", (.89, .94, .96), .11, transmission=.99)]
     elif asset == "asset-bowl":
         geometry.lathe([(0, 0), (0, .046), (.013, .052), (.036, .079), (.077, .107),
@@ -167,7 +146,8 @@ def build(asset, target):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--asset", choices=ASSETS, help="只重建指定的课堂素材")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     options.out_dir.mkdir(parents=True, exist_ok=True)
-    for asset in ASSETS:
+    for asset in (options.asset,) if options.asset else ASSETS:
         build(asset, options.out_dir.resolve() / (asset + ".blend"))

@@ -230,7 +230,7 @@ const DEG = 180 / Math.PI;
 
 /**
  * 把世界点投到相机画框，返回 [u, v]：左下角 (0,0)，右上角 (1,1)。
- * 传感器适配取 Blender 默认 AUTO：横幅画面按传感器宽度定水平视角。
+ * 新快照直接用 Blender 的实际取景界限；旧快照按默认 AUTO 适配。
  * 点在相机背后时返回 null。
  */
 export function projectToFrame(point, camera, intrinsics) {
@@ -238,9 +238,18 @@ export function projectToFrame(point, camera, intrinsics) {
   const v = sub(point, camera.location);
   const z = dot(v, forward);
   if (z <= 1e-6) return null;
+  const projection = intrinsics.projection;
+  if (projection) {
+    const depth = projection.type === "ORTHO" ? 1 : z;
+    return [right, up].map((axis, index) => {
+      const [low, high] = [projection.min[index], projection.max[index]];
+      return (dot(v, axis) / depth - low) / (high - low);
+    });
+  }
   const k = intrinsics.lens / (intrinsics.sensorWidth / 2);
-  const x = (dot(v, right) / z) * k;
-  const y = (dot(v, up) / z) * k * intrinsics.aspect;
+  const aspect = intrinsics.aspect;
+  const x = (dot(v, right) / z) * k / Math.min(1, aspect);
+  const y = (dot(v, up) / z) * k * Math.max(1, aspect);
   return [(x + 1) / 2, (y + 1) / 2];
 }
 
@@ -255,8 +264,12 @@ export function subjectFrameBox(snapshot, scene, subjects, cameraId) {
   let maxV = -Infinity;
   let behind = false;
   for (const id of subjects) {
-    const obj = need(snapshot, id);
-    for (const corner of worldCorners(obj, scene.objects[id]?.bounds)) {
+    const obj = worldPlacement(snapshot, id);
+    if (obj.renderVisible === false) {
+      behind = true;
+      continue;
+    }
+    for (const corner of worldCorners(obj, scene?.objects?.[id]?.bounds)) {
       const p = projectToFrame(corner, camera, intrinsics);
       if (!p) {
         behind = true;
@@ -374,9 +387,13 @@ const ROLE_LABELS = {
   "subject-sphere": "球体",
   "lamp-base": "台灯底座",
   "lamp-rod": "台灯灯杆",
+  "lamp-shade": "圆锥灯罩",
   jar: "陶罐",
   book: "书",
-  cup: "杯子",
+  cup: "玻璃杯",
+  front: "前景方体",
+  middle: "中景物体",
+  back: "后景圆柱",
   "key-light": "主光",
   "fill-light": "辅光",
   "camera-main": "相机",
@@ -464,6 +481,12 @@ function need(snapshot, id) {
   const o = resolveObject(snapshot, id);
   if (!o) throw new MissingObject(id);
   return o;
+}
+
+function worldPlacement(snapshot, role) {
+  const object = need(snapshot, role);
+  const added = snapshot.added?.find((item) => item.role === role);
+  return added ? { ...object, location: added.location } : object;
 }
 
 function lightEnergy(snapshot, id) {
@@ -563,7 +586,7 @@ export function quantity(name, term, ctx) {
       const camera = need(snapshot, term.camera ?? "camera-main");
       const { forward } = cameraBasis(camera);
       const distances = term.of.map((role) =>
-        dot(sub(need(snapshot, role).location, camera.location), forward),
+        dot(sub(worldPlacement(snapshot, role).location, camera.location), forward),
       );
       return Number(
         distances.every(
@@ -592,6 +615,10 @@ export function quantity(name, term, ctx) {
       return snapshot.viewport === "ORTHO" ? 1 : 0;
     case "view.cardinal":
       return snapshot.viewportCardinal === (term.cardinal ?? "front") ? 1 : 0;
+    case "view.wallRightHidden": {
+      const visible = snapshot.studioObservation?.wallRightVisible;
+      return typeof visible === "boolean" ? Number(!visible) : NaN;
+    }
     case "camera.aspect": {
       const aspect = snapshot.cameras?.[term.camera ?? "camera-main"]?.aspect;
       return typeof aspect === "number" ? aspect : NaN;
@@ -631,7 +658,9 @@ export function quantity(name, term, ctx) {
         (object) => kinds.has(object.primitive) && object.role == null,
       );
       const asset = (snapshot.added ?? []).find(
-        (object) => object.role === term.object || String(object.primitive).startsWith("asset-"),
+        (object) => object.role === term.object,
+      ) ?? (snapshot.added ?? []).find(
+        (object) => object.primitive === term.object,
       );
       if (!parts.length || !asset?.dimensions || !(asset.tableLocation ?? asset.location)) return NaN;
       const box = (object) => {
@@ -682,6 +711,21 @@ export function quantity(name, term, ctx) {
         light.location[2] - origin[2],
       );
     }
+    case "light.aim": {
+      const lightId = scoredLightId(snapshot, term.light);
+      const light = lightObject(snapshot, lightId);
+      const forward = snapshot.lights?.[lightId]?.direction;
+      if (!light || !forward) return NaN;
+      if (snapshot.lights[lightId].type === "POINT") return 0;
+      const toSubject = sub(worldPlacement(snapshot, term.subject).location, light.location);
+      if (Math.hypot(...toSubject) < 1e-6) return NaN;
+      return Math.acos(Math.max(-1, Math.min(1, dot(norm(forward), norm(toSubject))))) * DEGREES;
+    }
+    case "light.fillShare": {
+      const key = snapshot.lights?.[term.key]?.energy;
+      const fill = snapshot.lights?.[term.fill]?.energy;
+      return key > 0 && fill >= 0 ? fill / key : NaN;
+    }
     case "material.value":
     case "material.roughness":
     case "material.metallic":
@@ -700,7 +744,22 @@ export function quantity(name, term, ctx) {
     }
     case "material.assigned":
       return (snapshot.added ?? []).filter((object) => object.material).length;
-    case "pair.contact": {
+    case "material.matches": {
+      const object = snapshotObject(snapshot, term.object);
+      const material = object?.material;
+      if (!material || object.renderVisible === false) return 0;
+      return Number(Object.entries(term.parameters).every(([key, { min, max }]) =>
+        Number.isFinite(material[key]) && material[key] >= (min ?? 0) && material[key] <= (max ?? 1)
+      ));
+    }
+    case "material.distinct": {
+      const materials = term.of.map((role) => snapshotObject(snapshot, role)?.material);
+      return new Set(materials.filter(Boolean).map(({ value, roughness, metallic, transmission }) =>
+        [value, roughness, metallic, transmission].join("/")
+      )).size;
+    }
+    case "pair.contact":
+    case "pair.verticalOverlap": {
       const [upper, lower] = term.of;
       const [a, b] = [upper, lower].map((role) => {
         const corners = worldCorners(need(snapshot, role), bounds(role));
@@ -709,6 +768,7 @@ export function quantity(name, term, ctx) {
           return [Math.min(...values), Math.max(...values)];
         });
       });
+      if (name === "pair.verticalOverlap") return b[2][1] - a[2][0];
       const gap = (axis) => Math.max(0, a[axis][0] - b[axis][1], b[axis][0] - a[axis][1]);
       return Math.hypot(gap(0), gap(1), a[2][0] - b[2][1]);
     }
@@ -749,7 +809,7 @@ export function quantity(name, term, ctx) {
       if (!light) throw new MissingObject(lightId);
       const { azimuth, elevation } = azimuthElevation(
         light.location,
-        need(snapshot, term.subject).location,
+        worldPlacement(snapshot, term.subject).location,
         need(snapshot, term.camera ?? "camera-main"),
       );
       return name.endsWith("azimuth") ? azimuth : elevation;
@@ -885,6 +945,10 @@ function termsForIntent(level, intentId) {
 
 /** 单关判分。 */
 export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId } = {}) {
+  if (level.id === "space-05-finish" && intentId === undefined) {
+    const aspect = snapshot.cameras?.["camera-main"]?.aspect;
+    intentId = aspect < 1 ? "portrait" : "landscape";
+  }
   if (level.id === "light-01-shadow-tile" && snapshot.shadowOffset) {
     // 承接作品时，台面标记与光位平移同一距离。用原标记坐标判分并显示越线反馈。
     const objects = { ...snapshot.objects };
@@ -910,7 +974,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
     const step = (level.steps ?? []).find((item) => item.id === stepId);
     if (!step) throw new Error(`当前关卡没有步骤 ${stepId}`);
     const ids = new Set(step.terms ?? []);
-    scoringTerms = level.scoring.terms.filter((term) => ids.has(term.id));
+    scoringTerms = scoringTerms.filter((term) => ids.has(term.id));
   } else {
     scoringTerms = scoringTerms.filter((term) => !term.stepOnly);
   }
@@ -955,15 +1019,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
     try {
       metric = termDistance(term, ctx);
     } catch (error) {
-      if (
-        !(error instanceof MissingObject) ||
-        (!level.setup &&
-          !level.adjust &&
-          !term.quantity?.startsWith("mesh.") &&
-          term.quantity !== "object.location" &&
-          term.quantity !== "view.faceAngle")
-      )
-        throw error;
+      if (!(error instanceof MissingObject)) throw error;
       const displayRole = error.role === "subject-cube" ? "练习方盒" : error.role;
       if (!reasons.some((issue) => issue.role === displayRole)) {
         const missingDetail =
@@ -991,7 +1047,8 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
     const hit = reasons.length ? 0 : falloff(d, term.full ?? 0, term.zero ?? 1);
     const missingDetail = reasons.find((issue) => issue.code === "object_missing")?.detail;
     const resolvedAdvice =
-      (term.advice && direction ? term.advice[direction] : undefined) ?? missingDetail;
+      missingDetail ?? (term.advice && direction ? term.advice[direction] : undefined) ??
+      (value === null ? term.advice?.missing : undefined);
     return {
       id: term.id,
       kind: term.kind,

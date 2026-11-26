@@ -497,6 +497,8 @@ const batch3Levels = JSON.parse(
 const modelingLevels = JSON.parse(
   readFileSync(new URL("../modeling.levels.json", import.meta.url), "utf8"),
 ).levels;
+const batch3 = JSON.parse(readFileSync(new URL("../batch3.levels.json", import.meta.url), "utf8")).levels;
+const batch4 = JSON.parse(readFileSync(new URL("../batch4.levels.json", import.meta.url), "utf8")).levels;
 
 test("P1/P2: perspective-00-box 回退匹配中文立方体与英文 Cube，严格校尺寸与位置", () => {
   const level = batch3Levels.find((item) => item.id === "perspective-00-box");
@@ -714,9 +716,125 @@ test("P4: structure-01-lamp-frame 底座只改尺寸但 Z=0.4 悬空必判不通
         dimensions: [0.03, 0.03, 0.2],
         rotationDeg: [0, 0, 0],
       },
+      {
+        ...added("lamp-shade", "cone", [0, -0.12, 0.25], [0.16, 0.16, 0.1]),
+        parent: "lamp-base",
+      },
     ],
   };
   const grounded = scoreLevel(level, groundedSnap);
   assert.equal(grounded.passed, true);
   assert.equal(grounded.score, 1);
+  const shade = groundedSnap.added[2];
+  shade.parent = null;
+  assert.equal(scoreLevel(level, groundedSnap).passed, false);
+  shade.parent = "lamp-base";
+  shade.location[2] += 0.10;
+  const floatingShade = scoreLevel(level, groundedSnap);
+  assert.equal(floatingShade.passed, false);
+  assert.match(floatingShade.terms.find((term) => term.id === "shade-joint").advice, /太高/);
+});
+
+test("画室侧视必须实际隐藏右墙，旧快照提示重查，前视和顶视照常", () => {
+  const level = batch4.find((item) => item.id === "studio-02-identify");
+  const current = snapshot();
+  current.viewportCardinal = "side";
+  current.studioObservation = { objects: [], selectedRole: null };
+  const check = (stepId) => scoreLevel(level, current, { stepId });
+  assert.match(check("side").terms[1].advice, /重新检查/);
+  current.studioObservation.wallRightVisible = true;
+  assert.equal(check("side").passed, false);
+  assert.match(check("side").terms[1].advice, /眼睛图标.*按 H/);
+  current.studioObservation.wallRightVisible = false;
+  assert.equal(check("side").passed, true);
+  current.studioObservation.wallRightVisible = true;
+  assert.equal(check("side").passed, false);
+  for (const view of ["front", "top"]) {
+    current.viewportCardinal = view;
+    assert.equal(check(view).passed, true);
+    assert.equal(check("side").passed, false);
+  }
+});
+
+test("窗光示例通过，灯背向静物时给出重新朝向的反馈", () => {
+  const level = batch3.find((item) => item.id === "light-06-real-source");
+  const current = snapshot();
+  current.added = [added("subject-cube", "cube", [-0.30, 0.105, 0.12], [0.24, 0.24, 0.24])];
+  const light = {
+    type: "AREA", location: [-0.55, -0.45, 0.45], color: [0.90, 0.95, 1],
+    energy: 40, direction: [0.36, 0.80, -0.47],
+  };
+  current.lights = { "key-light": light };
+  const check = () => scoreLevel(level, current, { intentId: "window" });
+  assert.equal(check().passed, true);
+  light.direction = light.direction.map((component) => -component);
+  assert.equal(check().passed, false);
+  assert.match(check().terms.find((term) => term.id === "aim").advice, /照向静物|朝向静物/);
+});
+
+test("主光 40 瓦时 15～25 瓦含两端，过暗和过亮各有修正", () => {
+  const level = batch3.find((item) => item.id === "light-07-contrast");
+  const current = snapshot();
+  const fill = { energy: 15 };
+  current.lights = { "key-light": { energy: 40 }, "fill-light": fill };
+  const check = (intentId = "soft") => scoreLevel(level, current, { intentId });
+  for (const watts of [15, 20, 25]) {
+    fill.energy = watts;
+    assert.equal(check().passed, true);
+  }
+  fill.energy = 14;
+  assert.equal(check().passed, false);
+  assert.match(check().terms[0].advice, /太暗/);
+  fill.energy = 26;
+  assert.equal(check().passed, false);
+  assert.match(check().terms[0].advice, /太亮/);
+  fill.energy = 5;
+  assert.equal(check("strong").passed, true);
+  fill.energy = 20;
+  assert.equal(check().passed, true);
+});
+
+test("配材质只接受三个指定角色及各自正确的质感", () => {
+  const level = batch3.find((item) => item.id === "material-05-assign");
+  const current = snapshot();
+  const materials = [
+    { value: .4, roughness: .7, metallic: 0, transmission: 0 },
+    { value: .4, roughness: .25, metallic: 1, transmission: 0 },
+    { value: .4, roughness: .1, metallic: 0, transmission: 1 },
+  ];
+  current.added.forEach((item, index) => { item.material = materials[index]; });
+  const check = () => scoreLevel(level, current);
+  assert.equal(check().passed, false);
+  ["jar", "middle", "cup"].forEach((role, index) => { current.added[index].role = role; });
+  assert.equal(check().passed, true);
+  [current.added[1].material, current.added[2].material] = [materials[2], materials[1]];
+  assert.equal(check().passed, false);
+  current.added.forEach((item) => { item.material = { ...materials[0] }; });
+  assert.equal(check().terms.find((term) => term.id === "distinct").value, 1);
+  assert.equal(check().passed, false);
+});
+
+test("成图接受横幅与竖幅，每件都需要留在安全画框内", () => {
+  const level = batch4.find((item) => item.id === "space-05-finish");
+  const current = snapshot();
+  current.cameraAlignDeg = 0;
+  current.added = [
+    added("front", "cube", [-.8, -2, 2], [.4, .4, .4]),
+    added("middle", "uv_sphere", [0, 0, 2], [.4, .4, .4]),
+    added("back", "cylinder", [.8, 2, 2], [.4, .4, .4]),
+  ];
+  const settings = current.cameras["camera-main"];
+  for (const [aspect, x, y] of [[16 / 9, .5, .28], [9 / 16, .28, .5]]) {
+    settings.aspect = aspect;
+    settings.projection = { type: "PERSP", min: [-x, -y], max: [x, y] };
+    assert.equal(scoreLevel(level, current).passed, true);
+    for (const item of current.added) {
+      const [originalX] = item.location;
+      item.location[0] = 20;
+      const cropped = scoreLevel(level, current);
+      assert.equal(cropped.passed, false);
+      assert.match(cropped.terms.find((term) => term.id === `${item.role}-margin`).advice, /画框/);
+      item.location[0] = originalX;
+    }
+  }
 });

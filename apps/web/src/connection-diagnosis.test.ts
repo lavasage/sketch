@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockingDiagnosis,
+  classroomPluginNeedsUpdate,
   commandSupported,
   diagnose,
   errorRecovery,
@@ -59,6 +60,17 @@ describe("P0-38 连接诊断", () => {
     const noCapture = status();
     noCapture.extension.target!.captureView = false;
     expect(diagnose(noCapture).kind).toBe("extension_outdated");
+  });
+
+  it("课堂工具区提示更新本课要求的插件，继续识别选定窗口", () => {
+    const s = status();
+    s.extension.target!.addonVersion = "0.2.36";
+    s.extension.selection = { state: "selected_online", addonVersion: "0.2.35" };
+    expect(classroomPluginNeedsUpdate(s)).toBe(true);
+    s.extension.selection.addonVersion = "0.2.36";
+    expect(classroomPluginNeedsUpdate(s)).toBe(false);
+    s.extension.selection.addonVersion = "0.2.37";
+    expect(classroomPluginNeedsUpdate(s)).toBe(false);
   });
 
   it("无法确认窗口身份", () => {
@@ -226,8 +238,9 @@ describe("P0-38 错误码映射", () => {
     }
   });
 
-  it("未知码回落原始 message 与兜底", () => {
-    expect(receiptError({ code: "weird", message: "原样" }).message).toBe("原样");
+  it("未知码显示中文建议并保留原始错误供排查", () => {
+    const error = { code: "weird", message: "SceneSnapshot failed" };
+    expect(receiptError(error, "请重试")).toMatchObject({ message: "请重试", cause: error });
     expect(receiptError(undefined, "兜底").message).toBe("兜底");
   });
 });

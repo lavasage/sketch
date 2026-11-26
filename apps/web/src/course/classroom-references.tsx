@@ -62,7 +62,7 @@ function ReferenceFigures({ group }: { group: ReferenceGroup }) {
                   {asset.title} · {asset.creator} · {asset.workDate}
                 </p>
                 <details>
-                  <summary>来源与授权</summary>
+                  <summary>来源与授权（外部链接需联网）</summary>
                   <p>
                     <a href={asset.sourceUrl} target="_blank" rel="noreferrer">
                       {asset.source}

@@ -11,18 +11,20 @@ export function LocalImage({
   src,
   alt,
   onFailed,
+  onLoaded,
   ...rest
 }: {
   src: string;
   alt: string;
   /** 重建会话后仍取不到图时回调，页面据此显示「画面缺失」。 */
   onFailed?: () => void;
+  onLoaded?: (image: HTMLImageElement) => void;
   className?: string;
   width?: number;
   height?: number;
   loading?: "lazy" | "eager";
 }) {
-  const [url, setUrl] = useState<string>();
+  const [resource, setResource] = useState<{ src: string; url: string }>();
   const notify = useRef(onFailed);
   notify.current = onFailed;
 
@@ -31,12 +33,11 @@ export function LocalImage({
     let objectUrl: string | undefined;
     let timer: number | undefined;
     let tries = 0;
-    setUrl(undefined);
     const load = () => {
       void fetchLocalBlob(src)
         .then((blob) => {
           objectUrl = URL.createObjectURL(blob);
-          if (active) setUrl(objectUrl);
+          if (active) setResource({ src, url: objectUrl });
           else URL.revokeObjectURL(objectUrl);
         })
         .catch(() => {
@@ -55,6 +56,14 @@ export function LocalImage({
     };
   }, [src]);
 
-  if (!url) return null;
-  return <img src={url} alt={alt} {...rest} />;
+  if (resource?.src !== src) return null;
+  return (
+    <img
+      src={resource.url}
+      alt={alt}
+      onLoad={(event) => onLoaded?.(event.currentTarget)}
+      onError={() => notify.current?.()}
+      {...rest}
+    />
+  );
 }

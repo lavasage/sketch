@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { PLACE } from "../composition.ts";
 import { fail, parseFrameReport, parseFrameState, parseHomeworkBody } from "../protocol.ts";
 import type { AttemptRecord, FrameRecord, HomeworkRecord } from "../store.ts";
+import { annotationLabels, missingLabels, validateMarkRegions } from "./annotation.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { homeworkLesson } from "./lessons.ts";
 import {
@@ -109,7 +110,11 @@ export async function frameView(
   frame: FrameRecord,
 ): Promise<Record<string, unknown>> {
   const attempt = ctx.store.read().attempts[attemptId];
+  const command = ctx.store.read().commands[frame.commandId];
   const resolvedLessonId = attempt ? resolveFrameLessonId(ctx, attempt, frame) : frame.lessonId;
+  const labels = annotationLabels(resolvedLessonId, command?.stepId);
+  const sameWindow = Boolean(command?.extensionSession &&
+    command.extensionSession === ctx.store.read().pairing?.targetSession);
   const originalUrl = `/local-blender/v1/attempts/${attemptId}/frames/${frame.commandId}.png?image=frame`;
   const pic =
     frame.render && !frame.source && frame.status !== "unavailable"
@@ -119,6 +124,9 @@ export async function frameView(
   return {
     frameId: frame.frameId ?? frame.commandId,
     ...(resolvedLessonId ? { lessonId: resolvedLessonId } : {}),
+    ...(command?.stepId ? { stepId: command.stepId } : {}),
+    ...(sameWindow ? { currentWindow: true } : {}),
+    ...(labels ? { annotationMissing: missingLabels(frame.annotationRegions, labels) } : {}),
     commandId: frame.commandId,
     url:
       frame.source || frame.status === "unavailable"
@@ -184,6 +192,7 @@ export async function recordFrame(
     captureMs: Math.round(report?.captureMs ?? 0),
     capturedAt: iso(ctx.hooks.now()),
     ...(report?.source ? { source: report.source } : {}),
+    ...(hasFile && report?.annotationRegions ? { annotationRegions: report.annotationRegions } : {}),
     ...(report?.status ? { status: report.status } : !hasFile ? { status: "unavailable" } : {}),
     ...(renderRequested === undefined
       ? {}
@@ -263,6 +272,7 @@ export async function homeworkView(
     lessonId: record.lessonId,
     ...(record.intentId === undefined ? {} : { intentId: record.intentId }),
     ...(record.stepId === undefined ? {} : { stepId: record.stepId }),
+    ...(record.annotation ? { annotation: record.annotation } : {}),
     commandId: record.commandId,
     score: record.score,
     ...(record.stars === null ? {} : { stars: record.stars }),
@@ -321,11 +331,12 @@ export async function archiveHomework(
       fail(409, "request_conflict", "这个作业号已经用在别的练习上。");
     }
     if (
-      attempt.sharedComposition &&
-      (existing.commandId !== request.commandId ||
-        (request.lessonId !== undefined && existing.lessonId !== request.lessonId))
+      existing.commandId !== request.commandId ||
+      (request.lessonId !== undefined && existing.lessonId !== request.lessonId) ||
+      (request.stepId !== undefined && existing.stepId !== request.stepId) ||
+      (request.annotation && JSON.stringify(existing.annotation) !== JSON.stringify(request.annotation))
     ) {
-      fail(409, "request_conflict", "这个作业号已经用在另一条构图检查上。");
+      fail(409, "request_conflict", "这张画面已用于一次提交。重新读取画面后可以再做一次。");
     }
     // 同一 ID 重试：原样回同一条，不再复制第二张图。
     return { status: 201, view: await homeworkView(ctx, existing) };
@@ -341,6 +352,12 @@ export async function archiveHomework(
   }
   if (command.type !== "read_scene" && command.type !== "capture_view") {
     fail(400, "invalid_request", "只有「检查」的回执能存成作业。");
+  }
+  if (command.type === "capture_view" && command.stepId) {
+    fail(409, "receipt_conflict", "请点「检查这一步」提交作业。");
+  }
+  if (command.stepId && request.stepId !== command.stepId && request.stepId !== "before") {
+    fail(409, "receipt_conflict", "这张画面属于另一个步骤。请重新读取本步画面。");
   }
   if (command.state !== "succeeded") {
     fail(409, "receipt_conflict", "这次检查还没有成功回执，等结果出来再存。");
@@ -365,6 +382,28 @@ export async function archiveHomework(
 
   // 回执通过了，再找它关联的那张图；没有照常建档。
   const frame = attempt.frames.find((item) => item.commandId === request.commandId) ?? null;
+  const labels = annotationLabels(lessonId, command.stepId ?? request.stepId);
+  if (labels || request.annotation) {
+    const currentWindow = state.pairing?.targetSession;
+    if (!currentWindow || command.extensionSession !== currentWindow) {
+      fail(409, "annotation_frame_expired", "Blender 窗口已切换。请在当前选定的窗口重新读取画面。");
+    }
+    const recent = attempt.frames.filter((item) => {
+      const source = state.commands[item.commandId];
+      return item.bytes > 0 && source?.lessonId === lessonId &&
+        source?.stepId === command.stepId && source.extensionSession === currentWindow;
+    }).at(-1);
+    if (!labels || request.stepId !== command.stepId || !command.stepId ||
+        !frame?.annotationRegions || !request.annotation ||
+        request.annotation.frameId !== frame.frameId || recent?.frameId !== frame.frameId) {
+      fail(409, "annotation_frame_expired", "这张画面已过期或无法核对。请重新读取本步画面后标记。");
+    }
+    const missing = missingLabels(frame.annotationRegions, labels);
+    if (missing.length) {
+      fail(422, "annotation_adjustment", `这张图里看不清「${missing.join("、")}」。请调整 Blender 视角后重拍。`);
+    }
+    validateMarkRegions(frame.annotationRegions, labels, request.annotation.marks);
+  }
   let imagePath: string | null = null;
   let image: { width: number; height: number; bytes: number } | null = null;
   if (frame) {
@@ -381,6 +420,9 @@ export async function archiveHomework(
       await rm(target, { force: true }).catch(() => undefined);
     }
   }
+  if (request.annotation && imagePath === null) {
+    fail(409, "annotation_frame_expired", "标记的画面已找不到。请重新读取本步画面。");
+  }
 
   const record: HomeworkRecord = {
     homeworkId: request.homeworkId,
@@ -389,6 +431,7 @@ export async function archiveHomework(
     ...(intentId === undefined ? {} : { intentId }),
     commandId: request.commandId,
     ...(request.stepId === undefined ? {} : { stepId: request.stepId }),
+    ...(request.annotation ? { annotation: request.annotation } : {}),
     score: request.score,
     stars: request.stars ?? null,
     passed: request.passed,

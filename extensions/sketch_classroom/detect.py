@@ -27,6 +27,7 @@ NAMES = {
     "view.pan": "视图平移",
     "view.zoom": "视图缩放",
     "view.axis": "正交视图（前/侧/顶）",
+    "view.visibility": "开关图层显隐",
     "camera.view": "相机视图",
     "camera.align": "相机对齐视图",
     "camera.lens": "焦距",
@@ -184,6 +185,7 @@ def capture(context):
             entry["camera"] = {"lens": round(float(getattr(obj.data, "lens", 0.0)), 3)}
         objects[obj.name] = entry
 
+    wall = next((obj for obj in context.scene.objects if obj.get("sketch_role") == "wall-right"), None)
     return {
         "view": view,
         "shading": shading,
@@ -191,6 +193,7 @@ def capture(context):
         "objects": objects,
         "mode": context.mode,
         "operator": getattr(getattr(context, "active_operator", None), "bl_idname", None),
+        "rightWallVisible": wall.visible_get(view_layer=context.view_layer) if wall is not None else None,
     }
 
 
@@ -220,6 +223,9 @@ def diff_capabilities(before, after):
     editing = after.get("mode") == "EDIT_MESH"
     if editing and before.get("mode") != "EDIT_MESH":
         found.append(("mesh.editMode", {}))
+    wall_before, wall_after = before.get("rightWallVisible"), after.get("rightWallVisible")
+    if isinstance(wall_before, bool) and isinstance(wall_after, bool) and wall_before != wall_after:
+        found.append(("view.visibility", {"visible": wall_after}))
 
     view_before = before.get("view")
     view_after = after.get("view")
@@ -318,7 +324,7 @@ def diff_capabilities(before, after):
 # 离散操作：切换一次就是一步（顶视图→侧视图是两次操作，不该被合并窗口吃掉）。
 # 连续操作（拖动、缩放、改数值）签名固定，只按时间窗口合并。
 _DISCRETE = {
-    "view.axis", "camera.view", "camera.align", "shading.mode", "shading.material",
+    "view.axis", "view.visibility", "camera.view", "camera.align", "shading.mode", "shading.material",
     "object.add", "object.duplicate", "mesh.editMode", *EDIT_OPERATORS.values(),
 }
 

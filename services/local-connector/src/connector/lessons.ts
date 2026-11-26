@@ -269,7 +269,7 @@ export const lessonTemplates: Record<
     template: "studio-room-structure",
     unit: "material",
     slot: "material-05-assign",
-    setup: { objects: [] },
+    setup: { objects: [], isolate: ["jar", "middle", "cup"] },
   },
   "space-01-layers": {
     template: "studio-room-structure",

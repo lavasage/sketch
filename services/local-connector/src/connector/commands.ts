@@ -18,9 +18,11 @@ import {
   isBrowserCommandType,
   isSemanticVersion,
   isUuid,
+  parseStepId,
   supportsCaptureView,
 } from "../protocol.ts";
 import type { AttemptRecord, CommandRecord } from "../store.ts";
+import { annotationLabels } from "./annotation.ts";
 import {
   attemptUnit,
   compositionCheckpoint,
@@ -167,10 +169,13 @@ export async function enqueueCommand(
   }
 
   const composition = attempt.sharedComposition ? parseCompositionCommand(type, body) : undefined;
+  const stepId = type === "capture_view" || type === "read_scene"
+    ? parseStepId(body["stepId"])
+    : undefined;
   const duplicate = findDuplicateCommand(ctx, commandId, attempt.attemptId, type, null);
   if (duplicate) {
-    if (JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
-      fail(409, "request_conflict", "同一 commandId 已用于不同的构图检查。");
+    if (duplicate.stepId !== stepId || JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
+      fail(409, "request_conflict", "这次操作已经用于另一步。请重新操作。");
     }
     return duplicate;
   }
@@ -210,11 +215,12 @@ export async function enqueueCommand(
     typeof body["lessonId"] === "string" && body["lessonId"].trim().length > 0
       ? body["lessonId"].trim()
       : undefined;
-  const resolvedLessonId = composition?.lessonId ?? explicitLessonId ?? attempt.lessonId;
+  const resolvedLessonId = composition?.lessonId ?? attempt.lessonId ?? explicitLessonId;
   const command: CommandRecord = {
     commandId,
     attemptId: attempt.attemptId,
     ...(resolvedLessonId ? { lessonId: resolvedLessonId } : {}),
+    ...(stepId ? { stepId } : {}),
     type,
     ...(composition ? { composition } : {}),
     explanation: null,
@@ -366,7 +372,7 @@ export async function dispatch(
     const now = ctx.hooks.now();
     const addonVersion = targetAddonVersion(ctx);
     const renderRequested =
-      (command.type === "read_scene" || command.type === "capture_view") &&
+      (command.type === "read_scene" || (command.type === "capture_view" && !command.stepId)) &&
       isSemanticVersion(addonVersion) &&
       compareVersions(addonVersion, "0.2.11") >= 0;
     const litFrame =
@@ -385,6 +391,8 @@ export async function dispatch(
       record.dispatchedAt = iso(now);
       record.leaseId = leaseId;
       record.leaseExpiresAt = leaseExpiresAt;
+      const extensionSession = next.pairing?.targetSession;
+      if (extensionSession) record.extensionSession = extensionSession;
       if (renderRequested) record.renderRequested = true;
     });
     ctx.extension.inFlight = { commandId: command.commandId, leaseId, leaseExpiresAt };
@@ -446,6 +454,9 @@ export async function dispatch(
       // 检查与「拍一张」都要从练习里回一张画面：路径由连接器指定，扩展只管往这里写。
       ...(command.type === "read_scene" || command.type === "capture_view"
         ? { framePath: framePath(ctx, attempt.attemptId, command.commandId) }
+        : {}),
+      ...(command.type === "read_scene" && annotationLabels(command.lessonId, command.stepId)
+        ? { annotationCapture: true as const }
         : {}),
       ...(renderRequested
         ? { renderPath: renderPath(ctx, attempt.attemptId, command.commandId) }

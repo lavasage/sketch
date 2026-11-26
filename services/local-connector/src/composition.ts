@@ -23,7 +23,8 @@ export function parseCompositionCommand(
   body: Record<string, unknown>,
 ): CompositionCommand {
   const { lessonId, intentId, goalGhost } = body;
-  if (!isCompositionLesson(lessonId) || (type !== "open_exercise" && type !== "read_scene")) {
+  if (!isCompositionLesson(lessonId) ||
+      (type !== "open_exercise" && type !== "read_scene" && type !== "capture_view")) {
     fail(400, "invalid_request", "构图共用副本的打开与检查必须指定构图关卡。");
   }
   const result: CompositionCommand = { lessonId };

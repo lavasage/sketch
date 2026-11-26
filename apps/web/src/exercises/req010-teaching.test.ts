@@ -131,18 +131,18 @@ describe("REQ-010 前端教学交互修复", () => {
 
   it("PQA 阻断 2：04 结构四关紧凑布局护栏与 route-audit 全关卡零裁切硬断言", () => {
     const css = readFileSync(
-      resolve(import.meta.dirname, "../course/blender-viewport.css"),
+      resolve(import.meta.dirname, "../course/unified-do-workspace.css"),
       "utf8",
     );
     const audit = readFileSync(
       resolve(import.meta.dirname, "../../scripts/route-audit.mjs"),
       "utf8",
     );
-    expect(css).toContain('[data-lesson^="structure-"] .practice-guide-column');
-    expect(css).toContain(".practice-guide-column .course-diagnosis");
-    expect(audit).toContain(".studio-level-levels button");
-    expect(audit).toContain(".studio-guide-notes");
-    expect(audit).toContain(".practice-step-actions");
+    expect(css).toContain(".udo-step-card");
+    expect(css).toContain(".udo-status[data-error]");
+    expect(audit).toContain(".udo-step-copy");
+    expect(audit).toContain(".udo-answer-slot");
+    expect(audit).toContain(".udo-actions");
   });
 
   it("PQA 阻断 3：03 一点透视缺方盒或带 reason/note 时展示人话恢复指引而非冷冰冰 0%", () => {

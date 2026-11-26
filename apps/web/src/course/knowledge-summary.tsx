@@ -100,15 +100,13 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
       <header>
         <h3 id={`knowledge-title-${unitId}`}>知识点与证据</h3>
         <p>
-          {source.status === "loading" && "正在从本机连接器读取……"}
+          {source.status === "loading" && "正在读取学习记录…"}
           {source.status === "unavailable" &&
-            "暂时读不到本机连接器的记录，证据数量先不计。请确认连接器在运行，再刷新本页。"}
+            "暂时读不到学习记录。请重新打开课堂后再试。"}
           {source.status === "ready" &&
             (sourcedCount === 0
-              ? "这一单元还没有接入取证：知识点先列在这里，等课程补上取证来源后才会计数。"
-              : sourcedCount === points.length
-                ? `已取证 ${evidenced}/${points.length}。只认连接器里带来源的记录：练习看判分项，「看」看作答。`
-                : `已取证 ${evidenced}/${sourcedCount}（本单元共 ${points.length} 个知识点，其中 ${points.length - sourcedCount} 个还没有接入取证来源）。`)}
+              ? "回顾这一课学到的知识。"
+              : `已在作答或练习中用到 ${evidenced} / ${sourcedCount} 个知识点。`)}
         </p>
       </header>
       <ul>
@@ -120,28 +118,18 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
             <strong>{point.title}</strong>
             <span className="knowledge-state">
               {source.status !== "ready"
-                ? "待读回"
+                ? "等待学习记录"
                 : !sourced
-                  ? "还没接入取证"
+                  ? "回顾"
                   : state === "evidenced"
-                    ? "已取证"
+                    ? "已达成"
                     : state === "attempted"
-                      ? "做过，还没过关"
-                      : "还没有证据"}
+                      ? "已练习，待改进"
+                      : "待练习"}
             </span>
-            <small>
-              {sourced ? describe(evidence) : "这个知识点还没有取证来源，等课程补上后自动记录。"}
-            </small>
-            {evidence?.kind === "score" && evidence.terms && evidence.terms.length > 0 && (
-              <small className="knowledge-terms">
-                判分项：
-                {evidence.terms
-                  .map((term) => `${term.id} ${Math.round(term.hit * 100)}%`)
-                  .join(" · ")}
-              </small>
-            )}
+            {sourced && <small>{describe(evidence)}</small>}
             {pendingSync && source.status === "ready" && (
-              <small className="knowledge-terms">本机有记录，尚未同步到连接器，暂不计入。</small>
+              <small className="knowledge-terms">这条作答正在同步。</small>
             )}
           </li>
         ))}

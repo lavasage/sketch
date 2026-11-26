@@ -1532,9 +1532,26 @@ body {
   margin-top: 28px;
 }
 .slide-stage .course-actions .course-primary {
-  min-height: 52px;
   padding-inline: 28px;
   font-size: 18px;
+}
+.slide-stage .course-actions :is(.course-primary, .course-secondary) {
+  min-height: 52px;
+}
+.slide-stage .course-progress-note {
+  min-height: 26px;
+  margin: 8px 0 0;
+  color: var(--pencil-2b);
+  font: 400 18px / 26px var(--font-body);
+}
+.slide-stage .unit-unavailable {
+  display: grid;
+  grid-row: 2 / -1;
+  place-content: center;
+}
+.slide-stage .unit-unavailable .slide-sheet {
+  width: 920px;
+  padding: 56px 72px;
 }
 .slide-stage .course-directory {
   box-sizing: border-box;
@@ -1633,7 +1650,7 @@ body {
 .slide-stage .game-install {
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   min-height: 0;
   padding: 24px 48px 24px 96px;
 }

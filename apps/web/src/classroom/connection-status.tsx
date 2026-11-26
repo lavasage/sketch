@@ -1,4 +1,4 @@
-import { diagnose, type Diagnosis } from "../connection-diagnosis";
+import { classroomPluginNeedsUpdate, diagnose, type Diagnosis } from "../connection-diagnosis";
 import type { Connection } from "./classroom-helpers";
 
 export function ConnectionLine({
@@ -12,8 +12,7 @@ export function ConnectionLine({
   const connected =
     status?.extension.selection?.state === "selected_online" ||
     (!status?.extension.selection && status?.extension.state === "online");
-  const invalid =
-    status?.blender.state === "incompatible" || status?.extension.state === "incompatible";
+  const invalid = status?.blender.state === "incompatible" || classroomPluginNeedsUpdate(status);
   const state = invalid ? "invalid" : connected ? "online" : checking ? "checking" : "offline";
   return (
     <div className="game-connection" data-state={state}>
@@ -21,7 +20,7 @@ export function ConnectionLine({
       <span className="game-connection-line" aria-hidden="true" />
       <span>Blender</span>
       <strong>
-        {invalid ? "版本不符" : connected ? "插件在线" : checking ? "检测中" : "未连接"}
+        {invalid ? "需要更新" : connected ? "已连接" : checking ? "检测中" : "未连接"}
       </strong>
     </div>
   );
@@ -49,7 +48,7 @@ export function DiagnosisLine({
     return null;
   const actionText: Record<Diagnosis["action"], string> = {
     update_connector: "更新本机连接器",
-    update_extension: "安装插件 0.2.4 后重新配对",
+    update_extension: "打开准备工具",
     repair: "到下方重新配对",
     connect: "到准备页连接 Blender",
     back_to_lesson: "返回练习",

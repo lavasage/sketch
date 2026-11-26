@@ -1,7 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { BlenderClassroom } from "./blender-classroom";
+import { subscribeToProgressReset } from "./classroom/reset-progress";
 import { CourseHome } from "./course/course-home";
+import { findUnit, unitAvailability } from "./course/course-data";
+import { normalizeResume, placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
+import { CourseTopbarUnit } from "./course/topbar";
 import { UnitPage } from "./course/unit-page";
 import "./slide-stage.css";
 
@@ -16,59 +20,53 @@ import "./slide-stage.css";
  * 地址栏也会变，但页面停在原地。
  */
 
-const unitStepIds = ["read", "look", "do", "compare", "gain"] as const;
-type UnitStepId = (typeof unitStepIds)[number];
-
 type Route =
   | { kind: "home" }
   | { kind: "classroom" }
-  | { kind: "unit"; unitId: string; step: UnitStepId; page: number };
+  | { kind: "locked"; title: string }
+  | ({ kind: "unit"; unit: NonNullable<ReturnType<typeof findUnit>> } & ResumePlace);
 
 /** 旧资料库章节 → 现在所在的单元。 */
 const libraryUnit: Record<string, string> = {
   volume: "studio",
   perspective: "perspective",
   light: "light",
-  material: "light",
+  material: "material",
 };
 
 function readRoute(): Route {
-  const raw = window.location.hash;
-
-  // 旧试玩链接落到明暗单元实练；教室内部的 #map / #level/n 必须保留。
-  if (/^#preview\/[1-3]$/.test(raw)) {
-    const url = new URL(window.location.href);
-    url.hash = "#/unit/light/do";
-    window.history.replaceState(null, "", url);
-  }
-
-  const hash = window.location.hash;
-  const query = new URLSearchParams(window.location.search);
-
-  // 旧资料库入口与章节 hash 一并转到课堂观察，地址栏换成单元地址，后退仍可用。
-  const chapter = /^#(volume|perspective|light|material)$/.exec(hash)?.[1];
-  if (query.get("view") === "library" || chapter) {
+  const url = new URL(window.location.href);
+  const chapter = /^#(volume|perspective|light|material)$/.exec(url.hash)?.[1];
+  if (url.searchParams.get("view") === "library" || chapter) {
     const unitId = (chapter && libraryUnit[chapter]) || "studio";
-    const url = new URL(window.location.href);
     url.searchParams.delete("view");
     url.searchParams.delete("scene");
     url.hash = `#/unit/${unitId}/look`;
-    window.history.replaceState(null, "", url);
-    return { kind: "unit", unitId, step: "look", page: 0 };
+  } else if (/^#(?:preview|level)\/[1-3]$/.test(url.hash)) {
+    url.hash = "#/unit/light/do";
   }
 
-  // 准备工具页保留教室自己的 #map / #level/n 内部路由。
-  if (/^#(prepare|map|level\/[1-3])$/.test(hash)) return { kind: "classroom" };
+  function replaceAddress(hash = url.hash) {
+    url.hash = hash;
+    if (url.href === window.location.href) return;
+    window.history.replaceState(null, "", url);
+  }
 
-  const unit = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(hash);
-  if (unit)
-    return {
-      kind: "unit",
-      unitId: unit[1] ?? "",
-      step: unitStepIds.find((id) => id === unit[2]) ?? "read",
-      page: Number(unit[3] ?? 0) || 0,
-    };
-
+  if (url.hash === "#prepare") return { kind: "classroom" };
+  const place = placeFromHash(url.hash);
+  if (place) {
+    const unit = findUnit(place.unitId);
+    if (unit && unitAvailability(unit) === "locked") {
+      replaceAddress(`#/unit/${unit.id}`);
+      return { kind: "locked", title: unit.title };
+    }
+    const normalized = normalizeResume(place);
+    if (unit && normalized) {
+      replaceAddress(resumeHash(normalized));
+      return { kind: "unit", unit, ...normalized };
+    }
+  }
+  if (url.hash) replaceAddress("#/");
   return { kind: "home" };
 }
 
@@ -80,7 +78,7 @@ const STAGE_HEIGHT = 1080;
  * 页内不滚动、不展开，排版只认画布像素，不认窗口尺寸。
  */
 function SlideStage({ children }: { children: ReactNode }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const fit = () => {
       const scale = Math.min(window.innerWidth / STAGE_WIDTH, window.innerHeight / STAGE_HEIGHT);
       document.documentElement.style.setProperty("--stage-scale", String(scale));
@@ -98,6 +96,7 @@ function SlideStage({ children }: { children: ReactNode }) {
 
 function App() {
   const [route, setRoute] = useState<Route>(readRoute);
+  const [resetRevision, setResetRevision] = useState(0);
 
   useEffect(() => {
     const navigate = () => setRoute(readRoute());
@@ -109,21 +108,40 @@ function App() {
     };
   }, []);
 
+  useLayoutEffect(
+    () =>
+      subscribeToProgressReset(() => {
+        window.history.replaceState(null, "", "#/");
+        setRoute({ kind: "home" });
+        setResetRevision((revision) => revision + 1);
+      }),
+    [],
+  );
+
   switch (route.kind) {
     case "classroom":
       return <BlenderClassroom />;
-    case "unit":
-      // 地址栏步骤变化时重新挂载，让 initialStep 生效。
+    case "locked":
       return (
-        <UnitPage
-          key={`${route.unitId}/${route.step}`}
-          unitId={route.unitId}
-          initialStep={route.step}
-          initialPage={route.page}
-        />
+        <main className="blender-course unit-page">
+          <CourseTopbarUnit />
+          <div className="unit-unavailable">
+            <section className="slide-sheet">
+              <h1 className="slide-title">{route.title}暂未开放</h1>
+              <p className="slide-lead">你可以在课程目录里继续学习前七课。</p>
+              <div className="slide-sheet-foot">
+                <a className="course-primary" href="#/">
+                  返回课程目录
+                </a>
+              </div>
+            </section>
+          </div>
+        </main>
       );
+    case "unit":
+      return <UnitPage key={route.unitId} unit={route.unit} step={route.step} page={route.page} />;
     default:
-      return <CourseHome />;
+      return <CourseHome key={resetRevision} />;
   }
 }
 
