@@ -525,13 +525,16 @@ export function createLiveBackend(): ExerciseBackend {
         ...(request.intentId ? { intentId: request.intentId } : {}),
         ...(archiveStepId ? { stepId: archiveStepId } : {}),
       }).catch(() => undefined);
+      const savedState = saved ? imageStateOf(saved) : "missing";
+      const savedUrl = saved && savedState !== "missing" ? imageUrlOf(saved) : undefined;
       return {
         homeworkId: commandId,
         checkedAt: new Date().toISOString(),
         score: reported,
         readings: sceneReadings(snapshot),
         image: {
-          state: saved ? "rendering" : "missing",
+          state: savedState,
+          ...(savedUrl ? { url: savedUrl } : {}),
         },
       };
     },

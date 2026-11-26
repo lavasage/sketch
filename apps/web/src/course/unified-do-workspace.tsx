@@ -811,14 +811,15 @@ export function UnifiedDoWorkspace({
   const displayEntry = entry ?? latestUnitEntry;
   const shot = originalShotOf(displayEntry);
   const lastCheckResult = results[stepKey(current)] as
-    | (CheckResult & { image?: string; frameUrl?: string })
+    | (CheckResult & { frameUrl?: string })
     | undefined;
-  const shotUrl =
-    shot.url ??
-    (displayEntry ? imageUrlOf(displayEntry) : undefined) ??
-    lastCheckResult?.frameUrl ??
-    lastCheckResult?.image;
-  const shotState = displayEntry ? imageStateOf(displayEntry) : shotUrl ? "ready" : "missing";
+  const entryState = displayEntry ? imageStateOf(displayEntry) : "missing";
+  const resultState = lastCheckResult?.image?.state ?? "missing";
+  const shotState = entryState !== "missing" ? entryState : resultState;
+  const rawShotUrl =
+    (entryState !== "missing" ? shot.url ?? (displayEntry ? imageUrlOf(displayEntry) : undefined) : undefined) ??
+    (resultState !== "missing" ? lastCheckResult?.frameUrl ?? lastCheckResult?.image?.url : undefined);
+  const shotUrl = shotState === "missing" ? undefined : rawShotUrl;
   const progress = Math.round(
     (steps.filter((step) => done.has(stepKey(step)) || Boolean(stepEntryOf(homework[step.lessonId], step)?.passed)).length /
       steps.length) *
@@ -885,7 +886,7 @@ export function UnifiedDoWorkspace({
       });
       setResults((previous) => ({ ...previous, [stepKey(step)]: next }));
       if (!captureOnly && next.score?.passed) markDone(step);
-      const hasShot = next.image?.state !== "missing";
+      const hasShot = next.image?.state === "ready" || next.image?.state === "preview" || Boolean(next.image?.url);
       setNotice(
         captureOnly
           ? hasShot
