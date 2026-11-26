@@ -89,6 +89,25 @@ describe("过关句跟着所选意图", () => {
   const howBig = doc.levels.find((level) => level.id === "composition-01-how-big");
   const where = doc.levels.find((level) => level.id === "composition-02-where");
 
+  it("调整主体位置时，出框反馈指导学生保持焦距并微转主相机", () => {
+    if (!where) throw new Error("缺少放在哪里");
+    const snapshot = placed(where, where.solution);
+    // PQA 实测的出框朝向，欧拉角 X=75.5°、Y=0°、Z=24°。
+    snapshot.objects["camera-main"].rotationQuaternion = [
+      0.773411109, 0.598838864, 0.12728713, 0.164393606,
+    ];
+    const result = scorePractice(
+      where,
+      snapshot,
+      placed(where, where.start),
+      ["center", "top-tight"],
+      studioDoc,
+    );
+    expect(result.terms.find((term) => term.id === "margin")?.advice).toBe(
+      "静物碰到了画框边缘。保持焦距不变，选中「主相机」，按 R 再按 Z 左右微转，或按 R 再按 X 上下微转，让整组静物回到画框内。",
+    );
+  });
+
   it("空旷过关不说约占一半，失败也不叫人调焦距", () => {
     if (!howBig) throw new Error("缺少主体多大");
     expect(intentResultLine(howBig, true, ["open"])).toBe(
