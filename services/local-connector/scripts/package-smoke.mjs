@@ -13,6 +13,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -52,10 +53,9 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) {
   throw new Error(`端口不合法：${port}`);
 }
 
-const packageRoot = resolve(
-  argument("package") ??
-    "E:\\Sage\\Sandbox\\Verify\\Sketch\\release-v1-ce03f9c\\Sketch课堂-ce03f9c",
-);
+const packagePath = argument("package");
+if (!packagePath) throw new Error("请用 --package 指定待验的展开目录。");
+const packageRoot = resolve(packagePath);
 const failures = [];
 const note = (ok, text) => {
   console.log(`${ok ? "OK   " : "FAIL "} ${text}`);
@@ -120,11 +120,7 @@ async function main() {
   const dataDir = join(root, "data");
   const registryDir = join(root, "registry");
   const base = `http://127.0.0.1:${port}`;
-  const blenderFile = join(packageRoot, "blender-path.txt");
-  const blender =
-    argument("blender") ??
-    (await readFile(blenderFile, "utf8").catch(() => "")).split("\n")[0]?.trim() ??
-    "";
+  const blender = argument("blender") ?? process.env.BLENDER_EXE;
 
   const args = [
     parts.entry,
@@ -152,6 +148,7 @@ async function main() {
     cwd: packageRoot,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  const closed = once(connector, "close");
   let log = "";
   connector.stdout.on("data", (chunk) => {
     log += chunk;
@@ -162,6 +159,7 @@ async function main() {
 
   async function stop() {
     if (connector.exitCode === null) connector.kill();
+    await closed;
     await rm(root, { recursive: true, force: true });
   }
 
@@ -169,6 +167,7 @@ async function main() {
     const deadline = Date.now() + 20000;
     let ready = false;
     while (Date.now() < deadline) {
+      if (connector.exitCode !== null) break;
       try {
         const probe = await fetch(`${base}/blender`);
         if (probe.status === 200) {
@@ -190,6 +189,11 @@ async function main() {
     });
     note(session.status === 200, "浏览器会话建立");
     if (session.status !== 200) throw new Error(`会话失败 ${session.status}\n${log}`);
+    if (session.headers.get("x-sketch-package-build") !== parts.packageBuild) {
+      throw new Error("端口上的服务不属于本次候选包。");
+    }
+    const registry = JSON.parse(await readFile(join(registryDir, "classroom-smoke.json"), "utf8"));
+    if (registry.pid !== connector.pid) throw new Error("端口上的课堂不是本次启动的进程。");
     const cookie = (session.headers.get("set-cookie") ?? "").split(";")[0];
 
     for (const lessonId of lessons) {
@@ -235,6 +239,8 @@ async function main() {
       [
         "-b",
         join(parts.templates, "studio-room-structure.blend"),
+        "--offline-mode",
+        "--python-exit-code", "1",
         "--python-expr",
         "import bpy; assert bpy.data.filepath; print('blender', '.'.join(map(str, bpy.app.version[:3])))",
       ],
@@ -247,7 +253,7 @@ async function main() {
     probe.stderr.on("data", (chunk) => {
       blenderLog += chunk;
     });
-    const code = await new Promise((done) => probe.on("exit", done));
+    const code = (await once(probe, "close"))[0];
     note(code === 0, `后台 Blender 打开包内结构模板（${blender || "系统 blender"}）`);
     if (code !== 0) throw new Error(`后台 Blender 退出 ${code}\n${blenderLog}`);
 

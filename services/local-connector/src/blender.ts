@@ -10,8 +10,8 @@
 
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { access, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute } from "node:path";
+import { access } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join } from "node:path";
 
 /** 课堂支持的 Blender 系列；补丁版本不限。 */
 export const SUPPORTED_BLENDER_SERIES = "4.5";
@@ -108,6 +108,7 @@ export async function launchBlender(
  */
 export async function pickBlenderExecutable(timeoutMs = 300_000): Promise<string | null> {
   const script = [
+    "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)",
     "Add-Type -AssemblyName System.Windows.Forms | Out-Null",
     "$dialog = New-Object System.Windows.Forms.OpenFileDialog",
     "$dialog.Title = '选择 Blender 可执行文件'",
@@ -135,9 +136,12 @@ export async function pickBlenderExecutable(timeoutMs = 300_000): Promise<string
   return chosen.length > 0 ? chosen : null;
 }
 
-/** 学生在对话框里可能选中任意 exe；先确认它是常规文件，再交给版本探测。 */
-export async function isUsableExecutable(path: string): Promise<boolean> {
-  if (!isAbsolute(path)) return false;
-  const info = await stat(path).catch(() => null);
-  return info !== null && info.isFile() && info.size > 0;
+/** Windows 安装程序的常见系统级与用户级目录。候选必须经过实际版本探测。 */
+export function windowsBlenderCandidates(): string[] {
+  if (process.platform !== "win32") return [];
+  const programFiles = process.env["ProgramW6432"] ?? process.env["ProgramFiles"];
+  const local = process.env["LOCALAPPDATA"];
+  return [programFiles, local && join(local, "Programs")]
+    .filter((base): base is string => !!base && isAbsolute(base))
+    .map((base) => join(base, "Blender Foundation", "Blender 4.5", "blender.exe"));
 }

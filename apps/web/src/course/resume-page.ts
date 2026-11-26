@@ -1,4 +1,4 @@
-import { findUnit, unitAvailability } from "./course-data";
+import { findUnit } from "./course-data";
 import { stepPages, type StepId } from "./unit-sequence";
 import {
   hasPendingExternalReset,
@@ -27,7 +27,7 @@ export function resumeHash(place: ResumePlace): string {
 
 export function normalizeResume(place: ResumePlace): ResumePlace | undefined {
   const unit = findUnit(place.unitId);
-  if (!unit || unitAvailability(unit) === "locked") return undefined;
+  if (!unit) return undefined;
   const count = stepPages(unit, place.step).length;
   if (!count) return { unitId: unit.id, step: "read", page: 0 };
   const page = Number.isFinite(place.page) ? Math.floor(place.page) : 0;

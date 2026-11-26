@@ -740,12 +740,13 @@ export function UnifiedDoWorkspace({
     };
   }, [zoom]);
 
-  const current = steps[Math.min(stepIndex, Math.max(0, steps.length - 1))];
-  const currentStepKey = current ? stepKey(current) : "";
+  // readCurrent validates the saved index. Every published unit has practice cards.
+  const current = steps[stepIndex]!;
+  const currentStepKey = stepKey(current);
   const latestStep = useRef(currentStepKey);
   latestStep.current = currentStepKey;
-  const latestLesson = useRef(current?.lessonId);
-  latestLesson.current = current?.lessonId;
+  const latestLesson = useRef(current.lessonId);
+  latestLesson.current = current.lessonId;
 
   function isCurrentSession() {
     const place = placeFromHash(window.location.hash);
@@ -769,8 +770,8 @@ export function UnifiedDoWorkspace({
   }, [unit.id, stepIndex]);
 
   useEffect(() => {
-    onLessonChange?.(current?.lessonId ?? "");
-  }, [current?.lessonId, onLessonChange]);
+    onLessonChange?.(current.lessonId);
+  }, [current.lessonId, onLessonChange]);
 
   function bindAttempt(attempt: AttemptRef) {
     if (attempt.lessonId === "creation-01" && isCurrentSession()) {
@@ -829,10 +830,10 @@ export function UnifiedDoWorkspace({
   }
 
   useEffect(() => {
-    if (!current || busy) return;
+    if (busy) return;
     let live = true;
     void ensureOpened(current.lessonId)
-      .then((attempt) => backend.restoreCapture?.({
+      .then((attempt) => backend.restoreCapture({
         attemptId: attempt.attemptId, lessonId: current.lessonId,
         stepId: current.stepId, annotate: Boolean(current.annotate),
       }))
@@ -870,8 +871,8 @@ export function UnifiedDoWorkspace({
   const creating = unit.id === "creation";
   const practiceEntries = creating
     ? homework["creation-01"]?.filter((item) => item.attemptId === creationAttempt)
-    : current ? homework[current.lessonId] : undefined;
-  const entry = current ? stepEntryOf(practiceEntries, current) : undefined;
+    : homework[current.lessonId];
+  const entry = stepEntryOf(practiceEntries, current);
   const savedTheme = practiceEntries?.find((item) => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
   const savedReflection = practiceEntries?.find((item) => item.stepId === "submit" && item.passed)?.creation?.reflection ?? "";
   const sheet = useMemo(() => creationDraft && creationDraft.attemptId === creationAttempt
@@ -896,8 +897,8 @@ export function UnifiedDoWorkspace({
     }
     return done.has(stepKey(step)) || Boolean(stepEntryOf(homework[step.lessonId], step)?.passed);
   }
-  const exactEntries = current ? practiceEntries?.filter((item) => item.stepId === current.stepId) ?? [] : [];
-  const legacyEntry = current ? practiceEntries?.find((item) => !item.stepId && realPhoto(item)) : undefined;
+  const exactEntries = practiceEntries?.filter((item) => item.stepId === current.stepId) ?? [];
+  const legacyEntry = practiceEntries?.find((item) => !item.stepId && realPhoto(item));
   const lastCheckResult = results[currentStepKey];
   const capture = captures[currentStepKey];
   const liveCapture = capture?.image.url && capture.commandId !== lastCheckResult?.homeworkId &&
@@ -917,14 +918,14 @@ export function UnifiedDoWorkspace({
   ].find((photo) => photo.url && !failedImages.has(photo.url));
   const shotUrl = currentPhoto?.url;
   const displayedBox = shotUrl && imageBox?.url === shotUrl ? imageBox : undefined;
-  const frameForMarks = current?.annotate && currentPhoto?.capture?.annotationMissing?.length === 0
+  const frameForMarks = current.annotate && currentPhoto?.capture?.annotationMissing?.length === 0
     ? currentPhoto.capture.frameId
     : undefined;
   const renderedMarks = currentPhoto?.annotation?.marks ?? [];
   const marks = frameForMarks && draft?.frameId === frameForMarks ? draft.marks : [];
 
   useEffect(() => {
-    if (!current || !frameForMarks) {
+    if (!frameForMarks) {
       setDraft(undefined);
       return;
     }
@@ -932,20 +933,7 @@ export function UnifiedDoWorkspace({
     setActiveMarkSlot(null);
   }, [unit.id, currentStepKey, frameForMarks]);
 
-  if (!current) {
-    return (
-      <section className="udo-empty" aria-label="分步实练">
-        <h1>这一单元的练习尚未开放。</h1>
-        <p>可以先去「读」和「看」，准备好 Blender 再回来。</p>
-      </section>
-    );
-  }
-
-  const progress = Math.round(
-    (steps.filter(stepPassed).length /
-      steps.length) *
-      100,
-  );
+  const progress = Math.round((steps.filter(stepPassed).length / steps.length) * 100);
   const evaluation = evalCopy(current, stepIndex, entry, lastCheckResult);
   const placedLabels = new Set(marks.map((item) => item.label));
   const nextUnplacedIndex = currentMarkSpecs.findIndex((spec) => !placedLabels.has(spec.label));
@@ -971,7 +959,7 @@ export function UnifiedDoWorkspace({
   }
 
   async function runStepOperation(mode: "open" | "retake" | "check") {
-    if (pending.current || !current || !isCurrentSession()) return;
+    if (pending.current || !isCurrentSession()) return;
     const step = current;
     const key = stepKey(step);
     const setStatus = (message: string, error = false) => {
@@ -994,7 +982,7 @@ export function UnifiedDoWorkspace({
         return;
       }
       if (mode === "retake") {
-        const next = await backend.retake?.({
+        const next = await backend.retake({
           attemptId: attempt.attemptId,
           lessonId: step.lessonId,
           stepId: step.stepId,
@@ -1082,7 +1070,7 @@ export function UnifiedDoWorkspace({
   }
 
   function updateMarks(next: ImageMark[]) {
-    if (!current || !frameForMarks || !isCurrentSession()) return;
+    if (!frameForMarks || !isCurrentSession()) return;
     setDraft({ frameId: frameForMarks, marks: next });
     setActiveMarkSlot(null);
     writeMarks(unit.id, current, frameForMarks, next);

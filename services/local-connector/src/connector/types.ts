@@ -57,6 +57,8 @@ export interface ConnectorOptions {
   templatesDir: string;
   /** 已确认可用且版本合法的 Blender 路径；来自本机配置或启动参数。 */
   blenderPath?: string;
+  /** 在没有有效本机配置时尝试的安装目录，独立 Windows 入口提供。 */
+  blenderCandidates?: readonly string[];
   /**
    * 本机登记的 profile（第 9.1 节）。给了才写登记文件：`student` 用
    * `classroom.json`，开发与 QA 必须用别的名字，绝不写进学生那份。

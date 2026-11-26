@@ -65,12 +65,9 @@ Node 24 直接跑 TypeScript（类型剥离），不需要构建；连接器不�
 2. **连接与否不单独持久化。** 每次读取 `/status` 用「扩展最后一次心跳 + 当前文档路径」现算，所以关掉 Blender、切到别的工程都会立刻体现为 `disconnected` / `different_project`。
 3. **保存提交以文件落盘为准。** 回执成功但制品文件不存在或为空，这次提交记为 `save_failed` 并进 `quarantined`，不会出现在提交列表里。
 
-## 与旧 Vite 原型的差别
+## 本机启动与练习入口
 
-`apps/web/vite-local-blender.ts` 是 P0-20 阶段的临时代理，本轮没有改它。连接器有两处刻意不同：
-
-- **不再加 `--factory-startup`。** 原来的启动参数会让 Blender 跳过用户配置，P0-24 的课堂扩展就加载不了。现在只带 `--offline-mode --disable-autoexec`，断网可用、不执行场景内嵌脚本。
-- **保留旧入口 `POST /local-blender/:lesson`。** P0-20 的四张课程页还在用它，回 `202`。它只负责复制个人副本并拉起进程，不产生协议记录；P0-25 把光影课换成 v1 流程后可以删。
+连接器使用 `--offline-mode --disable-autoexec` 启动 Blender 并加载用户已启用的课堂插件。八个单元通过 `/local-blender/v1/attempts` 打开个人副本，由插件回执确认当前练习。
 
 ## 待 Leader 确认的默认值
 

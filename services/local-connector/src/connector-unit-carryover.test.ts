@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DESKTOP_SESSION as DESKTOP, attachBody, blankDocument, exerciseDocument, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
+import { DESKTOP_SESSION as DESKTOP, attachBody, blankDocument, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("结构、透视与空间单元跨关承接", () => {
   it("结构单元第 2 关接着第 1 关的副本练，角色表换成本关的", async () => {

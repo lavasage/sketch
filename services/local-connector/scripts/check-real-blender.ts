@@ -247,23 +247,6 @@ async function main(): Promise<void> {
       `blender=${afterClose.blender.state} extension=${afterClose.extension.state} attempt=${afterClose.attempt?.state}`,
     );
 
-    const legacy = await fetch(`${base}/local-blender/volume`, {
-      method: "POST",
-      headers: { origin: base },
-    });
-    const legacyBody = (await legacy.json()) as { exerciseId?: string };
-    record(
-      "旧课程页入口",
-      `POST /local-blender/volume → ${legacy.status} · ${legacyBody.exerciseId ?? ""}`,
-    );
-    if (legacyBody.exerciseId) {
-      const killedLegacy = await stopBlenderFor(join(dataDir, "legacy", legacyBody.exerciseId));
-      record(
-        "结束旧入口的 Blender",
-        killedLegacy.length > 0 ? `pid=${killedLegacy.join(",")}` : "未找到",
-      );
-    }
-
     const page = await fetch(`${base}/blender`);
     const html = await page.text();
     const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);

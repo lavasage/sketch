@@ -1,15 +1,5 @@
-import type {
-  AttemptView,
-  BrowserCommandType,
-  Snapshot,
-  WorldTransform,
-} from "../../../services/local-connector/src/protocol";
-import catalog from "../../../docs/design/levels/light-unit.levels.json";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
 import type { HomeworkImageState } from "./homework-image";
-import { unshiftCarried } from "./shadow-carry";
-import { resolveLevel, scoreLevel } from "./light-scoring.mjs";
-
 const DEFAULT_LOCAL_CONNECTOR = "http://127.0.0.1:47821";
 
 /**
@@ -47,8 +37,6 @@ export function localConnectorBase(): string {
 export function localFetchCredentials(): RequestCredentials {
   return localConnectorOrigin() ? "include" : "same-origin";
 }
-
-const level = resolveLevel(catalog, catalog.levels[0]!);
 
 /**
  * 建立本机会话（写 cookie）。刷新页面、重开浏览器后 cookie 可能已失效，
@@ -150,14 +138,6 @@ export async function classroomStatus(): Promise<ConnectionStatus> {
   return requestLocal<ConnectionStatus>("/status");
 }
 
-export function createShadowAttempt(restartFromAttemptId?: string) {
-  return requestLocal<AttemptView>("/attempts", {
-    requestId: crypto.randomUUID(),
-    templateId: "light",
-    ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
-  });
-}
-
 /** 评分后回填本次尝试的过关结果，供 v0.2 能力账本判定「掌握」。缺图或落盘失败不影响判分。 */
 export async function submitOutcome(
   attemptId: string,
@@ -248,78 +228,6 @@ export async function listHomework(
   }
 }
 
-type Receipt = {
-  state: "queued" | "running" | "failed" | "succeeded";
-  error?: { code: string; message: string };
-  result?: { snapshot?: Snapshot; submissionId?: string };
-};
-
-export async function runClassroomCommand(
-  attemptId: string,
-  input: BrowserCommandType | { explanation: string },
-) {
-  const commandId = crypto.randomUUID();
-  const root = `/attempts/${encodeURIComponent(attemptId)}`;
-  const save = typeof input !== "string";
-  const body = typeof input === "string" ? { type: input, commandId } : { ...input, commandId };
-  let receipt = await requestLocal<Receipt>(`${root}/${save ? "submissions" : "commands"}`, body);
-  const deadline = Date.now() + (input === "read_scene" ? 60_000 : 45_000);
-  while (receipt.state === "queued" || receipt.state === "running") {
-    if (Date.now() >= deadline)
-      throw new Error("仍在等待 Blender。请查看 Blender 窗口后重新检测。");
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
-    receipt = await requestLocal<Receipt>(`${root}/commands/${commandId}`);
-  }
-  if (receipt.state !== "succeeded") throw receiptError(receipt.error);
-  // 带上本次指令 ID：网页据此把「比」页的画面与这一次检查回执对齐。
-  return { ...(receipt.result ?? {}), commandId };
-}
-
-function preservedTransform(before: WorldTransform | undefined, after: WorldTransform | undefined) {
-  if (!before || !after) return false;
-  const equal = (a: number[], b: number[]) =>
-    a.every((value, index) => Math.abs(value - (b[index] ?? Infinity)) <= 0.0001);
-  return (
-    equal(before.location, after.location) &&
-    equal(before.scale, after.scale) &&
-    (equal(before.rotationQuaternion, after.rotationQuaternion) ||
-      equal(
-        before.rotationQuaternion,
-        after.rotationQuaternion.map((value) => -value),
-      ))
-  );
-}
-
-export function gradeShadow(initial: Snapshot | null, actual: Snapshot | undefined) {
-  if (
-    !initial ||
-    !actual ||
-    actual.attemptId !== initial.attemptId ||
-    actual.sessionId !== initial.sessionId ||
-    actual.templateId !== initial.templateId ||
-    actual.templateVersion !== initial.templateVersion
-  ) {
-    throw new Error("场景读数与这份练习不一致。请重新打开练习后再检查。");
-  }
-  if (initial.templateId !== "light") throw new Error("这份场景不是影子进格练习。");
-  for (const role of ["camera-main", "shape-cube", "shape-sphere"] as const) {
-    if (!preservedTransform(initial.objects[role], actual.objects[role])) {
-      throw new Error("机位或参考形体发生了变化。请在 Blender 撤销这些改动，再检查。");
-    }
-  }
-  // P0-56：承接构图作品时红格与主光起点一起平移过，判分前减回原坐标再算覆盖。
-  return scoreLevel(level, unshiftCarried(actual));
-}
-
-export type ShadowGrade = ReturnType<typeof gradeShadow>;
-
-export async function loadShadowSubmission(submissionId: string) {
-  const saved = await requestLocal<{ initialSnapshot: Snapshot; finalSnapshot: Snapshot }>(
-    `/submissions/${encodeURIComponent(submissionId)}`,
-  );
-  return { grade: gradeShadow(saved.initialSnapshot, saved.finalSnapshot), submissionId };
-}
-
 export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
 export type ViewportSessionState =
   "disconnected" | "connected" | "viewport_ready" | "input_active" | "fullscreen" | "released";
@@ -372,41 +280,3 @@ export type ViewportStatus = {
   fullscreenExitRequested?: boolean;
   diagnostics?: ViewportDiagnostics | null;
 };
-
-export async function getViewportStatus(): Promise<ViewportStatus | undefined> {
-  try {
-    return await requestLocal<ViewportStatus>("/viewport");
-  } catch {
-    return undefined;
-  }
-}
-
-export async function syncViewport(payload: {
-  mode: ViewportMode;
-  /** 槽位相对课堂浏览器客户区的比例，0–1。物理像素由宿主按窗口句柄换算。 */
-  slot?: ViewportSlot;
-  hostTitle?: string;
-  focus?: boolean;
-}): Promise<ViewportStatus | undefined> {
-  try {
-    return await requestLocal<ViewportStatus>("/viewport", payload);
-  } catch {
-    return undefined;
-  }
-}
-
-export async function bestSavedShadowStars() {
-  const history = await requestLocal<{
-    submissions: Array<{
-      initialSnapshot: Snapshot;
-      finalSnapshot: Snapshot;
-    }>;
-  }>("/submissions?lessonId=light-01-shadow-tile");
-  return history.submissions.reduce((best, saved) => {
-    try {
-      return Math.max(best, gradeShadow(saved.initialSnapshot, saved.finalSnapshot).stars);
-    } catch {
-      return best;
-    }
-  }, 0);
-}

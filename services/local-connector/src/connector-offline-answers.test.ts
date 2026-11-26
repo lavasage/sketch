@@ -1,9 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
-import { StateStore } from "./store.ts";
-import { HttpClient, cleanups, courseTemplateBytes, harness, nextId, openConnectedExercise, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
+import { HttpClient, cleanups, harness, nextId, templateBytes, verificationPort } from "./connector.test-helpers.ts";
 describe("断网可开课", () => {
   it("同一端口托管课程页，无需外网与 Vite", async () => {
     const test = await harness();

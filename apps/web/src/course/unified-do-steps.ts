@@ -2,11 +2,11 @@
  * REQ-012：全课程八个开放单元的统一分步实练步骤表。
  *
  * 每个单元只保留一张「做」页；页内的 Step 1..N 全部从现有练习规划派生：
- * - 有 `plan.steps` 的练习按配置里的 stepId 逐步展开；
+ * - 有 `plan.stepIds` 的练习按配置里的 stepId 逐步展开；
  * - 没有分步配置的练习以 `lessonId` 作为唯一步骤。
  * 文案面向零基础学生：只讲看得见的动作、按哪个键、画面会怎样变。
  */
-import { plansForUnit, type ExercisePlan } from "../exercises/plan";
+import { plansForUnit } from "../exercises/plan";
 import type { UnitId } from "../exercises/contracts";
 
 /** 每步参考小图的画法。全部为内联 SVG，任何一步都有清晰示范。 */
@@ -511,65 +511,15 @@ const COPY: Record<string, Copy> = {
   },
 };
 
-function fallbackCopy(plan: ExercisePlan, stepTitle: string, stepKeys: string): Copy {
-  const keys = stepKeys
-    .split(/[；;、]/u)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, 3);
-  return {
-    title: stepTitle || plan.title,
-    brief: "照着上方操作在 Blender 里完成这一步。",
-    walkthrough: [
-      { before: stepKeys || `在 Blender 里完成「${plan.title}」这一步。` },
-      ...(keys.length ? [{ before: "需要时按", kbd: keys }] : []),
-    ],
-    diagram: "box-add",
-    thumbTag: "操作示范",
-    scored: true,
-  };
-}
-
-/**
- * 一个单元的全部步骤。顺序严格跟着练习规划的先后，不另写顺序表。
- * 步骤标题、说明与快捷键都经过零基础改写；没有改写的步骤只在规划缺失时兜底。
- */
+/** 按练习顺序取出操作卡。课程回归逐项检查清单与文案是否配齐。 */
 export function unifiedDoSteps(unitId: string): DoStep[] {
-  const plans = plansForUnit(unitId as UnitId).filter((plan) => plan.status === "live");
-  const steps: DoStep[] = [];
-  for (const plan of plans) {
-    if (plan.steps?.length) {
-      for (const entry of plan.steps) {
-        const copy =
-          COPY[`${plan.lessonId}:${entry.id}`] ?? fallbackCopy(plan, entry.title, entry.keys);
-        steps.push({
-          unit: plan.unit,
-          lessonId: plan.lessonId,
-          stepId: entry.id,
-          ...copy,
-        });
-      }
-      continue;
-    }
-    const copy = COPY[`${plan.lessonId}:${plan.lessonId}`] ?? fallbackCopy(plan, plan.title, "");
-    steps.push({
-      unit: plan.unit,
-      lessonId: plan.lessonId,
-      stepId: plan.lessonId,
-      ...copy,
+  return plansForUnit(unitId).flatMap((plan) => {
+    const stepIds = plan.stepIds ?? [plan.lessonId];
+    return stepIds.map((stepId) => {
+      const key = `${plan.lessonId}:${stepId}`;
+      const copy = COPY[key];
+      if (!copy) throw new Error(`缺少正式练习操作卡 ${key}`);
+      return { unit: plan.unit, lessonId: plan.lessonId, stepId, ...copy };
     });
-  }
-  return steps;
+  });
 }
-
-/** 八个开放单元。 */
-export const openDoUnits: readonly UnitId[] = [
-  "studio",
-  "composition",
-  "perspective",
-  "structure",
-  "light",
-  "material",
-  "space",
-  "creation",
-];

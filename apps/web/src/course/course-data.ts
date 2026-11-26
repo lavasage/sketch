@@ -20,26 +20,16 @@ export const skillRules = skillsFile.rules;
 export const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "");
 export const librarySlides = manifest.library.slides;
 
-function unitSteps(unit: Unit) {
-  return "steps" in unit ? unit.steps : undefined;
-}
-
 /**
  * 已开放的关卡：课程清单 `steps.do` 里的就是开放的。
  * `steps.doLater` 不在这里，单元完成和「得」页都不算它们。
  */
 export function openDoLevels(unit: Unit): string[] {
-  return (unitSteps(unit)?.do ?? []).map((entry) => entry.level);
+  return unit.steps.do.map((entry) => entry.level);
 }
 
 export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLevels(unit));
 
-export function unitAvailability(unit: Unit): "open" | "building" | "locked" {
-  if (openDoLevels(unit).length) return "open";
-  return unit.steps ? "building" : "locked";
-}
-
-export const progressUnits = units.filter((unit) => unitAvailability(unit) === "open");
 
 const unitIndex = new Map(units.map((unit) => [unit.id, unit]));
 const skillIndex = new Map(skills.map((skill) => [skill.id, skill]));
@@ -71,7 +61,7 @@ export function furthestStage(completedUnitIds: readonly string[]) {
 }
 
 export function nextUnit(completedUnitIds: readonly string[]): Unit | undefined {
-  return progressUnits.find((unit) => !completedUnitIds.includes(unit.id));
+  return units.find((unit) => !completedUnitIds.includes(unit.id));
 }
 
 export function imageForSlide(image: string | null | undefined): string | undefined {

@@ -1,21 +1,18 @@
-import { openDoLevels, unitAvailability, units, type Unit } from "./course-data";
+import { openDoLevels, units, type Unit } from "./course-data";
 import "./unit-progress-bar.css";
 
-type UnitState = "done" | "current" | "upcoming" | "building" | "locked";
+type UnitState = "done" | "current" | "upcoming";
 
 const statusText: Record<UnitState, string> = {
   done: "已学",
   current: "正在学",
   upcoming: "未学",
-  building: "待开放",
-  locked: "暂未开放",
 };
 
 function stateOf(unit: Unit, currentId: string, completed: readonly string[]): UnitState {
   if (unit.id === currentId) return "current";
   if (completed.includes(unit.id)) return "done";
-  const availability = unitAvailability(unit);
-  return availability === "open" ? "upcoming" : availability;
+  return "upcoming";
 }
 
 /** 顶栏单行展示用短章名：其余单元本来 2–4 字，仅「赏析与创作」缩为「创作」，浮层仍显全称。 */
@@ -41,7 +38,6 @@ export function UnitProgressBar({
   passedLessons,
 }: {
   unit: Unit;
-  slideLabel?: string;
   completedUnits: readonly string[];
   passedLessons: readonly string[];
 }) {
@@ -53,14 +49,7 @@ export function UnitProgressBar({
           const levels = openDoLevels(item);
           const passed = levels.filter((id) => passedLessons.includes(id)).length;
           const isCompleted = completedUnits.includes(item.id);
-          const tipDetail =
-            state === "building"
-              ? "课件预览"
-              : state === "locked"
-                ? "暂未开放"
-                : levels.length > 0
-                  ? `${statusText[state]} · 练习 ${passed}/${levels.length}`
-                  : statusText[state];
+          const tipDetail = `${statusText[state]} · 练习 ${passed}/${levels.length}`;
           const tip = `${String(item.index + 1).padStart(2, "0")} ${item.title} · ${tipDetail}`;
           const edgeAlign = order >= units.length - 2 ? "end" : order === 0 ? "start" : "center";
 
@@ -93,7 +82,7 @@ export function UnitProgressBar({
               data-align={edgeAlign}
               aria-current={state === "current" ? "step" : undefined}
             >
-              {state === "locked" || state === "current" ? (
+              {state === "current" ? (
                 <span className="unit-progress-item" data-tip={tip}>
                   {body}
                 </span>

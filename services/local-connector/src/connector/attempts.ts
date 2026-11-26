@@ -1,5 +1,5 @@
 /**
- * 练习创建、副本复制、旧入口副本、问题标记与判分结果回填。
+ * 练习创建、副本复制、问题标记与判分结果回填。
  */
 
 import { createHash } from "node:crypto";
@@ -208,21 +208,6 @@ export async function copyExercise(
     .update(await readFile(target))
     .digest("hex");
   return { path: target, digest };
-}
-
-export async function createLegacyCopy(ctx: ConnectorContext, lesson: string): Promise<string> {
-  const id = ctx.hooks.newId();
-  const source = join(ctx.options.templatesDir, `${lesson}.blend`);
-  const info = await stat(source).catch(() => null);
-  if (info === null) fail(503, "storage_failed", "练习模板缺失，请重新安装课堂包。");
-  const domain = join(ctx.options.dataDir, "legacy", id);
-  await mkdir(domain, { recursive: true });
-  const target = join(domain, `${lesson}.blend`);
-  await copyFile(source, target);
-  const executable = ctx.store.read().blenderPath;
-  if (!executable) fail(503, "blender_unavailable", "还没有选择 Blender 安装路径。");
-  await ctx.hooks.launchBlender(executable, target);
-  return id;
 }
 
 export async function markAttemptProblem(

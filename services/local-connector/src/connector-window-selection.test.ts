@@ -2,7 +2,6 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ClassroomStartup } from "./blender.ts";
-import { registryPath } from "./registry.ts";
 import { DESKTOP_SESSION as DESKTOP, PAIRED_SESSION, QA_SESSION as QA, attachBody, blankDocument, exerciseDocument, harness, nextId, openConnectedExercise, settle, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("选定窗口与本机登记 v0.2 第 9 节", () => {

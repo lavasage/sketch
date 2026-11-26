@@ -12,8 +12,6 @@ import { type CompositionSource, type Snapshot, fail } from "../protocol.ts";
 import type { AttemptRecord } from "../store.ts";
 import type { ConnectorContext, UnitName } from "./types.ts";
 
-/** 课程页当前用到的四份练习；v1 协议只对光影课开口。 */
-export const knownLessons = new Set(["volume", "perspective", "light", "material"]);
 export const shadowTileTemplate = "light-01-shadow-tile";
 export const roomShadowTileTemplate = "studio-room-shadow-tile";
 export const shadowWorkSlot = "studio-room-shadow-tile-composition";

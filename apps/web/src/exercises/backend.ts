@@ -1,10 +1,5 @@
-/**
- * 练习后端的两种实现：
- * - `createMockBackend`：蓝图页用，按 `ExercisePlan` 造样例结果，不连 Blender；
- * - `createLiveBackend`：真机。已有协议能直接对上的方法在这里实现；其余标「待接入」，
- *   由开发按 `BackendCapability` 逐项补齐后把能力加进 `LIVE_CAPABILITIES`。
- */
-import { archiveHomework, listHomework, requestLocal } from "../blender-classroom-live";
+/** 课堂实练通过本机连接器开练、读取当前步骤的实机画面并归档检查结果。 */
+import { archiveHomework, requestLocal } from "../blender-classroom-live";
 import { receiptError } from "../connection-diagnosis";
 import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
 import { imageStateOf, imageUrlOf, originalShotOf } from "../homework-image";
@@ -17,131 +12,17 @@ import { isGraduationWork } from "./creation";
 import { asPracticeSource } from "./practice-source";
 import { recognizeSelection, sceneReadings } from "./scene-names";
 import type {
-  AnswerPayload,
   AttemptRef,
-  BackendCapability,
   CheckRequest,
   CheckResult,
   ExerciseBackend,
-  ExerciseImage,
-  RestoredExercise,
   StepCapture,
   StepCaptureRequest,
 } from "./contracts";
-import { findPlan, type ExercisePlan } from "./plan";
-
-/**
- * 真机后端目前已具备的新能力。开发接入一项就加一项，练习页的「待接入」会随之消失。
- * 棱、灯光、材质、景深、基本体个数都从 read_scene 快照判分；
- * 图上标记存在本机；前后两张对照图由同一次练习的两次检查留在页面上。
- */
-export const LIVE_CAPABILITIES: ReadonlySet<BackendCapability> = new Set<BackendCapability>([
-  "snapshot.edges",
-  "snapshot.lights",
-  "snapshot.materials",
-  "snapshot.dof",
-  "snapshot.primitives",
-  "answer.marks",
-  "image.pairs",
-]);
-
-/** 这一页在真机上还缺哪些能力。 */
-export function missingCapabilities(plan: ExercisePlan): BackendCapability[] {
-  return plan.needs.filter((need) => !LIVE_CAPABILITIES.has(need));
-}
-
-export const capabilityLabels: Record<BackendCapability, string> = {
-  "snapshot.edges": "快照给出立方体的棱",
-  "snapshot.lights": "快照给出灯光种类、强度、颜色、大小",
-  "snapshot.materials": "快照给出材质参数",
-  "snapshot.dof": "快照给出相机景深",
-  "snapshot.primitives": "快照给出台面基本体的个数与类型",
-  "command.applyLightPreset": "新指令：套用真实光源预设",
-  "command.duplicateObject": "新指令：为对照复制物体",
-  "ledger.selection": "能力账本记录点选与视图切换",
-  "answer.marks": "作答接口保存图上标记",
-  "image.pairs": "作业接口返回同一轮的前后两张图",
-};
-
-// ---------- 样例后端 ----------
-
-const sampleAdvice: Record<string, { low: string; high: string }> = {
-  face: { low: "正面还没有转正：再转一点，让正面和相机平行。", high: "转过头了：往回转一点。" },
-  pitch: { low: "相机还太平：把相机再抬高或压低一些。", high: "俯仰太大，方盒快出画了：收一点。" },
-  ratio: {
-    low: "主辅光差得不够：把辅光调暗一点。",
-    high: "差得太多，暗部全黑了：把辅光调亮一点。",
-  },
-  overlap: { low: "两件还分得太开：把前景往中景挪一点。", high: "挡得太多：把前景往旁边挪一点。" },
-};
+import { unifiedDoSteps } from "../course/unified-do-steps";
+import { findPlan } from "./plan";
 
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
-
-export function createMockBackend(): ExerciseBackend {
-  const rendering = new Map<string, ExerciseImage>();
-  let counter = 0;
-  return {
-    mode: "mock",
-    capabilities: new Set<BackendCapability>(Object.keys(capabilityLabels) as BackendCapability[]),
-    async open(lessonId: string): Promise<AttemptRef> {
-      await wait(300);
-      return { attemptId: `mock-${lessonId}`, lessonId, source: "preset" };
-    },
-    async check(request: CheckRequest): Promise<CheckResult> {
-      await wait(500);
-      const plan = findPlan(request.lessonId);
-      counter += 1;
-      const homeworkId = `mock-hw-${counter}`;
-      const terms = (plan?.terms ?? []).map((term, index) => {
-        const hit = index === 0 ? 1 : 0.4;
-        const advice = sampleAdvice[term.id];
-        return {
-          id: term.id,
-          label: term.label,
-          hit,
-          ...(hit < 1 && advice ? { advice: advice.low } : {}),
-        };
-      });
-      const score = terms.length
-        ? terms.reduce((sum, term) => sum + term.hit, 0) / terms.length
-        : 1;
-      const marksBlocked =
-        plan?.kind === "annotate" && (plan.marks?.length ?? 0) > 0 && request.marksReady !== true;
-      const finalImage: ExerciseImage = {
-        state: "ready",
-        url: plan?.sample ?? "",
-      };
-      rendering.set(homeworkId, finalImage);
-      return {
-        homeworkId,
-        checkedAt: new Date().toISOString(),
-        score: {
-          score,
-          passed: score >= 0.75 && !marksBlocked,
-          stars: !marksBlocked && score >= 0.98 ? 3 : !marksBlocked && score >= 0.75 ? 1 : 0,
-          terms,
-        },
-        image: { state: "rendering" },
-        ...(plan?.imageOnly ? { imageOnly: plan.imageOnly } : {}),
-      };
-    },
-    async refreshImage(homeworkId: string): Promise<ExerciseImage> {
-      await wait(1200);
-      return rendering.get(homeworkId) ?? { state: "missing" };
-    },
-    async capture(attemptId: string) {
-      await wait(400);
-      const plan = findPlan(attemptId.replace(/^mock-/, ""));
-      return { captured: 1, image: { state: "ready" as const, url: plan?.sample ?? "" } };
-    },
-    async saveAnswer() {
-      await wait(200);
-    },
-    async applyLightPreset() {
-      await wait(400);
-    },
-  };
-}
 
 type CommandFrame = {
   commandId?: string;
@@ -208,12 +89,6 @@ async function requestStepCommand(
 }
 
 // ---------- 真机后端 ----------
-
-class PendingCapability extends Error {
-  constructor(what: string) {
-    super(`这一项还在接入中：${what}。请先用已开放的练习。`);
-  }
-}
 
 type LevelTermSpec = {
   id: string;
@@ -297,11 +172,8 @@ function buildTermAdvice(
  * 真机后端。打开练习、读场景、按第三批和第四批关卡判分、归档作业、保存作答。
  */
 export function createLiveBackend(): ExerciseBackend {
-  const lessons = new Map<string, string>();
   const initialSnapshots = new Map<string, unknown>();
   return {
-    mode: "live",
-    capabilities: LIVE_CAPABILITIES,
     async open(lessonId: string): Promise<AttemptRef> {
       await requestLocal("/browser/session", {});
       const attempt = await requestLocal<{
@@ -333,77 +205,6 @@ export function createLiveBackend(): ExerciseBackend {
         lessonId,
         source: fromStudent ? "student-work" : "preset",
         ...(practiceSource ? { practiceSource } : {}),
-      };
-    },
-    async restore(lessonId: string): Promise<RestoredExercise | undefined> {
-      try {
-        await requestLocal("/browser/session", {});
-      } catch {
-        return undefined;
-      }
-      const [status, list] = await Promise.all([
-        requestLocal<{
-          attempt?: {
-            attemptId: string;
-            lessonId?: string;
-            state?: string;
-            practiceSource?: string;
-          } | null;
-        }>(`/status?lessonId=${encodeURIComponent(lessonId)}`).catch(() => undefined),
-        listHomework(lessonId).catch(() => []),
-      ]);
-      const foundAttempt = status?.attempt;
-      const practiceSource = asPracticeSource(foundAttempt?.practiceSource);
-      const attempt: AttemptRef | undefined =
-        foundAttempt &&
-        (foundAttempt.state === "connected" || foundAttempt.state === "opening")
-          ? {
-              attemptId: foundAttempt.attemptId,
-              lessonId,
-              source:
-                practiceSource === "composition" || practiceSource === "previous-lesson"
-                  ? "student-work"
-                  : "preset",
-              ...(practiceSource ? { practiceSource } : {}),
-            }
-          : undefined;
-      const latest = list[0];
-      if (latest) lessons.set(latest.homeworkId, lessonId);
-      const toImage = (entry: (typeof list)[number] | undefined): ExerciseImage | undefined => {
-        if (!entry) return undefined;
-        const state = imageStateOf(entry);
-        const url = imageUrlOf(entry);
-        return { state, ...(url ? { url } : {}) };
-      };
-      const beforeEntry = list.find((entry) => entry.stepId === "before");
-      const afterEntry = list.find((entry) => entry.stepId !== "before");
-      const beforeImg = toImage(beforeEntry);
-      const afterImg = toImage(afterEntry);
-      const pair =
-        beforeImg || afterImg
-          ? {
-              ...(beforeImg ? { before: beforeImg } : {}),
-              ...(afterImg ? { after: afterImg } : {}),
-            }
-          : undefined;
-      const result: CheckResult | undefined = latest
-        ? {
-            homeworkId: latest.homeworkId,
-            checkedAt: latest.savedAt,
-            score: {
-              score: latest.score,
-              passed: latest.passed,
-              stars: latest.stars,
-              terms: (latest.terms ?? []).map((term) => ({ id: term.id, hit: term.hit })),
-            },
-            image: toImage(latest) ?? { state: "missing" },
-          }
-        : undefined;
-      if (!attempt && !result) return undefined;
-      return {
-        ...(attempt ? { attempt } : {}),
-        ...(result ? { result } : {}),
-        ...(pair ? { pair } : {}),
       };
     },
     async retake(request: StepCaptureRequest): Promise<StepCapture> {
@@ -447,7 +248,6 @@ export function createLiveBackend(): ExerciseBackend {
             },
           ],
         };
-        lessons.set(commandId, request.lessonId);
         const saved = await archiveHomework(request.attemptId, {
           homeworkId: commandId,
           commandId,
@@ -539,45 +339,25 @@ export function createLiveBackend(): ExerciseBackend {
         };
       });
       const score = { ...rawScore, terms: enrichedTerms };
-      lessons.set(commandId, request.lessonId);
       // REQ-012：归档保留页面请求的 stepId，即使关卡配置还没把该步登记进 steps；
       // 这样同一关卡的先后步骤各自留一张实机画面，不会互相顶替。
-      const archiveStepId = request.side === "before" ? "before" : request.stepId;
       const plan = findPlan(request.lessonId);
-      // 只有真正的标注步（如 mark-planes 或 space-04-mark-layers）才要求先标满且不重叠；移动主光取图步（move-light）不被标注锁挡住。
-      const isAnnotateStep =
-        plan?.kind === "annotate" &&
-        (plan.marks?.length ?? 0) > 0 &&
-        (!request.stepId || request.stepId === "mark-planes" || request.stepId === request.lessonId);
-      const marksBlocked = isAnnotateStep && !request.annotation && (request.stepId || request.marksReady !== true);
-      if (marksBlocked && request.stepId) throw new Error("请在当前画面上标完对应位置，再点检查。");
-      const passed = request.side === "before" ? false : score.passed && !marksBlocked;
-      const markNames = plan?.marks?.map((m) => m.label).join("、") || "指定位置";
-      const reported = marksBlocked
-        ? {
-            ...score,
-            passed: false,
-            terms: [
-              ...score.terms,
-              {
-                id: "marks",
-                label: "图上标注",
-                hit: 0,
-                advice: `请先在右侧实机画面上分别点出「${markNames}」（不要叠在同一个点），再点检查`,
-              },
-            ],
-          }
-        : score;
+      const step = plan && unifiedDoSteps(plan.unit).find(
+        (entry) => entry.lessonId === request.lessonId && entry.stepId === request.stepId,
+      );
+      if (step?.annotate && !request.annotation) {
+        throw new Error("请在当前画面上标完对应位置，再点检查。");
+      }
       const saved = await archiveHomework(request.attemptId, {
         homeworkId: commandId,
         commandId,
         lessonId: request.lessonId,
         score: score.score,
-        stars: passed ? score.stars : 0,
-        passed,
+        stars: score.passed ? score.stars : 0,
+        passed: score.passed,
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
-        ...(archiveStepId ? { stepId: archiveStepId } : {}),
+        stepId: request.stepId,
         ...(creation && request.creation ? { creation: request.creation } : {}),
         ...(request.annotation ? {
           annotation: { frameId: request.annotation.frameId, marks: request.annotation.marks },
@@ -605,7 +385,7 @@ export function createLiveBackend(): ExerciseBackend {
       return {
         homeworkId: commandId,
         checkedAt: new Date().toISOString(),
-        score: reported,
+        score,
         readings: sceneReadings(snapshot),
         ...(saved.annotation ? { annotation: saved.annotation } : {}),
         image: {
@@ -613,31 +393,6 @@ export function createLiveBackend(): ExerciseBackend {
           ...(savedUrl ? { url: savedUrl } : {}),
         },
       };
-    },
-    async refreshImage(homeworkId: string): Promise<ExerciseImage> {
-      const lessonId = lessons.get(homeworkId);
-      if (!lessonId) return { state: "missing" };
-      const list = await listHomework(lessonId).catch(() => []);
-      const found = list.find(
-        (entry) => entry.homeworkId === homeworkId || entry.commandId === homeworkId,
-      );
-      const state = imageStateOf(found);
-      const url = imageUrlOf(found);
-      return {
-        state,
-        ...(url ? { url } : {}),
-      };
-    },
-    async saveAnswer(questionId: string, payload: AnswerPayload) {
-      if (payload.kind === "marks") {
-        try {
-          window.localStorage.setItem(`sketch.marks.${questionId}`, JSON.stringify(payload));
-        } catch {
-          // 写不进本机时，这一次的标记仍留在页面上。
-        }
-        return;
-      }
-      await requestLocal("/answers", { questionId, ...payload });
     },
   };
 }

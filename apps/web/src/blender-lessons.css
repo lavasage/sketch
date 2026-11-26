@@ -1,86 +1,10 @@
-.blender-header {
-  min-height: 54px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  padding-inline: max(48px, calc((100% - 1200px) / 2));
-  border-bottom: 1px solid var(--pencil-2h);
-  font-size: 14px;
-}
-.blender-course-link {
-  color: inherit;
-  text-underline-offset: 0.24em;
-}
-.blender-content {
-  width: min(1200px, calc(100% - 96px));
-  margin-inline: auto;
-}
-.lecture-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 14px;
-  padding: 23px 0 18px;
-}
-.lecture-heading h1 {
-  margin: 0 0 3px;
-}
-.lecture-heading p {
-  margin: 0;
-}
-.lecture-index-button {
-  white-space: nowrap;
-}
-.lecture-index-button span {
-  margin-left: 5px;
-  color: var(--pencil-2b);
-}
-.blender-nav {
-  display: flex;
-  margin-bottom: 18px;
-  border-block: 1px solid var(--pencil-2h);
-}
-.blender-nav a {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 3px 14px;
-  text-decoration: none;
-  color: var(--pencil-4b);
-}
-.blender-nav a + a {
-  border-left: 1px solid var(--pencil-2h);
-}
-.blender-nav a:hover,
-.blender-nav a[aria-current] {
-  background: var(--paper-shade);
-}
-.blender-nav a[aria-current]::after {
-  position: absolute;
-  content: "";
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--blue-pencil);
-}
-.blender-nav small {
-  font-family: var(--font-display);
-}
-.lecture-done {
-  margin-left: auto;
-  color: var(--vermilion);
-}
 .lecture-grid {
   display: grid;
   grid-template-columns: minmax(0, 7.5fr) minmax(260px, 4.5fr);
   gap: 17px;
 }
 .lecture-observe,
-.lecture-quiz,
-.lecture-practice {
+.lecture-quiz {
   min-width: 0;
   border: var(--line) solid var(--pencil-2h);
   background: var(--paper);
@@ -94,8 +18,7 @@
   padding-top: 17px;
 }
 .lecture-card-heading h2,
-.lecture-quiz h2,
-.lecture-practice h2 {
+.lecture-quiz h2 {
   margin: 0 0 8px;
 }
 .lecture-card-heading p {
@@ -115,8 +38,7 @@
   border-color: var(--blue-pencil);
   background: var(--paper-shade);
 }
-.lecture-observe figure,
-.lecture-practice figure {
+.lecture-observe figure {
   margin: 0;
   min-width: 0;
 }
@@ -154,8 +76,7 @@
   color: var(--pencil-2b);
 }
 .lecture-cue,
-.lecture-feedback,
-.lecture-kicker {
+.lecture-feedback {
   color: var(--blue-pencil);
   font: 400 18px / 1.7 var(--font-note);
 }
@@ -202,124 +123,6 @@
 }
 .lecture-feedback p {
   margin: 3px 0 0;
-}
-.lecture-quiz-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 13px;
-}
-.lecture-quiz-foot p {
-  margin: 0;
-  color: var(--pencil-2b);
-  font-size: 14px;
-}
-.lecture-quiz-foot button {
-  border-color: var(--pencil-2h);
-}
-.lecture-practice-target {
-  margin-top: 21px;
-  scroll-margin: 12px;
-}
-.lecture-practice {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 20px;
-  padding: 18px;
-}
-.lecture-practice ol {
-  padding-left: 22px;
-}
-.lecture-practice img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.lecture-practice figcaption {
-  margin-top: 6px;
-  font-size: 14px;
-  color: var(--pencil-2b);
-}
-.blender-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.blender-footer {
-  padding: 19px 0 25px;
-  text-align: end;
-}
-.lecture-index {
-  width: min(870px, calc(100% - 40px));
-  max-height: calc(1080px - 40px);
-  padding: 0;
-  color: var(--pencil-4b);
-  background: var(--paper);
-  border: var(--line) solid var(--pencil-2h);
-  box-shadow: var(--shadow-paper);
-}
-.lecture-index::backdrop {
-  background: var(--pencil-8b);
-  opacity: 0.65;
-}
-.lecture-index > header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 16px;
-  border-bottom: 1px solid var(--pencil-2h);
-}
-.lecture-index > header h2 {
-  margin: 0;
-}
-.lecture-index-inner {
-  display: grid;
-  grid-template-columns: minmax(180px, 4fr) minmax(0, 8fr);
-}
-.lecture-index-inner nav {
-  max-height: 540px;
-  overflow: auto;
-  padding: 6px;
-  border-right: 1px solid var(--pencil-2h);
-}
-.lecture-index-inner ol {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.lecture-index-inner nav button {
-  width: 100%;
-  text-align: start;
-  background: none;
-  border-color: transparent;
-}
-.lecture-index-inner nav button[aria-pressed="true"] {
-  color: var(--blue-pencil);
-  background: var(--paper-shade);
-  border-color: var(--blue-pencil);
-}
-.lecture-index-inner nav button span {
-  margin-right: 5px;
-  font-family: var(--font-display);
-}
-.lecture-index-detail {
-  padding: 15px;
-}
-.lecture-index-detail h3,
-.lecture-index-detail p {
-  margin: 0 0 6px;
-}
-.lecture-index-detail img {
-  display: block;
-  max-width: 100%;
-  width: auto;
-  height: auto;
-  max-height: 310px;
-  margin-bottom: 10px;
 }
 .lecture-sr-only {
   position: absolute;

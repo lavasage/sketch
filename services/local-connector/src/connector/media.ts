@@ -6,7 +6,6 @@ import { createReadStream, existsSync } from "node:fs";
 import { copyFile, mkdir, open, rm, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
-import { PLACE } from "../composition.ts";
 import { fail, parseFrameReport, parseFrameState, parseHomeworkBody } from "../protocol.ts";
 import type { AttemptRecord, FrameRecord, HomeworkRecord } from "../store.ts";
 import { annotationLabels, missingLabels, validateMarkRegions } from "./annotation.ts";

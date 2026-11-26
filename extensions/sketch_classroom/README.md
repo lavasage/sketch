@@ -1,19 +1,19 @@
 # Sketch 课堂 · Blender 扩展
 
-把 Blender 变成光影课的练习场：连本机连接器，执行课堂指令，回传场景读数。
+把 Blender 接入 01–08 单元的本机实练：连本机连接器，执行课堂指令，回传场景读数。
 
 学生的动作只有两个：从课堂点「启动并连接 Blender」（这一扇自动接上），
 或者在已经开着的窗口里点「课堂 → 接入此窗口」。地址来自本机登记，不用抄配对码。
 
 ## 装法
 
-1. 拿一个 ZIP：仓库里跑
+1. 学生请使用离线包 `extension` 目录中的 ZIP。开发者可在仓库中运行
 
    ```
    python extensions/sketch_classroom/tools/build_zip.py
    ```
 
-   产物在 `extensions/sketch_classroom/dist/sketch_classroom-0.2.7.zip`。
+   产物在 `extensions/sketch_classroom/dist/sketch_classroom-<插件版本>.zip`。
    要同时更新课堂包里的下载件，加 `--update <课堂包>/downloads`：
    会写出 `sketch_classroom.zip` 与 `sketch_classroom-update.json`（版本 + sha256）。
 
@@ -55,7 +55,7 @@
 | `updates.py`  | 随包更新：清单、摘要、包内清单三层校验，只认课堂提供的那一份                         |
 | `__init__.py` | 偏好、接入/配对/断开/同步/定位/检查更新/安装更新、顶部「课堂」菜单、侧栏面板、计时器 |
 
-指令只有四种：`open_exercise`、`read_scene`、`select_key_light`、`save_submission`。
+课堂指令包括打开练习、读取场景、截取当前视口和保存提交等操作。
 每种都回执 `succeeded` 或 `failed`，失败带 `error.code`，连接器据此显示原因。
 
 ## 模板标签（稳定 ID）

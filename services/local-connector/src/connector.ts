@@ -17,6 +17,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import {
+  isSupportedVersion,
   launchBlender as defaultLaunchBlender,
   pickBlenderExecutable as defaultPickBlender,
   probeBlenderVersion as defaultProbeBlender,
@@ -29,7 +30,7 @@ import {
   shadowTileTemplate,
   structureRoomTemplate,
 } from "./connector/lessons.ts";
-import { configureBlender as configureBlenderPath } from "./connector/pairing.ts";
+import { configureBlender as configureBlenderPath, rememberBlenderVersion } from "./connector/pairing.ts";
 import { handleRequest } from "./connector/routes.ts";
 import {
   type BlenderRuntime,
@@ -71,10 +72,9 @@ export class Connector {
       launchBlender: options.hooks?.launchBlender ?? defaultLaunchBlender,
       pickBlender: options.hooks?.pickBlender ?? defaultPickBlender,
     };
-    const state = store.read();
     const blender: BlenderRuntime = {
-      state: state.blenderPath === null ? "unconfigured" : "ready",
-      version: state.blenderVersion,
+      state: "unconfigured",
+      version: null,
       problem: null,
       process: null,
       picking: false,
@@ -133,10 +133,24 @@ export class Connector {
       : null;
     const store = await StateStore.open(options.dataDir);
     const connector = new Connector(options, store, courseTemplateDigest, roomTemplates);
-    if (options.blenderPath && options.blenderPath !== store.read().blenderPath) {
-      await connector.configureBlender(options.blenderPath, { silent: true });
+    try {
+      const configured = options.blenderPath ?? store.read().blenderPath;
+      if (configured) await connector.configureBlender(configured, { silent: true });
+      if (!options.blenderPath && connector.ctx.blender.state !== "ready") {
+        for (const path of options.blenderCandidates ?? []) {
+          if (path === configured) continue;
+          const version = await connector.ctx.hooks.probeBlender(path).catch(() => null);
+          if (version && isSupportedVersion(version)) {
+            await rememberBlenderVersion(connector.ctx, path, version);
+            break;
+          }
+        }
+      }
+      return connector;
+    } catch (error) {
+      await store.release();
+      throw error;
     }
-    return connector;
   }
 
   async listen(port = 0): Promise<number> {

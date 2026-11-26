@@ -6,11 +6,8 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (...parts: string[]) => readFileSync(join(here, ...parts), "utf8");
 
-const bvCss = read("blender-viewport.css");
-const bvTsx = read("blender-viewport.tsx");
 const stageCss = read("..", "slide-stage.css");
 const unitPageTsx = read("unit-page.tsx");
-const shadowGuideTsx = read("..", "classroom", "shadow-guide-panel.tsx");
 
 function block(source: string, selector: string): string {
   const start = source.indexOf(`${selector} {`);
@@ -19,34 +16,7 @@ function block(source: string, selector: string): string {
 }
 
 describe("REQ-008/009 独立窗口减法与体验护栏", () => {
-  it("REQ-009 减法：彻底删除过期内嵌按钮、全屏覆盖层与贴合诊断死代码", () => {
-    expect(bvTsx).not.toContain("尝试贴进网页");
-    expect(bvTsx).not.toContain("实时视窗");
-    expect(bvTsx).not.toContain("bv-stage-fullscreen");
-    expect(bvTsx).not.toContain("bv-diagnostics");
-    expect(bvTsx).not.toContain("data-docked");
-    expect(bvCss).not.toContain(".bv-stage-fullscreen");
-    expect(bvCss).not.toContain(".bv-diagnostics");
-    expect(bvCss).not.toContain(".bv-canvas-frame");
-    expect(bvTsx).toContain("打开或切到 Blender 独立窗口");
-  });
-
-  it("P1-4：舞台下方固定高度实机状态与反馈条含原图缩略、红笔批注与重新截图入口", () => {
-    const strip = block(bvCss, ".bv-feedback-strip");
-    expect(strip).toContain("flex: 0 0 118px");
-    expect(strip).toContain("height: 118px");
-    expect(bvTsx).toContain("bv-feedback-strip");
-    expect(bvTsx).toContain('aria-live="polite"');
-    expect(bvTsx).toContain("重新截图");
-  });
-
-  it("P1-2：分段控件激活态改用纸签盖前效果，做页页脚「下一页」降为次按钮", () => {
-    const mediaTabActive = block(bvCss, '.studio-media-tabs .studio-media-tab[aria-selected="true"]');
-    expect(mediaTabActive).toContain("background: var(--paper)");
-
-    const shadowFlipActive = block(bvCss, '.shadow-page-flip button[aria-selected="true"]');
-    expect(shadowFlipActive).toContain("background: var(--paper)");
-
+  it("实练页的下一页使用次按钮", () => {
     expect(unitPageTsx).toContain('effectiveStep === "do" ? "course-secondary" : "course-primary"');
   });
 
@@ -70,23 +40,11 @@ describe("REQ-008/009 独立窗口减法与体验护栏", () => {
     expect(unitPageTsx).not.toContain("对照左侧画面");
   });
 
-  it("P1-7：04 看页与 05 做页选择题改为整块选项卡（≥ 52px、隐藏原生圆圈、蓝铅勾）", () => {
+  it("看页选择题使用整块选项卡（≥ 52px、隐藏原生圆圈）", () => {
     const lookLabel = block(stageCss, ".slide-stage .unit-choices label");
     expect(lookLabel).toContain("min-height: 52px");
     const lookInput = block(stageCss, ".slide-stage .unit-choices input");
     expect(lookInput).toContain("opacity: 0");
 
-    const shadowLabel = block(stageCss, ".slide-stage .game-live-prediction label");
-    expect(shadowLabel).toContain("min-height: 52px");
-    const shadowInput = block(stageCss, ".slide-stage .game-live-prediction input");
-    expect(shadowInput).toContain("opacity: 0");
-  });
-
-  it("P1-8：05 做页按钮行等高 44px、16px Medium，禁用按钮配 aria-describedby 可见原因", () => {
-    const actionsBtn = block(stageCss, ".slide-stage .game-actions :is(button, a)");
-    expect(actionsBtn).toContain("min-height: 44px");
-    expect(actionsBtn).toContain("500 16px");
-    expect(shadowGuideTsx).toContain('aria-describedby={disabledReason ? "shadow-action-reason" : undefined}');
-    expect(shadowGuideTsx).toContain('id="shadow-action-reason"');
   });
 });

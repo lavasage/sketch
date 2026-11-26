@@ -134,30 +134,6 @@
   opacity: 0.7;
 }
 
-/* 建设中（可点击预览，虚线明确区分） */
-.unit-progress li[data-state="building"] .unit-progress-item {
-  color: var(--pencil-2b);
-}
-.unit-progress li[data-state="building"] .unit-progress-index {
-  color: var(--pencil-hb);
-}
-.unit-progress li[data-state="building"] .unit-progress-stroke path {
-  stroke: var(--pencil-hb);
-  stroke-width: 1.5px;
-  stroke-dasharray: 4 4;
-  opacity: 0.9;
-}
-
-/* 未开放（不可点击，淡起稿灰） */
-.unit-progress li[data-state="locked"] .unit-progress-item {
-  color: var(--pencil-hb);
-  opacity: 0.52;
-  cursor: default;
-}
-.unit-progress li[data-state="locked"] .unit-progress-stroke path {
-  stroke: transparent;
-}
-
 /* 悬停与焦点反馈：只变色显线，绝不改变尺寸与位置 */
 a.unit-progress-item:hover {
   background: var(--paper-shade);

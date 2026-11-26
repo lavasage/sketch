@@ -1,7 +1,7 @@
 import { exercisePlans } from "../exercises/plan";
 import { describe, expect, it } from "vitest";
 import { findUnit, openLessonIds } from "./course-data";
-import { lookPages, pagesForUnit, plannedDoLessons, predictOf, readPages } from "./unit-sequence";
+import { lookPages, pagesForUnit, predictOf, readPages } from "./unit-sequence";
 
 function titles(unitId: string) {
   return pagesForUnit(findUnit(unitId)!).map((page) => {
@@ -71,23 +71,10 @@ describe("前三单元页序", () => {
   });
 });
 
-describe("第四批练习页", () => {
-  it("走进画室合为单页连贯实练，空间五关都能进", () => {
-    expect(plannedDoLessons(findUnit("studio")!)).toEqual([]);
-    expect(plannedDoLessons(findUnit("space")!)).toEqual([
-      "space-01-layers",
-      "space-02-overlap",
-      "space-03-depth-of-field",
-      "space-04-mark-layers",
-      "space-05-finish",
-    ]);
-  });
-});
-
 describe("开放名单", () => {
   it("只从 steps.do 派生，doLater 的两关不算", () => {
     expect([...openLessonIds]).toEqual(
-      exercisePlans.filter((plan) => plan.status === "live").map((plan) => plan.lessonId),
+      exercisePlans.map((plan) => plan.lessonId),
     );
     expect(openLessonIds).not.toContain("light-02-rembrandt-key");
   });

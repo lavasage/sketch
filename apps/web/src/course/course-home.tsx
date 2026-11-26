@@ -4,7 +4,6 @@ import {
   findUnit,
   nextUnit,
   openDoLevels,
-  unitAvailability,
   units,
 } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
@@ -98,24 +97,18 @@ export function CourseHome() {
             {units.map((unit) => {
               const done = completed.includes(unit.id);
               const current = hasProgress && (savedUnit ?? resume)?.id === unit.id;
-              const availability = unitAvailability(unit);
-              const open = availability !== "locked";
               const doLevels = openDoLevels(unit);
               const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
-              const state = done ? "done" : current ? "current" : open ? "open" : "locked";
+              const state = done ? "done" : current ? "current" : "open";
               const status = done
                 ? "已学"
-                : progressStatus !== "ready" && open && !progress
+                : progressStatus !== "ready" && !progress
                   ? progressStatus === "loading"
                     ? "读取中"
                     : "待核实"
                   : current
                     ? "正在学"
-                    : availability === "building"
-                      ? "待开放"
-                      : open
-                        ? "未学"
-                        : "未开放";
+                    : "未学";
               const entry = (
                 <>
                   <span className="course-unit-index">
@@ -133,17 +126,13 @@ export function CourseHome() {
               );
               return (
                 <li key={unit.id} data-state={state}>
-                  {open ? (
-                    <a
-                      className="course-unit-entry"
-                      href={`#/unit/${unit.id}`}
-                      aria-current={current ? "step" : undefined}
-                    >
-                      {entry}
-                    </a>
-                  ) : (
-                    <div className="course-unit-entry">{entry}</div>
-                  )}
+                  <a
+                    className="course-unit-entry"
+                    href={`#/unit/${unit.id}`}
+                    aria-current={current ? "step" : undefined}
+                  >
+                    {entry}
+                  </a>
                 </li>
               );
             })}

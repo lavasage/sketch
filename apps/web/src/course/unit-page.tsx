@@ -14,11 +14,10 @@ import {
   findSkill,
   imageForCourseImage,
   stageOrder,
-  unitAvailability,
+  openDoLevels,
   units,
   type Unit,
 } from "./course-data";
-import { plannedDoLessons } from "./unit-sequence";
 import { unifiedDoSteps } from "./unified-do-steps";
 import { UnifiedDoWorkspace } from "./unified-do-workspace";
 import { readPredict, recallLine, savePredictFirst, writeReflect, readReflect } from "./journal";
@@ -308,12 +307,7 @@ function frameImageState(frame: FrameView): HomeworkImageState {
 
 function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const compare = unit.steps?.compare;
-  const unitLessonIds = [
-    ...new Set([
-      ...(unit.steps?.do ?? []).map((entry) => entry.level),
-      ...plannedDoLessons(unit),
-    ]),
-  ];
+  const unitLessonIds = openDoLevels(unit);
   const unitLessonSet = new Set(unitLessonIds);
   // 严格按本单元关卡过滤回传画面：即使连接器返回其它关卡槽位或共用副本的旧图，也绝不串进本单元。
   const frames = progress.frames.filter((frame) => {
@@ -460,12 +454,7 @@ function CompareStep({ unit, progress }: { unit: Unit; progress: Progress }) {
   const [lightPassed, setLightPassed] = useState(false);
   useEffect(() => {
     let active = true;
-    const lessonIds = [
-      ...new Set([
-        ...(unit.steps?.do ?? []).map((entry) => entry.level),
-        ...plannedDoLessons(unit),
-      ]),
-    ];
+    const lessonIds = openDoLevels(unit);
     void Promise.all(lessonIds.map((lessonId) => listHomework(lessonId).catch(() => []))).then(
       (lists) => {
         if (!active) return;
@@ -949,25 +938,13 @@ function CompareQuickJudge({ unit }: { unit: Unit }) {
   );
 }
 
-function ReflectStep({ unit }: { unit: Unit }) {
-  return (
-    <section className="slide-solo slide-sheet slide-reflect" aria-label="观察判断">
-      <h1 className="slide-title">对照画面做判断</h1>
-      <CompareQuickJudge unit={unit} />
-    </section>
-  );
-}
-
 /** 「得」有知识点时分两页：先工具，再知识点与证据；进下一单元的按钮放在最后一页。 */
 function gainPageCount(unitId: string) {
   return pointsForUnit(unitId).length > 0 ? 2 : 1;
 }
 
 function GainNext({ unit }: { unit: Unit }) {
-  // 按单元顺接进入下一个可访问单元（含开放与建设中），不再跨单元跳关。
-  const following = units.find(
-    (item) => item.index > unit.index && unitAvailability(item) !== "locked",
-  );
+  const following = units.find((item) => item.index > unit.index);
   return (
     <div className="unit-gain-next slide-sheet-foot">
       {following ? (
@@ -1053,38 +1030,24 @@ export function UnitPage({
   page: number;
 }) {
   const [progress, setProgress] = useState<Progress | undefined>();
-  const unifiedSteps = unifiedDoSteps(unit.id);
-  const unifiedDone = unifiedSteps.length > 0;
-  // 走进画室的画面来自三次「拍一张」，其余单元来自各关卡槽位自己的「检查」回图。
-  const frameSource = unit?.id === "studio" ? "views" : "checks";
-  const defaultLessonId =
-    unifiedSteps[0]?.lessonId ?? unit.steps?.do?.[0]?.level ?? plannedDoLessons(unit)[0];
-  const [activeLessonId, setActiveLessonId] = useState<string | undefined>(defaultLessonId);
-  const currentPlannedLessonId =
-    step === "do" && !unifiedDone ? plannedDoLessons(unit)[page] : undefined;
-
-  // 切换单元或切到通用练习页里的不同关卡时，同步本单元当前关卡 ID，绝不沿用上一单元的槽位。
-  useEffect(() => {
-    setActiveLessonId(currentPlannedLessonId ?? defaultLessonId);
-  }, [currentPlannedLessonId, defaultLessonId]);
-
-  const effectiveLessonId = currentPlannedLessonId ?? activeLessonId ?? defaultLessonId;
+  const [activeLessonId, setActiveLessonId] = useState(() => unifiedDoSteps(unit.id)[0]?.lessonId);
+  const frameSource = unit.id === "studio" ? "views" : "checks";
 
   // 翻页换到另一栏时重新读取进度和当前练习的画面。
   useEffect(() => {
     let active = true;
-    void loadProgress(effectiveLessonId, frameSource).then((value) => {
+    void loadProgress(activeLessonId, frameSource).then((value) => {
       if (active) setProgress(value);
     });
     return () => {
       active = false;
     };
-  }, [step, effectiveLessonId, frameSource]);
+  }, [step, activeLessonId, frameSource]);
 
   // P0-51：检查图异步渲染。分数已在「做」步给出，这里等到正式图或预览图再换，不让学生手动刷。
   const renderPending = progress?.frames.some((frame) => frame.imageState === "rendering") ?? false;
   useRenderWatch(renderPending, () => {
-    void loadProgress(effectiveLessonId, frameSource).then(setProgress);
+    void loadProgress(activeLessonId, frameSource).then(setProgress);
   });
 
   useEffect(() => {
@@ -1101,8 +1064,6 @@ export function UnitPage({
   const visibleSteps = steps.filter((item) => stepPages(unit, item.id).length > 0);
   const effectiveStep = step;
   const pageCount = (section: StepId) => Math.max(1, stepPages(unit, section).length);
-  const comparePage = stepPages(unit, "compare")[page];
-  const compareKind = comparePage?.step === "compare" ? comparePage.kind : "images";
   const stepIndex = visibleSteps.findIndex(({ id }) => id === effectiveStep);
   const count = pageCount(effectiveStep);
   const slideNumber =
@@ -1127,7 +1088,7 @@ export function UnitPage({
       if (
         target &&
         (target.closest("input, textarea, select, [contenteditable='true']") ||
-          target.closest("fieldset.unit-choices, fieldset.game-live-prediction, [role='radiogroup']"))
+          target.closest("fieldset.unit-choices, [role='radiogroup']"))
       ) {
         return;
       }
@@ -1145,8 +1106,6 @@ export function UnitPage({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [previous, next, page, count, unit]);
-
-  const hasLevels = Boolean(unit.steps?.do?.length);
 
   return (
     <main className="blender-course unit-page unit-slides">
@@ -1172,41 +1131,24 @@ export function UnitPage({
           {effectiveStep === "look" && <LookStep unit={unit} page={page} />}
           {effectiveStep === "do" && (
             <section className="slide-do" aria-label="Blender 实练">
-              {unifiedDone ? (
-                <UnifiedDoWorkspace
-                  key={unit.id}
-                  unit={unit}
-                  onLessonChange={setActiveLessonId}
-                />
-              ) : (
-                <Slide label="Blender 实练" images={[]}>
-                  <p className="slide-lead">
-                    {hasLevels
-                      ? "请先在准备工具页连接 Blender。"
-                      : "可以先读课件、看名作。"}
-                  </p>
-                </Slide>
-              )}
+              <UnifiedDoWorkspace unit={unit} onLessonChange={setActiveLessonId} />
             </section>
           )}
-          {effectiveStep === "compare" &&
-            (compareKind === "reflect" ? (
-              <ReflectStep unit={unit} />
-            ) : (
-              <CompareStep
-                unit={unit}
-                progress={
-                  progress ?? {
-                    completedUnits: [],
-                    ledger: [],
-                    stageIndex: -1,
-                    stageId: null,
-                    frames: [],
-                    passedLessons: [],
-                  }
+          {effectiveStep === "compare" && (
+            <CompareStep
+              unit={unit}
+              progress={
+                progress ?? {
+                  completedUnits: [],
+                  ledger: [],
+                  stageIndex: -1,
+                  stageId: null,
+                  frames: [],
+                  passedLessons: [],
                 }
-              />
-            ))}
+              }
+            />
+          )}
           {effectiveStep === "gain" && (
             <GainStep
               unit={unit}

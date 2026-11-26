@@ -1,5 +1,5 @@
 /**
- * HTTP 请求分发、浏览器本机 API 路由与旧版课程入口路由。
+ * HTTP 请求分发、浏览器本机 API 路由。
  */
 
 import { stat } from "node:fs/promises";
@@ -19,7 +19,7 @@ import {
 import { serveStatic } from "../static.ts";
 import type { AnswerRecord, AttemptRecord } from "../store.ts";
 import type { ViewportMode, ViewportRect, ViewportSlot } from "../viewport-bridge.ts";
-import { createLegacyCopy, createOrReuseAttempt, recordOutcome } from "./attempts.ts";
+import { createOrReuseAttempt, recordOutcome } from "./attempts.ts";
 import { enqueueCommand, enqueueSubmission, sweep } from "./commands.ts";
 import { sendCreationFile } from "./creation.ts";
 import { handleExtension } from "./extension.ts";
@@ -34,7 +34,7 @@ import {
   touchSession,
   writeError,
 } from "./http.ts";
-import { knownLessons, lessonTemplates } from "./lessons.ts";
+import { lessonTemplates } from "./lessons.ts";
 import {
   archiveHomework,
   frameView,
@@ -76,10 +76,6 @@ export async function handleRequest(
       await handleApi(ctx, request, response, url);
       return;
     }
-    if (url.pathname.startsWith("/local-blender/")) {
-      await handleLegacy(ctx, request, response, url);
-      return;
-    }
     if (request.method !== "GET" && request.method !== "HEAD") {
       reject(405, "该路径只接受读取。");
     }
@@ -90,24 +86,6 @@ export async function handleRequest(
   } catch (error) {
     writeError(response, error);
   }
-}
-
-/** 旧课程页仍在用的 `POST /local-blender/:lesson`，只负责把个人副本交给 Blender。 */
-async function handleLegacy(
-  ctx: ConnectorContext,
-  request: IncomingMessage,
-  response: ServerResponse,
-  url: URL,
-): Promise<void> {
-  const host = assertLocal(ctx, request);
-  if (request.method !== "POST")
-    fail(405 as unknown as number, "invalid_request", "只接受 POST。");
-  assertBrowserRequest(ctx, request, host);
-  const lesson = url.pathname.slice("/local-blender/".length);
-  if (!knownLessons.has(lesson)) fail(404, "template_not_found", "没有这份练习。");
-  await readBody(request);
-  const attempt = await createLegacyCopy(ctx, lesson);
-  sendJson(response, 202, { lesson, exerciseId: attempt });
 }
 
 async function handleApi(

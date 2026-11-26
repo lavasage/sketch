@@ -693,18 +693,6 @@ def _apply_spec_guards(spec):
     }
 
 
-def light_out_of_bounds():
-    """主光当前是否被推到了关卡范围外；用来给网页一个明确的原因。"""
-    obj = find_role(LIGHT_ROLE)
-    location = obj.matrix_world.translation
-    for axis in ("x", "y", "z"):
-        low, high = LIGHT_BOUNDS[axis]
-        value = float(getattr(location, axis))
-        if value < low - 1e-6 or value > high + 1e-6:
-            return axis, value, low, high
-    return None
-
-
 # ------------------------------------------------------------ 相机半圆边界
 
 # 只记当前这份课堂副本要钳制的相机。别写成 class：换文件时 state 对象也要换。
@@ -773,23 +761,3 @@ def clamp_camera():
         obj.location = target
     finally:
         state["busy"] = False
-
-
-def camera_out_of_bounds():
-    """相机现在是否在允许的半圆外；给回执与网页一个可读的原因。"""
-    state = _camera_clamp
-    if state["object"] is None or state["bounds"] is None:
-        return None
-    bounds = state["bounds"]
-    location = state["object"].location
-    x = float(location.x) - float(bounds.get("centerX", 0.0))
-    y = float(location.y) - float(bounds.get("centerY", 0.0))
-    front = float(bounds.get("frontSign", -1.0))
-    radius = math.hypot(x, y)
-    if y * front < 0.0:
-        return "behind"
-    if radius < float(bounds.get("minRadius", 0.0)) - 1e-6:
-        return "too_close"
-    if radius > float(bounds.get("maxRadius", 1e9)) + 1e-6:
-        return "too_far"
-    return None

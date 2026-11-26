@@ -6,8 +6,6 @@
 import { classroomReferenceGroups } from "./classroom-references";
 import type { Unit } from "./course-data";
 import { pointsForUnit } from "./knowledge-tree";
-import { plansForUnit } from "../exercises/plan";
-import type { UnitId } from "../exercises/contracts";
 
 export type StepId = "read" | "look" | "do" | "compare" | "gain";
 
@@ -49,33 +47,15 @@ export type LookPage =
   | { step: "look"; kind: "observation"; id: string }
   | { step: "look"; kind: "predict"; title: string };
 
-export type ComparePage =
-  { step: "compare"; kind: "images" } | { step: "compare"; kind: "reflect"; title: string };
+export type ComparePage = { step: "compare"; kind: "images" };
 
 export type GainPage = { step: "gain"; kind: "tools" | "knowledge" };
 
-export type DoPage = { step: "do"; lessonId?: string };
+export type DoPage = { step: "do" };
 export type UnitPage = ReadPage | LookPage | DoPage | ComparePage | GainPage;
 
-/** 已有正式练习组件的单元，「做」是一页，由组件自己切关。 */
-const liveDoUnits = new Set(["studio", "composition", "structure", "light"]);
-
-/** 没有正式练习组件的单元：按练习规划逐页列出计划练习。走进画室已合并为单页连贯关卡，不再拆出第二页。 */
-export function plannedDoLessons(unit: Unit): string[] {
-  const live = plansForUnit(unit.id as UnitId)
-    .filter((plan) => plan.status === "live")
-    .map((plan) => plan.lessonId);
-  if (unit.id === "light") return live;
-  if (liveDoUnits.has(unit.id)) return [];
-  return live;
-}
-
-function stepsOf(unit: Unit) {
-  return "steps" in unit ? unit.steps : undefined;
-}
-
 export function predictOf(unit: Unit): PredictCopy | undefined {
-  const predict = stepsOf(unit)?.predict as Partial<PredictCopy> | undefined;
+  const predict = unit.steps.predict as Partial<PredictCopy> | undefined;
   if (!predict || typeof predict.prompt !== "string" || !Array.isArray(predict.options)) {
     return undefined;
   }
@@ -93,12 +73,12 @@ export function predictOf(unit: Unit): PredictCopy | undefined {
 }
 
 export function recallOf(unit: Unit): string | undefined {
-  const recall = (stepsOf(unit)?.compare as { recall?: unknown } | undefined)?.recall;
+  const recall = (unit.steps.compare as { recall?: unknown } | undefined)?.recall;
   return typeof recall === "string" ? recall : undefined;
 }
 
 export function reflectOf(unit: Unit): ReflectCopy | undefined {
-  const reflect = (stepsOf(unit)?.compare as { reflect?: Partial<ReflectCopy> } | undefined)
+  const reflect = (unit.steps.compare as { reflect?: Partial<ReflectCopy> } | undefined)
     ?.reflect;
   if (!reflect || typeof reflect.prompt !== "string") return undefined;
   const selfCheck = Array.isArray(reflect.selfCheck)
@@ -117,7 +97,7 @@ export function referenceIdsOf(item: object): string[] {
 }
 
 export function readPages(unit: Unit): ReadPage[] {
-  const read = stepsOf(unit)?.read ?? [];
+  const read = unit.steps.read;
   return read.map((item) => ({
     step: "read",
     title: item.title,
@@ -131,8 +111,7 @@ export function observationIdsFor(unitId: string): readonly string[] {
 }
 
 export function lookPages(unit: Unit): LookPage[] {
-  const pages: LookPage[] = [];
-  if (stepsOf(unit)?.look) pages.push({ step: "look", kind: "question" });
+  const pages: LookPage[] = [{ step: "look", kind: "question" }];
   for (const group of classroomReferenceGroups(unit.id, "look")) {
     pages.push({ step: "look", kind: "reference", title: group.title, ids: group.ids });
   }
@@ -146,7 +125,7 @@ export function lookPages(unit: Unit): LookPage[] {
 
 /** 对照与判断统一在证据图页面直接完成，不再单拆手写句子＋自勾清单页；清单未配 compare 的单元（如 01 走进画室）不展示比对页。 */
 export function comparePages(unit: Unit): ComparePage[] {
-  if (!stepsOf(unit)?.compare) return [];
+  if (!unit.steps.compare) return [];
   return [{ step: "compare", kind: "images" }];
 }
 
@@ -165,10 +144,8 @@ export function pagesForUnit(unit: Unit): UnitPage[] {
   const read = readPages(unit);
   const look = lookPages(unit);
   return [
-    ...(read.length > 0
-      ? read
-      : [{ step: "read" as const, title: "", references: [], hasSlideImage: false }]),
-    ...(look.length > 0 ? look : [{ step: "look" as const, kind: "question" as const }]),
+    ...read,
+    ...look,
     ...doPages(unit),
     ...comparePages(unit),
     ...gainPages(unit),

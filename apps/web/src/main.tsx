@@ -4,9 +4,8 @@ import { BlenderClassroom } from "./blender-classroom";
 import { subscribeToProgressReset } from "./classroom/reset-progress";
 import { Portfolio } from "./course/portfolio";
 import { CourseHome } from "./course/course-home";
-import { findUnit, unitAvailability } from "./course/course-data";
+import { findUnit } from "./course/course-data";
 import { normalizeResume, placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
-import { CourseTopbarUnit } from "./course/topbar";
 import { UnitPage } from "./course/unit-page";
 import "./slide-stage.css";
 
@@ -25,7 +24,6 @@ type Route =
   | { kind: "home" }
   | { kind: "portfolio" }
   | { kind: "classroom" }
-  | { kind: "locked"; title: string }
   | ({ kind: "unit"; unit: NonNullable<ReturnType<typeof findUnit>> } & ResumePlace);
 
 /** 旧资料库章节 → 现在所在的单元。 */
@@ -59,10 +57,6 @@ function readRoute(): Route {
   const place = placeFromHash(url.hash);
   if (place) {
     const unit = findUnit(place.unitId);
-    if (unit && unitAvailability(unit) === "locked") {
-      replaceAddress(`#/unit/${unit.id}`);
-      return { kind: "locked", title: unit.title };
-    }
     const normalized = normalizeResume(place);
     if (unit && normalized) {
       replaceAddress(resumeHash(normalized));
@@ -126,23 +120,6 @@ function App() {
       return <Portfolio />;
     case "classroom":
       return <BlenderClassroom />;
-    case "locked":
-      return (
-        <main className="blender-course unit-page">
-          <CourseTopbarUnit />
-          <div className="unit-unavailable">
-            <section className="slide-sheet">
-              <h1 className="slide-title">{route.title}暂未开放</h1>
-              <p className="slide-lead">你可以在课程目录里继续学习前七课。</p>
-              <div className="slide-sheet-foot">
-                <a className="course-primary" href="#/">
-                  返回课程目录
-                </a>
-              </div>
-            </section>
-          </div>
-        </main>
-      );
     case "unit":
       return <UnitPage key={route.unitId} unit={route.unit} step={route.step} page={route.page} />;
     default:

@@ -98,14 +98,10 @@ export function extensionState(ctx: ConnectorContext): ExtensionState {
 
 export function blenderState(ctx: ConnectorContext): BlenderState {
   if (ctx.blender.picking) return "picking";
-  const state = ctx.store.read();
-  if (state.blenderPath === null) return "unconfigured";
-  if (state.blenderVersion !== null && !isSupportedVersion(state.blenderVersion)) {
-    return "incompatible";
-  }
+  if (!ctx.blender.version) return "unconfigured";
+  if (!isSupportedVersion(ctx.blender.version)) return "incompatible";
   if (ctx.blender.state === "starting") return "starting";
-  if (ctx.blender.process) return "running";
-  return "ready";
+  return ctx.blender.process ? "running" : "ready";
 }
 
 /**
@@ -301,7 +297,7 @@ export function statusView(
     commands: BROWSER_COMMAND_TYPES,
     blender: {
       state: blenderState(ctx),
-      version: state.blenderVersion,
+      version: ctx.blender.version,
       problem: ctx.blender.problem,
     },
     extension: {

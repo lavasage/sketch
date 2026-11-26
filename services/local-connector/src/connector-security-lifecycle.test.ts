@@ -1,8 +1,53 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
 import { HttpClient, authHeaders, cleanups, courseTemplateBytes, harness, nextId, openConnectedExercise, requestWithHost, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
+describe("离线课堂的 Blender 路径", () => {
+  it("重开优先使用有效配置；配置消失时只接纳实测的 4.5 安装", async () => {
+    const test = await harness();
+    await test.connector.close();
+    const older = join(test.dataDir, "旧安装", "blender.exe");
+    const current = join(test.dataDir, "新安装", "blender.exe");
+    const versions = new Map([[test.blenderPath, "4.5.16"], [older, "4.4.0"]]);
+
+    async function reopen(expectedState: string, expectedProbes: string[]) {
+      const probes: string[] = [];
+      const connector = await Connector.open({
+        dataDir: test.dataDir,
+        templatesDir: test.templatesDir,
+        webRoot: test.webRoot,
+        blenderCandidates: [older, current],
+        hooks: {
+          probeBlender: async (path) => {
+            probes.push(path);
+            const version = versions.get(path);
+            if (!version) throw new Error("模拟安装目录已移动");
+            return version;
+          },
+        },
+      });
+      try {
+        await connector.listen(verificationPort);
+        const browser = new HttpClient(connector.address);
+        await browser.bootstrap();
+        const result = await browser.call("GET", "/local-blender/v1/status");
+        expect(result.body["blender"]).toMatchObject({ state: expectedState });
+        expect(probes).toEqual(expectedProbes);
+      } finally {
+        await connector.close();
+      }
+    }
+
+    await reopen("ready", [test.blenderPath]);
+    versions.delete(test.blenderPath);
+    await reopen("unconfigured", [test.blenderPath, older, current]);
+    versions.set(current, "4.5.17");
+    await reopen("ready", [test.blenderPath, older, current]);
+    await reopen("ready", [current]);
+  });
+});
+
 describe("请求来源校验", () => {
   it("跨站请求被拒，且不留下会话与练习", async () => {
     const test = await harness();

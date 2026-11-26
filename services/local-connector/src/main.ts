@@ -7,6 +7,7 @@
 
 import { join } from "node:path";
 import process from "node:process";
+import { windowsBlenderCandidates } from "./blender.ts";
 import { Connector } from "./connector.ts";
 import { BROWSER_COMMAND_TYPES } from "./protocol.ts";
 
@@ -95,6 +96,7 @@ async function main(): Promise<void> {
     webRoot: options.webRoot,
     templatesDir: options.templatesDir,
     ...(options.blenderPath ? { blenderPath: options.blenderPath } : {}),
+    blenderCandidates: windowsBlenderCandidates(),
     profile: options.profile,
     registryDir: options.registryDir,
     ...(options.updatesDir === null ? {} : { updatesDir: options.updatesDir }),

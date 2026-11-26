@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { findUnit } from "./course-data";
+import { findUnit, units } from "./course-data";
 import { doPages, pagesForUnit } from "./unit-sequence";
-import { openDoUnits, unifiedDoSteps } from "./unified-do-steps";
+import { unifiedDoSteps } from "./unified-do-steps";
 import { plansForUnit } from "../exercises/plan";
 import { resetProgress, type ResetableStorage } from "../classroom/reset-progress";
 
+const openDoUnits = units.map((unit) => unit.id);
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (...parts: string[]) => readFileSync(join(here, ...parts), "utf8");
 
@@ -32,13 +33,13 @@ describe("REQ-012 每个单元只有一页「做」", () => {
 
   it("步骤从现有练习规划派生：lessonId 与 stepId 都对得上配置", () => {
     for (const unitId of openDoUnits) {
-      const plans = plansForUnit(unitId).filter((plan) => plan.status === "live");
+      const plans = plansForUnit(unitId);
       const liveLessonIds = new Set(plans.map((plan) => plan.lessonId));
       for (const step of unifiedDoSteps(unitId)) {
         expect(liveLessonIds.has(step.lessonId), `${unitId} ${step.lessonId}`).toBe(true);
         const plan = plans.find((item) => item.lessonId === step.lessonId)!;
-        if (plan.steps?.length) {
-          expect(plan.steps.some((entry) => entry.id === step.stepId), `${step.lessonId}:${step.stepId}`).toBe(
+        if (plan.stepIds?.length) {
+          expect(plan.stepIds.includes(step.stepId), `${step.lessonId}:${step.stepId}`).toBe(
             true,
           );
         } else {

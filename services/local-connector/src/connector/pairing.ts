@@ -29,44 +29,45 @@ import {
   tokenHash,
 } from "./types.ts";
 
+/** 同时更新运行状态与本机记录。恢复有效配置时无需改写磁盘。 */
+export async function rememberBlenderVersion(ctx: ConnectorContext, path: string, version: string) {
+  const previous = ctx.store.read();
+  if (path !== previous.blenderPath || version !== previous.blenderVersion) {
+    await ctx.store.mutate((state) => {
+      state.blenderPath = path;
+      state.blenderVersion = version;
+    });
+  }
+  const supported = isSupportedVersion(version);
+  ctx.blender.state = supported ? "ready" : "incompatible";
+  ctx.blender.version = version;
+  ctx.blender.problem = supported ? null : {
+    code: "version_mismatch",
+    message: `课堂需要 Blender 4.5.x，本机是 ${version}。请在准备工具里选择 4.5 的安装路径。`,
+  };
+}
+
 /** 记录学生选择的 Blender，并实探测版本。路径只来自本机，网页无法指定。 */
 export async function configureBlender(
   ctx: ConnectorContext,
   path: string,
   options?: { silent?: boolean },
 ): Promise<void> {
-  if (!isAbsolute(path)) throw new Error("Blender 路径必须是绝对路径。");
+  let version: string;
   try {
-    const version = await ctx.hooks.probeBlender(path);
-    if (!isSupportedVersion(version)) {
-      ctx.blender.state = "incompatible";
-      ctx.blender.version = version;
-      ctx.blender.problem = {
-        code: "version_mismatch",
-        message: `课堂需要 Blender 4.5.x，本机是 ${version}。`,
-      };
-      await ctx.store.mutate((state) => {
-        state.blenderPath = path;
-        state.blenderVersion = version;
-      });
-      return;
-    }
-    ctx.blender.state = "ready";
-    ctx.blender.version = version;
-    ctx.blender.problem = null;
-    await ctx.store.mutate((state) => {
-      state.blenderPath = path;
-      state.blenderVersion = version;
-    });
+    if (!isAbsolute(path)) throw new Error("Blender 路径必须是绝对路径。");
+    version = await ctx.hooks.probeBlender(path);
   } catch (error) {
     ctx.blender.state = "unconfigured";
     ctx.blender.version = null;
     ctx.blender.problem = {
       code: "blender_unavailable",
-      message: "选中的文件不是可运行的 Blender，请重新选择。",
+      message: "找不到可用的 Blender，请在准备工具里选择 Blender 4.5 的安装路径。",
     };
     if (!options?.silent) throw error;
+    return;
   }
+  await rememberBlenderVersion(ctx, path, version);
 }
 
 export async function startPicker(
@@ -177,7 +178,10 @@ export async function dropSelectionForPendingLaunch(
 export async function launchClassroomBlender(ctx: ConnectorContext): Promise<object> {
   const state = ctx.store.read();
   const executable = state.blenderPath;
-  if (!executable) {
+  if (ctx.blender.version && !isSupportedVersion(ctx.blender.version)) {
+    fail(426, "version_mismatch", "请在准备工具里选择 Blender 4.5 的安装路径。");
+  }
+  if (!executable || !ctx.blender.version) {
     fail(503, "blender_unavailable", "还没有选择 Blender 安装路径，请先在准备工具里选择。");
   }
   // 只挡「上一次还在起」：已经开着的进程不算冲突，学生完全可以再要一扇新窗口。
@@ -235,7 +239,7 @@ export async function setAttemptProblem(
 export async function startBlender(ctx: ConnectorContext, attempt: AttemptRecord): Promise<void> {
   const state = ctx.store.read();
   const executable = state.blenderPath;
-  if (!executable) {
+  if (!executable || !ctx.blender.version || !isSupportedVersion(ctx.blender.version)) {
     await setAttemptProblem(ctx, attempt, {
       code: "blender_unavailable",
       message: "还没有选择 Blender 安装路径。",

@@ -1,8 +1,7 @@
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Connector } from "./connector.ts";
-import { type Harness, HttpClient, courseTemplateBytes, grayPng, harness, nextId, openAnotherExercise, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
+import { type Harness, courseTemplateBytes, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
 describe("作业归档 v0.2", () => {
   interface Opened {
     sessionId: string;
