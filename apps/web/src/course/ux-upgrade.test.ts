@@ -47,7 +47,7 @@ describe("REQ-008/009 独立窗口减法与体验护栏", () => {
     const shadowFlipActive = block(bvCss, '.shadow-page-flip button[aria-selected="true"]');
     expect(shadowFlipActive).toContain("background: var(--paper)");
 
-    expect(unitPageTsx).toContain('step === "do" ? "course-secondary" : "course-primary"');
+    expect(unitPageTsx).toContain('effectiveStep === "do" ? "course-secondary" : "course-primary"');
   });
 
   it("P1-5：页脚焦点环统一为蓝铅 2px 虚线，支持 ←/→ 方向键翻页", () => {

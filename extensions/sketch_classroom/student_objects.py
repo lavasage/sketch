@@ -282,6 +282,9 @@ def _spawn_subject(scene, name, role, mesh, location, material_kwargs=None):
     if existing is not None:
         existing.hide_set(False)
         existing.hide_render = False
+        # 承接来的默认名（如 Cylinder.001 / 圆柱）统一改成教材中文名，避免学生在大纲视图里找不到「陶罐」。
+        if named_primitive(existing.name) is not None or primitive_from_name(existing.name) is not None:
+            existing.name = name
         if material_kwargs is not None:
             _ensure_object_material(existing, "%s材质" % name, **material_kwargs)
         return existing
@@ -321,6 +324,35 @@ def _find_student_cube(scene):
 def ensure_requested_subjects(scene, lesson_id=None):
     """缺承接静物时自动补齐可判分的练习物体。学生自建关（perspective-00-box / composition-00-place）不预填。"""
     if lesson_id in ("perspective-00-box", "composition-00-place"):
+        return
+
+    # 结构第 4 关（用基本体概括静物）：确保台面上有带 asset-vase 角色的「参考花瓶」，让 group.fit 稳定有参照。
+    if lesson_id == "structure-04-bull":
+        from .still_life import ASSET_ATTR
+
+        existing_asset = next(
+            (
+                obj
+                for obj in scene.objects
+                if isinstance(obj.get(ROLE_ATTR), str) and obj.get(ROLE_ATTR).startswith("asset-")
+            ),
+            None,
+        )
+        if existing_asset is None:
+            vase = _spawn_subject(
+                scene,
+                "参考花瓶",
+                "asset-vase",
+                _cylinder_mesh("参考花瓶网格", 0.07, 0.20),
+                (0.26, 0.14, 0.10),
+                {
+                    "base_color": (0.72, 0.68, 0.62, 1.0),
+                    "roughness": 0.55,
+                    "metallic": 0.0,
+                    "transmission": 0.0,
+                },
+            )
+            vase[ASSET_ATTR] = "asset-vase"
         return
 
     # 透视观察关（perspective-01-face 等）：既无承接方盒也无学生新建方盒时，自动在台面中央补一个 0.24×0.16×0.14 参考方盒。

@@ -491,13 +491,14 @@ export function createLiveBackend(): ExerciseBackend {
       // 这样同一关卡的先后步骤各自留一张实机画面，不会互相顶替。
       const archiveStepId = request.side === "before" ? "before" : request.stepId;
       const plan = findPlan(request.lessonId);
-      // 只有真正的标注步（如 mark-planes）才要求先标满四处；移动主光取图步（move-light）不被标注锁挡住。
+      // 只有真正的标注步（如 mark-planes 或 space-04-mark-layers）才要求先标满且不重叠；移动主光取图步（move-light）不被标注锁挡住。
       const isAnnotateStep =
         plan?.kind === "annotate" &&
         (plan.marks?.length ?? 0) > 0 &&
-        (!request.stepId || request.stepId === "mark-planes");
+        (!request.stepId || request.stepId === "mark-planes" || request.stepId === request.lessonId);
       const marksBlocked = isAnnotateStep && request.marksReady !== true;
       const passed = request.side === "before" ? false : score.passed && !marksBlocked;
+      const markNames = plan?.marks?.map((m) => m.label).join("、") || "指定位置";
       const reported = marksBlocked
         ? {
             ...score,
@@ -508,7 +509,7 @@ export function createLiveBackend(): ExerciseBackend {
                 id: "marks",
                 label: "图上标注",
                 hit: 0,
-                advice: "请先在右侧实机画面上依次点出「亮面、灰面、暗面、投影」四处，再点检查",
+                advice: `请先在右侧实机画面上分别点出「${markNames}」（不要叠在同一个点），再点检查`,
               },
             ],
           }

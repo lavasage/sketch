@@ -1121,20 +1121,26 @@ export function UnitPage({
     );
   }
 
+  const visibleSteps = steps.filter((item) => stepPages(unit, item.id).length > 0);
+  const effectiveStep: StepId = visibleSteps.some((item) => item.id === step)
+    ? step
+    : (visibleSteps[0]?.id ?? "read");
   const pageCount = (section: StepId) => Math.max(1, stepPages(unit, section).length);
   const comparePage = stepPages(unit, "compare")[page];
   const compareKind = comparePage?.step === "compare" ? comparePage.kind : "images";
-  const stepIndex = steps.findIndex(({ id }) => id === step);
-  const count = pageCount(step);
+  const stepIndex = visibleSteps.findIndex(({ id }) => id === effectiveStep);
+  const count = pageCount(effectiveStep);
   const slideNumber =
-    steps.slice(0, stepIndex).reduce((total, item) => total + pageCount(item.id), 0) + page + 1;
-  const totalSlides = steps.reduce((total, item) => total + pageCount(item.id), 0);
+    visibleSteps.slice(0, stepIndex).reduce((total, item) => total + pageCount(item.id), 0) +
+    page +
+    1;
+  const totalSlides = visibleSteps.reduce((total, item) => total + pageCount(item.id), 0);
   function goTo(nextStep: StepId, nextPage = 0) {
     setStep(nextStep);
     setPage(nextPage);
   }
-  const previous = page > 0 ? step : steps[stepIndex - 1]?.id;
-  const next = page + 1 < count ? step : steps[stepIndex + 1]?.id;
+  const previous = page > 0 ? effectiveStep : visibleSteps[stepIndex - 1]?.id;
+  const next = page + 1 < count ? effectiveStep : visibleSteps[stepIndex + 1]?.id;
 
   // P1-5：非输入／非选择／非灯箱状态下，← / → 方向键等同上一页／下一页。
   useEffect(() => {
@@ -1180,17 +1186,17 @@ export function UnitPage({
         }
       />
 
-      <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
+      <div className="unit-body" key={`${effectiveStep}-${page}`} data-slide-step={effectiveStep}>
         <p className="slide-eyebrow">
           <span>{unit.title}</span>
           <span>
-            {steps[stepIndex]?.label} · {steps[stepIndex]?.name}
+            {visibleSteps[stepIndex]?.label} · {visibleSteps[stepIndex]?.name}
           </span>
         </p>
         <div className="slide-content">
-          {step === "read" && <ReadStep unit={unit} page={page} />}
-          {step === "look" && <LookStep unit={unit} page={page} />}
-          {step === "do" && (
+          {effectiveStep === "read" && <ReadStep unit={unit} page={page} />}
+          {effectiveStep === "look" && <LookStep unit={unit} page={page} />}
+          {effectiveStep === "do" && (
             <section className="slide-do" aria-label="Blender 实练">
               {unifiedDone ? (
                 <UnifiedDoWorkspace
@@ -1209,7 +1215,7 @@ export function UnitPage({
               )}
             </section>
           )}
-          {step === "compare" &&
+          {effectiveStep === "compare" &&
             (compareKind === "reflect" ? (
               <ReflectStep unit={unit} />
             ) : (
@@ -1227,7 +1233,7 @@ export function UnitPage({
                 }
               />
             ))}
-          {step === "gain" && (
+          {effectiveStep === "gain" && (
             <GainStep
               unit={unit}
               page={page}
@@ -1256,7 +1262,7 @@ export function UnitPage({
         </button>
         <span className="slide-progress" aria-live="polite">
           <span className="slide-ticks" aria-hidden="true">
-            {steps.map((item, itemIndex) => (
+            {visibleSteps.map((item, itemIndex) => (
               <span key={item.id} className="slide-tick-group" data-step={item.label}>
                 {Array.from({ length: pageCount(item.id) }, (_, tickIndex) => {
                   const before =
@@ -1273,13 +1279,13 @@ export function UnitPage({
             ))}
           </span>
           <span className="slide-count">
-            {steps[stepIndex]?.label} · {slideNumber} / {totalSlides}
+            {visibleSteps[stepIndex]?.label} · {slideNumber} / {totalSlides}
           </span>
         </span>
         {next ? (
           <button
             type="button"
-            className={step === "do" ? "course-secondary" : "course-primary"}
+            className={effectiveStep === "do" ? "course-secondary" : "course-primary"}
             onClick={() => goTo(next, page + 1 < count ? page + 1 : 0)}
           >
             下一页

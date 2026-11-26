@@ -16,15 +16,33 @@ const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
   { label: "投影", kind: "rect" },
 ];
 
-/** 需要意图参数的关卡在统一实练工作区中的默认意图，确保检查与实机回图归档不会因缺意图被拒。 */
-const DEFAULT_INTENT: Record<string, string> = {
-  "composition-01-how-big": "fit",
-  "composition-02-where": "balanced",
+/** 需要意图参数的关卡在统一实练工作区中的默认意图，严格对齐连接器与判分契约。 */
+const DEFAULT_INTENT: Record<string, string | string[]> = {
+  "composition-01-how-big": "balanced",
+  "composition-02-where": ["center", "even"],
   "light-06-real-source": "window",
   "light-07-contrast": "soft",
   "space-02-overlap": "apart",
   "space-05-finish": "landscape",
 };
+
+/** 标注点之间最小间距（按画幅归一化坐标计），防止把全部标点叠在同一个小区域里蒙混过关。 */
+const MIN_MARK_GAP = 0.04;
+
+function marksSpreadValid(marks: readonly ImageMark[]): boolean {
+  for (let i = 0; i < marks.length; i += 1) {
+    const a = marks[i]!;
+    const ax = a.kind === "rect" && a.size ? a.at[0] + a.size[0] / 2 : a.at[0];
+    const ay = a.kind === "rect" && a.size ? a.at[1] + a.size[1] / 2 : a.at[1];
+    for (let j = i + 1; j < marks.length; j += 1) {
+      const b = marks[j]!;
+      const bx = b.kind === "rect" && b.size ? b.at[0] + b.size[0] / 2 : b.at[0];
+      const by = b.kind === "rect" && b.size ? b.at[1] + b.size[1] / 2 : b.at[1];
+      if (Math.hypot(ax - bx, ay - by) < MIN_MARK_GAP) return false;
+    }
+  }
+  return true;
+}
 
 function marksSpecOf(step: DoStep | undefined): ReadonlyArray<Pick<ImageMark, "label" | "kind">> {
   return step?.annotateLabels?.length ? step.annotateLabels : DEFAULT_MARKS;
@@ -637,7 +655,7 @@ export function UnifiedDoWorkspace({
   const [backend] = useState(createLiveBackend);
   const attempts = useRef(new Map<string, AttemptRef>());
   const activeBlenderLesson = useRef<string>("");
-  const openingLesson = useRef<string>("");
+  const openingPromises = useRef(new Map<string, Promise<AttemptRef>>());
   const [stepIndex, setStepIndex] = useState(() => readCurrent(unit.id, steps.length));
   const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
@@ -713,29 +731,36 @@ export function UnifiedDoWorkspace({
     onLessonChange?.(current?.lessonId ?? "");
   }, [current?.lessonId, onLessonChange]);
 
-  // P5：切到新步骤（新 lessonId）时立即在后台为 Blender 切好对应练习文件，避免学生在旧文件上改完点检查才切文件导致画面退回。
+  function ensureOpened(lessonId: string): Promise<AttemptRef> {
+    const existing = attempts.current.get(lessonId);
+    if (existing && activeBlenderLesson.current === lessonId) {
+      return Promise.resolve(existing);
+    }
+    const inflight = openingPromises.current.get(lessonId);
+    if (inflight) return inflight;
+    const task = backend
+      .open(lessonId)
+      .then((attempt) => {
+        attempts.current.set(lessonId, attempt);
+        activeBlenderLesson.current = lessonId;
+        return attempt;
+      })
+      .finally(() => {
+        openingPromises.current.delete(lessonId);
+      });
+    openingPromises.current.set(lessonId, task);
+    return task;
+  }
+
+  // P5：切到新步骤（新 lessonId）时立即在后台为 Blender 切好对应练习文件；
+  // 正在预开中的同一关卡复用同一个 in-flight Promise，彻底杜绝快速切步后立即点检查触发两次 open_exercise。
   useEffect(() => {
     if (!current) return;
     const lessonId = current.lessonId;
-    if (activeBlenderLesson.current === lessonId || openingLesson.current === lessonId) return;
-    let cancelled = false;
-    openingLesson.current = lessonId;
-    void backend
-      .open(lessonId)
-      .then((attempt) => {
-        if (cancelled) return;
-        attempts.current.set(lessonId, attempt);
-        activeBlenderLesson.current = lessonId;
-      })
-      .catch(() => {
-        // 未连接 Blender 时静默忽略，不打扰离线阅读。
-      })
-      .finally(() => {
-        if (openingLesson.current === lessonId) openingLesson.current = "";
-      });
-    return () => {
-      cancelled = true;
-    };
+    if (activeBlenderLesson.current === lessonId && attempts.current.has(lessonId)) return;
+    void ensureOpened(lessonId).catch(() => {
+      // 未连接 Blender 时静默忽略，不打扰离线阅读。
+    });
   }, [backend, current?.lessonId]);
 
   useEffect(() => {
@@ -808,7 +833,8 @@ export function UnifiedDoWorkspace({
       : nextUnplacedIndex;
   const targetMarkSpec = targetMarkIndex >= 0 ? currentMarkSpecs[targetMarkIndex] : undefined;
   const allMarksPlaced = currentMarkSpecs.every((spec) => placedLabels.has(spec.label));
-  const annotateReady = !current.annotate || (Boolean(shotUrl) && allMarksPlaced);
+  const marksDistinct = marksSpreadValid(marks);
+  const annotateReady = !current.annotate || (Boolean(shotUrl) && allMarksPlaced && marksDistinct);
 
   function markDone(step: DoStep) {
     setDone((previous) => {
@@ -825,10 +851,8 @@ export function UnifiedDoWorkspace({
     setError("");
     setNotice("");
     try {
-      // 优先先为当前步骤建立/打开对应的练习副本，再切到 Blender 独立窗口，避免第一次点检查才打开练习。
-      const attempt = await backend.open(current.lessonId);
-      attempts.current.set(current.lessonId, attempt);
-      activeBlenderLesson.current = current.lessonId;
+      // 优先复用或建立当前步骤的练习副本，再切到 Blender 独立窗口，避免重复打开。
+      await ensureOpened(current.lessonId);
       await requestLocal("/viewport", { mode: "detached", focus: true }).catch(() => undefined);
       setNotice("已在 Blender 独立窗口打开本步练习，请直接动手操作后再点「检查这一步」。");
     } catch {
@@ -848,29 +872,29 @@ export function UnifiedDoWorkspace({
     setNotice("");
     const step = current;
     try {
-      let attempt = attempts.current.get(step.lessonId);
-      if (!attempt) {
-        attempt = await backend.open(step.lessonId);
-        attempts.current.set(step.lessonId, attempt);
-        activeBlenderLesson.current = step.lessonId;
-      }
+      const attempt = await ensureOpened(step.lessonId);
       const defaultIntent = DEFAULT_INTENT[step.lessonId];
       const next = await backend.check({
         attemptId: attempt.attemptId,
         lessonId: step.lessonId,
         stepId: step.stepId,
         ...(defaultIntent ? { intentId: defaultIntent } : {}),
-        ...(step.annotate && !captureOnly
-          ? { marksReady: allMarksPlaced && Boolean(shotUrl) }
+        ...(step.annotate
+          ? { marksReady: !captureOnly && allMarksPlaced && marksDistinct && Boolean(shotUrl) }
           : {}),
       });
       setResults((previous) => ({ ...previous, [stepKey(step)]: next }));
       if (!captureOnly && next.score?.passed) markDone(step);
+      const hasShot = next.image?.state !== "missing";
       setNotice(
         captureOnly
-          ? "已读取最新实机画面，现在可以直接用鼠标左键在画面上点击标点。"
+          ? hasShot
+            ? "已读取最新实机画面，现在可以直接用鼠标左键在画面上点击标点。"
+            : "本次没有收到实机截图，请确认 Blender 窗口在前台且未最小化后再试。"
           : next.score?.passed
-            ? "这一步已经通过，实机画面已按本步存档。"
+            ? hasShot
+              ? "这一步已经通过，实机画面已按本步存档。"
+              : "这一步已经通过（本次未收到实机截图，可在桌面确认 Blender 窗口可见后重查）。"
             : "分数已记下，按上方详解再调一调后重新检查。",
       );
       setReloadTick((tick) => tick + 1);
@@ -1063,9 +1087,11 @@ export function UnifiedDoWorkspace({
               <span className="udo-marks-prompt">
                 {!shotUrl
                   ? "请先点「重新读取画面」取回实机图，再开始标点"
-                  : targetMarkSpec
-                    ? `请用鼠标左键直接点击上方画面中的【${targetMarkSpec.label}】（第 ${Math.min(marks.length + 1, currentMarkSpecs.length)}/${currentMarkSpecs.length} 处）`
-                    : `全部 ${currentMarkSpecs.length} 处已标完，点右下角「检查这一步」提交（点标签可重标）`}
+                  : !marksDistinct
+                    ? "有标点叠在同一个位置了：请点击下方标签，分别点在画面中对应的不同区域"
+                    : targetMarkSpec
+                      ? `请用鼠标左键直接点击上方画面中的【${targetMarkSpec.label}】（第 ${Math.min(marks.length + 1, currentMarkSpecs.length)}/${currentMarkSpecs.length} 处）`
+                      : `全部 ${currentMarkSpecs.length} 处已标完，点右下角「检查这一步」提交（点标签可重标）`}
               </span>
               <div className="udo-marks">
                 {currentMarkSpecs.map((spec, idx) => {

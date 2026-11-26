@@ -40,16 +40,19 @@ def radial_profile(vertices, edges):
     return [round(value, 6) for value in profile]
 
 
-def has_chamfer(mesh):
-    """方体倒角后的斜面连通带应夹在两个互相垂直的主面之间。"""
+def has_chamfer(mesh, scale=(1.0, 1.0, 1.0)):
+    """方体倒角后的斜面连通带应夹在两个互相垂直的主面之间（支持非均匀对象缩放后的真实法线）。"""
     if len(mesh.polygons) <= 6:
         return False
+    inv_scale = tuple(1.0 / abs(s) if abs(s) > EPSILON else 1.0 for s in scale)
     axis_by_face = {}
     edge_faces = defaultdict(list)
     for face in mesh.polygons:
-        normal = tuple(abs(value) for value in face.normal)
+        raw = tuple(abs(n) * inv for n, inv in zip(face.normal, inv_scale))
+        length = math.sqrt(sum(v * v for v in raw))
+        normal = tuple(v / length for v in raw) if length > EPSILON else tuple(abs(v) for v in face.normal)
         axis = max(range(3), key=normal.__getitem__)
-        axis_by_face[face.index] = axis if normal[axis] > 0.999 else None
+        axis_by_face[face.index] = axis if normal[axis] > 0.99 else None
         vertices = tuple(face.vertices)
         for a, b in zip(vertices, vertices[1:] + vertices[:1]):
             edge_faces[tuple(sorted((a, b)))].append(face.index)
@@ -92,7 +95,7 @@ def mesh_readback(obj, scale):
         "vertexCount": len(mesh.vertices),
         "faceCount": len(mesh.polygons),
         "profile": radial_profile(scaled_vertices, (edge.vertices for edge in mesh.edges)),
-        "bevelled": bool(modifier or has_chamfer(mesh)),
+        "bevelled": bool(modifier or has_chamfer(mesh, scale)),
         # 右键「平滑着色」会把每个面的 use_smooth 打开。有一个面还是平的，就不算收尾完成。
         "smooth": bool(mesh.polygons) and all(polygon.use_smooth for polygon in mesh.polygons),
     }

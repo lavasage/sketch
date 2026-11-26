@@ -79,10 +79,10 @@ type Copy = Omit<DoStep, "unit" | "lessonId" | "stepId">;
 const COPY: Record<string, Copy> = {
   // ---------- 01 走进画室 ----------
   "studio-02-identify:select": {
-    title: "点选每件静物",
-    brief: "按名字点中方体、球体、圆柱和圆锥。",
+    title: "点选一件静物并核对名称",
+    brief: "在视口左键点选任意一件静物，在大纲视图核对它的名称。",
     walkthrough: [
-      { before: "在视口里用", kbd: ["鼠标左键"], after: "点一下台面上的任意一件静物。" },
+      { before: "在视口里用", kbd: ["鼠标左键"], after: "点一下台面上的任意一件静物（方体、球体、圆柱或圆锥）。" },
       { before: "看右上角大纲视图，确认高亮的名字和点选的是同一件，再点「检查这一步」。" },
     ],
     diagram: "identify",
@@ -148,10 +148,10 @@ const COPY: Record<string, Copy> = {
   },
   "composition-02-where:composition-02-where": {
     title: "调整主体位置",
-    brief: "只转相机方向，把主体放进合适的位置。",
+    brief: "只转相机方向，把静物放到画框居中、上下留白匀称的位置。",
     walkthrough: [
-      { before: "在右上角大纲视图点选「主相机」，按小键盘", kbd: ["0"], after: "看画框。" },
-      { before: "按", kbd: ["R"], after: "再按 Z 左右微转相机（或在 N 侧栏改「旋转 Z」），让主体位置舒适后点检查。" },
+      { before: "在右上角大纲视图点选「主相机」，按小键盘", kbd: ["0"], after: "进入相机画框。" },
+      { before: "按", kbd: ["R"], after: "再按 Z 左右微转（或按 R 再按 X 上下微调，也可在 N 侧栏改旋转 X/Z），让静物居中且四周留白匀称后点检查。" },
     ],
     diagram: "camera",
     thumbTag: "位置示范",
@@ -243,8 +243,8 @@ const COPY: Record<string, Copy> = {
     title: "在台面右侧做陶罐",
     brief: "在台面右侧空位摆圆柱，环切缩放做出鼓肚与收口，最后平滑着色。",
     walkthrough: [
-      { before: "按", kbd: ["Shift + A"], after: "加「网格 → 圆柱体」，N 侧栏尺寸 0.18/0.18/0.20，位置放到台面右侧 X=0.24、Y=-0.04、Z=0.10（避开台灯）。" },
-      { before: "按", kbd: ["Tab"], after: "进编辑模式，按 Ctrl+R 在罐身加 3~4 圈环切；按 Alt+左键选中中段环边按 S 拉鼓罐肚，选中顶部环边按 S 收窄罐口。" },
+      { before: "按", kbd: ["Shift + A"], after: "加「网格 → 圆柱体」，N 侧栏尺寸先填 0.15/0.15/0.20，位置放到台面右侧 X=0.24、Y=-0.04、Z=0.10（避开台灯）。" },
+      { before: "按", kbd: ["Tab"], after: "进编辑模式，按 Ctrl+R 滚轮加 3 圈环切并左键确认；按 Alt+左键选中中段环边按 S 拉宽到约 1.15 倍鼓出罐肚，选中顶部环边按 S 缩至约 0.65 倍收窄罐口。" },
       { before: "按", kbd: ["Tab"], after: "回到物体模式，在视口右键选「平滑着色」后点检查。" },
     ],
     diagram: "jar",
@@ -253,22 +253,22 @@ const COPY: Record<string, Copy> = {
   },
   "structure-03-book:structure-03-book": {
     title: "在台面左侧做一本书",
-    brief: "在台面左侧空位摆出书的长宽厚，再给书脊长边加小倒角。",
+    brief: "在台面左侧空位摆出书的长宽厚，应用缩放后给书脊长边加小倒角。",
     walkthrough: [
-      { before: "按", kbd: ["Shift + A"], after: "加「网格 → 立方体」，N 侧栏尺寸填 X=0.16、Y=0.22、Z=0.03，位置放到台面左侧 X=-0.24、Y=0.04、Z=0.015。" },
-      { before: "按", kbd: ["Tab"], after: "进编辑模式再按数字键 2 切到「边选择」，选中书脊一侧的长边，按", },
-      { before: "", kbd: ["Ctrl + B"], after: "轻轻拖出小倒角（滚轮加 2~3 段）左键确认，按 Tab 回物体模式后点检查。" },
+      { before: "按", kbd: ["Shift + A"], after: "加「网格 → 立方体」，N 侧栏尺寸填 X=0.16、Y=0.22、Z=0.03，位置放到台面左侧 X=-0.24、Y=0.04、Z=0.015；按 Ctrl+A 选「缩放」应用尺寸。" },
+      { before: "按", kbd: ["Tab"], after: "进编辑模式，先按 Alt+A 取消全选，再按数字键 2 切到「边选择」，点选书脊一侧的一条长边。" },
+      { before: "按", kbd: ["Ctrl + B"], after: "轻轻拖动（或直接输入 0.006）并滚轮加 2 段倒角，左键确认，按 Tab 回物体模式后点检查。" },
     ],
     diagram: "book",
     thumbTag: "书脊示范",
     scored: true,
   },
   "structure-04-bull:structure-04-bull": {
-    title: "用基本体概括静物",
-    brief: "对照台上参考静物，在同位置用 1～3 个基本体概括出它的外框体块。",
+    title: "用基本体概括参考花瓶",
+    brief: "对照台面上的「参考花瓶」，在同位置用 1～3 个基本体概括出它的外框体块。",
     walkthrough: [
-      { before: "先看台面上的参考静物位置，按", kbd: ["Shift + A"], after: "在「网格」中选 1～3 个基本体（立方体、圆柱、球体或圆锥）。" },
-      { before: "用 N 侧栏「位置」和「尺寸」（或按 G 移动、S 缩放）让基本体贴合参考静物的外框轮廓后点检查。" },
+      { before: "在右上角大纲找到「参考花瓶」（位置 X=0.26、Y=0.14、Z=0.10，尺寸 0.14×0.14×0.20），按", kbd: ["Shift + A"], after: "新加 1～3 个基本体（如圆柱或立方体）。" },
+      { before: "在 N 侧栏把新加基本体的位置和尺寸调到与「参考花瓶」外框贴合（可点大纲眼睛图标临时隐藏参考花瓶核对轮廓）后点检查。" },
     ],
     diagram: "primitives",
     thumbTag: "概括示范",
@@ -402,37 +402,15 @@ const COPY: Record<string, Copy> = {
   },
 
   // ---------- 07 空间 ----------
-  "space-01-layers:front": {
-    title: "把前景方体移向相机",
-    brief: "场景已摆好三件静物，先把「前景方体」移到离相机最近的位置。",
+  "space-01-layers:space-01-layers": {
+    title: "摆出前、中、后三层",
+    brief: "把初始并排的三件静物拉开前后距离：前景方体靠前、中景球体居中、后景圆柱靠后。",
     walkthrough: [
-      { before: "在视口或大纲选中「前景方体」，按", kbd: ["N"], after: "在右侧栏「位置」把 Y 改为 -0.22（也可按 G 再按 Y 往相机方向移近）。" },
-      { before: "确认它完整落在台面前方后，可继续调中景和后景，或直接点检查。" },
+      { before: "在视口或大纲选中「前景方体」，按", kbd: ["N"], after: "把「位置 Y」改为 -0.22（移向相机）；确认「中景球体」保持在 Y=0。" },
+      { before: "再选中「后景圆柱」，在 N 侧栏把「位置 Y」改为 0.22（推向后方）；三层由近到远排好后点「检查这一步」。" },
     ],
     diagram: "layer-front",
-    thumbTag: "前景示范",
-    scored: true,
-  },
-  "space-01-layers:middle": {
-    title: "确认中景球体位置",
-    brief: "让「中景球体」位于前景之后、后景之前，并留出清晰轮廓。",
-    walkthrough: [
-      { before: "选中「中景球体」，按", kbd: ["N"], after: "确认位置在 X=0、Y=0（位于前景方体后方）。" },
-      { before: "如需错开轮廓可按", kbd: ["G"], after: "再按 X 微微横移，再继续摆后景。" },
-    ],
-    diagram: "layer-middle",
-    thumbTag: "中景示范",
-    scored: true,
-  },
-  "space-01-layers:back": {
-    title: "把后景圆柱推到最后",
-    brief: "把「后景圆柱」推到离相机最远的位置，形成前、中、后三层。",
-    walkthrough: [
-      { before: "选中「后景圆柱」，按", kbd: ["N"], after: "在右侧栏「位置」把 Y 改为 0.22（也可按 G 再按 Y 推到台面后方）。" },
-      { before: "确认三件静物由近到远依次是前景方体、中景球体、后景圆柱，点「检查这一步」。" },
-    ],
-    diagram: "layer-back",
-    thumbTag: "后景示范",
+    thumbTag: "三层空间",
     scored: true,
   },
   "space-02-overlap:space-02-overlap": {
