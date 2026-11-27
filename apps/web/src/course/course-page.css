@@ -162,11 +162,6 @@ body:has(.course-home) {
   font-size: 54px;
   line-height: 1.15;
 }
-.course-drawing .still-life-image {
-  max-height: 616px;
-  object-fit: contain;
-  border: 0;
-}
 .course-actions {
   display: flex;
   align-items: center;
@@ -218,9 +213,6 @@ body:has(.course-home) {
   font: 400 15px / 26px var(--font-note);
 }
 
-.still-life {
-  margin: 20px 0 0;
-}
 .still-life-image {
   display: block;
   width: 100%;

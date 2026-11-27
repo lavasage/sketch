@@ -300,13 +300,8 @@ export function PrepareTools({
               重新连接
             </button>
           )}
-          {notice && (
-            <p role="status" className="game-annotation">
-              {notice}
-            </p>
-          )}
           {status && blenderReady && (
-            <details className="game-repair">
+            <details className="game-repair" name="prepare-connection-more">
               <summary>{connected ? "换用另一扇 Blender 窗口" : "使用已经打开的 Blender"}</summary>
               <ol className="game-attach-guide">
                 <li>切到要使用的 Blender 窗口，把鼠标移到 3D 视图上。</li>
@@ -365,7 +360,7 @@ export function PrepareTools({
             </details>
           )}
           {status && (
-            <details className="game-repair">
+            <details className="game-repair" name="prepare-connection-more">
               <summary>查看连接详情</summary>
               <dl className="game-status-list">
                 <div>
@@ -394,6 +389,11 @@ export function PrepareTools({
                 </button>
               )}
             </details>
+          )}
+          {notice && (
+            <p role="status" className="game-annotation">
+              {notice}
+            </p>
           )}
         </section>
       </div>

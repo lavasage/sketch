@@ -23,6 +23,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
     if (pathname.endsWith("/blender-launch")) return send({ blender: { state: "starting" } });
+    if (pathname.endsWith("/blender-picker")) return route.fulfill({ status: 202, json: {} });
     if (pathname.endsWith("/attempts")) return send({ attemptId: route.request().postDataJSON().lessonId });
     if (pathname.endsWith("/commands")) {
       const { type, lessonId } = route.request().postDataJSON();
@@ -56,10 +57,10 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
 
 async function expectPrepareActionInView(action: Locator, card: Locator, scrollport: Locator) {
   expect(await card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
-  await action.scrollIntoViewIfNeeded();
+  await expect(action).toBeVisible();
   const button = (await action.boundingBox())!;
-  for (const container of [card, scrollport]) {
-    const area = (await container.boundingBox())!;
+  const viewport = { x: 0, y: 0, ...action.page().viewportSize()! };
+  for (const area of [viewport, (await card.boundingBox())!, (await scrollport.boundingBox())!]) {
     expect(button.x).toBeGreaterThanOrEqual(area.x);
     expect(button.y).toBeGreaterThanOrEqual(area.y);
     expect(button.x + button.width).toBeLessThanOrEqual(area.x + area.width);
@@ -75,7 +76,7 @@ async function expectPrepareActionInView(action: Locator, card: Locator, scrollp
       label.top >= bounds.top && label.bottom <= bounds.bottom;
   });
   expect(labelFits).toBe(true);
-  await action.click({ trial: true });
+  return button;
 }
 
 test("创作首步的操作详解、缩略图和放大示范都教绕 Y 轴侧倾 15°", async ({ page }) => {
@@ -169,30 +170,46 @@ for (const viewport of [
 
     const details = card.getByText("查看连接详情", { exact: true });
     const attach = card.getByText("使用已经打开的 Blender", { exact: true });
+    const detailsPanel = details.locator("..");
+    const attachPanel = attach.locator("..");
     const picker = card.getByRole("button", { name: "重新选择 Blender 路径", exact: true });
     const usePairCode = card.getByRole("button", { name: "无法接入？使用配对码", exact: true });
     await details.click();
+    await expect(detailsPanel).toHaveAttribute("open", "");
+    await expect(scrollport).toHaveJSProperty("scrollTop", 0);
     await expectPrepareActionInView(picker, card, scrollport);
     await page.screenshot({ path: testInfo.outputPath("prepare-update-details.png") });
 
     await attach.click();
-    await page.mouse.wheel(0, viewport.height);
-    await expect.poll(() => scrollport.evaluate((element) =>
-      element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
-    )).toBe(true);
-    await expectPrepareActionInView(picker, card, scrollport);
-    await page.screenshot({ path: testInfo.outputPath("prepare-update-both.png") });
+    await expect(attachPanel).toHaveAttribute("open", "");
+    await expect(detailsPanel).not.toHaveAttribute("open");
+    await expect(picker).toBeHidden();
     await usePairCode.click();
     await expectPrepareActionInView(card.getByRole("button", { name: "生成配对码" }), card, scrollport);
-    await expectPrepareActionInView(picker, card, scrollport);
-    const [request] = await Promise.all([
-      page.waitForRequest("**/local-blender/v1/setup/blender-picker"),
-      picker.click(),
-    ]);
-    expect(request.method()).toBe("POST");
-    await expect(card.getByText("请在打开的文件选择窗口里选择 Blender 程序。")).toBeVisible();
 
-    await details.click();
+    await expect(scrollport).toHaveJSProperty("scrollTop", 0);
+    const summary = await expectPrepareActionInView(details, card, scrollport);
+    await page.mouse.click(summary.x + summary.width / 2, summary.y + summary.height / 2);
+    await expect(detailsPanel).toHaveAttribute("open", "");
+    await expect(attachPanel).not.toHaveAttribute("open");
+    await expect(scrollport).toHaveJSProperty("scrollTop", 0);
+    const button = await expectPrepareActionInView(picker, card, scrollport);
+    await page.screenshot({ path: testInfo.outputPath("prepare-update-details-after-switch.png") });
+    const [response] = await Promise.all([
+      page.waitForResponse("**/local-blender/v1/setup/blender-picker"),
+      page.mouse.click(button.x + button.width / 2, button.y + button.height / 2),
+    ]);
+    expect(response.request().method()).toBe("POST");
+    expect(response.status()).toBe(202);
+    await expect(card.getByText("请在打开的文件选择窗口里选择 Blender 程序。")).toBeVisible();
+    await expect(scrollport).toHaveJSProperty("scrollTop", 0);
+    await expectPrepareActionInView(picker, card, scrollport);
+    await page.mouse.wheel(0, viewport.height);
+    await expect.poll(() => scrollport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await page.mouse.wheel(0, -viewport.height);
+    await expect(scrollport).toHaveJSProperty("scrollTop", 0);
+
+    await attach.click();
     await expectPrepareActionInView(card.getByRole("button", { name: "取消", exact: true }), card, scrollport);
     await card.getByRole("button", { name: "取消", exact: true }).click();
     await expectPrepareActionInView(usePairCode, card, scrollport);
