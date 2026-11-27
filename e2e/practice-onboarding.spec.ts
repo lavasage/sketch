@@ -106,6 +106,28 @@ test("连接器直接拒绝未保存的个人工程也停留在本步", async ({
   expect(mock.opens).toEqual(["perspective-02-corner"]);
 });
 
+test("保存后重试立即清除红字，第二次开练回执挂起时只显示准备状态", async ({ page }) => {
+  const mock = await classroom(page, true);
+  mock.block();
+  await page.goto("/blender#/unit/perspective/practice?step=3");
+  const warning = page.locator('.udo-status[data-error="true"]');
+  await expect(warning).toContainText(/保存.*放弃/);
+
+  mock.resolveChanges();
+  mock.hold();
+  try {
+    await page.getByRole("button", { name: "在 Blender 中练习", exact: true }).click();
+    expect(await warning.count()).toBe(0);
+    await expect.poll(mock.waiting).toBe(true);
+    expect(mock.opens).toEqual(["perspective-02-corner", "perspective-02-corner"]);
+    await expect(page.locator(".udo-root [role=status]").filter({ hasText: /\S/ }))
+      .toHaveText(["正在准备本步场景…"]);
+  } finally {
+    mock.release();
+  }
+  await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
+});
+
 test("在线个人工程拒绝切换时显示保存或放弃指引，仅在学生手动重试后打开", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.block();

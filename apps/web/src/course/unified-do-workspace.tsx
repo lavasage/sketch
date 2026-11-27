@@ -976,6 +976,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     operationLesson.current = step.lessonId;
     setBusy(mode);
     setFeedback(undefined);
+    if (mode === "open") setScene(undefined);
     try {
       const attempt = await ensureOpened(step.lessonId, mode === "open");
       if (!isCurrentSession()) return;
@@ -1110,7 +1111,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     : !connection.windowId ? "等待连接"
     : preparing || (busy === "open" && !selectedScene?.ready) ? "正在准备本步场景…"
     : selectedScene?.ready ? "场景已就绪" : "场景暂未打开";
-  const statusMessage = selectedScene?.error ?? (busy === "retake"
+  const statusMessage = busy === "open" && preparing ? "" : selectedScene?.error ?? (busy === "retake"
     ? "正在读取 Blender 画面…"
     : busy === "check"
       ? creating && current.stepId === "submit" ? "正在渲染并保存作品，请稍候…" : "正在检查这一步…"
