@@ -189,9 +189,9 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       <polygon points="16,84 144,84 154,64 6,64" fill={well} stroke="#837a6d" strokeWidth="1" />
     </>
   );
-  const cube = (x: number, y: number, w: number, h: number) => (
+  const cube = (x: number, y: number, w: number, h: number, front = white, side = "#dcd3c4") => (
     <>
-      <rect x={x} y={y} width={w} height={h} fill={white} stroke={ink} strokeWidth="1.6" />
+      <rect x={x} y={y} width={w} height={h} fill={front} stroke={ink} strokeWidth="1.6" />
       <polygon
         points={`${x},${y} ${x + 14},${y - 12} ${x + w + 14},${y - 12} ${x + w},${y}`}
         fill="#ffffff"
@@ -200,7 +200,7 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       />
       <polygon
         points={`${x + w},${y} ${x + w + 14},${y - 12} ${x + w + 14},${y + h - 12} ${x + w},${y + h}`}
-        fill="#dcd3c4"
+        fill={side}
         stroke={ink}
         strokeWidth="1.3"
       />
@@ -262,7 +262,7 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
             <>
               {table}
               {cube(52, 42, 36, 32)}
-              {kind === "ortho-side" ? <circle cx="46" cy="58" r="14" fill="none" stroke={ink} strokeWidth="1.5" /> : null}
+              {kind === "ortho-side" ? sphere(46, 58, 14) : null}
               <line x1="80" y1="20" x2="80" y2="90" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
             </>
           )}
@@ -479,15 +479,15 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
         <>
           <rect width="160" height="104" fill={paper} />
           {table}
-          {cube(52, 44, 44, 32)}
+          {kind !== "light-kind" && (
+            <polygon points="52,76 96,76 110,64 137,72 121,82 77,82" fill="#aa9f8f" />
+          )}
+          {cube(52, 44, 44, 32, showLabels ? "#cfc6b6" : white, showLabels ? "#8f887c" : "#dcd3c4")}
           {showLabels && (
             <>
-              <rect x="52" y="44" width="14" height="32" fill="#f3ede2" stroke="none" />
-              <rect x="66" y="44" width="12" height="32" fill="#cfc6b6" stroke="none" />
-              <rect x="78" y="44" width="18" height="32" fill="#8f887c" stroke="none" />
-              {text(36, 40, "亮面", red, 9)}
-              {text(62, 40, "灰面", blue, 9)}
-              {text(86, 40, "暗面", ink, 9)}
+              {text(74, 40, "亮", ink, 8)}
+              {text(70, 63, "灰", ink, 8)}
+              {text(98, 54, "暗", white, 8)}
               {text(100, 96, "投影", blue, 9)}
             </>
           )}
@@ -502,10 +502,9 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
             </>
           ) : (
             <>
-              <circle cx="34" cy="24" r="8" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
-              <line x1="39" y1="30" x2="56" y2="46" stroke="#d9a441" strokeWidth="1.2" />
-              <polygon points="100,76 124,76 132,86 92,86" fill="rgba(0,0,0,0.18)" />
-              {text(8, 18, kind === "light-preset" ? "窗光从侧面来" : "亮 · 灰 · 暗", blue, 9)}
+              <circle cx="32" cy="29" r="7" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
+              <line x1="37" y1="34" x2="52" y2="44" stroke="#d9a441" strokeWidth="1.2" />
+              {text(8, 14, kind === "light-preset" ? "窗光从侧面来" : "亮 · 灰 · 暗", blue, 9)}
             </>
           )}
         </>
@@ -533,7 +532,7 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
               {sphere(56, 54, 18)}
               <ellipse cx="50" cy="46" rx="5" ry="3" fill="#ffffff" stroke="#cfc5b4" />
               {sphere(102, 54, 18, "#e4dccd")}
-              <ellipse cx="94" cy="46" rx="11" ry="6" fill="#f7f3eb" stroke="#cfc5b4" opacity="0.8" />
+              <ellipse cx="98" cy="49" rx="10" ry="5" fill="#f7f3eb" stroke="#cfc5b4" opacity="0.8" />
               {text(28, 88, "光滑", blue, 9)}
               {text(78, 88, "粗糙", blue, 9)}
             </>
@@ -566,43 +565,35 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       break;
     }
     case "layer-front":
-    case "layer-middle":
-    case "layer-back": {
-      const active = kind === "layer-front" ? 0 : kind === "layer-middle" ? 1 : 2;
+    case "mark-layers":
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
           {table}
-          <g opacity={active === 0 ? 1 : 0.45}>{cube(32, 52, 30, 26)}</g>
-          <g opacity={active === 1 ? 1 : 0.45}>{sphere(84, 62, 15)}</g>
-          <g opacity={active === 2 ? 1 : 0.45}>
-            <path d="M 104 46 L 122 46 L 130 78 L 96 78 Z" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
+          <g fill="#ded7c9" stroke={ink} strokeWidth="1.3">
+            <path d="M90 42v24a14 4 0 0 0 28 0V42Z" />
+            <ellipse cx="104" cy="42" rx="14" ry="4" />
           </g>
-          <rect
-            x={active === 0 ? 28 : active === 1 ? 66 : 92}
-            y="34"
-            width={active === 0 ? 38 : active === 1 ? 36 : 42}
-            height="48"
-            fill="none"
-            stroke={red}
-            strokeWidth="1.3"
-            strokeDasharray="3 2"
-          />
-          {text(8, 18, active === 0 ? "前景 · 最近" : active === 1 ? "中景 · 错开" : "后景 · 最远", red, 9)}
+          {sphere(79, 58, 15)}
+          {cube(30, 52, 32, 26)}
+          {kind === "mark-layers" ? (
+            <>
+              {text(34, 36, "前", red)}
+              {text(76, 37, "中", blue)}
+              {text(101, 32, "后", "#2e6b4a")}
+            </>
+          ) : text(8, 18, "前景 · 最近", red)}
         </>
       );
       break;
-    }
     case "overlap":
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
           {table}
+          {sphere(78, 57, 18)}
           {cube(34, 46, 34, 30)}
-          {sphere(78, 60, 18)}
-          <line x1="68" y1="54" x2="94" y2="54" stroke={red} strokeWidth="1.4" />
-          <line x1="68" y1="50" x2="68" y2="58" stroke={red} strokeWidth="1.4" />
-          <line x1="94" y1="50" x2="94" y2="58" stroke={red} strokeWidth="1.4" />
+          <path d="M35 28h30m-4-3 4 3-4 3" fill="none" stroke={red} strokeWidth="1.4" />
           {text(8, 18, "只横移前景", red, 9)}
         </>
       );
@@ -619,29 +610,12 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
         </>
       );
       break;
-    case "mark-layers":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(30, 48, 30, 26)}
-          {sphere(82, 60, 15)}
-          <path d="M 102 44 L 120 44 L 128 76 L 94 76 Z" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
-          <rect x="24" y="40" width="42" height="42" fill="none" stroke="#c64528" strokeWidth="1.3" />
-          <rect x="66" y="42" width="34" height="38" fill="none" stroke="#36598c" strokeWidth="1.3" />
-          <rect x="92" y="36" width="42" height="46" fill="none" stroke="#2e6b4a" strokeWidth="1.3" />
-          {text(26, 36, "前", red, 9)}
-          {text(68, 38, "中", blue, 9)}
-          {text(96, 32, "后", "#2e6b4a", 9)}
-        </>
-      );
-      break;
     case "finish":
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
+          <rect x="22" y="64" width="116" height="20" fill={well} stroke="#837a6d" />
           {frame(22, 20, 116, 66)}
-          {table}
           {cube(54, 44, 26, 22)}
           {sphere(96, 56, 12)}
           <line x1="22" y1="20" x2="36" y2="20" stroke={red} strokeWidth="2" />

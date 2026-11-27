@@ -43,8 +43,6 @@ export type DoDiagram =
   | "glass"
   | "assign"
   | "layer-front"
-  | "layer-middle"
-  | "layer-back"
   | "overlap"
   | "dof"
   | "mark-layers"

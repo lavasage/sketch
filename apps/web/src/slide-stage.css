@@ -700,7 +700,7 @@ body {
   background: var(--paper-shade);
   box-shadow: var(--shadow-paper);
 }
-.slide-stage .course-drawing .still-life :is(img, svg) {
+.slide-stage .course-drawing .still-life-image {
   width: 100%;
   height: 100%;
   max-height: none;

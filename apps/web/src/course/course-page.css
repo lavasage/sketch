@@ -162,7 +162,7 @@ body:has(.course-home) {
   font-size: 54px;
   line-height: 1.15;
 }
-.course-drawing .still-life :is(img, svg) {
+.course-drawing .still-life-image {
   max-height: 616px;
   object-fit: contain;
   border: 0;
@@ -221,39 +221,12 @@ body:has(.course-home) {
 .still-life {
   margin: 20px 0 0;
 }
-.still-life svg,
 .still-life-image {
   display: block;
   width: 100%;
   height: auto;
   border-bottom: var(--line) solid var(--pencil-2h);
 }
-.still-life-compact .still-life-image {
-  max-width: 420px;
-}
-.still-life .still-table {
-  stroke: var(--pencil-2b);
-  stroke-width: 1.5;
-  fill: none;
-}
-.still-life-compact svg {
-  max-width: 420px;
-}
-.still-life figcaption {
-  display: flex;
-  gap: 14px;
-  align-items: baseline;
-  padding-top: 10px;
-}
-.still-life .still-caption-label {
-  color: var(--pencil-2b);
-  font-size: 14px;
-}
-.still-life figcaption strong {
-  color: var(--pencil-8b);
-  font: 700 22px / 32px var(--font-display);
-}
-
 .course-directory h2 {
   margin: 0 0 16px;
 }

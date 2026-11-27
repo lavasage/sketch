@@ -2,7 +2,7 @@
 
 用法（Windows，Git Bash）：
 
-  blender -b <still-life.blend> --factory-startup --python render_scenes.py -- \
+  blender -b apps/web/public/blender-lessons/studio-room-walk-around.blend --python render_scenes.py -- \
       --out <dir> --set stages
 
   blender -b <composition.blend> --factory-startup --python render_scenes.py -- \
@@ -11,13 +11,14 @@
 两件事：
 
 1. **五阶段**：起稿、结构、明暗、空间、完成。每张都从同一场景出两遍——一遍 EEVEE 灰度
-   着色，一遍 Freestyle 线稿（film_transparent，线落在 alpha 里），再按阶段用不同的合成
+   着色，一遍 Freestyle 线稿（独立可见线通道），再按阶段用不同的合成
    配方叠到纸色底上。全流程不需要手绘，重跑得到同样的图。
 2. **构图看图题**：同一机位换焦距出三张，主体很小 / 约占一半 / 顶到纸边。
 
 合成配方集中在 `STAGES` 里，改画面观感先改那张表。
 """
 
+from collections import Counter
 import json
 import math
 import os
@@ -26,6 +27,7 @@ import sys
 import bpy
 import numpy as np
 from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
 
 # 纸色与铅笔色。纸偏暖、铅笔偏冷，两者一压才有"画在纸上"的意思。
 PAPER = np.array([0.955, 0.945, 0.915], dtype=np.float32)
@@ -102,124 +104,66 @@ def shading_pass(path, width, height):
     return read_png(path)
 
 
-def line_pass(path, width, height, thickness, contour_only=False):
-    """线稿：同一场景再出一遍，只多开 Freestyle。
-
-    不靠 alpha 取线——EEVEE 存出来的 RGBA 是整片不透明的（实测 alpha 恒为 1），
-    所以改成把这一遍与纯着色那遍相减：被线压暗的像素就是线。
-
-    `contour_only` 只画外轮廓与边界，用于「起稿」那一张：那一步学生只该看到形。
-    """
-    # 采样数与着色那遍保持一致：两遍若差一个采样，阴影里的噪点会被当成线。
-    scene = setup(width, height, samples=48)
-    scene.render.film_transparent = False
+def line_pass(path, width, height):
+    """让 Freestyle 在同一次可见性求解中处理轮廓、底边和布面转折。"""
+    scene = setup(width, height)
     scene.render.use_freestyle = True
-    view_layer = bpy.context.view_layer
-    view_layer.use_freestyle = True
-    settings = view_layer.freestyle_settings
-    if not settings.linesets:
-        settings.linesets.new("Sketch")
-    lineset = settings.linesets[0]
+    layer = bpy.context.view_layer
+    layer.use_freestyle = True
+    settings = layer.freestyle_settings
+    settings.as_render_pass = True
+    settings.crease_angle = math.radians(135)
+    lineset = settings.linesets[0] if settings.linesets else settings.linesets.new("Sketch")
+    lineset.select_by_visibility = True
+    lineset.visibility = "VISIBLE"
+    lineset.select_silhouette = lineset.select_border = lineset.select_crease = True
+    lineset.select_edge_mark = True
     if lineset.linestyle is None:
         lineset.linestyle = bpy.data.linestyles.new("SketchLine")
-    for flag in ("select_silhouette", "select_border", "select_crease"):
-        setattr(lineset, flag, not contour_only or flag != "select_crease")
-    lineset.select_edge_mark = False
-    # 只认硬折边（立方体的棱）。衬布上的软褶约 170°，不该被画成线。
-    settings.crease_angle = math.radians(135.0)
-    lineset.linestyle.color = (0.0, 0.0, 0.0)
-    lineset.linestyle.thickness = thickness
-    render_to(path)
-    return luma(read_png(path))
+    lineset.linestyle.thickness = 1.8
 
-
-def line_weight(shade, lined, depth=0.32):
-    """两遍相减得到线：着色被压暗的地方就是线，再按深度拉成 0..1 的权重。"""
-    drop = np.clip((shade - lined) / depth, 0.0, 1.0)
-    # 线通常只有一两个像素，先模糊一点再抬高对比，避免锯齿，也不至于糊成灰雾。
-    soft = box_blur(drop, 1)
-    return np.clip(soft * 1.35, 0.0, 1.0)
-
-
-def line_weight(shade, lined, depth=0.32):
-    """两遍相减得到线：着色被压暗的地方就是线，再按深度拉成 0..1 的权重。"""
-    drop = np.clip((shade - lined) / depth, 0.0, 1.0)
-    # 线通常只有一两个像素，先模糊一点再抬高对比，避免锯齿，也不至于糊成灰雾。
-    soft = box_blur(drop, 1)
-    return np.clip(soft * 1.35, 0.0, 1.0)
-
-
-def contact_overlay(scene, width, height):
-    """落桌那一圈线：Freestyle 不给，得自己画。
-
-    形体的底面正好落在台面上，那条底边在视图图里既不算外轮廓也不算折边，
-    Freestyle 一条都不画——学生看到的方体、圆柱、圆锥是悬在纸上的，底下缺线。
-
-    这里按几何自己补：方体补底面的四条棱，圆柱与圆锥补底圆的**朝向相机那半边**
-    （背面的半圈被形体挡住，画出来就成了透视透明）。
-    """
-    canvas = np.zeros((height, width), dtype=np.float32)
-    from mathutils import Vector
-
-    camera_position = scene.camera.matrix_world.translation.copy()
-
-    def role(name):
-        for obj in scene.objects:
-            if obj.get("sketch_role") == name:
-                return obj
-        return None
-
-    def visible(mid, centre):
-        """这一段是不是朝着相机的一侧。"""
-        return (mid - centre).dot(camera_position - centre) > 0.0
-
-    def rim(centre, half, radius, segments):
-        low = centre.z - half
-        points = []
-        if radius is None:
-            # 方体：底面四边形
-            for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1), (1, 1)):
-                points.append(Vector((centre.x + sx * half, centre.y + sy * half, low)))
-        else:
-            for step in range(segments + 1):
-                angle = step / float(segments) * math.tau
-                points.append(
-                    Vector(
-                        (
-                            centre.x + math.cos(angle) * radius,
-                            centre.y + math.sin(angle) * radius,
-                            low,
-                        )
-                    )
-                )
-        for index in range(len(points) - 1):
-            start, end = points[index], points[index + 1]
-            mid = (start + end) * 0.5
-            if not visible(mid, centre):
-                continue
-            draw_line(
-                canvas,
-                project(scene, start, width, height),
-                project(scene, end, width, height),
-                1.0,
-                1.6,
-                0.62,
-                wobble=0.35,
-                seed=0.4,
+    raised = []
+    for obj in scene.objects:
+        role = obj.get("sketch_role")
+        if role in ("shape-cube", "shape-cone", "shape-cylinder"):
+            mesh = obj.data
+            bottom = min(v.co.z for v in mesh.vertices)
+            for edge in mesh.edges:
+                edge.use_freestyle_mark = all(mesh.vertices[i].co.z <= bottom + 1e-6 for i in edge.vertices)
+            # 底面与布面共面会随机吞掉可见底边。仅在线通道分离 0.4 mm。
+            raised.append((obj, obj.location.z))
+            obj.location.z += 0.0004
+        elif role == "drape":
+            mesh = obj.data
+            # 平铺布面的外周只被一个平面面片使用，排除内部三角扇的辐射边。
+            flat_edges = Counter(
+                key for face in mesh.polygons
+                if all(abs(mesh.vertices[i].co.z) < 1e-6 for i in face.vertices)
+                for key in face.edge_keys
             )
+            for edge in mesh.edges:
+                edge.use_freestyle_mark = flat_edges[edge.key] == 1
 
-    cube = role("shape-cube")
-    if cube is not None:
-        centre = Vector(cube.matrix_world.translation)
-        rim(centre, cube.dimensions.z * 0.5, None, 0)
-
-    for name in ("shape-cylinder", "shape-cone"):
-        obj = role(name)
-        if obj is None:
-            continue
-        centre = Vector(obj.matrix_world.translation)
-        rim(centre, obj.dimensions.z * 0.5, obj.dimensions.x * 0.5, 96)
-    return canvas
+    previous_nodes = scene.use_nodes
+    scene.use_nodes = True
+    nodes = scene.node_tree.nodes
+    output = next(n for n in nodes if n.type == "COMPOSITE")
+    image_input = output.inputs["Image"]
+    original = image_input.links[0].from_socket if image_input.is_linked else None
+    layer_node = nodes.new("CompositorNodeRLayers")
+    scene.node_tree.links.new(layer_node.outputs["Freestyle"], image_input)
+    scene.render.image_settings.color_mode = "RGBA"
+    try:
+        render_to(path)
+        return read_png(path)[:, :, 3]
+    finally:
+        for obj, z in raised:
+            obj.location.z = z
+        nodes.remove(layer_node)
+        if original:
+            scene.node_tree.links.new(original, image_input)
+        scene.use_nodes = previous_nodes
+        layer.update()
 
 
 # ---------------------------------------------------------------- 合成工具
@@ -242,7 +186,7 @@ def box_blur(field, radius):
     if radius <= 0:
         return field
     padded = np.pad(field, radius, mode="edge")
-    integral = padded.cumsum(0).cumsum(1)
+    integral = padded.cumsum(0, dtype=np.float64).cumsum(1)
     integral = np.pad(integral, ((1, 0), (1, 0)), mode="constant")
     height, width = field.shape
     size = 2 * radius + 1
@@ -252,7 +196,7 @@ def box_blur(field, radius):
         - integral[size : size + height, 0:width]
         + integral[0:height, 0:width]
     )
-    return total / (size * size)
+    return (total / (size * size)).astype(field.dtype)
 
 
 def posterize(field, levels):
@@ -336,40 +280,6 @@ PENCIL = {
 }
 
 
-def paper_grain(shape, strength, seed=20261118):
-    """纸纹：低频起伏加一点细颗粒。固定种子，重跑完全一样。"""
-    rng = np.random.default_rng(seed)
-    coarse = rng.normal(0.0, 1.0, (shape[0] // 8 + 2, shape[1] // 8 + 2)).astype(np.float32)
-    coarse = np.kron(coarse, np.ones((8, 8), dtype=np.float32))[: shape[0], : shape[1]]
-    fine = rng.normal(0.0, 1.0, shape).astype(np.float32)
-    grain = 0.7 * box_blur(coarse, 2) + 0.3 * fine
-    grain = grain / (np.abs(grain).max() + 1e-6)
-    return 1.0 + grain * strength * 0.06
-
-
-def draw_line(canvas, start, end, color, width=1.0, alpha=0.5, dashed=False, wobble=0.0, seed=0.0):
-    """在画布上画一条细线；`wobble` 给一点手抖，让辅助线不像 CAD 画的。"""
-    height, width_px = canvas.shape[:2]
-    length = math.hypot(end[0] - start[0], end[1] - start[1])
-    steps = max(2, int(length * 2))
-    for index in range(steps + 1):
-        t = index / steps
-        if dashed and (t * 100) % 14 > 8:
-            continue
-        drift_x = math.sin(t * 9.0 + seed) * wobble
-        drift_y = math.cos(t * 7.0 + seed * 1.7) * wobble
-        x = start[0] + (end[0] - start[0]) * t + drift_x
-        y = start[1] + (end[1] - start[1]) * t + drift_y
-        # 压力随笔画走：中段略重、起收笔轻。
-        pressure = alpha * (0.78 + 0.22 * math.sin(math.pi * t))
-        if not (0 <= x < width_px and 0 <= y < height):
-            continue
-        radius = max(0, int(round(width / 2.0)))
-        x0, x1 = max(0, int(x) - radius), min(width_px, int(x) + radius + 1)
-        y0, y1 = max(0, int(y) - radius), min(height, int(y) + radius + 1)
-        canvas[y0:y1, x0:x1] = canvas[y0:y1, x0:x1] * (1 - pressure) + color * pressure
-
-
 def project(scene, point, width, height):
     """世界坐标 → 像素坐标。返回 (x, y)，y 从上往下。"""
     camera = scene.camera
@@ -378,59 +288,45 @@ def project(scene, point, width, height):
 
 
 def construction_overlay(scene, width, height):
-    """结构阶段的辅助线：形体中轴、球体等分椭圆、接触线、竖向延长线。
-
-    画布是"线的覆盖度"，所以从 0 起画；画成 1 再往上叠，会让整张图被辅助色糊满。
-    """
+    """只在本物体可见的部分画蓝铅中轴与球体前半圈纬线。"""
     canvas = np.zeros((height, width), dtype=np.float32)
-    from mathutils import Vector
+    camera = scene.camera.matrix_world.translation
+    depsgraph = bpy.context.evaluated_depsgraph_get()
 
-    def role(name):
-        for obj in scene.objects:
-            if obj.get("sketch_role") == name:
-                return obj
-        return None
+    def guide(owner, start, end, dashed=False):
+        a, b = (project(scene, p, width, height) for p in (start, end))
+        length = math.dist(a, b)
+        steps = max(1, math.ceil(length * 2))
+        for i in range(steps + 1):
+            t = i / steps
+            if dashed and t * length % (height / 75) > height / 130:
+                continue
+            point = start.lerp(end, t)
+            hit, _, _, _, first, _ = scene.ray_cast(depsgraph, camera, (point - camera).normalized())
+            if not hit or first != owner:
+                continue
+            x, y = (round(v) for v in project(scene, point, width, height))
+            if 1 <= x < width - 1 and 1 <= y < height - 1:
+                canvas[y - 1:y + 1, x - 1:x + 1] = 0.8
 
-    def axis_mark(obj, top_extra=0.0):
-        location = obj.matrix_world.translation
-        half = obj.dimensions.z / 2.0
-        low = project(scene, Vector((location.x, location.y, location.z - half)), width, height)
-        high = project(scene, Vector((location.x, location.y, location.z + half + top_extra)), width, height)
-        draw_line(canvas, low, high, 1.0, 1.4, 0.55, dashed=True, wobble=0.6, seed=1.7)
-
-    for name, extra in (("shape-cone", 0.35), ("shape-cylinder", 0.2), ("shape-cube", 0.25)):
-        obj = role(name)
-        if obj is not None:
-            axis_mark(obj, extra)
-
-    sphere = role("shape-sphere")
-    if sphere is not None:
-        centre = sphere.matrix_world.translation
-        radius = sphere.dimensions.x / 2.0
-        points = []
-        for step in range(25):
-            angle = step / 24.0 * math.tau
-            point = (
-                centre.x + math.cos(angle) * radius,
-                centre.y,
-                centre.z + math.sin(angle) * radius,
-            )
-            points.append(project(scene, Vector(point), width, height))
-        for index in range(len(points) - 1):
-            draw_line(canvas, points[index], points[index + 1], 1.0, 1.4, 0.50, wobble=0.5, seed=0.9)
-        axis_mark(sphere, radius * 0.4)
-
-    # 落点横线：只在每件物体的接触点两侧拉一小段。整幅拉通会从球体中间穿过去，
-    # 反而看不出"谁站在哪里"。
-    for name, half in (("shape-cone", 0.85), ("shape-cube", 1.05), ("shape-sphere", 1.15), ("shape-cylinder", 0.7)):
-        obj = role(name)
-        if obj is None:
+    for obj in scene.objects:
+        role = obj.get("sketch_role")
+        if role not in ("shape-cube", "shape-cylinder", "shape-sphere", "shape-cone"):
             continue
         centre = obj.matrix_world.translation
-        left = project(scene, Vector((centre.x - half, centre.y, 0.0)), width, height)
-        right = project(scene, Vector((centre.x + half, centre.y, 0.0)), width, height)
-        draw_line(canvas, left, right, 1.0, 1.4, 0.45, wobble=0.4, seed=2.6)
-    return canvas
+        half_axis = Vector((0, 0, obj.dimensions.z / 2))
+        guide(obj, centre - half_axis, centre + half_axis, dashed=True)
+        if role == "shape-sphere":
+            radius = obj.dimensions.x / 2
+            points = [
+                centre + radius * Vector((math.cos(i * math.tau / 96), math.sin(i * math.tau / 96), 0))
+                for i in range(97)
+            ]
+            for a, b in zip(points, points[1:]):
+                mid = (a + b) / 2
+                if (mid - centre).dot(camera - mid) > 0:
+                    guide(obj, a, b)
+    return box_blur(canvas, 1)
 
 
 def compose(stage_id, shade, lines, construction, paper_strength, space_mix, gamma=1.0):
@@ -470,19 +366,6 @@ def compose(stage_id, shade, lines, construction, paper_strength, space_mix, gam
     return np.clip(image, 0.0, 1.0)
 
 
-def write_png(path, image):
-    height, width = image.shape[:2]
-    rgba = np.ones((height, width, 4), dtype=np.float32)
-    rgba[:, :, :3] = image
-    buffer = rgba[::-1].reshape(-1)  # 翻回 Blender 的自下而上
-    out = bpy.data.images.new("out", width=width, height=height, alpha=False)
-    out.pixels.foreach_set(buffer)
-    out.file_format = "PNG"
-    out.filepath_raw = path
-    out.save()
-    bpy.data.images.remove(out)
-
-
 def write_jpg(path, image, quality=92):
     height, width = image.shape[:2]
     rgba = np.ones((height, width, 4), dtype=np.float32)
@@ -511,15 +394,8 @@ def render_stages(out_dir, width=1200, height=900):
     lines_path = os.path.join(out_dir, "_lines.png")
 
     raw_shade = luma(shading_pass(shading_path, width, height))
-    # 一套线：外轮廓 + 边界 + 硬折边，落桌那一圈也在里面。起稿只上这套线，
-    # 结构再叠蓝铅辅助线，后面几张按阶段把线压淡。
-    lines = line_weight(raw_shade, line_pass(lines_path, width, height, 1.8))
-    # Freestyle 不画「落桌那一圈」，按几何补上，否则方体、圆柱、圆锥都像悬空的。
-    contact = contact_overlay(scene, width, height)
-    # 铅笔化：压出轻重、被纸牙口打断，两张都走同一条处理，风格才一致。
     tooth = paper_tooth((height, width))
-    lines = graphite(lines, tooth)
-    contact = graphite(contact, tooth, pressure_gain=0.5)
+    lines = graphite(line_pass(lines_path, width, height), tooth)
     shade = normalize(raw_shade)
     construction = construction_overlay(scene, width, height)
 
@@ -538,7 +414,7 @@ def render_stages(out_dir, width=1200, height=900):
         # 起稿与结构这两张，形体只留很淡的着色，靠线立住形。
         value = 1.0 - (1.0 - shade) * shade_mix
         value = posterize(value, bands)
-        line_field = np.clip((lines + contact) * line_depth, 0.0, 1.0)
+        line_field = np.clip(lines * line_depth, 0.0, 1.0)
         config = PENCIL.get(stage_id, {})
         line_field = pencil_finish(
             line_field,
