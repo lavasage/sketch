@@ -6,14 +6,14 @@ async function expectPage(track: Locator, current: number, total: number) {
     current <= total - 2
       ? `学 · 第 ${current} / ${total - 2} 页`
       : current === total
-        ? "得 · 第 3 / 3 环节"
-        : "练 · 第 2 / 3 环节";
+        ? "得 · 本课收获"
+        : "练 · 本课实操";
   await expect(track).toHaveAttribute(
     "aria-valuetext",
     `${label}，本课第 ${current} / ${total} 页`,
   );
   await expect(track.locator("..").getByText(label, { exact: true })).toBeVisible();
-  await expect(track).toHaveCSS("height", "4px");
+  await expect(track).toHaveCSS("height", "2px");
   await expect
     .poll(() =>
       track.evaluate(
@@ -31,16 +31,38 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
   await page.goto("/blender#/unit/studio/learn");
   const footer = page.getByRole("navigation", { name: "课件导航" });
   const track = footer.getByRole("progressbar", { name: "本课位置" });
-  const learn = footer.getByRole("link", { name: /^学/ });
-  const practice = footer.getByRole("link", { name: /^练/ });
-  const gain = footer.getByRole("link", { name: /^得/ });
+  const stages = page.getByRole("navigation", { name: "课程环节" });
+  const learn = stages.getByRole("link", { name: /^学/ });
+  const practice = stages.getByRole("link", { name: /^练/ });
+  const gain = stages.getByRole("link", { name: /^得/ });
   const next = footer.getByRole("link", { name: "下一页", exact: true });
   const previous = footer.getByRole("link", { name: "上一页", exact: true });
 
   await expect(learn).toHaveAttribute("aria-current", "step");
-  const stageBox = await practice.boundingBox();
-  const trackBox = await track.boundingBox();
-  expect(stageBox!.y + stageBox!.height).toBeLessThan(trackBox!.y);
+  await expect(stages.getByRole("link")).toHaveCount(3);
+  await expect(stages).toContainText("走进画室");
+  await expect(footer.locator("a, button")).toHaveCount(2);
+  await expect(learn).toHaveCSS("border-bottom", "2px solid rgb(54, 89, 140)");
+  await expect(learn).toHaveCSS("color", "rgb(35, 32, 29)");
+  await expect(learn).toHaveCSS("font-weight", "700");
+  await expect(learn).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(practice).toHaveCSS("color", "rgb(110, 104, 95)");
+  await practice.hover();
+  await expect(practice).toHaveCSS("color", "rgb(54, 89, 140)");
+  const trackBox = (await track.boundingBox())!;
+  const footerBox = (await footer.boundingBox())!;
+  expect([trackBox.x, trackBox.y, trackBox.width]).toEqual([footerBox.x, footerBox.y, footerBox.width]);
+  const label = footer.getByText("学 · 第 1 / 7 页", { exact: true });
+  await expect(label).toHaveCSS("font-variant-numeric", "tabular-nums");
+  await expect(label).toHaveCSS("border-top-width", "0px");
+  const row = await Promise.all([footer.getByRole("button"), label, next].map(async (item) => {
+    const box = (await item.boundingBox())!;
+    return box.y + box.height / 2;
+  }));
+  expect(Math.max(...row) - Math.min(...row)).toBeLessThan(1);
+  const content = page.locator(".slide-content");
+  const initialBoxes = await Promise.all([stages.boundingBox(), content.boundingBox()]);
+  expect(initialBoxes[0]!.y + initialBoxes[0]!.height).toBeLessThan(initialBoxes[1]!.y);
   const total = Number(await track.getAttribute("aria-valuemax"));
   const learnCount = total - 2;
   await expect(footer.getByRole("button", { name: "上一页" })).toBeDisabled();
@@ -61,13 +83,18 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
   await expect(practice).toHaveCSS("outline-color", "rgb(54, 89, 140)");
   await expect(practice).toHaveCSS("outline-offset", "3px");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#\/unit\/studio\/practice$/);
+  await expect(page).toHaveURL(/#\/unit\/studio\/practice\?step=0$/);
   await expect(practice).toHaveAttribute("aria-current", "step");
+  expect(await Promise.all([stages.boundingBox(), content.boundingBox()])).toEqual(initialBoxes);
   await expect(learn).not.toHaveAccessibleName(/已完成/);
   await expect(learn).not.toContainText("/");
   await expect(next).toHaveClass(/course-secondary/);
   await expectPage(track, total - 1, total);
 
+  await page.locator(".udo-step-copy").nth(1).click();
+  await expect(page).toHaveURL(/practice\?step=1$/);
+  await practice.click();
+  await expect(page).toHaveURL(/practice\?step=0$/);
   await previous.click();
   await expectPage(track, learnCount, total);
   await page.keyboard.press("ArrowRight");
@@ -79,6 +106,7 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
   await gain.click();
   await expect(practice).not.toHaveAccessibleName(/已完成/);
   await expect(gain).toHaveAttribute("aria-current", "step");
+  expect(await Promise.all([stages.boundingBox(), content.boundingBox()])).toEqual(initialBoxes);
   await expectPage(track, total, total);
   await page.reload();
   await expect(learn).not.toHaveAccessibleName(/已完成/);
@@ -110,9 +138,10 @@ test("实练勾选采用作业记录，直达得页不会补记学习", async ({
     return route.fulfill({ json: {} });
   });
   await page.goto("/blender#/unit/studio/gain");
-  const footer = page.getByRole("navigation", { name: "课件导航" });
-  await expect(footer.getByRole("link", { name: /^练/ })).toHaveAccessibleName(/练.*已完成/);
-  await expect(footer.getByRole("link", { name: /^学/ })).not.toHaveAccessibleName(/已完成/);
+  const stages = page.getByRole("navigation", { name: "课程环节" });
+  await expect(stages.getByRole("img", { name: "已完成" })).toHaveCSS("color", "rgb(46, 113, 100)");
+  await expect(stages.getByRole("link", { name: /^练/ })).toHaveAccessibleName(/练.*已完成/);
+  await expect(stages.getByRole("link", { name: /^学/ })).not.toHaveAccessibleName(/已完成/);
 });
 
 test("最后一课的得页进入作品集，减少动态效果时即时更新进度", async ({ page }) => {
@@ -140,19 +169,20 @@ test("首次跳到第三单元的得，再回学的第二页，掌握数始终�
   await expect(directory.locator("[aria-current=page]")).toContainText("03");
   await expect(directory.locator("[aria-current=page]")).toContainText("透视");
   const footer = page.getByRole("navigation", { name: "课件导航" });
-  const gain = footer.getByRole("link", { name: "得", exact: true });
+  const stages = page.getByRole("navigation", { name: "课程环节" });
+  const gain = stages.getByRole("link", { name: "得", exact: true });
   await gain.click();
   const summary = page.locator(".knowledge-summary header p");
   await expect(summary).toContainText(/0 \/ \d+ 个知识点/);
   const track = footer.getByRole("progressbar");
   const total = Number(await track.getAttribute("aria-valuemax"));
   await expectPage(track, total, total);
-  await footer.getByRole("link", { name: "学", exact: true }).click();
+  await stages.getByRole("link", { name: "学", exact: true }).click();
   await footer.getByRole("link", { name: "下一页" }).click();
   await expectPage(track, 2, total);
   await gain.click();
   await expect(summary).toContainText(/0 \/ \d+ 个知识点/);
-  await footer.getByRole("link", { name: "练", exact: true }).click();
+  await stages.getByRole("link", { name: "练", exact: true }).click();
   await expect(page.locator(".udo-progress-fill")).toHaveCSS("width", "0px");
   await expect(directory.locator(".unit-progress-tick")).toHaveCount(0);
   expect(writes).toEqual([]);

@@ -44,6 +44,16 @@ export function pagesForUnit(unit: Unit): UnitPage[] {
   return stepIds.flatMap((step) => stepPages(unit, step));
 }
 
+export function pagePosition(unit: Unit, step: StepId, page: number) {
+  const pages = pagesForUnit(unit);
+  const current = pages.findIndex((item) => item.step === step) + page + 1;
+  const learnCount = pages.filter((item) => item.step === "learn").length;
+  const label =
+    step === "learn" ? `学 · 第 ${page + 1} / ${learnCount} 页`
+      : step === "practice" ? "练 · 本课实操" : "得 · 本课收获";
+  return { current, total: pages.length, label };
+}
+
 export function adjacentPage(unit: Unit, step: StepId, page: number, direction: -1 | 1) {
   const nextPage = page + direction;
   if (nextPage >= 0 && nextPage < stepPages(unit, step).length) return { step, page: nextPage };

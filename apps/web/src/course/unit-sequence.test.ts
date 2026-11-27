@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exercisePlans } from "../exercises/plan";
 import { findUnit, openLessonIds, units } from "./course-data";
-import { adjacentPage, learnPages, pagesForUnit, predictOf, stepIds } from "./unit-sequence";
+import { adjacentPage, learnPages, pagePosition, pagesForUnit, predictOf, stepIds } from "./unit-sequence";
 
 describe("八个单元的课程页序", () => {
   it("课程固定八个单元和三个环节", () => {
@@ -25,6 +25,9 @@ describe("八个单元的课程页序", () => {
       { step: "gain" as const, page: 0 },
     ];
     for (const [index, { step, page }] of positions.entries()) {
+      const label = step === "learn" ? `学 · 第 ${page + 1} / ${learn.length} 页`
+        : step === "practice" ? "练 · 本课实操" : "得 · 本课收获";
+      expect(pagePosition(unit, step, page)).toEqual({ current: index + 1, total: positions.length, label });
       expect(adjacentPage(unit, step, page, -1)).toEqual(positions[index - 1]);
       expect(adjacentPage(unit, step, page, 1)).toEqual(positions[index + 1]);
     }

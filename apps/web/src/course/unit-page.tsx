@@ -8,8 +8,8 @@ import { UnifiedDoWorkspace } from "./unified-do-workspace";
 import { readPredict, savePredictFirst } from "./journal";
 import { loadProgress, type Progress } from "./progress";
 import { Observation } from "./observation";
-import { learnPages, predictOf, type LearnPage, type StepId } from "./unit-sequence";
-import { clearReconnect, resumeHash, writeResume } from "./resume-page";
+import { learnPages, predictOf, stepIds, type LearnPage, type StepId } from "./unit-sequence";
+import { clearReconnect, practiceHash, resumeHash, writeResume } from "./resume-page";
 import { UnitProgressBar } from "./unit-progress-bar";
 import { CourseTopbarUnit } from "./topbar";
 
@@ -281,23 +281,36 @@ export function UnitPage({ unit, step, page, practiceStep }: { unit: Unit; step:
           <UnitProgressBar unit={unit} progress={progress} />
         }
       />
-      <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
-        <p className="slide-eyebrow">
-          <span>{unit.title}</span>
-          <span>{{ learn: "课件与观察", practice: "Blender 实练", gain: "本课收获" }[step]}</span>
-        </p>
-        <div className="slide-content">
+      <div className="unit-body" data-slide-step={step}>
+        <nav className="slide-eyebrow" aria-label="课程环节">
+          <span className="slide-unit-title">{unit.title}</span>
+          {stepIds.map((id) => (
+            <a
+              key={id}
+              href={
+                id === "practice"
+                  ? practiceHash(unit.id, 0)
+                  : resumeHash({ unitId: unit.id, step: id, page: 0 })
+              }
+              data-stage={id}
+              aria-current={id === step ? "step" : undefined}
+            >
+              {{ learn: "学", practice: "练", gain: "得" }[id]}
+              {id === "practice" && progress?.completedUnits.includes(unit.id) && (
+                <span className="slide-stage-check" role="img" aria-label="已完成">
+                  ✓
+                </span>
+              )}
+            </a>
+          ))}
+        </nav>
+        <div className="slide-content" key={`${step}-${page}`}>
           {learning && <LearnSlide unit={unit} page={learning} />}
           {step === "practice" && <UnifiedDoWorkspace unit={unit} practiceStep={practiceStep} onArchived={refreshProgress} />}
           {step === "gain" && <UnitGain unit={unit} progress={progress} />}
         </div>
       </div>
-      <CourseFooter
-        unit={unit}
-        step={step}
-        page={page}
-        practiceCompleted={progress?.completedUnits.includes(unit.id) ?? false}
-      />
+      <CourseFooter unit={unit} step={step} page={page} />
     </main>
   );
 }

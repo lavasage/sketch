@@ -100,7 +100,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
   await check.click();
   await expect.poll(() => rows.length).toBe(3);
   await page
-    .getByRole("navigation", { name: "课件导航" })
+    .getByRole("navigation", { name: "课程环节" })
     .getByRole("link", { name: /^得/ })
     .click();
   await expect(page.locator(".knowledge-summary")).toContainText("1 / 3 个知识点");

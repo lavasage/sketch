@@ -1,15 +1,17 @@
 .course-footer {
+  position: relative;
   grid-row: 3;
   display: grid;
-  grid-template-columns: 1fr 396px 1fr;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 32px;
   padding: 0 160px;
-  border-top: var(--line) solid var(--pencil-2h);
+  color: var(--pencil-2b);
+  font: 500 16px / 24px var(--font-body);
   font-variant-numeric: tabular-nums;
 }
 
-.course-footer > :is(a, button) {
+.unit-page .course-footer > :is(a, button) {
   box-sizing: border-box;
   justify-self: start;
   display: inline-flex;
@@ -17,73 +19,22 @@
   justify-content: center;
   min-width: 112px;
   height: 46px;
+  border: 0;
+  background: transparent;
 }
 
-.course-footer > a:last-child {
+.unit-page .course-footer > a:last-child {
   justify-self: end;
 }
 
-.course-footer > a.course-secondary:hover {
+.unit-page .course-footer > a:hover {
   background: var(--paper-shade);
-}
-
-.course-footer-center {
-  display: grid;
-  gap: 4px;
-}
-
-.course-footer-stages {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-
-.course-footer-stages a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 40px;
-  border: var(--line) solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  font: 500 18px / 1 var(--font-body);
-  text-decoration: none;
-}
-
-.course-footer-stages a:hover {
-  background: var(--paper-shade);
-}
-
-.course-footer-stages a[aria-current] {
-  border-color: var(--pencil-8b);
-  background: var(--pencil-8b);
-  color: var(--paper);
-}
-
-.course-footer-check {
-  color: var(--vermilion);
-}
-
-.course-footer-stages a[aria-current] .course-footer-check {
-  color: inherit;
-}
-
-.course-footer-progress {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--pencil-4b);
-  font: 500 15px / 20px var(--font-body);
-}
-
-.course-footer-progress > span {
-  min-width: 96px;
-  text-align: right;
 }
 
 .course-footer-track {
-  flex: 1;
-  height: 4px;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
   background: var(--pencil-2h);
 }
 

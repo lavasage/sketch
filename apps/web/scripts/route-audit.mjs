@@ -405,15 +405,22 @@ async function auditViewport(browser, viewport) {
     }
     for (const unit of units) {
       const footer = page.locator(".course-footer");
+      const stages = page.getByRole("navigation", { name: "课程环节" });
       await open(page, `#/unit/${unit}`, `#/unit/${unit}/learn`);
+      const content = page.locator(".slide-content");
+      const stageBox = await stages.boundingBox();
+      const contentBox = await content.boundingBox();
       let pageNumber = 0;
       for (const section of sections) {
         const hash = `#/unit/${unit}/${section}`;
-        await footer.locator(`[data-stage="${section}"]`).click();
-        await page.waitForURL((url) => url.hash === hash);
+        await stages.locator(`[data-stage="${section}"]`).click();
+        await page.waitForURL((url) => url.hash === (section === "practice" ? hash + "?step=0" : hash));
         await settled(page);
+        assert.deepEqual(await stages.boundingBox(), stageBox, "环节导航的位置或高度改变");
+        assert.deepEqual(await content.boundingBox(), contentBox, "主画布边界改变");
+        assert.equal(await footer.locator("a, button").count(), 2, "页脚只保留前后翻页");
         assert.deepEqual(
-          await footer.locator("[data-stage]").evaluateAll((links) => links.map((link) => link.dataset.stage)),
+          await stages.locator("[data-stage]").evaluateAll((links) => links.map((link) => link.dataset.stage)),
           sections,
         );
         if (evidence) await page.screenshot({ path: join(evidence, `${label}-${unit}-${section}.png`) });
@@ -425,15 +432,15 @@ async function auditViewport(browser, viewport) {
           pageNumber++;
           const current = new URL(page.url()).hash;
           await report(current);
-          const active = footer.locator("[aria-current='step']");
+          const active = stages.locator("[aria-current='step']");
           assert.equal(await active.getAttribute("data-stage"), section);
           const bar = footer.getByRole("progressbar");
           assert.equal(Number(await bar.getAttribute("aria-valuenow")), pageNumber);
           const total = Number(await bar.getAttribute("aria-valuemax"));
           const position = section === "learn"
             ? `学 · 第 ${pageNumber} / ${total - 2} 页`
-            : section === "practice" ? "练 · 第 2 / 3 环节" : "得 · 第 3 / 3 环节";
-          assert.equal(await footer.locator(".course-footer-progress > span").innerText(), position);
+            : section === "practice" ? "练 · 本课实操" : "得 · 本课收获";
+          assert.equal(await footer.locator("[aria-live=polite]").innerText(), position);
           assert.equal(await bar.getAttribute("aria-valuetext"), `${position}，本课第 ${pageNumber} / ${total} 页`);
           if (section === "gain") assert.equal(total, pageNumber);
           const next = footer.getByRole("link", { name: "下一页", exact: true });
