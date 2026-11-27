@@ -173,6 +173,23 @@
   margin: 16px 0;
   overflow-wrap: anywhere;
 }
+.game-plugin-guide {
+  margin: 16px 0;
+  padding-inline-start: 24px;
+  font: 400 16px / 1.55 var(--font-body);
+}
+.game-plugin-guide li + li {
+  margin-top: 8px;
+}
+.game-plugin-guide li::marker {
+  color: var(--pencil-2b);
+  font-weight: 700;
+}
+.game-plugin-menu-en {
+  display: block;
+  color: var(--pencil-2b);
+  font-size: 14px;
+}
 .game-repair summary {
   min-height: 44px;
   cursor: pointer;

@@ -4,6 +4,9 @@ import { classroomPluginNeedsUpdate, windowSelected } from "../connection-diagno
 import { isClassroomStatus, practiceWindow, statusAfterLaunch } from "../prepare-launch";
 import type { Connection, PairCode } from "./classroom-helpers";
 
+export const PLUGIN_FILENAME = "sketch_classroom.zip";
+export const PLUGIN_DOWNLOAD = `/downloads/${PLUGIN_FILENAME}`;
+
 export function usePrepareTools(
   status: Connection | undefined,
   onStatus: (status: Connection | undefined) => void,
@@ -78,7 +81,7 @@ export function usePrepareTools(
 
   useEffect(() => {
     const request = new AbortController();
-    void fetch("/downloads/sketch_classroom.zip", { method: "HEAD", signal: request.signal })
+    void fetch(PLUGIN_DOWNLOAD, { method: "HEAD", signal: request.signal })
       .then((response) =>
         setExtensionDownload(
           response.ok && !response.headers.get("Content-Type")?.startsWith("text/html"),

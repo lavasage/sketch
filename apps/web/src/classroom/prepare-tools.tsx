@@ -3,10 +3,9 @@ import { placeFromHash, readReconnect, readResume, resumeHash, takeReconnect } f
 import type { Connection } from "./classroom-helpers";
 import { ConnectionLine } from "./connection-status";
 import { resetProgress } from "./reset-progress";
-import { usePrepareTools } from "./use-prepare-tools";
+import { PLUGIN_DOWNLOAD, PLUGIN_FILENAME, usePrepareTools } from "./use-prepare-tools";
 
 const FIRST_LESSON = "#/unit/studio/learn";
-const PLUGIN_DOWNLOAD = "/downloads/sketch_classroom.zip";
 
 export function PrepareTools({
   status,
@@ -76,6 +75,8 @@ export function PrepareTools({
   const document = selection?.document?.name;
   const pairing = checking || Boolean(autoPairUntil);
   const picking = status?.blender.state === "picking";
+  const launchLabel = oldWindow ? "重新启动 Blender" : "启动并连接 Blender";
+  const showPluginGuide = blenderReady && !connected;
   const diagnosis = !status
     ? checking
       ? "正在检测本机课堂。"
@@ -83,7 +84,7 @@ export function PrepareTools({
     : !blenderReady
       ? "请选择已安装的 Blender 4.5 LTS。"
       : pluginNeedsUpdate
-        ? "请用本页的插件 ZIP 覆盖安装，再重新接入 Blender 窗口，即可保护未保存的个人工程。"
+        ? "请按下方步骤覆盖安装课堂插件。"
         : connected
           ? document
             ? `已连上 Blender，当前文件是 ${document}。`
@@ -106,7 +107,7 @@ export function PrepareTools({
               <h2>安装 Blender 4.5 LTS {blenderReady && <span className="game-mark">✓</span>}</h2>
               <p>
                 {blenderReady
-                  ? "可以在右侧启动 Blender。"
+                  ? "已找到可用的 Blender。"
                   : "已装好时，请在右侧选择 Blender 的安装路径。"}
               </p>
               {!blenderReady && (
@@ -122,14 +123,12 @@ export function PrepareTools({
             <li data-complete={connected}>
               <h2>安装课堂插件 {connected && <span className="game-mark">✓</span>}</h2>
               <p>
-                在 Blender 打开「编辑 → 偏好设置 →
-                扩展」，在右上角菜单选「从磁盘安装」，再选课堂插件 ZIP。
+                {connected
+                  ? "课堂插件已就绪。"
+                  : showPluginGuide
+                    ? "需要手动安装时，请按右侧指引操作。"
+                    : "请先完成右侧的 Blender 连接准备。"}
               </p>
-              {extensionDownload && !pluginNeedsUpdate && (
-                <a href={PLUGIN_DOWNLOAD} download>
-                  下载课堂插件 ZIP
-                </a>
-              )}
             </li>
           </ol>
           <section
@@ -231,12 +230,6 @@ export function PrepareTools({
               >
                 选择 Blender 路径
               </button>
-            ) : pluginNeedsUpdate ? (
-              extensionDownload && (
-                <a className="game-primary" href={PLUGIN_DOWNLOAD} download>
-                  下载课堂插件 ZIP
-                </a>
-              )
             ) : connected ? (
               <a
                 className="game-primary"
@@ -245,15 +238,24 @@ export function PrepareTools({
               >
                 {returnLabel ?? (saved || returnHash ? "继续上次" : "进入第一课")}
               </a>
-            ) : (
+            ) : !pluginNeedsUpdate && (
               <button
                 type="button"
                 className="game-primary"
                 disabled={pairing}
                 onClick={() => void launchFromClassroom()}
               >
-                {pairing ? "正在连接…" : oldWindow ? "重新启动 Blender" : "启动并连接 Blender"}
+                {pairing ? "正在连接…" : launchLabel}
               </button>
+            )}
+            {showPluginGuide && extensionDownload && (
+              <a
+                className={pluginNeedsUpdate ? "game-primary" : "game-secondary"}
+                href={PLUGIN_DOWNLOAD}
+                download
+              >
+                下载课堂插件 ZIP
+              </a>
             )}
             {saved && !connected && resetStage !== "done" && (
               <a className="game-secondary" href={resumeHash(saved)} onClick={resumeClass}>
@@ -261,6 +263,43 @@ export function PrepareTools({
               </a>
             )}
           </div>
+          {showPluginGuide && (
+            <ol
+              className="game-plugin-guide"
+              aria-label={pluginNeedsUpdate ? "覆盖安装课堂插件" : "手动安装课堂插件"}
+            >
+              <li>
+                {extensionDownload ? (
+                  <>点上方按钮下载 <code>{PLUGIN_FILENAME}</code>，默认在浏览器的「下载」文件夹里。</>
+                ) : (
+                  <>在离线课堂的 <code>extension</code> 文件夹里找到 <code>{PLUGIN_FILENAME}</code>。</>
+                )}
+              </li>
+              <li>
+                在 Blender 顶部菜单打开「<strong>编辑 → 偏好设置 → 获取扩展</strong>」，点右上角下拉菜单，
+                选「<strong>从磁盘安装…</strong>」。选中刚才的 <code>{PLUGIN_FILENAME}</code>，保持勾选「安装后启用」，
+                {pluginNeedsUpdate ? "确认覆盖安装。" : "确认安装。"}
+                <span className="game-plugin-menu-en" lang="en">
+                  Edit → Preferences → Get Extensions → Install from Disk...
+                </span>
+              </li>
+              <li>
+                {pluginNeedsUpdate
+                  ? "回到本页点「重新连接」。若仍提示旧版，先保存工程，关闭并重开 Blender 后再试。若显示未连接，可按下方「使用已经打开的 Blender」接入。"
+                  : `回到本页点「${launchLabel}」。`}
+              </li>
+            </ol>
+          )}
+          {blenderReady && pluginNeedsUpdate && (
+            <button
+              type="button"
+              className="game-secondary"
+              disabled={checking}
+              onClick={() => void check()}
+            >
+              重新连接
+            </button>
+          )}
           {notice && (
             <p role="status" className="game-annotation">
               {notice}

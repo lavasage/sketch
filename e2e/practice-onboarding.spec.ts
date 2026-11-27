@@ -42,6 +42,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
   });
   return {
     connect: () => { online = true; }, block: () => { unsaved = true; },
+    installPlugin: () => { protectsPersonalWork = true; },
     rejectRequest: () => { rejectOpen = true; },
     resumeLesson: (lesson: string) => { openLesson = lesson; },
     resolveChanges: () => { unsaved = false; }, hold: () => { holdReceipt = true; },
@@ -92,13 +93,76 @@ test("首次连接后回到原来的两点透视步骤，回执到达才显示�
   expect(mock.opens).toEqual(["perspective-02-corner"]);
 });
 
-test("同版本旧插件缺少个人工程保护时，回到准备页覆盖安装", async ({ page }) => {
-  const mock = await classroom(page, true, false);
-  await page.goto("/blender#/unit/perspective/practice?step=3");
-  await page.getByRole("button", { name: "连接本地 Blender", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: /插件 ZIP 覆盖安装/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "下载课堂插件 ZIP" })).toBeVisible();
-  expect(mock.opens).toEqual([]);
+for (const viewport of [
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 900 },
+  { width: 1366, height: 768 },
+]) {
+  test(`准备页覆盖安装指引与重连 · ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const mock = await classroom(page, true, false);
+    await page.goto("/blender#/unit/perspective/practice?step=3");
+    await page.getByRole("button", { name: "连接本地 Blender", exact: true }).click();
+    await expect(page).toHaveURL(/#prepare$/);
+
+    const card = page.getByRole("region", { name: "连接 Blender" });
+    await expect(card.getByText("需要更新", { exact: true })).toBeVisible();
+    const download = card.getByRole("link", { name: "下载课堂插件 ZIP" });
+    await expect(download).toHaveAttribute("href", "/downloads/sketch_classroom.zip");
+    await expect(page.getByRole("link", { name: "下载课堂插件 ZIP" })).toHaveCount(1);
+    const guide = card.getByRole("list", { name: "覆盖安装课堂插件" });
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole("listitem")).toHaveText([
+      /sketch_classroom\.zip.*下载.*文件夹/,
+      /编辑 → 偏好设置 → 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip.*覆盖安装.*Edit → Preferences → Get Extensions → Install from Disk\.\.\./,
+      /重新连接.*仍.*旧版.*保存.*关闭.*重开 Blender/,
+    ]);
+    const bounds = await card.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const doc = document.documentElement;
+      const visible = [...element.querySelectorAll("ol, li, a, button")]
+        .filter((node) => !node.closest("details:not([open])"));
+      return {
+        noScroll: doc.scrollWidth === doc.clientWidth && doc.scrollHeight === doc.clientHeight,
+        cardFits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+        contentFits: element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight &&
+          visible.every((node) => {
+            const item = node.getBoundingClientRect();
+            return item.left >= rect.left && item.top >= rect.top && item.right <= rect.right && item.bottom <= rect.bottom;
+          }),
+      };
+    });
+    expect(bounds).toEqual({ noScroll: true, cardFits: true, contentFits: true });
+    expect((await download.boundingBox())!.y).toBeLessThan((await guide.boundingBox())!.y);
+    await page.screenshot({ path: testInfo.outputPath("prepare-update.png") });
+    const zip = page.waitForEvent("download");
+    await download.click();
+    expect((await zip).suggestedFilename()).toBe("sketch_classroom.zip");
+
+    const reconnect = card.getByRole("button", { name: "重新连接", exact: true });
+    await Promise.all([page.waitForResponse("**/local-blender/v1/status"), reconnect.click()]);
+    await expect(card.getByText("需要更新", { exact: true })).toBeVisible();
+    mock.installPlugin();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(card.getByText("已连接", { exact: true })).toBeVisible();
+    await expect(guide).toHaveCount(0);
+    await expect(card.getByRole("link", { name: /返回练习/ })).toBeVisible();
+    expect(mock.opens).toEqual([]);
+  });
+}
+
+test("首次手动安装在右卡沿用同一条 Blender 菜单路径", async ({ page }) => {
+  await classroom(page);
+  await page.goto("/blender#prepare");
+  const card = page.getByRole("region", { name: "连接 Blender" });
+  await expect(card.getByRole("link", { name: "下载课堂插件 ZIP" })).toBeVisible();
+  const guide = card.getByRole("list", { name: "手动安装课堂插件" });
+  await expect(guide.getByRole("listitem")).toHaveText([
+    /sketch_classroom\.zip.*下载.*文件夹/,
+    /编辑 → 偏好设置 → 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip/,
+    /回到本页.*启动并连接 Blender/,
+  ]);
+  await expect(page.getByText("编辑 → 偏好设置 → 获取扩展", { exact: true })).toHaveCount(1);
 });
 
 test("设备在线且当前工程已经是本步时，直接续练并保持原场景", async ({ page }) => {
