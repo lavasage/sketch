@@ -535,26 +535,40 @@ body:has(.course-home) {
 }
 .artwork-dialog:has(.enlarged-plate)[open] {
   display: grid;
+  width: calc(100vw - 32px);
+  height: calc(100dvh - 32px);
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows: auto minmax(0, 1fr);
+  align-items: center;
   gap: 12px;
+  overflow: hidden;
+}
+.artwork-dialog:has(.enlarged-plate) > button:first-child {
+  grid-area: 1 / 3;
 }
 .enlarged-plate {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 12px;
-  min-height: 0;
+  grid-column: 1 / -1;
+  align-self: stretch;
+  align-content: safe center;
+  container-type: size;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.enlarged-plate[data-detail="true"] {
+  --plate-scale: 2;
 }
 .artwork-dialog .enlarged-plate img {
-  height: 100%;
-  margin: 0;
+  width: calc(min(100cqw, 100cqh * var(--plate-ratio, 1)) * var(--plate-scale, 1));
+  height: auto;
+  margin: 0 auto;
 }
-.enlarged-plate p {
+.plate-caption {
+  grid-area: 1 / 1;
   margin: 0;
   color: var(--pencil-4b);
-  text-align: center;
   font: 400 18px / 1.6 var(--font-note);
 }
-.enlarged-plate small {
+.plate-caption small {
   display: block;
   font: 400 14px / 1.6 var(--font-body);
 }

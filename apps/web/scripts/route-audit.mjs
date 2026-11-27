@@ -182,16 +182,31 @@ async function checkFocus(page, trigger, dialogSelector) {
   await dialog.waitFor();
   if (await dialog.locator(".enlarged-plate").count()) {
     await settled(page);
+    const controlsFit = () => dialog.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= -1 && box.top >= -1 && box.right <= innerWidth + 1 && box.bottom <= innerHeight + 1 &&
+        node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1 &&
+        [...node.querySelectorAll(".enlarged-plate, .plate-caption, button")].every((item) => {
+          const rect = item.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && rect.left >= box.left && rect.top >= box.top &&
+            rect.right <= box.right && rect.bottom <= box.bottom;
+        });
+    });
+    assert(await controlsFit(), "图版浏览区、图注与按钮完整显示在当前视窗");
+    const fit = dialog.getByRole("button", { name: "适应整图" });
+    if (await fit.count()) {
+      await fit.click();
+      await settled(page);
+      assert(await controlsFit(), "切回整图后图注与按钮仍可见");
+    }
     assert(await dialog.evaluate((node) => {
       const plate = node.querySelector(".enlarged-plate img");
-      const outer = node.getBoundingClientRect();
+      const outer = plate.parentElement.getBoundingClientRect();
       const image = plate.getBoundingClientRect();
       return plate.naturalWidth > 0 && image.width > 0 && image.height > 0 &&
-        outer.left >= -1 && outer.top >= -1 && outer.right <= innerWidth + 1 && outer.bottom <= innerHeight + 1 &&
         image.left >= outer.left - 1 && image.top >= outer.top - 1 &&
-        image.right <= outer.right + 1 && image.bottom <= outer.bottom + 1 &&
-        node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1;
-    }), "大图、图说和关闭按钮完整显示在当前视窗");
+        image.right <= outer.right + 1 && image.bottom <= outer.bottom + 1;
+    }), "适应整图时，完整原图位于图版浏览区内");
   }
   assert(
     await dialog.evaluate((node) => node.contains(document.activeElement)),

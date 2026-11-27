@@ -2,6 +2,7 @@
  * 离线包烟测：**用课堂包自己的 Node 与自己的连接器**串开 01–08 的关键练习。
  *
  *   node services/local-connector/scripts/package-smoke.mjs --package <课堂包根目录> [--port 47839]
+ *     [--data-dir <新建的作业目录>] [--registry <新建的登记目录>]
  *
  * 为什么要这么跑（团队动态 2026-11-24 17:16 裁决）：以前拿仓库源码里的连接器去测包，
  * 包里的连接器坏了也照样"通过"——Design-UX 报的「离线包起不来」就是这么漏过去的。
@@ -12,13 +13,16 @@
  * 脚本本身跑在仓库里（它是开发工具），但被测的东西全部来自包内。
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { setTimeout as delay } from "node:timers/promises";
+
+const { fetch } = globalThis;
 
 const lessons = [
   "studio-01-walk-around",
@@ -116,9 +120,20 @@ async function main() {
     throw new Error("课堂包不完整，先重新出包再烟测：\n  " + failures.join("\n  "));
   }
 
-  const root = await mkdtemp(join(tmpdir(), "sketch-package-smoke-"));
-  const dataDir = join(root, "data");
-  const registryDir = join(root, "registry");
+  // 烟测会重置进度。显式指定的位置必须是新目录，证据由调用方保留。
+  async function explicitDirectory(option) {
+    const path = argument(option);
+    if (!path) return;
+    const directory = resolve(path);
+    await mkdir(directory);
+    return directory;
+  }
+  const data = await explicitDirectory("data-dir");
+  const registry = await explicitDirectory("registry");
+  const root = data && registry ? null : await mkdtemp(join(tmpdir(), "sketch-package-smoke-"));
+  const dataDir = data ?? join(root, "data");
+  const registryDir = registry ?? join(root, "registry");
+  console.log(`隔离作业目录 ${dataDir}\n隔离登记目录 ${registryDir}`);
   const base = `http://127.0.0.1:${port}`;
   const blender = argument("blender") ?? process.env.BLENDER_EXE;
 
@@ -160,7 +175,7 @@ async function main() {
   async function stop() {
     if (connector.exitCode === null) connector.kill();
     await closed;
-    await rm(root, { recursive: true, force: true });
+    if (root) await rm(root, { recursive: true, force: true });
   }
 
   try {
@@ -177,7 +192,7 @@ async function main() {
       } catch {
         // 端口还没起来时会拒绝连接。
       }
-      await new Promise((done) => setTimeout(done, 200));
+      await delay(200);
     }
     note(ready, `包内连接器在 ${port} 起来并返回 200`);
     if (!ready) throw new Error(`包内连接器没有起来。\n${log}`);
@@ -201,7 +216,7 @@ async function main() {
         method: "POST",
         headers: { Origin: base, Cookie: cookie, "Content-Type": "application/json" },
         body: JSON.stringify({
-          requestId: crypto.randomUUID(),
+          requestId: randomUUID(),
           templateId: "light",
           lessonId,
         }),

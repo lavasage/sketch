@@ -17,7 +17,7 @@ import { evidenceFromHomework, previousMiss } from "./knowledge";
 import { findKnowledgePoint } from "./knowledge-tree";
 import { KnowledgeReceipt } from "./knowledge-receipt";
 import { placeFromHash, practiceHash, rememberReconnect } from "./resume-page";
-import { unifiedDoSteps, type DoDiagram, type DoStep } from "./unified-do-steps";
+import { creationPoseKeys, unifiedDoSteps, type DoDiagram, type DoStep } from "./unified-do-steps";
 import "./unified-do-workspace.css";
 
 const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
@@ -331,18 +331,28 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
         </>
       );
       break;
-    case "box-rotate":
+    case "creation-pose": {
+      const jar = (
+        <g stroke={ink} strokeWidth="1.5" fill={white}>
+          <path d="M -8 -32 Q -8 -27 -13 -21 Q -19 -10 -10 -1 Q 0 2 10 -1 Q 19 -10 13 -21 Q 8 -27 8 -32 Z" />
+          <ellipse cy="-32" rx="8" ry="2.5" />
+        </g>
+      );
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(56, 42, 42, 32)}
-          <path d="M 40 34 A 30 30 0 0 1 100 22" fill="none" stroke={red} strokeWidth="1.4" />
-          <polygon points="100,22 93,17 94,27" fill={red} />
-          {text(8, 18, "按 R Z 转正", red, 9)}
+          {text(6, 14, `① ${creationPoseKeys.lift.join(" → ")} · 抬高`, blue, 10)}
+          {text(6, 29, `② ${creationPoseKeys.tilt.join(" → ")} · 侧倾 15°`, red, 10)}
+          <path d="M 9 90 H 151" stroke={ink} />
+          <g transform="translate(44 77)">{jar}</g>
+          <path d="M 22 89 V 77 m -3 4 l 3 -4 3 4" fill="none" stroke={blue} strokeWidth="1.5" />
+          <g transform="translate(109 77) rotate(15)">{jar}</g>
+          <path d="M 109 77 V 39" stroke={blue} strokeDasharray="3 2" />
+          <path d="M 109 77 l 10 -37" stroke={red} strokeWidth="1.5" />
         </>
       );
       break;
+    }
     case "box-angle":
       body = (
         <>

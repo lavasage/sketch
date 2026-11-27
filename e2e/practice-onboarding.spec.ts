@@ -51,6 +51,22 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
   };
 }
 
+test("创作首步的操作详解、缩略图和放大示范都教绕 Y 轴侧倾 15°", async ({ page }) => {
+  await classroom(page);
+  await page.goto("/blender#/unit/creation/practice");
+  const guide = page.locator(".udo-guide-actions");
+  const lift = ["G", "Z", "0.04", "回车"];
+  const tilt = ["R", "Y", "15", "回车"];
+  await expect(guide.locator("kbd")).toHaveText([...lift, ...tilt]);
+  const actions = [lift, tilt].map(keys => keys.join(" → "));
+  const thumbnail = page.getByRole("button", { name: "放大第 1 步参考示范图" });
+  await expect(thumbnail.locator("svg text")).toContainText(actions);
+  await thumbnail.click();
+  const expanded = page.getByRole("dialog", { name: /第 1 步 · 给这组静物取个题目/ });
+  await expect(expanded.locator("svg text")).toContainText(actions);
+  await expect(guide).toContainText("绕 Y 轴侧倾 15°");
+});
+
 test("首次连接后回到原来的两点透视步骤，回执到达才显示场景就绪", async ({ page }) => {
   const mock = await classroom(page);
   await page.goto("/blender#/unit/perspective/practice");

@@ -23,7 +23,7 @@ export type DoDiagram =
   | "camera"
   | "box-add"
   | "box-size"
-  | "box-rotate"
+  | "creation-pose"
   | "box-angle"
   | "box-corner"
   | "box-pitch"
@@ -75,6 +75,11 @@ export type DoStep = {
 };
 
 type Copy = Omit<DoStep, "unit" | "lessonId" | "stepId">;
+
+export const creationPoseKeys = {
+  lift: ["G", "Z", "0.04", "回车"],
+  tilt: ["R", "Y", "15", "回车"],
+} as const;
 
 const COPY: Record<string, Copy> = {
   // ---------- 01 走进画室 ----------
@@ -473,12 +478,13 @@ const COPY: Record<string, Copy> = {
   },
   "creation-01:theme": {
     title: "给这组静物取个题目",
-    brief: "先选想让人感到的主题，再观察倾斜或悬浮怎样改变轮廓。",
+    brief: "先为作品选题，再比较悬浮和侧倾的轮廓，留下更合题意的姿态。",
     walkthrough: [
-      { before: "在下方选一个主题，或选「自定义」给作品起名。看看这个词让你想到怎样的姿态。" },
-      { before: "在 Blender 点一件静物，依次按", kbd: ["R", "Y", "15", "回车"], after: "让它倾斜 15°。也可用 G、Z、0.04、回车把它抬高一点。用 Ctrl+Z 比较原来的轮廓。" },
+      { before: "在下方选主题或自拟题目。保留前、中、后三件静物，让它们都在渲染中可见。" },
+      { before: "在大纲选「中景静物」，鼠标移入视口，按", kbd: creationPoseKeys.lift, after: "抬高 4 厘米，给侧倾留出空间。" },
+      { before: "再按", kbd: creationPoseKeys.tilt, after: "绕 Y 轴侧倾 15°，比较轮廓。想保留悬浮姿态可撤回侧倾。若沿用的物体穿桌或出界，用 Ctrl+Z 逐次撤回到台内再检查。" },
     ],
-    diagram: "box-rotate", thumbTag: "倾斜观察", scored: true,
+    diagram: "creation-pose", thumbTag: "姿态对照", scored: true,
   },
   "creation-01:compose": {
     title: "摆三件静物，留出画边",
