@@ -5,11 +5,7 @@ import "../sketch-paper.css";
 import "../blender-lessons.css";
 
 /**
- * 原「资料库」的四个观察模块，按 Sage 裁决并入对应单元的「看」步：
- * 体积 → 走进画室，透视 → 透视，光影与材质 → 明暗（材质为可展开的拓展观察）。
- *
  * 观察题的题目标识沿用 `LessonId`，作答留在本机，切步骤、回首页再进、刷新后一致；
- * P0-25 接入服务端课程进度后由它接管同一批标识。
  */
 
 const pptRoot = "/blender-lessons/ppt/";
@@ -40,13 +36,7 @@ function writeAnswer(id: LessonId, answer: Answer | undefined) {
   }
 }
 
-export function Observation({
-  lessonId,
-  expandable = false,
-}: {
-  lessonId: LessonId;
-  expandable?: boolean | undefined;
-}) {
+export function Observation({ lessonId }: { lessonId: LessonId }) {
   const lesson = blenderLessons.find((item) => item.id === lessonId);
   const lecture = sketchLecture[lessonId];
   const [observation, setObservation] = useState(0);
@@ -61,11 +51,8 @@ export function Observation({
     writeAnswer(lessonId, next);
   }
 
-  const body = (
+  return (
     <div className="observation">
-      <p className="observation-kicker">
-        观察 · {lesson.topic} · {lesson.title}
-      </p>
       <div className="lecture-grid">
         <article className="lecture-observe">
           <div className="lecture-card-heading">
@@ -156,17 +143,5 @@ export function Observation({
         </article>
       </div>
     </div>
-  );
-
-  if (!expandable) return body;
-
-  return (
-    <details className="observation-extension">
-      <summary>
-        拓展观察 · {lesson.topic}
-        <span>可展开</span>
-      </summary>
-      {body}
-    </details>
   );
 }

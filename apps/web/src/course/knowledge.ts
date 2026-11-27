@@ -1,10 +1,11 @@
 import { requestLocal } from "../blender-classroom-live";
+import { findPlan } from "../exercises/plan";
 import catalog from "../../../../docs/design/levels/light-unit.levels.json";
 import frameDoc from "../../../../docs/design/levels/studio-frame.levels.json";
 import { criteriaPointsForLesson, observationPointsForUnit } from "./knowledge-tree";
 
 /**
- * 知识证据（P0-25）：把「同一次检查的判分项」或「『看』的作答」落成本机可读回的记录。
+ * 知识证据（P0-25）：把「同一次检查的判分项」或「观察题作答」落成本机可读回的记录。
  *
  * 口径：
  * - 只采纳可追溯证据：每条记录带 attemptId／commandId（评分）或题目 ID（作答）；
@@ -100,7 +101,7 @@ const lessonTitles = new Map<string, string>([
 ]);
 
 export function lessonTitle(lessonId: string) {
-  return lessonTitles.get(lessonId) ?? "课堂练习";
+  return findPlan(lessonId)?.title ?? lessonTitles.get(lessonId) ?? "课堂练习";
 }
 
 /**
@@ -235,7 +236,7 @@ export type AnswerRecord = {
   answeredAt: string;
 };
 
-/** 「看」的题目 ID 规则：`单元:look`。 */
+/** 观察题的持久化 ID 规则：`单元:look`。 */
 export function lookQuestionId(unitId: string) {
   return `${unitId}:look`;
 }
@@ -263,7 +264,7 @@ export function evidenceFromAnswers(
 }
 
 /**
- * 「看」的作答取证：先写连接器（正式来源），本地只留缓存。
+ * 观察题的作答取证：先写连接器（正式来源），本地只留缓存。
  * 题目 ID 固定为「单元:look」；连接器不可用时保留本地记录，页面按「待同步」提示。
  */
 export async function recordAnswerEvidence(input: {

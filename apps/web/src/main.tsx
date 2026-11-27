@@ -5,7 +5,8 @@ import { subscribeToProgressReset } from "./classroom/reset-progress";
 import { Portfolio } from "./course/portfolio";
 import { CourseHome } from "./course/course-home";
 import { findUnit } from "./course/course-data";
-import { normalizeResume, placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
+import { placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
+import { learnPages } from "./course/unit-sequence";
 import { UnitPage } from "./course/unit-page";
 import "./slide-stage.css";
 
@@ -13,7 +14,7 @@ import "./slide-stage.css";
  * 课程网页入口。网页工作室与浏览器模拟关卡已按 P0-32 删除；
  * 实练只在学生本机的真实 Blender 中进行。
  *
- * 独立资料库视图也已按 Sage 裁决移除：原四个观察模块并入对应单元的「看」，
+ * 独立资料库视图也已按 Sage 裁决移除：原观察模块并入对应单元的「学」，
  * 旧地址 `?view=library` 与 `#volume|perspective|light|material` 转到对应课堂。
  *
  * 路由是 React 状态：hash 变化必须触发重新渲染，否则链接看起来能点、
@@ -41,9 +42,13 @@ function readRoute(): Route {
     const unitId = (chapter && libraryUnit[chapter]) || "studio";
     url.searchParams.delete("view");
     url.searchParams.delete("scene");
-    url.hash = `#/unit/${unitId}/look`;
+    const unit = findUnit(unitId)!;
+    const learn = learnPages(unit);
+    const observation = learn.findIndex((page) => page.kind === "observation");
+    const page = observation >= 0 ? observation : unit.steps.learn.readings.length;
+    url.hash = resumeHash({ unitId, step: "learn", page });
   } else if (/^#(?:preview|level)\/[1-3]$/.test(url.hash)) {
-    url.hash = "#/unit/light/do";
+    url.hash = "#/unit/light/practice";
   }
 
   function replaceAddress(hash = url.hash) {
@@ -57,10 +62,9 @@ function readRoute(): Route {
   const place = placeFromHash(url.hash);
   if (place) {
     const unit = findUnit(place.unitId);
-    const normalized = normalizeResume(place);
-    if (unit && normalized) {
-      replaceAddress(resumeHash(normalized));
-      return { kind: "unit", unit, ...normalized };
+    if (unit) {
+      replaceAddress(resumeHash(place));
+      return { kind: "unit", unit, ...place };
     }
   }
   if (url.hash) replaceAddress("#/");

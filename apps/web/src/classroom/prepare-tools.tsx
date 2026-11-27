@@ -5,7 +5,7 @@ import { ConnectionLine } from "./connection-status";
 import { resetProgress } from "./reset-progress";
 import { usePrepareTools } from "./use-prepare-tools";
 
-const FIRST_LESSON = "#/unit/studio/read";
+const FIRST_LESSON = "#/unit/studio/learn";
 const PLUGIN_DOWNLOAD = "/downloads/sketch_classroom.zip";
 
 export function PrepareTools({

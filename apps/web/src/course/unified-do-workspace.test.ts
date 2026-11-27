@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { findUnit, units } from "./course-data";
-import { doPages, pagesForUnit } from "./unit-sequence";
+import { stepPages } from "./unit-sequence";
 import { unifiedDoSteps } from "./unified-do-steps";
 import { plansForUnit } from "../exercises/plan";
 import { resetProgress, type ResetableStorage } from "../classroom/reset-progress";
@@ -20,13 +20,12 @@ const prepareToolsTsx = read("..", "classroom", "prepare-tools.tsx");
 const CHINESE = /[\u4e00-\u9fa5]/u;
 const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
 
-describe("REQ-012 每个单元只有一页「做」", () => {
+describe("REQ-012 每个单元只有一页「练」", () => {
   it("八个开放单元都收敛为单页统一工作区，计划练习仍保留在课程清单里", () => {
     for (const unitId of openDoUnits) {
       const unit = findUnit(unitId);
       expect(unit, unitId).toBeTruthy();
-      expect(doPages(unit!)).toEqual([{ step: "do" }]);
-      expect(pagesForUnit(unit!).filter((page) => page.step === "do")).toHaveLength(1);
+      expect(stepPages(unit!, "practice")).toEqual([{ step: "practice" }]);
       expect(unifiedDoSteps(unitId).length).toBeGreaterThan(0);
     }
   });
@@ -115,10 +114,9 @@ describe("REQ-012 工作区与页面接线", () => {
     expect(workspaceTsx).not.toMatch(/IMG-|独立图号|subject-cube/);
   });
 
-  it("八个开放单元的「做」页都渲染统一工作区并同步当前关卡", () => {
-    expect(unitPageTsx).toContain("<UnifiedDoWorkspace");
-    expect(unitPageTsx).toContain("onLessonChange={setActiveLessonId}");
-    expect(unitPageTsx).toContain("unifiedDoSteps(unit.id)");
+  it("八个开放单元的「练」页都进入统一工作区，只有当前练习可以写回状态", () => {
+    expect(unitPageTsx).toContain('step === "practice" && <UnifiedDoWorkspace unit={unit} onArchived={refreshProgress} />');
+    expect(workspaceTsx).toContain('place?.unitId === unit.id && place.step === "practice"');
   });
 
   it("固定画布内给示范小图和文字留出宽度，步骤卡不使用纵向滚动", () => {

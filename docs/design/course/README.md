@@ -4,9 +4,9 @@
 
 | 文件                   | 内容                                                                 |
 | ---------------------- | -------------------------------------------------------------------- |
-| `course.manifest.json` | 7 个单元；A 期「走进画室」「构图」「明暗」写全读、看、做、比、得五步 |
+| `course.manifest.json` | 8 个单元，每个单元按学、练、得组织 |
 | `course.schema.json`   | 清单的 JSON Schema（draft-07）                                       |
-| `skills.json`          | 23 项 Blender 能力：ID、快捷键、菜单路径、工具卡文字、所属单元与分期 |
+| `skills.json`          | 32 项 Blender 能力：ID、快捷键、菜单路径、工具卡文字、所属单元与分期 |
 | `check.mjs`            | 一致性检查：关卡引用、能力 ID、看图题答案、课件原图是否存在          |
 
 实练配置在 `../levels/`：明暗单元沿用 `light-unit.levels.json`，新单元在 `studio-frame.levels.json`，取景判分参考实现为 `tools/score-frame.mjs`。

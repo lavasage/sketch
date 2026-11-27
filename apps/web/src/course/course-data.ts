@@ -8,8 +8,7 @@ import skillsFile from "../../../../docs/design/course/skills.json";
 
 export type Unit = (typeof manifest)["units"][number];
 export type Skill = (typeof skillsFile)["skills"][number];
-export type Reading = NonNullable<Unit["steps"]>["read"][number];
-export type Compare = NonNullable<Unit["steps"]>["compare"];
+export type Reading = Unit["steps"]["learn"]["readings"][number];
 
 export const courseTitle = manifest.title;
 export const drawingStages = manifest.drawingStages;
@@ -21,11 +20,11 @@ export const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "")
 export const librarySlides = manifest.library.slides;
 
 /**
- * 已开放的关卡：课程清单 `steps.do` 里的就是开放的。
- * `steps.doLater` 不在这里，单元完成和「得」页都不算它们。
+ * 已开放的关卡：课程清单 `steps.practice` 里的就是开放的。
+ * `plannedPractice` 不在这里，单元完成和「得」页都不算它们。
  */
 export function openDoLevels(unit: Unit): string[] {
-  return unit.steps.do.map((entry) => entry.level);
+  return unit.steps.practice.map((entry) => entry.level);
 }
 
 export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLevels(unit));

@@ -1,157 +1,53 @@
-/**
- * 一个单元的页序。文案和顺序都从课程清单来，网页不另写一页。
- * 「看」里的参考组仍由 classroom-references 声明；P0-49 再改成清单挂载。
- */
+import { classroomReferenceGroups, type ReferenceGroup } from "./classroom-references";
+import type { Reading, Unit } from "./course-data";
 
-import { classroomReferenceGroups } from "./classroom-references";
-import type { Unit } from "./course-data";
-import { pointsForUnit } from "./knowledge-tree";
+export const stepIds = ["learn", "practice", "gain"] as const;
+export type StepId = (typeof stepIds)[number];
 
-export type StepId = "read" | "look" | "do" | "compare" | "gain";
+export type LearnPage =
+  | { step: "learn"; kind: "reading"; item: Reading; references: readonly string[] }
+  | { step: "learn"; kind: "question" }
+  | ({ step: "learn"; kind: "reference" } & ReferenceGroup)
+  | { step: "learn"; kind: "observation"; id: "perspective" | "material" }
+  | { step: "learn"; kind: "predict"; title: string };
 
-/**
- * 体积观察（《公牛图》）归结构单元，本轮三个已开放单元都不显示。
- * 材质观察本轮不挂在明暗。透视单元仍保留自己的观察模块。
- */
-const observationIds: Partial<Record<string, readonly string[]>> = {
-  perspective: ["perspective"],
-  material: ["material"],
-};
+export type UnitPage = LearnPage | { step: "practice" } | { step: "gain" };
 
-export type PredictCopy = {
-  image: string;
-  title: string;
-  lead: string;
-  prompt: string;
-  options: readonly string[];
-  saved: string;
-  transition: string;
-};
-
-export type ReflectCopy = {
-  prompt: string;
-  template: string;
-  selfCheck: readonly string[];
-};
-
-export type ReadPage = {
-  step: "read";
-  title: string;
-  references: readonly string[];
-  hasSlideImage: boolean;
-};
-
-export type LookPage =
-  | { step: "look"; kind: "question" }
-  | { step: "look"; kind: "reference"; title: string; ids: readonly string[] }
-  | { step: "look"; kind: "observation"; id: string }
-  | { step: "look"; kind: "predict"; title: string };
-
-export type ComparePage = { step: "compare"; kind: "images" };
-
-export type GainPage = { step: "gain"; kind: "tools" | "knowledge" };
-
-export type DoPage = { step: "do" };
-export type UnitPage = ReadPage | LookPage | DoPage | ComparePage | GainPage;
-
-export function predictOf(unit: Unit): PredictCopy | undefined {
-  const predict = unit.steps.predict as Partial<PredictCopy> | undefined;
-  if (!predict || typeof predict.prompt !== "string" || !Array.isArray(predict.options)) {
-    return undefined;
-  }
-  const options = predict.options.filter((item): item is string => typeof item === "string");
-  if (options.length < 2) return undefined;
-  return {
-    image: typeof predict.image === "string" ? predict.image : "",
-    title: typeof predict.title === "string" ? predict.title : "",
-    lead: typeof predict.lead === "string" ? predict.lead : "",
-    prompt: predict.prompt,
-    options,
-    saved: typeof predict.saved === "string" ? predict.saved : "预测已记下。",
-    transition: typeof predict.transition === "string" ? predict.transition : "",
-  };
+export function predictOf(unit: Unit) {
+  return unit.steps.learn.predict;
 }
 
-export function recallOf(unit: Unit): string | undefined {
-  const recall = (unit.steps.compare as { recall?: unknown } | undefined)?.recall;
-  return typeof recall === "string" ? recall : undefined;
-}
-
-export function reflectOf(unit: Unit): ReflectCopy | undefined {
-  const reflect = (unit.steps.compare as { reflect?: Partial<ReflectCopy> } | undefined)
-    ?.reflect;
-  if (!reflect || typeof reflect.prompt !== "string") return undefined;
-  const selfCheck = Array.isArray(reflect.selfCheck)
-    ? reflect.selfCheck.filter((item): item is string => typeof item === "string")
-    : [];
-  return {
-    prompt: reflect.prompt,
-    template: typeof reflect.template === "string" ? reflect.template : "",
-    selfCheck,
-  };
-}
-
-export function referenceIdsOf(item: object): string[] {
-  if (!("reference" in item) || !Array.isArray(item.reference)) return [];
-  return item.reference.filter((id): id is string => typeof id === "string");
-}
-
-export function readPages(unit: Unit): ReadPage[] {
-  const read = unit.steps.read;
-  return read.map((item) => ({
-    step: "read",
-    title: item.title,
-    references: referenceIdsOf(item),
-    hasSlideImage: Boolean(item.image),
+export function learnPages(unit: Unit): LearnPage[] {
+  const pages: LearnPage[] = unit.steps.learn.readings.map((item) => ({
+    step: "learn",
+    kind: "reading",
+    item,
+    references: "reference" in item ? (item.reference ?? []) : [],
   }));
-}
-
-export function observationIdsFor(unitId: string): readonly string[] {
-  return observationIds[unitId] ?? [];
-}
-
-export function lookPages(unit: Unit): LookPage[] {
-  const pages: LookPage[] = [{ step: "look", kind: "question" }];
-  for (const group of classroomReferenceGroups(unit.id, "look")) {
-    pages.push({ step: "look", kind: "reference", title: group.title, ids: group.ids });
+  pages.push({ step: "learn", kind: "question" });
+  for (const group of classroomReferenceGroups(unit.id)) {
+    pages.push({ step: "learn", kind: "reference", ...group });
   }
-  for (const id of observationIdsFor(unit.id)) {
-    pages.push({ step: "look", kind: "observation", id });
+  if (unit.id === "perspective" || unit.id === "material") {
+    pages.push({ step: "learn", kind: "observation", id: unit.id });
   }
   const predict = predictOf(unit);
-  if (predict) pages.push({ step: "look", kind: "predict", title: predict.title });
+  if (predict) pages.push({ step: "learn", kind: "predict", title: predict.title });
   return pages;
-}
-
-/** 对照与判断统一在证据图页面直接完成，不再单拆手写句子＋自勾清单页；清单未配 compare 的单元（如 01 走进画室）不展示比对页。 */
-export function comparePages(unit: Unit): ComparePage[] {
-  if (!unit.steps.compare) return [];
-  return [{ step: "compare", kind: "images" }];
-}
-
-export function gainPages(unit: Unit): GainPage[] {
-  const pages: GainPage[] = [{ step: "gain", kind: "tools" }];
-  if (pointsForUnit(unit.id).length > 0) pages.push({ step: "gain", kind: "knowledge" });
-  return pages;
-}
-
-/** REQ-012：每个单元统一收敛为 1 页分步实练工作区，不再拆出 4～5 张冗余练习页。 */
-export function doPages(_unit: Unit): DoPage[] {
-  return [{ step: "do" }];
-}
-
-export function pagesForUnit(unit: Unit): UnitPage[] {
-  const read = readPages(unit);
-  const look = lookPages(unit);
-  return [
-    ...read,
-    ...look,
-    ...doPages(unit),
-    ...comparePages(unit),
-    ...gainPages(unit),
-  ];
 }
 
 export function stepPages(unit: Unit, step: StepId): UnitPage[] {
-  return pagesForUnit(unit).filter((page) => page.step === step);
+  return step === "learn" ? learnPages(unit) : [{ step }];
+}
+
+export function pagesForUnit(unit: Unit): UnitPage[] {
+  return stepIds.flatMap((step) => stepPages(unit, step));
+}
+
+export function adjacentPage(unit: Unit, step: StepId, page: number, direction: -1 | 1) {
+  const nextPage = page + direction;
+  if (nextPage >= 0 && nextPage < stepPages(unit, step).length) return { step, page: nextPage };
+  const neighbor = stepIds[stepIds.indexOf(step) + direction];
+  if (!neighbor) return undefined;
+  return { step: neighbor, page: direction === 1 ? 0 : stepPages(unit, neighbor).length - 1 };
 }

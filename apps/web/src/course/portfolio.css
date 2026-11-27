@@ -27,8 +27,7 @@
   font: inherit;
   color: inherit;
 }
-.album-spread button,
-.album-dialog button {
+.album-spread button {
   cursor: pointer;
   background: transparent;
   border: 1px solid var(--pencil-2h);
@@ -183,28 +182,6 @@
 }
 .album-review {
   margin-top: 28px;
-}
-.album-dialog {
-  box-sizing: border-box;
-  width: min(92vw, 1500px);
-  height: 88vh;
-  padding: 18px;
-  background: var(--paper-light, #fffdf7);
-  border: 1px solid var(--pencil-4b);
-}
-.album-dialog::backdrop {
-  background: rgb(26 24 20 / 76%);
-}
-.album-dialog img {
-  display: block;
-  width: 100%;
-  height: calc(100% - 52px);
-  margin-top: 8px;
-  object-fit: contain;
-}
-.album-dialog button {
-  display: block;
-  margin-left: auto;
 }
 .album-offline {
   grid-column: 2 / -1;

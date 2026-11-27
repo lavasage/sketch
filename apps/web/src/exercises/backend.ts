@@ -10,7 +10,7 @@ import modeling from "../../../../docs/design/levels/modeling.levels.json";
 import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
 import { isGraduationWork } from "./creation";
 import { asPracticeSource } from "./practice-source";
-import { recognizeSelection, sceneReadings } from "./scene-names";
+import { recognizeSelection } from "./scene-names";
 import type {
   AttemptRef,
   CheckRequest,
@@ -386,7 +386,6 @@ export function createLiveBackend(): ExerciseBackend {
         homeworkId: commandId,
         checkedAt: new Date().toISOString(),
         score,
-        readings: sceneReadings(snapshot),
         ...(saved.annotation ? { annotation: saved.annotation } : {}),
         image: {
           state: savedState,

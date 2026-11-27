@@ -1,5 +1,5 @@
 import { findUnit } from "./course-data";
-import { stepPages, type StepId } from "./unit-sequence";
+import { learnPages, type StepId } from "./unit-sequence";
 import {
   hasPendingExternalReset,
   readProgressResetMarker,
@@ -11,12 +11,9 @@ import {
 const STORAGE_KEY = "sketch.resume.page";
 export { RECONNECT_KEY };
 
-const steps: readonly StepId[] = ["read", "look", "do", "compare", "gain"];
-export type ResumeStep = StepId;
-
 export type ResumePlace = {
   unitId: string;
-  step: ResumeStep;
+  step: StepId;
   page: number;
 };
 
@@ -25,20 +22,30 @@ export function resumeHash(place: ResumePlace): string {
   return `#/unit/${place.unitId}/${place.step}${page}`;
 }
 
-export function normalizeResume(place: ResumePlace): ResumePlace | undefined {
-  const unit = findUnit(place.unitId);
+/** 旧书签和恢复记录在进入课堂时转换；课堂内部只使用三个正式环节。 */
+function normalizePlace(unitId: string, step: string, page: number): ResumePlace | undefined {
+  const unit = findUnit(unitId);
   if (!unit) return undefined;
-  const count = stepPages(unit, place.step).length;
-  if (!count) return { unitId: unit.id, step: "read", page: 0 };
-  const page = Number.isFinite(place.page) ? Math.floor(place.page) : 0;
-  return { unitId: unit.id, step: place.step, page: Math.max(0, Math.min(page, count - 1)) };
+  if (step === "do" || step === "compare" || step === "practice")
+    return { unitId, step: "practice", page: 0 };
+  if (step === "gain") return { unitId, step, page: 0 };
+  if (step !== "learn" && step !== "read" && step !== "look") return undefined;
+
+  const readingCount = unit.steps.learn.readings.length;
+  const count = step === "read" ? readingCount : learnPages(unit).length;
+  const first = step === "look" ? readingCount : 0;
+  const index = Number.isNaN(page) ? 0 : Math.max(0, Math.floor(page));
+  return { unitId, step: "learn", page: Math.min(first + index, count - 1) };
 }
 
 export function placeFromHash(hash: string): ResumePlace | undefined {
   const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(hash);
   if (!match?.[1]) return undefined;
-  const step = steps.find((id) => id === match[2]);
-  return { unitId: match[1], step: step ?? "read", page: step ? Number(match[3] ?? 0) : 0 };
+  const unitId = match[1];
+  if (!match[2]) return normalizePlace(unitId, "learn", 0);
+  return (
+    normalizePlace(unitId, match[2], Number(match[3] ?? 0)) ?? normalizePlace(unitId, "learn", 0)
+  );
 }
 
 export function writeResume(place: ResumePlace): void {
@@ -54,15 +61,13 @@ export function readResume(): ResumePlace | undefined {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Partial<ResumePlace>;
-    if (typeof parsed.unitId !== "string" || !parsed.unitId) return undefined;
-    if (typeof parsed.step !== "string" || !steps.includes(parsed.step as ResumeStep))
-      return undefined;
-    return normalizeResume({
-      unitId: parsed.unitId,
-      step: parsed.step as ResumeStep,
-      page: typeof parsed.page === "number" ? parsed.page : 0,
-    });
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.unitId !== "string" || typeof parsed.step !== "string") return undefined;
+    return normalizePlace(
+      parsed.unitId,
+      parsed.step,
+      typeof parsed.page === "number" ? parsed.page : 0,
+    );
   } catch {
     return undefined;
   }
@@ -70,8 +75,7 @@ export function readResume(): ResumePlace | undefined {
 
 function normalizedHash(hash: string): string | undefined {
   const place = placeFromHash(hash);
-  const normalized = place && normalizeResume(place);
-  return normalized ? resumeHash(normalized) : undefined;
+  return place ? resumeHash(place) : undefined;
 }
 
 export function rememberReconnect(hash: string): void {

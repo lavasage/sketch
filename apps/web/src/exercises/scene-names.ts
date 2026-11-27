@@ -62,35 +62,6 @@ export function recognizeSelection(snapshot: unknown): Recognition {
   };
 }
 
-/** 对照页用来判断前后参数有没有变的读数。命中分相同但读数不同，不算没变化。 */
-export function sceneReadings(snapshot: unknown): Record<string, string | number | boolean | null> {
-  if (!snapshot || typeof snapshot !== "object") return {};
-  const record = snapshot as {
-    cameraAlignDeg?: unknown;
-    cameras?: Record<string, { aspect?: unknown; dof?: { focus?: unknown; aperture?: unknown; enabled?: unknown } }>;
-    added?: Array<{ role?: unknown; material?: Record<string, unknown> }>;
-  };
-  const readings: Record<string, string | number | boolean | null> = {};
-  const camera = record.cameras?.["camera-main"];
-  const dof = camera?.dof;
-  if (dof) {
-    if (dof.focus !== undefined && dof.focus !== null) readings.focus = String(dof.focus);
-    if (typeof dof.aperture === "number") readings.aperture = dof.aperture;
-    if (dof.enabled !== undefined) readings.dofEnabled = Boolean(dof.enabled);
-  }
-  if (typeof camera?.aspect === "number") readings.aspect = camera.aspect;
-  if (typeof record.cameraAlignDeg === "number") readings.align = record.cameraAlignDeg;
-  for (const object of record.added ?? []) {
-    if (!object.material) continue;
-    const role = typeof object.role === "string" && object.role ? object.role : "object";
-    for (const key of ["value", "roughness", "metallic", "transmission"]) {
-      const value = object.material[key];
-      if (typeof value === "number") readings[`${role}.${key}`] = value;
-    }
-  }
-  return readings;
-}
-
 export function objectNames(snapshot: unknown): string[] {
   if (!snapshot || typeof snapshot !== "object") return [];
   const record = snapshot as { added?: unknown; outside?: unknown; objects?: unknown };

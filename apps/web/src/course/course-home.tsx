@@ -73,7 +73,7 @@ export function CourseHome() {
             {(saved || resume) && (
               <a
                 className={hasProgress ? "course-primary" : "course-secondary"}
-                href={saved ? resumeHash(saved) : `#/unit/${resume?.id ?? "studio"}/read`}
+                href={saved ? resumeHash(saved) : `#/unit/${resume?.id ?? "studio"}/learn`}
               >
                 {saved ? "继续上次" : hasProgress ? "继续学习" : "走进画室"}
                 {(savedUnit ?? resume) && (savedUnit ?? resume)?.title !== "走进画室" && (
@@ -128,7 +128,7 @@ export function CourseHome() {
                 <li key={unit.id} data-state={state}>
                   <a
                     className="course-unit-entry"
-                    href={`#/unit/${unit.id}`}
+                    href={`#/unit/${unit.id}/learn`}
                     aria-current={current ? "step" : undefined}
                   >
                     {entry}

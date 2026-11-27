@@ -32,7 +32,6 @@ function lessonOf(url: string) {
 function connectorWith(passedLessons: string[]): Route {
   return (url) => {
     if (url.endsWith("/status")) return statusResponse("att-1");
-    if (url.includes("/frames")) return { frames: [] };
     if (url.endsWith("/capabilities")) return { capabilities: [] };
     if (url.includes("/homework?lessonId=")) {
       const lesson = lessonOf(url);
@@ -94,11 +93,11 @@ describe("completedUnitIds · 单元完成只看已开放的关卡", () => {
 
 describe("loadProgress · 关卡过关与单元完成（开放名单口径）", () => {
   it("连接器离线时全部为空、不误判完成", async () => {
-    mockFetch((url) => {
-      if (url.endsWith("/status")) return statusResponse(null);
-      return {};
+    mockFetch(() => {
+      throw new TypeError("offline");
     });
     const result = await loadProgress();
+    expect(result.unavailable).toBe(true);
     expect(result.completedUnits).toEqual([]);
     expect(result.passedLessons).toEqual([]);
     expect(result.stageIndex).toBe(-1);
@@ -127,10 +126,30 @@ describe("loadProgress · 关卡过关与单元完成（开放名单口径）", 
   });
 
   it("明暗旧档保留首关，后续四关仍可继续", async () => {
-    mockFetch(connectorWith(["light-01-shadow-tile"]));
+    const formal = connectorWith([]);
+    mockFetch((url) =>
+      url.includes("/submissions?lessonId=light-01-shadow-tile")
+        ? { submissions: [{ passed: true }] }
+        : formal(url),
+    );
     const result = await loadProgress();
     expect(result.passedLessons).toEqual(["light-01-shadow-tile"]);
     expect(result.completedUnits).not.toContain("light");
+  });
+
+  it("旧档首关仅有提交时，其余四关的归档照常完成整个光影单元", async () => {
+    const fresh = connectorWith([
+      "light-04-three-planes",
+      "light-04-kinds",
+      "light-06-real-source",
+      "light-07-contrast",
+    ]);
+    mockFetch((url) =>
+      url.includes("/submissions?lessonId=light-01-shadow-tile")
+        ? { submissions: [{ passed: true }] }
+        : fresh(url),
+    );
+    expect((await loadProgress()).completedUnits).toContain("light");
   });
 
   it("未开放的关卡即使有 passed 作业也不计入过关", async () => {
@@ -140,67 +159,23 @@ describe("loadProgress · 关卡过关与单元完成（开放名单口径）", 
     expect(result.completedUnits).not.toContain("light");
   });
 
-  it("指定关卡查进度时按 lessonId 过滤画面，绝不把其它关卡的回传图串进来", async () => {
+  it("仅工具账本不可读时保留已通过的正式作业", async () => {
+    const homework = connectorWith(["studio-02-identify"]);
     mockFetch((url) => {
-      if (url.includes("/browser/session")) return { protocolVersion: "0.2" };
-      if (url.includes("/status?lessonId=structure-01-lamp-frame")) {
-        return { attempt: { attemptId: "att-light", lessonId: "light-01-shadow-tile" } };
-      }
-      if (url.includes("/attempts/att-light/frames")) {
-        return {
-          frames: [
-            {
-              frameId: "frame-light-1",
-              lessonId: "light-01-shadow-tile",
-              commandId: "cmd-light-1",
-              url: "/local-blender/v1/attempts/att-light/frames/cmd-light-1.png",
-              frameUrl: "/local-blender/v1/attempts/att-light/frames/cmd-light-1.png?image=frame",
-            },
-          ],
-        };
-      }
-      if (url.includes("/capabilities")) return { capabilities: [] };
-      if (url.includes("/homework")) return { homework: [] };
-      if (url.includes("/submissions")) return { submissions: [] };
-      return {};
+      if (url.endsWith("/capabilities")) throw new Error("unavailable");
+      return homework(url);
     });
-    const result = await loadProgress("structure-01-lamp-frame");
-    expect(result.frames).toEqual([]);
-    expect(result.attemptId).toBeUndefined();
+    const progress = await loadProgress();
+    expect(progress.completedUnits).toContain("studio");
+    expect(progress.unavailable).toBeFalsy();
+    expect(progress.ledger).toBeUndefined();
   });
 
-  it("共用同一作业文件时按 lessonId 与独立 frameId 隔离各关回传图", async () => {
-    mockFetch((url) => {
-      if (url.includes("/browser/session")) return { protocolVersion: "0.2" };
-      if (url.includes("/status?lessonId=composition-02-where")) {
-        return { attempt: { attemptId: "att-comp", lessonId: "composition-02-where" } };
-      }
-      if (url.includes("/attempts/att-comp/frames?lessonId=composition-02-where")) {
-        return {
-          frames: [
-            {
-              frameId: "frame-comp-01",
-              lessonId: "composition-01-how-big",
-              commandId: "cmd-1",
-              url: "/local-blender/v1/attempts/att-comp/frames/cmd-1.png",
-            },
-            {
-              frameId: "frame-comp-02",
-              lessonId: "composition-02-where",
-              commandId: "cmd-2",
-              url: "/local-blender/v1/attempts/att-comp/frames/cmd-2.png",
-            },
-          ],
-        };
-      }
-      if (url.includes("/capabilities")) return { capabilities: [] };
-      if (url.includes("/homework")) return { homework: [] };
-      if (url.includes("/submissions")) return { submissions: [] };
-      return {};
-    });
-    const result = await loadProgress("composition-02-where");
-    expect(result.frames).toHaveLength(1);
-    expect(result.frames[0]?.frameId).toBe("frame-comp-02");
-    expect(result.frames[0]?.lessonId).toBe("composition-02-where");
+  it("读取全课进度时不拉取当前打开的实练画面", async () => {
+    const request = mockFetch(connectorWith(["studio-02-identify"]));
+    expect((await loadProgress()).completedUnits).toContain("studio");
+    expect(
+      request.mock.calls.map(([url]) => String(url)).filter((url) => url.includes("/attempts/")),
+    ).toEqual([]);
   });
 });

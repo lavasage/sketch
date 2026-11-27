@@ -1,81 +1,79 @@
-import { exercisePlans } from "../exercises/plan";
 import { describe, expect, it } from "vitest";
-import { findUnit, openLessonIds } from "./course-data";
-import { lookPages, pagesForUnit, predictOf, readPages } from "./unit-sequence";
+import { exercisePlans } from "../exercises/plan";
+import { findUnit, openLessonIds, units } from "./course-data";
+import { adjacentPage, learnPages, pagesForUnit, predictOf, stepIds } from "./unit-sequence";
 
-function titles(unitId: string) {
-  return pagesForUnit(findUnit(unitId)!).map((page) => {
-    if (page.step === "read") return `读:${page.title}`;
-    if (page.step === "look")
-      return `看:${page.kind}${page.kind === "reference" ? ":" + page.ids.join(",") : ""}`;
-    if (page.step === "compare") return `比:${page.kind}`;
-    if (page.step === "gain") return `得:${page.kind}`;
-    return page.step;
+describe("八个单元的课程页序", () => {
+  it("课程固定八个单元和三个环节", () => {
+    expect(units).toHaveLength(8);
+    expect(stepIds).toEqual(["learn", "practice", "gain"]);
   });
-}
 
-describe("前三单元页序", () => {
-  it("走进画室：速写是纯文字，观察位置用参考图，预测夹在观察题和实练之间", () => {
+  it.each(units)("$id 依次保留所有学习内容、一个实练工作区和一个收获页", (unit) => {
+    const learn = learnPages(unit);
+    const readings = unit.steps.learn.readings;
+    expect(learn.slice(0, readings.length).map((p) => p.kind === "reading" && p.item)).toEqual(
+      readings,
+    );
+    expect(learn[readings.length]?.kind).toBe("question");
+    expect(Object.keys(unit.steps)).toEqual(["learn", "practice", "gain"]);
+    expect(pagesForUnit(unit)).toEqual([...learn, { step: "practice" }, { step: "gain" }]);
+    expect(unit.steps.gain.takeaway.trim()).not.toBe("");
+    const positions = [
+      ...learn.map((_, page) => ({ step: "learn" as const, page })),
+      { step: "practice" as const, page: 0 },
+      { step: "gain" as const, page: 0 },
+    ];
+    for (const [index, { step, page }] of positions.entries()) {
+      expect(adjacentPage(unit, step, page, -1)).toEqual(positions[index - 1]);
+      expect(adjacentPage(unit, step, page, 1)).toEqual(positions[index + 1]);
+    }
+  });
+
+  it("走进画室从素描定义读到观察位置，作答后记下预测再练习", () => {
     const unit = findUnit("studio")!;
-    const read = readPages(unit);
-    const sketch = read.find((page) => page.title === "素描与速写");
-    expect(sketch).toMatchObject({ hasSlideImage: false, references: [] });
-    expect(read.at(-1)).toMatchObject({
-      title: "在画室里找一个观察位置",
-      references: ["VIEW-01"],
-      hasSlideImage: false,
-    });
-    expect(read[0]?.title).toBe("素描的定义");
-    expect(titles("studio")).toEqual([
-      "读:素描的定义",
-      "读:素描的分类",
-      "读:素描与速写",
-      "读:为什么学素描",
-      "读:在画室里找一个观察位置",
-      "看:question",
-      "看:predict",
-      "do",
-      "得:tools",
-      "得:knowledge",
+    const pages = learnPages(unit);
+    expect(pages.map((p) => (p.kind === "reading" ? p.item.title : p.kind))).toEqual([
+      "素描的定义",
+      "素描的分类",
+      "素描与速写",
+      "为什么学素描",
+      "在画室里找一个观察位置",
+      "question",
+      "predict",
     ]);
-    expect(lookPages(unit).some((page) => page.kind === "observation")).toBe(false);
-    expect(unit.steps?.look.explain).toContain("先猜");
+    expect(pages[2]).toMatchObject({ item: { image: null }, references: [] });
+    expect(pages[4]).toMatchObject({ item: { image: null }, references: ["VIEW-01"] });
+    expect(unit.steps.learn.question.explain).toContain("先猜");
     expect(predictOf(unit)?.transition).toContain("从正面、右侧和上方观察");
   });
 
-  it("构图：观察题后面是 CMP-01 与 CMP-02，没有 CMP-03，再进实练", () => {
-    const unit = findUnit("composition")!;
-    const look = lookPages(unit);
-    expect(
-      look.map((page) => (page.kind === "reference" ? page.ids.join(",") : page.kind)),
-    ).toEqual(["question", "CMP-01,CMP-02"]);
-    expect(unit.steps?.look.explain).toContain("两幅名作");
-    expect(titles("composition").filter((item) => item.startsWith("看") || item === "do")).toEqual([
-      "看:question",
-      "看:reference:CMP-01,CMP-02",
-      "do",
+  it("构图保留两张画例，明暗在理论页对照三大面，结构双图保留口沿和书脊细节", () => {
+    const composition = findUnit("composition")!;
+    expect(learnPages(composition).slice(1)).toEqual([
+      { step: "learn", kind: "question" },
+      { step: "learn", kind: "reference", title: "观察留白与视觉落点", ids: ["CMP-01", "CMP-02"] },
     ]);
-  });
-
-  it("明暗：三大面在读页，看里没有参考组和材质观察，观察题下一页就是实练", () => {
-    const unit = findUnit("light")!;
-    expect(readPages(unit).at(-1)).toMatchObject({
-      title: "三大面与投影",
+    expect(composition.steps.learn.question.explain).toContain("两幅名作");
+    const light = learnPages(findUnit("light")!);
+    expect(light.at(-2)).toMatchObject({
+      item: { title: "三大面与投影" },
       references: ["LGT-04", "LGT-03"],
     });
-    expect(lookPages(unit)).toEqual([{ step: "look", kind: "question" }]);
-    expect(unit.steps?.look.explain).toContain("Blender");
-    const order = titles("light");
-    const lookAt = order.indexOf("看:question");
-    expect(order[lookAt + 1]).toBe("do");
+    expect(light.at(-1)).toEqual({ step: "learn", kind: "question" });
+    const structure = learnPages(findUnit("structure")!);
+    expect(structure[2]).toMatchObject({
+      item: {
+        examples: [
+          { image: "structure-jar-rim-close.svg" },
+          { image: "structure-book-detail-close.svg" },
+        ],
+      },
+    });
   });
-});
 
-describe("开放名单", () => {
-  it("只从 steps.do 派生，doLater 的两关不算", () => {
-    expect([...openLessonIds]).toEqual(
-      exercisePlans.map((plan) => plan.lessonId),
-    );
+  it("只开放已编入实练的关卡", () => {
+    expect(openLessonIds).toEqual(exercisePlans.map((plan) => plan.lessonId));
     expect(openLessonIds).not.toContain("light-02-rembrandt-key");
   });
 });

@@ -1,13 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  predictKey,
-  readPredict,
-  readReflect,
-  recallLine,
-  reflectKey,
-  savePredictFirst,
-  writeReflect,
-} from "./journal";
+import { predictKey, readPredict, savePredictFirst } from "./journal";
 
 function memoryStorage() {
   const data = new Map<string, string>();
@@ -47,42 +39,5 @@ describe("预测 · 只记首次选择", () => {
     savePredictFirst("composition", 0, "构图");
     expect(readPredict("studio")?.option).toBe("画室");
     expect(readPredict("composition")?.option).toBe("构图");
-  });
-});
-
-describe("一句话 · 允许修改", () => {
-  it("写入 sketch.reflect.<单元>，后写的覆盖前写的，勾选一并留下", () => {
-    writeReflect("studio", { text: "第一句", selfCheck: [0] });
-    const next = writeReflect("studio", { text: "第二句改过", selfCheck: [0, 2] });
-    expect(window.localStorage.getItem(reflectKey("studio"))).toContain("第二句改过");
-    expect(readReflect("studio")).toMatchObject({
-      text: "第二句改过",
-      selfCheck: [0, 2],
-      at: next.at,
-    });
-  });
-
-  it("超过 200 字时截断", () => {
-    writeReflect("studio", { text: "画".repeat(240), selfCheck: [] });
-    expect(readReflect("studio")?.text).toHaveLength(200);
-  });
-});
-
-describe("对照回看预测", () => {
-  it("把 {prediction} 换成首次预测的原文", () => {
-    const line = recallLine("你当时猜：{prediction}。对照第 1、2 张。", {
-      choice: 0,
-      option: "球体挡住立方体的部分变多",
-      at: "2026-11-20T00:00:00.000Z",
-    });
-    expect(line).toBe("你当时猜：球体挡住立方体的部分变多。对照第 1、2 张。");
-  });
-
-  it("还没预测时用固定的一句，不留空位", () => {
-    expect(recallLine("你当时猜：{prediction}。", undefined)).toBe("这轮还没有记录预测");
-  });
-
-  it("清单没有 recall 时不显示", () => {
-    expect(recallLine(undefined, undefined)).toBeUndefined();
   });
 });

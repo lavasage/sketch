@@ -64,8 +64,6 @@ export type CheckResult = {
   names?: string[];
   /** 「认一认」这一次点中了哪一件。没有选中时 selected 为 false。 */
   recognition?: { message: string; selected: boolean; names: string[] };
-  /** 这一次快照里和对照有关的参数读数。 */
-  readings?: Record<string, string | number | boolean | null>;
 };
 
 /** 图上标记：点或矩形，坐标归一化到图片宽高（0–1，左上为原点）。 */

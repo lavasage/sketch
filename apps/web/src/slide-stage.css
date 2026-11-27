@@ -113,14 +113,9 @@ body {
   display: grid;
   min-height: 0;
 }
-.slide-content > *,
-.slide-do > * {
+.slide-content > * {
   min-height: 0;
   height: 100%;
-}
-.slide-do {
-  display: grid;
-  min-height: 0;
 }
 
 /* ---------- 两种版面 ---------- */
@@ -171,7 +166,7 @@ body {
 .slide-spread > .slide-sheet {
   justify-content: center;
 }
-.slide-spread > .slide-sheet:has(.slide-answer, .slide-sheet-foot) {
+.slide-spread > .slide-sheet:has(.slide-answer) {
   justify-content: flex-start;
 }
 
@@ -241,40 +236,6 @@ body {
 .slide-band:has(.unit-choices) {
   grid-template-rows: minmax(0, 1fr) 320px;
 }
-.slide-compare {
-  grid-template-rows: minmax(0, 1fr) 320px;
-}
-.slide-compare > .slide-sheet {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 8px;
-  padding: 16px 32px;
-  overflow: hidden;
-}
-.slide-compare > .slide-sheet > .slide-title {
-  grid-column: auto;
-  grid-row: auto;
-  flex-shrink: 0;
-  margin: 0;
-  font-size: 26px;
-  line-height: 36px;
-  height: 36px;
-}
-.slide-compare > .slide-sheet > .slide-lead {
-  grid-column: auto;
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.4;
-}
-.slide-compare .visual-judge-box {
-  flex-shrink: 0;
-  min-height: 0;
-}
-.slide-compare .optional-note-details textarea {
-  height: 56px;
-  min-height: 0;
-}
 .slide-band .unit-choices label {
   padding: 8px 14px;
   margin-bottom: 8px;
@@ -305,24 +266,6 @@ body {
   margin: 0 0 8px;
   color: var(--blue-pencil);
   font: 500 16px / 24px var(--font-body);
-}
-.slide-stage .slide-compare,
-.slide-stage .slide-compare-recall {
-  grid-template-rows: minmax(0, 1fr) 360px;
-}
-.slide-compare .visual-judge-box {
-  gap: 8px;
-  padding: 8px 12px;
-}
-.slide-compare .visual-chip {
-  padding: 4px 10px;
-}
-.slide-compare .optional-note-details {
-  padding-top: 4px;
-}
-.slide-stage .slide-recall {
-  font-size: 18px;
-  line-height: 1.55;
 }
 .slide-points {
   margin: 0;
@@ -412,12 +355,6 @@ body {
 .slide-answer {
   margin-top: 20px;
 }
-.slide-sheet-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  margin-top: 28px;
-}
 .slide-stage .slide-answer .unit-feedback {
   box-sizing: border-box;
   min-height: 96px;
@@ -434,16 +371,13 @@ body {
   opacity: 1;
 }
 
-/* ---------- 看：画例观察（《公牛图》页的原型） ---------- */
+/* ---------- 学习页的画例观察 ---------- */
 
 .slide-stage .observation {
   height: 100%;
   margin: 0;
   padding: 0;
   border: 0;
-}
-.slide-stage .observation-kicker {
-  display: none;
 }
 .slide-stage .lecture-grid {
   height: 100%;
@@ -541,248 +475,6 @@ body {
   padding: 8px 14px;
   font: 500 16px / 22px var(--font-body);
   white-space: nowrap;
-}
-
-/* ---------- 比：图版两排三列同框 ---------- */
-
-.slide-compare > .slide-plate {
-  padding: 20px 24px;
-}
-.slide-stage .unit-six-grid {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  height: 100%;
-  margin: 0;
-}
-.slide-stage .unit-six-row {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-height: 0;
-}
-.slide-stage .unit-six-row-label {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-.slide-stage .unit-six-cells,
-.slide-stage .unit-compare-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 20px;
-  min-height: 0;
-  height: 100%;
-  margin: 0;
-}
-/* P1-6：多范例比对页（如 04 结构）改为左右并排大画框，左「我的取景画面」、右「对照范例」配具名页签。 */
-.slide-stage .unit-compare-dual {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
-  min-height: 0;
-  height: 100%;
-  margin: 0;
-}
-.slide-stage .unit-compare-dual .unit-frame {
-  grid-template-rows: minmax(0, 1fr) auto auto;
-}
-.slide-stage .unit-ref-tabs {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.slide-stage .unit-ref-tab {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 36px;
-  padding: 4px 10px;
-  border: var(--line) solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  background: var(--paper-shade);
-  color: var(--pencil-2b);
-  font: 500 14px / 20px var(--font-body);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.slide-stage .unit-ref-tab[aria-selected="true"] {
-  border-color: var(--pencil-8b);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font-weight: 600;
-  box-shadow: 2px 2px 0 var(--paper-shade);
-}
-.slide-stage .unit-frame {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  width: auto;
-  min-height: 0;
-  margin: 0;
-  padding: 10px;
-}
-.slide-stage .unit-compare-grid .unit-frame {
-  grid-template-rows: minmax(0, 1fr) auto auto;
-}
-.slide-stage .unit-frame :is(.unit-frame-window, .unit-frame-image, .unit-frame-empty) {
-  box-sizing: border-box;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  aspect-ratio: auto;
-  overflow: hidden;
-  background: var(--paper-shade);
-}
-.slide-stage .unit-frame-window {
-  border: var(--line) solid var(--pencil-2h);
-}
-.slide-stage .unit-frame img {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  max-height: 100%;
-  min-height: 0;
-  aspect-ratio: auto;
-  object-fit: contain;
-  border: 0;
-}
-.slide-stage .unit-frame figcaption {
-  padding-top: 8px;
-  font-size: 15px;
-}
-.slide-stage .unit-frame-strip {
-  flex-wrap: nowrap;
-  overflow: hidden;
-  margin-top: 8px;
-}
-
-/* ---------- 得 ---------- */
-
-.slide-gain .slide-well {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.slide-stage .slide-well .still-life {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-.slide-stage .slide-well .still-life :is(img, svg) {
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  object-fit: contain;
-  border: 0;
-}
-.slide-stage .unit-gain-skills li {
-  padding: 14px 0;
-}
-.slide-stage .unit-gain-skills strong {
-  color: var(--pencil-8b);
-  font-size: 20px;
-}
-.slide-stage .unit-gain-skills span {
-  font-size: 15px;
-}
-.slide-stage .unit-gain-next {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  padding-top: 12px;
-}
-.slide-stage .unit-gain-next .course-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: fit-content;
-  min-height: 48px;
-  padding: 10px 28px;
-  white-space: nowrap;
-}
-
-/* ---------- 底栏：翻页 + 页码刻度 ---------- */
-
-.slide-stage .unit-slide-footer {
-  grid-row: 3;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  width: auto;
-  max-width: none;
-  height: 80px;
-  min-height: 0;
-  margin: 0;
-  padding: 0 160px;
-  border-top: var(--line) solid var(--pencil-2h);
-}
-.slide-stage .unit-slide-footer > :first-child {
-  justify-self: start;
-}
-.slide-stage .unit-slide-footer > :last-child {
-  justify-self: end;
-}
-.slide-stage .unit-slide-footer button {
-  min-width: 112px;
-  min-height: 46px;
-  justify-content: center;
-  align-items: center;
-  padding-inline: 22px;
-}
-.slide-stage .unit-slide-footer button.course-primary:hover {
-  background: var(--pencil-4b);
-  color: var(--paper);
-}
-.slide-stage .unit-slide-footer button:focus-visible {
-  outline: 2px dashed var(--blue-pencil);
-  outline-offset: 3px;
-}
-.slide-progress {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font-variant-numeric: tabular-nums;
-}
-.slide-ticks {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.slide-tick-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.slide-tick-group::before {
-  content: attr(data-step);
-  margin-right: 4px;
-  color: var(--pencil-hb);
-  font: 500 13px / 1 var(--font-body);
-}
-.slide-tick-group i {
-  display: block;
-  width: 16px;
-  height: 3px;
-  background: var(--pencil-2h);
-}
-.slide-tick-group i[data-state="done"] {
-  background: var(--pencil-hb);
-}
-.slide-tick-group i[data-state="current"] {
-  width: 28px;
-  background: var(--pencil-8b);
-}
-.slide-count {
-  color: var(--pencil-2b);
-  font: 500 15px / 1 var(--font-body);
 }
 
 /* ---------- 首页：画为主，目录为辅 ---------- */
@@ -960,37 +652,4 @@ body {
   min-height: 0;
   padding: 36px 40px;
   overflow: hidden;
-}
-
-/* 得 · 知识点与证据：整页文页，垂直居中且按钮自然贴合，避免底部大面积空洞。 */
-.slide-knowledge {
-  width: 1400px;
-  padding: 56px 96px 56px;
-  justify-content: center;
-}
-.slide-stage .slide-knowledge .slide-sheet-foot {
-  margin-top: 32px;
-}
-.slide-stage .slide-knowledge .knowledge-summary {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.slide-stage .slide-knowledge .knowledge-summary h3 {
-  margin: 0 0 8px;
-  font: 700 44px / 1.2 var(--font-display);
-}
-.slide-stage .slide-knowledge .knowledge-summary > header p {
-  margin: 0 0 28px;
-  font-size: 17px;
-  line-height: 28px;
-}
-.slide-stage .slide-knowledge .knowledge-summary ul {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 20px;
-}
-.slide-stage .slide-knowledge .knowledge-summary li {
-  align-content: start;
-  min-height: 112px;
-  padding: 14px 18px;
 }

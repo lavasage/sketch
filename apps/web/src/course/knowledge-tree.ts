@@ -4,12 +4,11 @@ import treeFile from "../../../../docs/design/course/knowledge-tree.json";
  * 知识树来自课程包 `docs/design/course/knowledge-tree.json`，不在前端写死知识点。
  * 每个知识点声明自己的取证来源（`evidenceSources`）：
  * - `exerciseCriterion`：某关的判分项，criteria 里的项就是证据；
- * - `observationQuestion`：单元「看」的观察题，按题目 ID 与正确答案取证。
+ * - `observationQuestion`：单元学习页的观察题，按题目 ID 与正确答案取证。
  */
 
 export type EvidenceSource = {
   kind: "exerciseCriterion" | "observationQuestion" | string;
-  step?: string;
   levelId?: string;
   criteria?: string[];
 };
@@ -17,6 +16,7 @@ export type EvidenceSource = {
 export type KnowledgePoint = {
   id: string;
   title: string;
+  method: string;
   referenceSlides?: number[];
   relatedSkillIds?: string[];
   evidenceSources: EvidenceSource[];
@@ -26,13 +26,18 @@ export type KnowledgeUnit = {
   unitId: string;
   title: string;
   phase?: string;
+  example: { image: string; caption: string };
   points: KnowledgePoint[];
 };
 
-const knowledgeUnits = (treeFile as unknown as { units: KnowledgeUnit[] }).units;
+const knowledgeUnits: KnowledgeUnit[] = treeFile.units;
+
+export function knowledgeUnitFor(unitId: string) {
+  return knowledgeUnits.find((unit) => unit.unitId === unitId);
+}
 
 export function pointsForUnit(unitId: string): KnowledgePoint[] {
-  return knowledgeUnits.find((unit) => unit.unitId === unitId)?.points ?? [];
+  return knowledgeUnitFor(unitId)?.points ?? [];
 }
 
 export function findKnowledgePoint(id: string): KnowledgePoint | undefined {
@@ -71,7 +76,7 @@ export function lessonIdsForUnit(unitId: string): string[] {
   return ids;
 }
 
-/** 单元「看」的观察题对应的知识点（目前一题对应本单元声明了 observationQuestion 的点）。 */
+/** 单元学习页的观察题对应的知识点（目前一题对应本单元声明了 observationQuestion 的点）。 */
 export function observationPointsForUnit(unitId: string): KnowledgePoint[] {
   return pointsForUnit(unitId).filter((point) =>
     point.evidenceSources.some((source) => source.kind === "observationQuestion"),

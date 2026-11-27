@@ -3,8 +3,6 @@
  * 意图覆盖只改本次判分用的关卡副本；连接器还没有 intentId 字段，选择先记在本机。
  */
 
-import frameLevels from "../../../../docs/design/levels/studio-frame.levels.json";
-import placeLevels from "../../../../docs/design/levels/modeling.levels.json";
 import { checkSetup, resolveLevel, scoreLevel } from "./score-reference.js";
 
 export type SetupItem = {
@@ -480,37 +478,9 @@ export function limitSentence(
   return parts.length ? `${label}：${parts.join("，")}` : label;
 }
 
-const intentLevelKey = (levelId: string) => `sketch.intent.${levelId}`;
-const intentUnitKey = (unitId: string) => `sketch.intent.unit.${unitId}`;
-
-export type SavedIntent = { id: string; ids: string[]; label: string; levelId: string; at: string };
-
 function storage(): Storage | undefined {
   try {
     return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-function readSaved(key: string): SavedIntent | undefined {
-  try {
-    const raw = storage()?.getItem(key);
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Partial<SavedIntent>;
-    const ids = Array.isArray(parsed.ids)
-      ? parsed.ids.filter((item): item is string => typeof item === "string")
-      : typeof parsed.id === "string"
-        ? [parsed.id]
-        : [];
-    if (ids.length === 0 || typeof parsed.label !== "string") return undefined;
-    return {
-      id: ids[0] ?? "",
-      ids,
-      label: parsed.label,
-      levelId: typeof parsed.levelId === "string" ? parsed.levelId : "",
-      at: typeof parsed.at === "string" ? parsed.at : "",
-    };
   } catch {
     return undefined;
   }
@@ -551,55 +521,12 @@ export function intentTermLabel(
   return undefined;
 }
 
-export function readLevelIntent(levelId: string): SavedIntent | undefined {
-  return readSaved(intentLevelKey(levelId));
-}
-
-export function readUnitIntent(unitId: string): SavedIntent | undefined {
-  return readSaved(intentUnitKey(unitId));
-}
-
-export function writeIntent(
-  unitId: string,
-  levelId: string,
-  options: readonly IntentOption[],
-): SavedIntent {
-  const saved: SavedIntent = {
-    id: options[0]?.id ?? "",
-    ids: options.map((option) => option.id),
-    label: options.map((option) => option.label).join("、"),
-    levelId,
-    at: new Date().toISOString(),
-  };
-  try {
-    storage()?.setItem(intentLevelKey(levelId), JSON.stringify(saved));
-    storage()?.setItem(intentUnitKey(unitId), JSON.stringify(saved));
-  } catch {
-    // 写不进也不打断选择。
-  }
-  return saved;
-}
-
 export function ghostKey(levelId: string) {
   return `sketch.ghost.${levelId}`;
 }
 
 export function readGhost(levelId: string): boolean {
   return storage()?.getItem(ghostKey(levelId)) !== "off";
-}
-
-/** 作业带回的 intentId 换成清单上的说法。一组或多组都拼成「偏左、上松下紧」。 */
-export function labelForIntent(intentId: string | string[] | undefined): string | undefined {
-  if (intentId === undefined) return undefined;
-  const ids = Array.isArray(intentId) ? intentId : [intentId];
-  const catalogs = [frameLevels, placeLevels] as Array<{ levels?: GuideLevel[] }>;
-  const options = catalogs.flatMap((catalog) =>
-    (catalog.levels ?? []).flatMap((level) =>
-      intentOptions(level.intents).flatMap((group) => group.options),
-    ),
-  );
-  const labels = ids.map((id) => options.find((option) => option.id === id)?.label ?? id);
-  return labels.length ? labels.join("、") : undefined;
 }
 
 export function writeGhost(levelId: string, on: boolean) {

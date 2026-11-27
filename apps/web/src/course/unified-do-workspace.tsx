@@ -652,18 +652,12 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
 }
 
 /**
- * REQ-012 统一分步实练工作区：一个单元一张「做」页，所有步骤在页内切换。
+ * REQ-012 统一分步实练工作区：一个单元一张「练」页，所有步骤在页内切换。
  *
  * 左栏给出要求与每步参考小图；右栏给出当前步零基础操作详解、本步实机作答框与检查按钮。
  * 固定 1920×1080 画布内零内滚：左栏步骤卡为紧凑单行信息，右栏只在预留框里换内容。
  */
-export function UnifiedDoWorkspace({
-  unit,
-  onLessonChange,
-}: {
-  unit: Unit;
-  onLessonChange?: (lessonId: string) => void;
-}) {
+export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchived: () => void }) {
   const steps = useMemo(() => unifiedDoSteps(unit.id), [unit.id]);
   const lessons = useMemo(() => [...new Set(steps.map((step) => step.lessonId))], [steps]);
   const [backend] = useState(createLiveBackend);
@@ -752,7 +746,7 @@ export function UnifiedDoWorkspace({
     const place = placeFromHash(window.location.hash);
     return mounted.current && !hasPendingExternalReset() &&
       resetMarker.current === readProgressResetMarker() &&
-      place?.unitId === unit.id && place.step === "do";
+      place?.unitId === unit.id && place.step === "practice";
   }
 
   useEffect(() => {
@@ -768,10 +762,6 @@ export function UnifiedDoWorkspace({
       // 存不下位置不影响当次浏览。
     }
   }, [unit.id, stepIndex]);
-
-  useEffect(() => {
-    onLessonChange?.(current.lessonId);
-  }, [current.lessonId, onLessonChange]);
 
   function bindAttempt(attempt: AttemptRef) {
     if (attempt.lessonId === "creation-01" && isCurrentSession()) {
@@ -1037,7 +1027,10 @@ export function UnifiedDoWorkspace({
       });
       if (!isCurrentSession()) return;
       setResults((previous) => ({ ...previous, [key]: next }));
-      if (next.score?.passed && !creating) markDone(step);
+      if (next.score?.passed) {
+        if (!creating) markDone(step);
+        onArchived();
+      }
       setReloadTick((tick) => tick + 1);
     } catch (cause) {
       setStatus(cause instanceof Error ? cause.message : "请确认 Blender 已连接，再试一次。", true);

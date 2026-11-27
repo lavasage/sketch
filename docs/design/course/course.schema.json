@@ -5,7 +5,7 @@
   "required": ["version", "title", "source", "stillLife", "drawingStages", "units"],
   "properties": {
     "$schema": { "type": "string" },
-    "version": { "const": 1 },
+    "version": { "const": 2 },
     "title": { "type": "string" },
     "source": {
       "type": "object",
@@ -57,43 +57,77 @@
         "image": { "type": "string" },
         "advancesTo": { "type": ["string", "null"] },
         "steps": { "$ref": "#/definitions/steps" },
+        "plannedPractice": { "$ref": "#/definitions/steps/properties/practice" },
         "plannedSkills": { "type": "array", "items": { "$ref": "#/definitions/id" } }
       }
     },
     "steps": {
       "type": "object",
-      "required": ["read", "look", "do", "gain"],
+      "required": ["learn", "practice", "gain"],
+      "additionalProperties": false,
       "properties": {
-        "read": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["slide", "image", "title", "points"],
-            "properties": {
-              "slide": { "$ref": "#/definitions/slide" },
-              "image": { "type": ["string", "null"] },
-              "title": { "type": "string" },
-              "points": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-              "review": { "type": "string", "description": "需要授课教师确认的说明" }
+        "learn": {
+          "type": "object",
+          "required": ["readings", "question"],
+          "properties": {
+            "readings": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["slide", "image", "title", "points"],
+                "properties": {
+                  "slide": { "$ref": "#/definitions/slide" },
+                  "image": { "type": ["string", "null"] },
+                  "title": { "type": "string" },
+                  "caption": { "type": "string" },
+                  "reference": { "type": "array", "items": { "type": "string" } },
+                  "examples": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["image", "caption"],
+                      "properties": {
+                        "image": { "type": "string" },
+                        "caption": { "type": "string" }
+                      }
+                    }
+                  },
+                  "points": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+                  "review": { "type": "string", "description": "需要授课教师确认的说明" }
+                }
+              }
+            },
+            "question": {
+              "type": "object",
+              "required": ["slide", "prompt", "options", "answer", "explain"],
+              "properties": {
+                "slide": { "$ref": "#/definitions/slide" },
+                "image": { "type": "string" },
+                "images": { "type": "array", "items": { "type": "string" } },
+                "prompt": { "type": "string" },
+                "options": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+                "answer": { "type": "integer", "minimum": 0 },
+                "explain": { "type": "string" },
+                "assets": { "type": "string" }
+              }
+            },
+            "predict": {
+              "type": "object",
+              "required": ["image", "title", "lead", "prompt", "options", "saved", "transition"],
+              "properties": {
+                "image": { "type": "string" },
+                "title": { "type": "string" },
+                "lead": { "type": "string" },
+                "prompt": { "type": "string" },
+                "options": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+                "saved": { "type": "string" },
+                "transition": { "type": "string" }
+              }
             }
           }
         },
-        "look": {
-          "type": "object",
-          "required": ["slide", "prompt", "options", "answer", "explain"],
-          "properties": {
-            "slide": { "$ref": "#/definitions/slide" },
-            "image": { "type": "string" },
-            "images": { "type": "array", "items": { "type": "string" } },
-            "prompt": { "type": "string" },
-            "options": { "type": "array", "minItems": 2, "items": { "type": "string" } },
-            "answer": { "type": "integer", "minimum": 0 },
-            "explain": { "type": "string" },
-            "assets": { "type": "string" }
-          }
-        },
-        "do": {
+        "practice": {
           "type": "array",
           "minItems": 1,
           "items": {
@@ -105,40 +139,11 @@
             }
           }
         },
-        "compare": {
-          "type": "object",
-          "required": ["mine", "prompt", "references"],
-          "properties": {
-            "mine": { "enum": ["three-views", "camera-frame"] },
-            "prompt": { "type": "string" },
-            "demonstrations": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["image", "title"],
-                "properties": {
-                  "image": { "type": "string" },
-                  "title": { "type": "string" }
-                }
-              }
-            },
-            "references": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["slide", "image"],
-                "properties": {
-                  "slide": { "$ref": "#/definitions/slide" },
-                  "image": { "type": "string" }
-                }
-              }
-            }
-          }
-        },
         "gain": {
           "type": "object",
-          "required": ["skills"],
+          "required": ["takeaway", "skills"],
           "properties": {
+            "takeaway": { "type": "string", "minLength": 1 },
             "skills": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/id" } },
             "optionalSkills": { "type": "array", "items": { "$ref": "#/definitions/id" } }
           }

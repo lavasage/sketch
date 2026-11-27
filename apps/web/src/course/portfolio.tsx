@@ -1,3 +1,4 @@
+import { ArtworkDialog } from "./artwork-dialog";
 import { useEffect, useRef, useState } from "react";
 import {
   fetchLocalBlob,
@@ -147,7 +148,7 @@ function WorkEvidence({
               {found.homeworkId ? (
                 <button onClick={() => select(found.homeworkId!)}>查看这次练习</button>
               ) : (
-                <a href={`#/unit/${unit.id}/look`}>课堂作答 · {workDate(found.at)}</a>
+                <a href={`#/unit/${unit.id}/learn/${unit.steps.learn.readings.length}`}>课堂作答 · {workDate(found.at)}</a>
               )}
             </li>
           ))}
@@ -216,7 +217,6 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
   const [loaded, setLoaded] = useState("");
   const [process, setProcess] = useState(false);
   const [zoom, setZoom] = useState(false);
-  const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const row = rows.find((item) => item.homeworkId === chosen) ?? coverOf(rows, failed);
   const src = row && (process && row.frameUrl ? row.frameUrl : imageOf(row));
@@ -225,9 +225,6 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
     setChosen(id);
     setProcess(false);
   }
-  useEffect(() => {
-    if (zoom) dialog.current?.showModal();
-  }, [zoom]);
   const final = row && graduation(row) ? row.creation : undefined;
   const latest = rows[0];
   const older = !chosen && latest && row && row.homeworkId !== latest.homeworkId;
@@ -260,7 +257,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
                     ? "成绩已存，尚缺画面"
                     : "这一页等你的作品"}
               </strong>
-              <a href={`#/unit/${unit.id}/do`}>{row ? "回到实练" : "开始本课实练"}</a>
+              <a href={`#/unit/${unit.id}/practice`}>{row ? "回到实练" : "开始本课实练"}</a>
             </div>
           )}
         </div>
@@ -279,7 +276,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
               <p>
                 {row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分
                 {row.stars > 0 && (
-                  <span aria-label={`${row.stars} 星`}>　{"★".repeat(Math.min(3, row.stars))}</span>
+                  <span aria-label={`${row.stars} 星`}>{"\u3000"}{"★".repeat(Math.min(3, row.stars))}</span>
                 )}
               </p>
             </div>
@@ -327,23 +324,12 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
         select={select}
       />
       {zoom && src && (
-        <dialog
-          ref={dialog}
-          className="album-dialog"
-          aria-label="作品大图"
-          onKeyDown={(event) => {
-            if (event.key === "Tab") event.preventDefault();
-          }}
-          onClose={() => {
-            setZoom(false);
-            trigger.current?.focus();
-          }}
-        >
-          <button autoFocus onClick={() => dialog.current?.close()}>
-            关闭大图
-          </button>
+        <ArtworkDialog title="作品大图" onClose={() => {
+          setZoom(false);
+          trigger.current?.focus();
+        }}>
           <LocalImage src={src} alt={row ? workTitle(row) : unit.title} />
-        </dialog>
+        </ArtworkDialog>
       )}
     </>
   );

@@ -5,6 +5,7 @@ import {
   evidenceFromHomework,
   evidenceState,
   knowledgeState,
+  lessonTitle,
   lookQuestionId,
   latestEvidence,
   listEvidence,
@@ -13,6 +14,7 @@ import {
   recordScoreEvidence,
   type HomeworkEvidenceSource,
 } from "./knowledge";
+import { exercisePlans } from "../exercises/plan";
 import { lessonIdsForUnit } from "./knowledge-tree";
 
 /** 内存版 localStorage：测试环境是 node，知识证据模块只读写 window.localStorage。 */
@@ -336,4 +338,8 @@ describe("知识证据 · 连接器作业推证据（P0-25 接口变更）", () 
     expect(lessonIdsForUnit("light")).toEqual(["light-01-shadow-tile"]);
     expect(lessonIdsForUnit("studio")).toEqual(["studio-01-walk-around", "studio-02-identify"]);
   });
+});
+
+it("知识证据显示实际完成的练习名称", () => {
+  for (const plan of exercisePlans) expect(lessonTitle(plan.lessonId)).toBe(plan.title);
 });
