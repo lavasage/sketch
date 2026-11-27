@@ -1,7 +1,7 @@
 /*
  * 课件舞台：1920 × 1080 固定画布，所有尺寸只用画布像素。
  * 骨架：顶栏 72 · 内容区 · 底栏 80；左右页边 160，内容宽 1600。
- * 内容区一律「路标一行 + 版面」：对开（左图版 1.55 : 右文页 1）或横卷（上图版、下文条 220）。
+ * 单图对开与多图横卷共用图注、文字和外框。
  * 页内不滚动、不展开；需要切换的内容只在预留的框里换字。
  */
 
@@ -86,29 +86,37 @@ body {
 .slide-stage .unit-body {
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: 28px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-rows: 44px minmax(0, 1fr);
+  gap: 12px;
   width: auto;
   max-width: none;
   min-height: 0;
   margin: 0;
-  padding: 28px 160px 32px;
+  padding: 14px 160px 28px;
   overflow: hidden;
 }
 
 .slide-eyebrow {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font: 500 16px / 1 var(--font-body);
+  gap: 8px;
+  font: 500 18px / 1 var(--font-body);
   letter-spacing: 0.02em;
 }
 
+.slide-eyebrow::after {
+  content: "";
+  flex: 1;
+  margin-left: 16px;
+  border-top: 1px solid var(--pencil-2h);
+}
+
 .slide-unit-title {
-  margin-right: 4px;
-  padding-right: 18px;
+  margin-right: 6px;
+  padding-right: 22px;
   border-right: 1px solid var(--pencil-2h);
-  color: var(--pencil-4b);
+  color: var(--pencil-8b);
+  font: 700 26px / 1.15 var(--font-display);
 }
 
 .unit-page .slide-eyebrow a {
@@ -116,7 +124,7 @@ body {
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  width: 34px;
+  width: 44px;
   height: 100%;
   border-bottom: 2px solid transparent;
   color: var(--pencil-2b);
@@ -150,178 +158,293 @@ body {
   height: 100%;
 }
 
-/* ---------- 两种版面 ---------- */
-
-.slide-spread {
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 32px;
-  height: 100%;
-  min-height: 0;
-}
+/* 单图对开保留原作比例。横卷将多张图沿同一基线陈列，下方直接对照讲解。 */
+.slide-spread,
 .slide-band {
+  box-sizing: border-box;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) 220px;
-  gap: 24px;
-  height: 100%;
   min-height: 0;
-}
-.slide-solo {
-  box-sizing: border-box;
-  justify-self: center;
-  width: 1100px;
-  height: 100%;
-  padding: 80px 112px;
-  justify-content: center;
-}
-
-.slide-plate,
-.slide-sheet {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border: var(--line) solid var(--pencil-2h);
+  border: 1px solid var(--pencil-2h);
   background: var(--paper);
   box-shadow: var(--shadow-paper);
 }
+.slide-spread {
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+}
+.slide-spread:has(figure[data-orientation="portrait"]) {
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+}
+.slide-band {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
 .slide-plate {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  padding: 24px;
-}
-.slide-sheet {
-  display: flex;
-  flex-direction: column;
-  padding: 48px 48px 40px;
-}
-.slide-spread > .slide-sheet {
-  justify-content: center;
-}
-.slide-spread > .slide-sheet:has(.slide-answer) {
-  justify-content: flex-start;
-}
-
-.slide-well {
   box-sizing: border-box;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 20px;
-  height: 100%;
-  min-height: 0;
-  padding: 24px;
-  background: var(--paper-shade);
-}
-.slide-well > figure {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  gap: 30px;
   min-width: 0;
   min-height: 0;
-  margin: 0;
+  padding: 32px;
+  background: var(--paper-shade);
 }
-.slide-well > figure > img {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
-  min-height: 0;
-  object-fit: contain;
-  border: 0;
+.slide-spread .slide-plate {
+  border-right: 1px solid var(--pencil-2h);
 }
-.slide-well > figure > figcaption {
-  margin-top: 10px;
-  color: var(--pencil-2b);
-  font-size: 15px;
+.slide-band .slide-plate {
+  padding: 26px 38px 18px;
+  border-bottom: 1px solid var(--pencil-2h);
 }
-
-/* 横卷的文条：标题一栏，正文与作答各一栏。 */
-.slide-band > .slide-sheet {
+.slide-plate > figure {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
-  grid-auto-rows: min-content;
-  align-content: center;
-  column-gap: 48px;
-  padding: 28px 48px;
-}
-.slide-band > .slide-sheet > .slide-title {
-  grid-column: 1;
-  grid-row: 1 / span 3;
+  grid-template-rows: minmax(0, 1fr) auto;
+  flex: var(--plate-ratio, 1) 1 0;
   margin: 0;
-  font-size: 34px;
-}
-.slide-band > .slide-sheet > :is(.slide-lead, .unit-feedback) {
-  grid-column: 2 / -1;
-  margin: 0;
-}
-.slide-band > .slide-sheet > .unit-choices {
-  grid-column: 2;
-  grid-row: 1 / span 3;
-  margin: 0;
-}
-.slide-band > .slide-sheet > .slide-answer {
-  grid-column: 3;
-  grid-row: 1 / span 3;
-  margin: 0;
-}
-.slide-band:has(.unit-choices) {
-  grid-template-rows: minmax(0, 1fr) 320px;
-}
-.slide-band .unit-choices label {
-  padding: 8px 14px;
-  margin-bottom: 8px;
-  font-size: 17px;
-}
-.slide-band .slide-answer .unit-feedback {
   min-height: 0;
+  min-width: 0;
 }
-
-/* ---------- 文字 ---------- */
-
+.slide-spread .slide-plate > figure {
+  flex: 1;
+}
+.slide-plate figcaption {
+  align-self: end;
+  padding-top: 12px;
+  margin-top: 14px;
+  border-top: 1px solid var(--pencil-2h);
+  color: var(--pencil-4b);
+  font: 400 18px / 1.45 var(--font-note);
+}
+.plate-mat {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+}
+.slide-plate .artwork-zoom {
+  width: min(100cqw, calc(100cqh * var(--plate-ratio, 1)));
+  aspect-ratio: var(--plate-ratio, 1);
+}
+.slide-plate .artwork-zoom > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.slide-sheet {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 48px 52px;
+}
+.slide-spread .slide-sheet {
+  justify-content: center;
+}
 .slide-stage .slide-title {
-  margin: 0 0 24px;
+  margin: 0;
   color: var(--pencil-8b);
-  font: 700 48px / 1.3 var(--font-display);
+  font: 700 52px / 1.26 var(--font-display);
   text-wrap: balance;
 }
+.slide-lead {
+  margin: 16px 0 0;
+  color: var(--pencil-4b);
+  font: 400 23px / 1.65 var(--font-note);
+}
+.reading-sections {
+  margin-block: 32px;
+}
+.reading-sections section {
+  padding-block: 15px;
+  border-top: 1px solid var(--pencil-2h);
+}
+.slide-sheet .reading-sections h2 {
+  margin: 0 0 5px;
+  font: 700 24px / 1.4 var(--font-display);
+}
+.reading-sections p,
+.reading-tip p {
+  margin: 0;
+  color: var(--pencil-4b);
+  font: 400 20px / 1.65 var(--font-body);
+}
+.reading-tip {
+  padding: 4px 0 4px 18px;
+  border-left: 2px solid var(--blue-pencil);
+}
+.reading-tip strong {
+  color: var(--blue-pencil);
+  font: 600 16px / 1.5 var(--font-body);
+}
+.reading-tip p {
+  margin-top: 4px;
+  font: 400 21px / 1.5 var(--font-note);
+}
+.slide-band > .slide-sheet:has(.reading-heading) {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr);
+  align-content: center;
+  column-gap: 42px;
+  row-gap: 18px;
+  padding: 28px 40px 32px;
+}
+.slide-band .reading-heading {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  border-right: 1px solid var(--pencil-2h);
+  padding-right: 32px;
+}
+.slide-band .slide-title {
+  font-size: 40px;
+}
+.slide-band .slide-lead {
+  margin-top: 12px;
+  font-size: 21px;
+}
+.slide-band .reading-sections {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 30px;
+  margin: 0;
+}
+.slide-band .reading-sections section {
+  padding: 0;
+  border: 0;
+}
+.slide-band .reading-tip {
+  grid-column: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--pencil-2h);
+}
+.slide-band .reading-tip strong {
+  flex: none;
+}
+.slide-band .reading-tip p {
+  margin: 0;
+}
+/* Pair a full-height portrait with a landscape detail and an adjacent title. */
+.slide-band:has(.reading-heading):has(figure:first-child[data-orientation="portrait"] + figure:last-child[data-orientation="landscape"]) {
+  grid-template-columns: minmax(0, 36fr) minmax(0, 35fr) minmax(0, 29fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  align-items: stretch;
+
+  > .slide-plate,
+  > .slide-sheet { display: contents; }
+
+  .slide-plate > figure {
+    box-sizing: border-box;
+    padding: 24px;
+    background: var(--paper-shade);
+  }
+  figure:first-child {
+    grid-area: 1 / 1 / 4 / 2;
+    border-right: 1px solid var(--pencil-2h);
+  }
+  figure:last-child {
+    grid-area: 1 / 2 / 2 / 3;
+    padding: 28px;
+    background: transparent;
+  }
+  .reading-heading {
+    grid-area: 1 / 3 / 2 / 4;
+    align-self: center;
+    padding: 24px 36px 24px 0;
+    border: 0;
+  }
+  .reading-sections {
+    grid-area: 2 / 2 / 3 / 4;
+    margin: 0 30px;
+    padding: 24px 0;
+    border-top: 1px solid var(--pencil-2h);
+  }
+  .reading-tip {
+    grid-area: 3 / 2 / 4 / 4;
+    margin: 0 30px 28px;
+  }
+}
+
+/* Wide diagram plates read as a horizontal sequence between heading and notes. */
+.slide-band:has(.reading-heading):has(figure:nth-child(3)):not(:has(figure[data-orientation="portrait"])) {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+
+  > .slide-sheet { display: contents; }
+  .reading-heading {
+    grid-area: 1 / 1;
+    display: flex;
+    align-items: baseline;
+    column-gap: 36px;
+    border: 0;
+    padding: 28px 38px 24px;
+  }
+  .reading-heading::before { display: none; }
+  .slide-lead { margin: 0; }
+  .slide-plate {
+    grid-area: 2 / 1;
+    gap: 18px;
+    padding-inline: 20px;
+    border-block: 1px solid var(--pencil-2h);
+  }
+  .reading-sections {
+    grid-area: 3 / 1;
+    padding: 28px 38px 22px;
+  }
+  .reading-sections h2 { font-size: 26px; }
+  .reading-sections p { font-size: 22px; }
+  .reading-tip {
+    grid-area: 4 / 1;
+    margin: 0 38px 24px;
+  }
+}
+
 .slide-stage .slide-question-title {
-  font-size: 34px;
+  margin-bottom: 26px;
+  font-size: 38px;
   line-height: 1.45;
 }
-.slide-lead {
-  margin: 0;
-  color: var(--pencil-4b);
-  font: 400 22px / 1.8 var(--font-note);
-}
 .slide-kicker {
-  margin: 0 0 8px;
-  color: var(--blue-pencil);
-  font: 500 16px / 24px var(--font-body);
+  margin: 0 0 12px;
+  color: var(--pencil-2b);
+  font: 500 18px / 1.5 var(--font-note);
 }
-.slide-points {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.slide-points li {
-  position: relative;
-  padding-left: 26px;
-  color: var(--pencil-4b);
-  font: 400 21px / 1.8 var(--font-body);
-}
-.slide-points li + li {
-  margin-top: 14px;
-}
-.slide-points li::before {
-  content: "";
-  position: absolute;
-  left: 2px;
-  top: 0.78em;
-  width: 9px;
-  height: 9px;
-  border: var(--line) solid var(--pencil-hb);
-  border-radius: var(--radius-dot);
+.slide-stage .slide-band:has(.unit-choices) {
+  grid-template: minmax(0, 1fr) 326px / minmax(0, 1fr);
+
+  .slide-plate {
+    border: 0;
+    border-bottom: 1px solid var(--pencil-2h);
+    padding: 18px 32px 12px;
+  }
+  .slide-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+    gap: 16px 52px;
+    padding: 26px 40px;
+  }
+  .slide-question-title {
+    margin: 0;
+    font-size: 33px;
+  }
+  .unit-choices {
+    grid-area: 1 / 2 / 3 / 3;
+    margin: 0;
+  }
+  .slide-answer {
+    align-self: start;
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+    min-height: 0;
+    margin: 0;
+  }
+  .slide-answer button { flex: none; }
+  .slide-answer .unit-feedback { margin: 0; }
 }
 
 /* ---------- 作答：整块可点选项卡 + 蓝铅勾（P1-7） + 预留反馈位 ---------- */
@@ -344,16 +467,16 @@ body {
   justify-content: space-between;
   gap: 12px;
   min-height: 52px;
-  margin-bottom: 10px;
-  padding: 12px 18px;
+  margin-bottom: 12px;
+  padding: 18px 20px;
   border: var(--line) solid var(--pencil-2h);
   border-radius: var(--radius-cut);
   background: var(--paper);
   color: var(--pencil-8b);
-  font: 500 18px / 1.45 var(--font-body);
+  font: 500 20px / 1.5 var(--font-body);
   cursor: pointer;
 }
-.slide-stage .unit-choices label:hover,
+.slide-stage .unit-choices label:has(input:enabled):hover,
 .slide-stage .unit-choices label[data-selected] {
   border-color: var(--blue-pencil);
   background: var(--paper-shade);
@@ -363,17 +486,21 @@ body {
   outline: 2px dashed var(--blue-pencil);
   outline-offset: 3px;
 }
-.slide-stage .unit-choices label[data-selected]::after {
+.slide-stage .unit-choices label[data-selected]:not(:has(.choice-result))::after {
   content: "✓";
   margin-left: auto;
   color: var(--blue-pencil);
   font: 700 20px / 1 var(--font-display);
 }
-.slide-stage .unit-choices label[data-answer]::after {
-  content: "✓";
+.choice-result {
+  flex: none;
   margin-left: auto;
+  color: var(--blue-pencil);
+  font: 500 15px / 1.5 var(--font-body);
+}
+.choice-result[data-correct] {
   color: var(--vermilion);
-  font: 700 22px / 1 var(--font-display);
+  font-weight: 700;
 }
 .slide-stage .unit-choices input {
   position: absolute;
@@ -389,11 +516,22 @@ body {
 }
 .slide-stage .slide-answer .unit-feedback {
   box-sizing: border-box;
-  min-height: 96px;
   margin: 16px 0 0;
+  font-size: 20px;
+  line-height: 1.65;
 }
-.slide-stage .unit-feedback[data-empty] {
-  border-left-color: transparent;
+.slide-stage .unit-feedback[data-pending],
+.slide-stage .lecture-feedback[data-pending] {
+  color: var(--pencil-4b);
+  border-left-color: var(--blue-pencil);
+  background: var(--paper-shade);
+}
+.slide-spread .slide-answer {
+  min-height: 160px;
+}
+.slide-spread .slide-sheet:has(.unit-choices) {
+  justify-content: flex-start;
+  padding-top: 60px;
 }
 .slide-stage .course-primary:disabled {
   border-color: var(--pencil-2h);
@@ -413,8 +551,16 @@ body {
 }
 .slide-stage .lecture-grid {
   height: 100%;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 32px;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  gap: 0;
+  border: 1px solid var(--pencil-2h);
+  box-sizing: border-box;
+  box-shadow: var(--shadow-paper);
+}
+.slide-stage .lecture-observe,
+.slide-stage .lecture-quiz {
+  border: 0;
+  box-shadow: none;
 }
 .slide-stage .lecture-observe {
   display: flex;
@@ -423,9 +569,11 @@ body {
   overflow: hidden;
 }
 .slide-stage .lecture-card-heading {
-  padding: 32px 32px 0;
+  padding: 0 0 22px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid var(--pencil-2h);
 }
-.slide-stage .lecture-card-heading h2 {
+.slide-stage .lecture-card-heading h1 {
   margin: 0 0 8px;
   font-size: 40px;
   line-height: 1.3;
@@ -434,8 +582,9 @@ body {
   font-size: 19px;
 }
 .slide-stage .lecture-toggles {
-  margin: 16px 0;
-  padding-inline: 32px;
+  align-content: center;
+  margin: 0;
+  padding: 0;
 }
 .slide-stage .lecture-observe figure {
   flex: 1;
@@ -447,27 +596,41 @@ body {
   flex: 1;
   height: auto;
   min-height: 0;
+  container-type: size;
+}
+.slide-stage .lecture-art {
+  width: min(100cqw, calc(100cqh * var(--plate-ratio, 1)));
+  aspect-ratio: var(--plate-ratio, 1);
 }
 .slide-stage .lecture-art img {
-  max-height: 470px;
+  width: 100%;
+  height: 100%;
+  max-height: none;
 }
 .slide-stage .lecture-observe figcaption {
-  margin: 10px 32px 0;
-  font-size: 15px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  padding: 18px 24px;
+  margin: 0;
+  font-size: 17px;
 }
 .slide-stage .lecture-cue {
-  margin: 4px 32px 24px;
+  margin: 3px 0 0;
   font-size: 19px;
 }
 .slide-stage .lecture-quiz {
+  justify-content: flex-start;
+  border-left: 1px solid var(--pencil-2h);
   box-sizing: border-box;
   min-height: 0;
   overflow: hidden;
-  padding: 48px 48px 40px;
+  padding: 38px 46px;
 }
 .slide-stage .lecture-quiz h2 {
   margin: 0 0 24px;
-  font-size: 34px;
+  font-size: 31px;
   line-height: 1.45;
 }
 .slide-stage .lecture-quiz fieldset {
@@ -489,11 +652,7 @@ body {
 }
 .slide-stage .lecture-feedback {
   box-sizing: border-box;
-  min-height: 150px;
   margin-top: 18px;
-}
-.slide-stage .lecture-feedback[data-empty] {
-  border-left-color: transparent;
 }
 .slide-stage .game-actions {
   display: flex;
@@ -684,4 +843,32 @@ body {
   min-height: 0;
   padding: 36px 40px;
   overflow: hidden;
+}
+
+/* Animated ink and paper states never change the stage or the text flow. */
+@media (prefers-reduced-motion: no-preference) {
+  .unit-page .slide-eyebrow a,
+  .unit-page .course-footer > a,
+  .unit-page .unit-choices label,
+  .unit-page .lecture-choice,
+  .unit-page .lecture-toggles button,
+  .unit-page .artwork-zoom-mark {
+    transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+  }
+  .unit-page .reading-heading::before {
+    animation: draw-reading-rule 260ms var(--ease-draw) both;
+    transform-origin: left;
+  }
+}
+.reading-heading::before {
+  content: "";
+  display: block;
+  width: 58px;
+  height: 2px;
+  margin-bottom: 18px;
+  background: var(--pencil-4b);
+}
+@keyframes draw-reading-rule {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }

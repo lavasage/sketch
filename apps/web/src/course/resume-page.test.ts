@@ -24,24 +24,55 @@ function storage() {
 }
 
 describe("课程位置与旧书签", () => {
-  it.each(units)("$id 的旧环节按内容映射，越界页码收回本环节", (unit) => {
-    const readings = unit.steps.learn.readings.length;
-    const total = learnPages(unit).length;
-    const open = (path: string) => placeFromHash(`#/unit/${unit.id}${path}`);
-    for (let page = 0; page < readings; page++) {
-      expect(open(`/read/${page}`)).toEqual({ unitId: unit.id, step: "learn", page });
+  // 逐页复核 a963c2b 的读、看内容，记录它们在新版讲义上的印刷页码。
+  const bookmarks = [
+    ["studio", [1, 1, 1, 2, 2], [3, 4]],
+    ["composition", [1], [2, 1]],
+    ["perspective", [1, 1, 1], [3, 2, 2, 4]],
+    ["structure", [1, 1, 2], [3, 1]],
+    ["light", [1, 1, 2], [3]],
+    ["material", [1], [2, 3]],
+    ["space", [1, 1], [3, 2]],
+    ["creation", [1, 2], [3, 2]],
+  ] as const;
+
+  it.each(bookmarks)("%s 的每个旧地址、恢复记录与旧页内容对应", (unitId, read, look) => {
+    const localStorage = storage();
+    vi.stubGlobal("window", { localStorage, sessionStorage: storage() });
+    for (const [step, destinations] of [
+      ["read", read], ["look", look], ["learn", [...read, ...look]],
+    ] as const) {
+      for (const [index, sheet] of destinations.entries()) {
+        const old = { unitId, step, page: index };
+        const expected = { unitId, step: "learn", page: sheet - 1 } as const;
+        const hash = `#/unit/${unitId}/${step}/${index}`;
+        expect(placeFromHash(hash)).toEqual(expected);
+        localStorage.setItem("sketch.resume.page", JSON.stringify(old));
+        expect(readResume()).toEqual(expected);
+        rememberReconnect(hash);
+        expect(takeReconnect()).toBe(resumeHash(expected));
+      }
+      expect(placeFromHash(`#/unit/${unitId}/${step}/999`)?.page).toBe(destinations.at(-1)! - 1);
     }
-    for (let page = readings; page < total; page++) {
-      expect(open(`/look/${page - readings}`)).toEqual({ unitId: unit.id, step: "learn", page });
+  });
+
+  it.each(units)("$id 的新页码可以往返，越界收回末页", (unit) => {
+    const localStorage = storage();
+    vi.stubGlobal("window", { localStorage, sessionStorage: storage() });
+    const count = learnPages(unit).length;
+    for (let page = 0; page < count; page++) {
+      const place = { unitId: unit.id, step: "learn", page } as const;
+      const hash = resumeHash(place);
+      expect(hash).toBe(`#/unit/${unit.id}/learn${page ? `/sheet-${page + 1}` : ""}`);
+      expect(placeFromHash(hash)).toEqual(place);
+      writeResume(place);
+      expect(readResume()).toEqual(place);
     }
-    expect(open("/read/999")).toEqual(open(`/learn/${readings - 1}`));
-    expect(open("/look/999")).toEqual(open(`/learn/${total - 1}`));
+    expect(placeFromHash(`#/unit/${unit.id}/learn/sheet-999`)?.page).toBe(count - 1);
     for (const step of ["do", "compare", "practice"]) {
-      expect(open(`/${step}/99`)).toEqual({ unitId: unit.id, step: "practice", page: 0 });
+      expect(placeFromHash(`#/unit/${unit.id}/${step}/99`)).toEqual({ unitId: unit.id, step: "practice", page: 0 });
     }
-    expect(open("/gain/1")).toEqual({ unitId: unit.id, step: "gain", page: 0 });
-    expect(resumeHash(open("/learn/0")!)).toBe(`#/unit/${unit.id}/learn`);
-    expect(resumeHash(open("/look")!)).toBe(`#/unit/${unit.id}/learn/${readings}`);
+    expect(placeFromHash(`#/unit/${unit.id}/gain/1`)).toEqual({ unitId: unit.id, step: "gain", page: 0 });
   });
 
   it("练步索引独立于页码，刷新和一次性重连均指向同一操作卡", () => {
@@ -74,10 +105,10 @@ describe("课程位置与旧书签", () => {
     vi.stubGlobal("window", { localStorage, sessionStorage });
     const old = { unitId: "perspective", step: "look", page: 2 };
     localStorage.setItem("sketch.resume.page", JSON.stringify(old));
-    const canonical = { unitId: "perspective", step: "learn", page: 5 } as const;
+    const canonical = { unitId: "perspective", step: "learn", page: 1 } as const;
     expect(readResume()).toEqual(canonical);
     writeResume(canonical);
-    expect(JSON.parse(localStorage.getItem("sketch.resume.page")!)).toEqual(canonical);
+    expect(readResume()).toEqual(canonical);
 
     sessionStorage.setItem("sketch.reconnect", "#/unit/perspective/look/2");
     expect(takeReconnect()).toBe(resumeHash(canonical));

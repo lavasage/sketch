@@ -1,13 +1,11 @@
-import { classroomReferenceGroups, type ReferenceGroup } from "./classroom-references";
 import type { Reading, Unit } from "./course-data";
 
 export const stepIds = ["learn", "practice", "gain"] as const;
 export type StepId = (typeof stepIds)[number];
 
 export type LearnPage =
-  | { step: "learn"; kind: "reading"; item: Reading; references: readonly string[] }
+  | { step: "learn"; kind: "reading"; item: Reading }
   | { step: "learn"; kind: "question" }
-  | ({ step: "learn"; kind: "reference" } & ReferenceGroup)
   | { step: "learn"; kind: "observation"; id: "perspective" | "material" }
   | { step: "learn"; kind: "predict"; title: string };
 
@@ -22,12 +20,8 @@ export function learnPages(unit: Unit): LearnPage[] {
     step: "learn",
     kind: "reading",
     item,
-    references: "reference" in item ? (item.reference ?? []) : [],
   }));
   pages.push({ step: "learn", kind: "question" });
-  for (const group of classroomReferenceGroups(unit.id)) {
-    pages.push({ step: "learn", kind: "reference", ...group });
-  }
   if (unit.id === "perspective" || unit.id === "material") {
     pages.push({ step: "learn", kind: "observation", id: unit.id });
   }

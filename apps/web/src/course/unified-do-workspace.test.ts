@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { UnitPage } from "./unit-page";
 import { describe, expect, it } from "vitest";
 import { findUnit, units } from "./course-data";
 import { stepPages } from "./unit-sequence";
@@ -116,7 +119,14 @@ describe("REQ-012 工作区与页面接线", () => {
   });
 
   it("八个开放单元的「练」页都进入统一工作区，只有当前练习可以写回状态", () => {
-    expect(unitPageTsx).toContain('step === "practice" && <UnifiedDoWorkspace unit={unit} practiceStep={practiceStep} onArchived={refreshProgress} />');
+    for (const unit of units) {
+      const steps = unifiedDoSteps(unit.id);
+      const practiceStep = steps.length - 1;
+      const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep }));
+      expect(html).toContain(`aria-label="${unit.title} 分步实练"`);
+      expect(html).toContain(`<h1 class="udo-title">${steps[practiceStep]!.title}</h1>`);
+    }
+    expect(unitPageTsx).toMatch(/<UnifiedDoWorkspace\b[^>]*onArchived=\{refreshProgress\}/);
     expect(workspaceTsx).toContain('place?.unitId === unit.id && place.step === "practice"');
   });
 

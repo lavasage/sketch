@@ -16,7 +16,9 @@
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-inline: 0 16px;
   min-width: 112px;
   height: 46px;
   border: 0;
@@ -25,6 +27,22 @@
 
 .unit-page .course-footer > a:last-child {
   justify-self: end;
+  justify-content: flex-end;
+  padding-inline: 16px 0;
+}
+
+.course-footer > :is(a, button):nth-child(2)::before,
+.course-footer > a:last-child::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+.course-footer > :is(a, button):nth-child(2)::before {
+  transform: rotate(135deg);
 }
 
 .unit-page .course-footer > a:hover {

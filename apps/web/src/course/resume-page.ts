@@ -27,11 +27,22 @@ export function resumeHash(place: ResumePlace): string {
   if (place.step === "practice" && place.practiceStep !== undefined) {
     return practiceHash(place.unitId, place.practiceStep);
   }
-  const page = place.page > 0 ? `/${place.page}` : "";
-  return `#/unit/${place.unitId}/${place.step}${page}`;
+  const suffix = place.step === "learn" && place.page > 0 ? `/sheet-${place.page + 1}` : "";
+  return `#/unit/${place.unitId}/${place.step}${suffix}`;
 }
 
-/** 旧书签和恢复记录在进入课堂时转换；课堂内部只使用三个正式环节。 */
+// 表内为新版印刷页码，从 1 起。旧 learn 先编 read 再编 look，原名作对照页回到承载它的讲义。
+const previousSheets: Record<string, { read: number[]; look: number[] }> = {
+  studio:      { read: [1, 1, 1, 2, 2], look: [3, 4] },
+  composition: { read: [1],             look: [2, 1] },
+  perspective: { read: [1, 1, 1],       look: [3, 2, 2, 4] },
+  structure:   { read: [1, 1, 2],       look: [3, 1] },
+  light:       { read: [1, 1, 2],       look: [3] },
+  material:    { read: [1],             look: [2, 3] },
+  space:       { read: [1, 1],          look: [3, 2] },
+  creation:    { read: [1, 2],          look: [3, 2] },
+};
+
 function normalizePlace(unitId: string, step: string, page: number, practiceStep?: unknown): ResumePlace | undefined {
   const unit = findUnit(unitId);
   if (!unit) return undefined;
@@ -44,27 +55,31 @@ function normalizePlace(unitId: string, step: string, page: number, practiceStep
   if (step === "gain") return { unitId, step, page: 0 };
   if (step !== "learn" && step !== "read" && step !== "look") return undefined;
 
-  const readingCount = unit.steps.learn.readings.length;
-  const count = step === "read" ? readingCount : learnPages(unit).length;
-  const first = step === "look" ? readingCount : 0;
-  const index = Number.isNaN(page) ? 0 : Math.max(0, Math.floor(page));
-  return { unitId, step: "learn", page: Math.min(first + index, count - 1) };
+  const previous = previousSheets[unitId];
+  if (!previous) return { unitId, step: "learn", page: 0 };
+  const sheets = step === "learn" ? [...previous.read, ...previous.look] : previous[step];
+  const index = Math.max(0, Math.min(Math.floor(page) || 0, sheets.length - 1));
+  return { unitId, step: "learn", page: sheets[index]! - 1 };
 }
 
 export function placeFromHash(hash: string): ResumePlace | undefined {
+  const sheet = /^#\/unit\/([a-z-]+)\/learn\/sheet-(\d+)$/.exec(hash);
+  if (sheet) {
+    const unit = findUnit(sheet[1]);
+    if (!unit) return undefined;
+    const page = Math.max(0, Math.min(Number(sheet[2]), learnPages(unit).length) - 1);
+    return { unitId: unit.id, step: "learn", page };
+  }
   const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?(?:\?step=(\d+))?$/.exec(hash);
   if (!match?.[1]) return undefined;
-  const unitId = match[1];
-  if (!match[2]) return normalizePlace(unitId, "learn", 0);
-  return (
-    normalizePlace(unitId, match[2], Number(match[3] ?? 0), Number(match[4])) ?? normalizePlace(unitId, "learn", 0)
-  );
+  return normalizePlace(match[1], match[2] ?? "learn", Number(match[3] ?? 0), Number(match[4]))
+    ?? normalizePlace(match[1], "learn", 0);
 }
 
 export function writeResume(place: ResumePlace): void {
   if (hasPendingExternalReset()) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(place));
+    window.localStorage.setItem(STORAGE_KEY, resumeHash(place));
   } catch {
     // 写不进本机时，这一页的地址栏仍然带着位置。
   }
@@ -74,6 +89,7 @@ export function readResume(): ResumePlace | undefined {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return undefined;
+    if (raw.startsWith("#")) return placeFromHash(raw);
     const parsed = JSON.parse(raw);
     if (typeof parsed?.unitId !== "string" || typeof parsed.step !== "string") return undefined;
     return normalizePlace(

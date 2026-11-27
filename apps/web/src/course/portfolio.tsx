@@ -15,7 +15,7 @@ import {
   type AnswerRecord,
 } from "./knowledge";
 import { lessonIdsForUnit, pointsForUnit } from "./knowledge-tree";
-import { practiceHash } from "./resume-page";
+import { practiceHash, resumeHash } from "./resume-page";
 import { LocalImage } from "./local-image";
 import {
   coverOf,
@@ -150,7 +150,7 @@ function WorkEvidence({
               {found.homeworkId ? (
                 <button onClick={() => select(found.homeworkId!)}>查看这次练习</button>
               ) : (
-                <a href={`#/unit/${unit.id}/learn/${unit.steps.learn.readings.length}`}>课堂作答 · {workDate(found.at)}</a>
+                <a href={resumeHash({ unitId: unit.id, step: "learn", page: unit.steps.learn.readings.length })}>课堂作答 · {workDate(found.at)}</a>
               )}
             </li>
           ))}

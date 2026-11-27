@@ -52,7 +52,11 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
   const trackBox = (await track.boundingBox())!;
   const footerBox = (await footer.boundingBox())!;
   expect([trackBox.x, trackBox.y, trackBox.width]).toEqual([footerBox.x, footerBox.y, footerBox.width]);
-  const label = footer.getByText("学 · 第 1 / 7 页", { exact: true });
+  const total = Number(await track.getAttribute("aria-valuemax"));
+  const learnCount = total - 2;
+  expect(learnCount).toBeGreaterThanOrEqual(2);
+  expect(learnCount).toBeLessThanOrEqual(4);
+  const label = footer.getByText(`学 · 第 1 / ${learnCount} 页`, { exact: true });
   await expect(label).toHaveCSS("font-variant-numeric", "tabular-nums");
   await expect(label).toHaveCSS("border-top-width", "0px");
   const row = await Promise.all([footer.getByRole("button"), label, next].map(async (item) => {
@@ -63,13 +67,15 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
   const content = page.locator(".slide-content");
   const initialBoxes = await Promise.all([stages.boundingBox(), content.boundingBox()]);
   expect(initialBoxes[0]!.y + initialBoxes[0]!.height).toBeLessThan(initialBoxes[1]!.y);
-  const total = Number(await track.getAttribute("aria-valuemax"));
-  const learnCount = total - 2;
+  const leftEdges = await Promise.all([
+    page.getByRole("link", { name: "返回素描工作室" }), stages, content, footer.getByRole("button"),
+  ].map(async (element) => (await element.boundingBox())!.x));
+  expect(Math.max(...leftEdges) - Math.min(...leftEdges)).toBeLessThan(1);
   await expect(footer.getByRole("button", { name: "上一页" })).toBeDisabled();
   await expectPage(track, 1, total);
 
   await next.click();
-  await expect(page).toHaveURL(/#\/unit\/studio\/learn\/1$/);
+  await expect(page).toHaveURL(/#\/unit\/studio\/learn\/sheet-2$/);
   await expectPage(track, 2, total);
   await previous.click();
   await expectPage(track, 1, total);

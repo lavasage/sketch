@@ -20,6 +20,7 @@ const imageDir = process.argv[2]
   ? resolve(process.argv[2])
   : resolve(HERE, "../../..", manifest.source.images);
 const levelImages = resolve(HERE, "../../../apps/web/public/blender-lessons/levels");
+const references = read(resolve(HERE, "../../../apps/web/src/course/reference-materials.json"));
 
 const problems = [];
 const levelCache = new Map();
@@ -35,6 +36,11 @@ const needImage = (name, at) => {
   if (![imageDir, levelImages].some((directory) => existsSync(join(directory, name))))
     problems.push(`${at}：课程图 ${name} 不存在`);
 };
+const needReference = (id, at) => {
+  if (!Object.hasOwn(references, id) || !existsSync(resolve(levelImages, "../references", references[id].image)))
+    problems.push(`${at}：参考图 ${id} 不存在`);
+};
+const hasText = (text) => typeof text === "string" && text.trim().length > 0;
 
 const stages = new Set(manifest.drawingStages.map((s) => s.id));
 for (const stage of manifest.drawingStages) needImage(stage.image, `绘画阶段 ${stage.id}`);
@@ -62,12 +68,27 @@ manifest.units.forEach((unit, i) => {
     return;
   }
   for (const reading of s.learn.readings) {
-    needImage(reading.image, `${at}.learn 第 ${reading.slide} 页`);
-    for (const example of reading.examples ?? []) needImage(example.image, `${at}.learn`);
+    const location = `${at}「${reading.title}」`;
+    if (![reading.title, reading.lead, reading.tip].every(hasText) || !(reading.sections?.length >= 2) ||
+        !reading.sections.every((section) => hasText(section.title) && hasText(section.body)))
+      problems.push(`${location}：讲义缺少导读、分节或观察手记`);
+    if (!reading.plates?.length || !reading.knowledge?.length)
+      problems.push(`${location}：讲义缺少图版或知识点映射`);
+    for (const plate of reading.plates ?? []) {
+      if (!hasText(plate.caption) || hasText(plate.reference) === hasText(plate.image))
+        problems.push(`${location}：图版需要独立图说与唯一图源`);
+      if (plate.reference) needReference(plate.reference, location);
+      if (plate.image) needImage(plate.image, location);
+    }
   }
   const question = s.learn.question;
-  needImage(question.image, `${at}.learn.question`);
-  for (const img of question.images ?? []) needImage(img, `${at}.learn.question`);
+  if (!hasText(question.cue) || (s.learn.predict && !hasText(s.learn.predict.cue)))
+    problems.push(`${at}：互动页缺少作答前的观察动作`);
+  const questionImages = question.images ?? [question.image];
+  if (!questionImages.length || !questionImages.every(hasText) ||
+      question.captions?.length !== questionImages.length || !question.captions.every(hasText))
+    problems.push(`${at}.learn.question：题图与图注不齐`);
+  for (const img of questionImages) needImage(img, `${at}.learn.question`);
   if (!Number.isInteger(question.answer) || question.answer < 0 || question.answer >= question.options.length)
     problems.push(`${at}.learn.question：答案越界`);
   needImage(s.learn.predict?.image, `${at}.learn.predict`);
@@ -87,8 +108,6 @@ manifest.units.forEach((unit, i) => {
 });
 
 const knowledgeUnits = read(join(HERE, "knowledge-tree.json")).units;
-const webCourse = resolve(HERE, "../../../apps/web/src/course");
-const references = read(join(webCourse, "reference-materials.json"));
 for (const unit of manifest.units) {
   const summary = knowledgeUnits.find((entry) => entry.unitId === unit.id);
   if (!summary?.points.length || !summary.example?.image || !summary.example.caption?.trim()) {
@@ -97,12 +116,18 @@ for (const unit of manifest.units) {
   }
   const image = summary.example.image;
   if (Object.hasOwn(references, image)) {
-    if (!existsSync(resolve(levelImages, "../references", references[image].image)))
-      problems.push(`${unit.id}：收获页参考图 ${image} 不存在`);
+    needReference(image, `${unit.id}.gain`);
   } else {
     needImage(image, `${unit.id}.gain`);
   }
+  const taught = new Set(unit.steps.learn.readings.flatMap((reading) => reading.knowledge ?? []));
+  const points = new Set(summary.points.map((point) => point.id));
+  for (const id of taught) {
+    if (!points.has(id)) problems.push(`${unit.id}：讲义引用未知的本课知识点 ${id}`);
+  }
   for (const point of summary.points) {
+    if (!taught.has(point.id)) problems.push(`${point.id}：知识点未编入本课讲义`);
+    for (const id of point.relatedSkillIds ?? []) needSkill(id, point.id);
     if (!point.method?.trim()) problems.push(`${point.id}：缺少可在画面上复用的观察方法`);
     for (const source of point.evidenceSources) {
       if (source.kind !== "exerciseCriterion") continue;
@@ -121,8 +146,10 @@ for (const unit of manifest.units) {
 }
 const writtenUnits = manifest.units.filter((u) => u.steps);
 const exercises = writtenUnits.reduce((n, u) => n + (u.steps.practice?.length ?? 0), 0);
+if (exercises !== 29 || skills.size !== 32) problems.push("课程须保留 29 项实练与 32 项能力");
+const knowledgeCount = knowledgeUnits.reduce((n, unit) => n + unit.points.length, 0);
 console.log(
-  `课程清单：${manifest.units.length} 个单元，已编写 ${writtenUnits.length} 个、实练 ${exercises} 个；能力 ${skills.size} 项`,
+  `课程清单：${manifest.units.length} 个单元，已编写 ${writtenUnits.length} 个、实练 ${exercises} 个；能力 ${skills.size} 项，知识点 ${knowledgeCount} 项`,
 );
 if (problems.length) {
   console.error("不通过：\n- " + problems.join("\n- "));

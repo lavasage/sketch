@@ -5,7 +5,7 @@
   "required": ["version", "title", "source", "stillLife", "drawingStages", "units"],
   "properties": {
     "$schema": { "type": "string" },
-    "version": { "const": 2 },
+    "version": { "const": 3 },
     "title": { "type": "string" },
     "source": {
       "type": "object",
@@ -75,36 +75,51 @@
               "minItems": 1,
               "items": {
                 "type": "object",
-                "required": ["slide", "image", "title", "points"],
+                "required": ["title", "lead", "sections", "plates", "tip", "knowledge"],
+                "additionalProperties": false,
                 "properties": {
-                  "slide": { "$ref": "#/definitions/slide" },
-                  "image": { "type": ["string", "null"] },
-                  "title": { "type": "string" },
-                  "caption": { "type": "string" },
-                  "reference": { "type": "array", "items": { "type": "string" } },
-                  "examples": {
+                  "title": { "type": "string", "minLength": 1 },
+                  "lead": { "type": "string", "minLength": 1 },
+                  "sections": {
                     "type": "array",
+                    "minItems": 2,
                     "items": {
                       "type": "object",
-                      "required": ["image", "caption"],
+                      "required": ["title", "body"],
                       "properties": {
-                        "image": { "type": "string" },
-                        "caption": { "type": "string" }
+                        "title": { "type": "string", "minLength": 1 },
+                        "body": { "type": "string", "minLength": 1 }
                       }
                     }
                   },
-                  "points": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-                  "review": { "type": "string", "description": "需要授课教师确认的说明" }
+                  "plates": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["caption"],
+                      "oneOf": [{ "required": ["image"] }, { "required": ["reference"] }],
+                      "properties": {
+                        "image": { "type": "string", "minLength": 1 },
+                        "reference": { "type": "string", "minLength": 1 },
+                        "caption": { "type": "string", "minLength": 1 }
+                      }
+                    }
+                  },
+                  "tip": { "type": "string", "minLength": 1 },
+                  "knowledge": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/id" } }
                 }
               }
             },
             "question": {
               "type": "object",
-              "required": ["slide", "prompt", "options", "answer", "explain"],
+              "required": ["slide", "prompt", "cue", "options", "answer", "explain", "captions"],
               "properties": {
                 "slide": { "$ref": "#/definitions/slide" },
                 "image": { "type": "string" },
                 "images": { "type": "array", "items": { "type": "string" } },
+                "captions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "cue": { "type": "string", "minLength": 1 },
                 "prompt": { "type": "string" },
                 "options": { "type": "array", "minItems": 2, "items": { "type": "string" } },
                 "answer": { "type": "integer", "minimum": 0 },
@@ -114,11 +129,12 @@
             },
             "predict": {
               "type": "object",
-              "required": ["image", "title", "lead", "prompt", "options", "saved", "transition"],
+              "required": ["image", "title", "lead", "prompt", "cue", "options", "saved", "transition"],
               "properties": {
                 "image": { "type": "string" },
                 "title": { "type": "string" },
                 "lead": { "type": "string" },
+                "cue": { "type": "string", "minLength": 1 },
                 "prompt": { "type": "string" },
                 "options": { "type": "array", "minItems": 2, "items": { "type": "string" } },
                 "saved": { "type": "string" },

@@ -17,6 +17,7 @@ type Lecture = {
   choices: string[];
   correct: number;
   explanation: string;
+  beforeAnswer?: string;
 };
 
 const bull = {
@@ -60,6 +61,7 @@ export const sketchLecture: Record<LessonId, Lecture> = {
   },
   perspective: {
     heading: "沿着平行边，看视线在哪里相遇",
+    beforeAnswer: "保持头部不动，用手指围成的小取景框依次框住近处和远处的形体。再向前迈一步，看看这两种操作给你的感觉有什么不同。",
     intro: "切换课件里的三组图，先追踪成组的平行边，再在 Blender 里分别改机位和焦距。",
     observations: [
       {
@@ -119,6 +121,7 @@ export const sketchLecture: Record<LessonId, Lecture> = {
   },
   material: {
     heading: "同一束光，怎么认出不同表面",
+    beforeAnswer: "来回切换观察框，留意亮斑是一下子收住，还是慢慢过渡到暗处。想象把两种表面分别放到同一个球上，再作判断。",
     intro: "从维梅尔的画里观察亮部，再用 Blender 的两个同尺寸球体隔离材质变量。",
     observations: [
       {

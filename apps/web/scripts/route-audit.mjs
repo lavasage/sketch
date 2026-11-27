@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 /** Run against the built classroom with its own connector and data directory. */
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 
 const base = process.argv[2] ?? "http://127.0.0.1:5188/blender";
 const evidence = process.argv[3];
@@ -118,6 +118,35 @@ async function inspect(page, where, failures) {
       if (image.complete && image.currentSrc && !image.naturalWidth)
         issues.push(`图片未加载 ${image.alt}`);
     }
+    const learn = stage.querySelector("[data-slide-step=learn] .slide-content");
+    if (learn) {
+      const contentBounds = learn.getBoundingClientRect();
+      const walker = document.createTreeWalker(learn, 4 /* SHOW_TEXT */);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const owner = node.parentElement;
+        if (!node.textContent.trim() || owner.closest("[aria-hidden=true], .lecture-sr-only")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+          if (!line.width || !line.height) continue;
+          if (!inside(line, contentBounds)) {
+            issues.push(`文字越出图文区：${node.textContent.slice(0, 18)}`);
+            break;
+          }
+          const atLine = document.elementFromPoint(line.x + line.width / 2, line.y + line.height / 2);
+          if (!atLine || !(owner.contains(atLine) || atLine.contains(owner))) {
+            issues.push(`文字被遮挡：${node.textContent.slice(0, 18)}`);
+            break;
+          }
+        }
+      }
+      for (const image of learn.querySelectorAll("figure img")) {
+        const rect = image.getBoundingClientRect();
+        if (!image.naturalWidth || !rect.width || !rect.height || !inside(rect, contentBounds)) {
+          issues.push(`图版未完整显示：${image.alt}`);
+        }
+      }
+    }
     if (stage.querySelector(".udo-root")) {
       const slot = stage.querySelector(".udo-answer-slot").getBoundingClientRect();
       const guide = stage.querySelector(".udo-guide").getBoundingClientRect();
@@ -151,6 +180,19 @@ async function checkFocus(page, trigger, dialogSelector) {
   await page.keyboard.press("Enter");
   const dialog = page.locator(dialogSelector);
   await dialog.waitFor();
+  if (await dialog.locator(".enlarged-plate").count()) {
+    await settled(page);
+    assert(await dialog.evaluate((node) => {
+      const plate = node.querySelector(".enlarged-plate img");
+      const outer = node.getBoundingClientRect();
+      const image = plate.getBoundingClientRect();
+      return plate.naturalWidth > 0 && image.width > 0 && image.height > 0 &&
+        outer.left >= -1 && outer.top >= -1 && outer.right <= innerWidth + 1 && outer.bottom <= innerHeight + 1 &&
+        image.left >= outer.left - 1 && image.top >= outer.top - 1 &&
+        image.right <= outer.right + 1 && image.bottom <= outer.bottom + 1 &&
+        node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1;
+    }), "大图、图说和关闭按钮完整显示在当前视窗");
+  }
   assert(
     await dialog.evaluate((node) => node.contains(document.activeElement)),
     "打开后焦点进入放大图",
@@ -161,14 +203,12 @@ async function checkFocus(page, trigger, dialogSelector) {
     "Tab 焦点留在放大图",
   );
   await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
-  assert(
-    await trigger.evaluate((node) => node === document.activeElement),
-    "关闭后焦点回到放大按钮",
-  );
+  // A native dialog becomes hidden before the close event unmounts it and restores focus.
+  await dialog.waitFor({ state: "detached" });
+  await expect(trigger, "关闭后焦点回到放大按钮").toBeFocused();
 }
 
-async function inspectWorkspace(page, where, failures) {
+async function inspectWorkspace(page, where, failures, screenshotPrefix) {
   const initial = await frames(page);
   const cards = page.locator(".udo-step-card");
   for (let i = 0, count = await cards.count(); i < count; i++) {
@@ -176,6 +216,9 @@ async function inspectWorkspace(page, where, failures) {
     await card.locator(".udo-step-copy").click();
     await settled(page);
     await inspect(page, `${where} 第 ${i + 1} 步`, failures);
+    if (evidence && i > 0) {
+      await page.screenshot({ path: join(evidence, `${screenshotPrefix}-${i + 1}.png`) });
+    }
     assert.deepEqual(await frames(page), initial, `${where} 切步骤后作答框或操作条位移`);
   }
   const thumb = cards.first().getByRole("button", { name: /放大/ });
@@ -187,15 +230,77 @@ async function inspectWorkspace(page, where, failures) {
   return cards.count();
 }
 
+async function inspectLearn(page, where, failures, screenshotPrefix) {
+  const content = page.locator(".slide-content");
+  const options = content.locator("label:has(input[type=radio])");
+  let revealed = null;
+  if (await options.count()) {
+    await options.first().click();
+    const reveal = content.getByRole("button", { name: /看解释|查看结果/ });
+    if (await reveal.count()) await reveal.click();
+    await content.getByRole("status").filter({ hasText: /\S/ }).waitFor();
+    assert(await options.first().getByRole("radio").isChecked(), "首答选择可辨认");
+    assert(await options.last().getByRole("radio").isDisabled(), "确认后锁定首答");
+    await settled(page);
+    await inspect(page, `${where} 揭晓后`, failures);
+    revealed = await learningDensity(page);
+    if (evidence) await page.screenshot({ path: join(evidence, `${screenshotPrefix}-feedback.png`) });
+  }
+  const observationObjects = content.locator(".lecture-toggles button");
+  for (const object of await observationObjects.all()) {
+    await object.click();
+    await settled(page);
+    await inspect(page, `${where} ${await object.innerText()}`, failures);
+    assert.equal(await object.getAttribute("aria-pressed"), "true");
+  }
+  const plates = content.locator("figure button:has(img)");
+  assert((await plates.count()) > 0, `${where} 缺少可放大的教学图版`);
+  for (const plate of await plates.all()) {
+    await checkFocus(page, plate, ".artwork-dialog");
+  }
+  return revealed;
+}
+
+// Compare the painted image (not its letterbox) and discrete typeset blocks with the page area.
+// The rectangles include normal line spacing. This is a composition measure, not ink coverage.
+async function learningDensity(page) {
+  return page.locator(".slide-content").evaluate((content) => {
+    const heading = content.querySelector(".reading-heading");
+    const area = (node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return width * height;
+    };
+    let images = 0;
+    for (const img of content.querySelectorAll("figure img")) {
+      const { width, height } = img.getBoundingClientRect();
+      const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight);
+      images += img.naturalWidth * img.naturalHeight * scale ** 2;
+    }
+    const selector = heading
+      ? "figcaption, .reading-heading > *, .reading-sections > section, .reading-tip"
+      : "figcaption, h1, h2, .slide-kicker, fieldset, .slide-answer > button, .lecture-card-heading > p, .lecture-toggles, .lecture-cue, .lecture-quiz form > button, .unit-feedback:not([data-empty]), .lecture-feedback:not([data-empty])";
+    // Some observation captions contain their own toggle group and cue.
+    const blocks = [...content.querySelectorAll(selector)].filter((node) =>
+      node.textContent.trim() && !node.parentElement.closest(selector));
+    const text = blocks.reduce((sum, node) => sum + area(node), 0);
+    const board = area(content);
+    return {
+      kind: heading ? "reading" : "activity",
+      title: content.querySelector("h1, h2").innerText,
+      areaPx2: Math.round(board), imagePx2: Math.round(images), textBlockPx2: Math.round(text),
+      occupancy: Number(((images + text) / board).toFixed(4)),
+    };
+  });
+}
+
 async function linksAndHistory(page, report) {
-  const questionIndex = (unitId) => manifest.units.find((unit) => unit.id === unitId).steps.learn.readings.length;
   const redirects = [
     ["#map", "#/"],
     ["#level/2", "#/unit/light/practice"],
     ["#level/3", "#/unit/light/practice"],
-    ["#material", `#/unit/material/learn/${questionIndex("material") + 1}`],
-    ["#/unit/studio/read/1", "#/unit/studio/learn/1"],
-    ["#/unit/light/look", `#/unit/light/learn/${questionIndex("light")}`],
+    ["#material", "#/unit/material/learn/sheet-3"],
+    ["#/unit/studio/read/1", "#/unit/studio/learn"],
+    ["#/unit/light/look", "#/unit/light/learn/sheet-3"],
     ["#/unit/studio/do", "#/unit/studio/practice"],
     ["#/unit/studio/compare", "#/unit/studio/practice"],
     ["#/unit/unknown/do", "#/"],
@@ -203,7 +308,7 @@ async function linksAndHistory(page, report) {
   for (const [old, current] of redirects) await open(page, old, current);
   await open(page, "#/unit/light/learn");
   const total = Number(await page.locator(".course-footer [role='progressbar']").getAttribute("aria-valuemax"));
-  await open(page, "#/unit/light/look/999", `#/unit/light/learn/${total - 3}`);
+  await open(page, "#/unit/light/look/999", `#/unit/light/learn/sheet-${total - 2}`);
   await open(page, "#/unit/space/gain/1", "#/unit/space/gain");
   await page.locator(".course-footer").getByRole("link", { name: /下一课/ }).click();
   await page.waitForURL(/#\/unit\/creation\/learn$/);
@@ -220,20 +325,20 @@ async function linksAndHistory(page, report) {
   }
   await open(page, "#/unit/studio/learn");
   await page.getByRole("link", { name: "下一页", exact: true }).click();
-  await page.waitForURL(/#\/unit\/studio\/learn\/1$/);
+  await page.waitForURL(/#\/unit\/studio\/learn\/sheet-2$/);
   await page.goBack();
   await page.waitForURL(/#\/unit\/studio\/learn$/);
   await page.goForward();
-  await page.waitForURL(/#\/unit\/studio\/learn\/1$/);
+  await page.waitForURL(/#\/unit\/studio\/learn\/sheet-2$/);
   await page.getByRole("link", { name: /准备 Blender/ }).click();
   await page.waitForURL(/#prepare$/);
   await page.getByRole("link", { name: /回到|继续上次|返回.*学习/ }).click();
-  await page.waitForURL(/#\/unit\/studio\/learn\/1$/);
+  await page.waitForURL(/#\/unit\/studio\/learn\/sheet-2$/);
   await page.getByRole("link", { name: "返回素描工作室" }).click();
   await page.waitForURL(/#\/$/);
   assert.equal(
     await page.getByRole("link", { name: /继续上次/ }).getAttribute("href"),
-    "#/unit/studio/learn/1",
+    "#/unit/studio/learn/sheet-2",
   );
 }
 
@@ -387,6 +492,8 @@ async function auditViewport(browser, viewport) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const failures = [];
+  const readings = [];
+  const activities = [];
   const label = `${viewport.width}×${viewport.height}`;
   const report = (where) => inspect(page, `${label} ${where}`, failures);
   page.on("pageerror", (error) => failures.push(`${label} ${page.url()} ${error.message}`));
@@ -398,6 +505,9 @@ async function auditViewport(browser, viewport) {
   let slides = 0;
   let practiceSteps = 0;
   try {
+    // Each viewport owns its local answers while the three contexts share a package server.
+    await page.route("**/local-blender/v1/answers", (route) => route.request().method() === "POST"
+      ? route.fulfill({ json: {} }) : route.continue());
     for (const hash of ["#/", "#prepare"]) {
       await open(page, hash);
       await report(hash);
@@ -410,6 +520,7 @@ async function auditViewport(browser, viewport) {
       const content = page.locator(".slide-content");
       const stageBox = await stages.boundingBox();
       const contentBox = await content.boundingBox();
+      const expectedReadings = manifest.units.find((item) => item.id === unit).steps.learn.readings.length;
       let pageNumber = 0;
       for (const section of sections) {
         const hash = `#/unit/${unit}/${section}`;
@@ -425,7 +536,7 @@ async function auditViewport(browser, viewport) {
         );
         if (evidence) await page.screenshot({ path: join(evidence, `${label}-${unit}-${section}.png`) });
         if (section === "practice") {
-          practiceSteps += await inspectWorkspace(page, `${label} ${hash}`, failures);
+          practiceSteps += await inspectWorkspace(page, `${label} ${hash}`, failures, `${label}-${unit}-practice`);
         }
         for (;;) {
           slides++;
@@ -437,6 +548,22 @@ async function auditViewport(browser, viewport) {
           const bar = footer.getByRole("progressbar");
           assert.equal(Number(await bar.getAttribute("aria-valuenow")), pageNumber);
           const total = Number(await bar.getAttribute("aria-valuemax"));
+          if (section === "learn") {
+            assert(total - 2 >= 2 && total - 2 <= 4, `${unit} 学习页数超出 2–4 页`);
+            const prefix = `${label}-${unit}-learn${pageNumber === 1 ? "" : "-" + pageNumber}`;
+            if (evidence && pageNumber > 1) await page.screenshot({ path: join(evidence, prefix + ".png") });
+            const density = await learningDensity(page);
+            assert.equal(density.kind === "reading", pageNumber <= expectedReadings, `${unit} 第 ${pageNumber} 页讲义缺失或错序`);
+            if (density.occupancy < 0.60 || density.occupancy > 0.75) {
+              failures.push(`${label} ${unit} 第 ${pageNumber} 页《${density.title}》初态图文占比 ${(density.occupancy * 100).toFixed(2)}%，要求 60%–75%`);
+            }
+            if (density.kind === "reading") readings.push({ unit, page: pageNumber, ...density });
+            const revealed = await inspectLearn(page, current, failures, prefix);
+            if (density.kind === "activity") {
+              assert(revealed, `${unit} 第 ${pageNumber} 页互动未完成`);
+              activities.push({ unit, page: pageNumber, initial: density, revealed });
+            }
+          }
           const position = section === "learn"
             ? `学 · 第 ${pageNumber} / ${total - 2} 页`
             : section === "practice" ? "练 · 本课实操" : "得 · 本课收获";
@@ -451,6 +578,7 @@ async function auditViewport(browser, viewport) {
         }
       }
     }
+    assert.equal(practiceSteps, 37, "八单元必须巡检全部 37 张实练卡");
     await linksAndHistory(page, report);
     await verifyProgressAndPicture(page, async (state) => {
       await report(state);
@@ -462,7 +590,7 @@ async function auditViewport(browser, viewport) {
   } finally {
     await context.close();
   }
-  return { label, slides, practiceSteps, failures };
+  return { label, slides, practiceSteps, readings, activities, failures };
 }
 
 /** Explicit fixtures for historical grades, a lost image, and a complete eight-chapter album. */
@@ -610,6 +738,14 @@ const browser = await chromium.launch({ headless: true });
 try {
   if (evidence) await mkdir(evidence, { recursive: true });
   const reports = await Promise.all(viewports.map((viewport) => auditViewport(browser, viewport)));
+  if (evidence) {
+    await writeFile(join(evidence, "reading-density.json"), JSON.stringify({
+      method: "图片按原图比例计算实际显示面积，排除图框留白。将图像与独立内容框面积合计，除以主图文区面积。空框与重复嵌套的子框不计。单位为浏览器 CSS 像素平方。",
+      readings: "文字框包含图说、标题、导语、分项与手记。讲义目标 60%–75%。",
+      activities: "分别记录首次展示与提交后。首次展示目标 60%–75%。内容框包含标题、图说、选项组、观察切换及说明、按钮和可见的反馈。预留的空白反馈区不计入。",
+      viewports: reports.map(({ label, readings, activities }) => ({ viewport: label, readings, activities })),
+    }, null, 2) + "\n");
+  }
   for (const { label, slides, practiceSteps, failures } of reports) {
     if (failures.length) {
       console.error(failures.slice(0, 40).join("\n"));

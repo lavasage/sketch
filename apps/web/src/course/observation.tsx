@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { ChoiceResult } from "./choice-result";
+import { ArtworkZoom } from "./artwork-dialog";
 import { blenderLessons, type LessonId } from "../i18n/blender-zh-CN";
 import { sketchLecture } from "../i18n/sketch-lecture-zh-CN";
 import "../sketch-paper.css";
@@ -55,45 +57,57 @@ export function Observation({ lessonId }: { lessonId: LessonId }) {
     <div className="observation">
       <div className="lecture-grid">
         <article className="lecture-observe">
-          <div className="lecture-card-heading">
-            <h2>{lecture.heading}</h2>
-            <p>{lecture.intro}</p>
-          </div>
-          <div className="lecture-toggles" aria-label="观察对象">
-            {lecture.observations.map(({ label }, position) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={observation === position}
-                onClick={() => setObservation(position)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
           <figure>
             <div className="lecture-canvas">
-              <a
+              <ArtworkZoom
                 className={`lecture-art lecture-art-${lesson.id}`}
-                href={pptRoot + artwork.image}
-                target="_blank"
-                rel="noopener"
-                aria-label={`查看大图：${artwork.alt}`}
+                src={pptRoot + artwork.image}
+                caption={artwork.alt}
+                credit={artwork.credit}
               >
-                <img src={pptRoot + artwork.image} alt={artwork.alt} />
+                <img
+                  src={pptRoot + artwork.image}
+                  alt={artwork.alt}
+                  onLoad={({ currentTarget: image }) => {
+                    image.parentElement?.style.setProperty(
+                      "--plate-ratio",
+                      String(image.naturalWidth / image.naturalHeight),
+                    );
+                  }}
+                />
                 {artwork.region && (
                   <span className="lecture-region" style={artwork.region} aria-hidden="true" />
                 )}
-              </a>
+              </ArtworkZoom>
             </div>
-            <figcaption>{artwork.credit}</figcaption>
+            <figcaption>
+              <div className="lecture-toggles" aria-label="观察对象">
+                {lecture.observations.map(({ label }, position) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={observation === position}
+                    onClick={() => setObservation(position)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div>
+                <small>{artwork.credit}</small>
+                <p className="lecture-cue" aria-live="polite">
+                  {artwork.cue}
+                </p>
+              </div>
+            </figcaption>
           </figure>
-          <p className="lecture-cue" aria-live="polite">
-            {artwork.cue}
-          </p>
         </article>
 
         <article className="lecture-quiz">
+          <div className="lecture-card-heading">
+            <h1>{lecture.heading}</h1>
+            <p>{lecture.intro}</p>
+          </div>
           <h2>{lesson.question}</h2>
           <form
             onSubmit={(event) => {
@@ -120,6 +134,13 @@ export function Observation({ lessonId }: { lessonId: LessonId }) {
                     }}
                   />
                   <span>{choice}</span>
+                  {answer?.checked && (
+                    <ChoiceResult
+                      index={position}
+                      chosen={answer.choice}
+                      correct={lecture.correct}
+                    />
+                  )}
                 </label>
               ))}
             </fieldset>
@@ -130,15 +151,13 @@ export function Observation({ lessonId }: { lessonId: LessonId }) {
           <div
             className="lecture-feedback"
             data-correct={correct}
-            data-empty={!answer?.checked || undefined}
+            data-pending={!answer?.checked || undefined}
             role="status"
           >
-            {answer?.checked && (
-              <>
-                <strong>{correct ? "判断正确" : "再想一想"}</strong>
-                <p>{lecture.explanation}</p>
-              </>
-            )}
+            <strong>
+              {answer?.checked ? (correct ? "判断正确" : "再想一想") : "作答前，试一试"}
+            </strong>
+            <p>{answer?.checked ? lecture.explanation : lecture.beforeAnswer}</p>
           </div>
         </article>
       </div>

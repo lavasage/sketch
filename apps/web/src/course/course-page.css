@@ -348,9 +348,6 @@ body:has(.course-home) {
 .observation .lecture-grid {
   margin: 0;
 }
-.slide-band > .slide-sheet > .slide-points {
-  grid-column: 2 / -1;
-}
 
 /* 单屏收获页：先回答单元问题，再并排核对练习、工具和知识证据。 */
 .gain-sheet {
@@ -485,4 +482,79 @@ body:has(.course-home) {
 .artwork-dialog button {
   display: block;
   margin-left: auto;
+}
+
+.unit-page button.artwork-zoom {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.unit-page button.artwork-zoom:hover {
+  background: transparent;
+}
+.artwork-zoom-mark {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  box-sizing: border-box;
+  border: 1px solid var(--pencil-2h);
+  background: var(--paper);
+  color: var(--pencil-4b);
+  pointer-events: none;
+}
+.artwork-zoom-mark::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  margin: -3px 3px 0 0;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.artwork-zoom-mark::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 1.5px;
+  margin: 11px 0 0 10px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.artwork-zoom:is(:hover, :focus-visible) .artwork-zoom-mark {
+  border-color: var(--blue-pencil);
+  color: var(--blue-pencil);
+  box-shadow: 2px 2px 0 var(--pencil-2h);
+}
+.artwork-dialog:has(.enlarged-plate)[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+}
+.enlarged-plate {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 12px;
+  min-height: 0;
+}
+.artwork-dialog .enlarged-plate img {
+  height: 100%;
+  margin: 0;
+}
+.enlarged-plate p {
+  margin: 0;
+  color: var(--pencil-4b);
+  text-align: center;
+  font: 400 18px / 1.6 var(--font-note);
+}
+.enlarged-plate small {
+  display: block;
+  font: 400 14px / 1.6 var(--font-body);
 }
