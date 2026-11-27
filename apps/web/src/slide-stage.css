@@ -2,7 +2,7 @@
  * 课件舞台：1920 × 1080 固定画布，所有尺寸只用画布像素。
  * 骨架：顶栏 72 · 内容区 · 底栏 80；左右页边 160，内容宽 1600。
  * 单图对开与多图横卷共用图注、文字和外框。
- * 页内不滚动、不展开；需要切换的内容只在预留的框里换字。
+ * 单元课件不滚动；需要切换的内容只在预留的框里换字。
  */
 
 html,
@@ -762,22 +762,16 @@ body {
 /* ---------- 准备工具页 ---------- */
 
 .slide-stage .game-wrap.game-main {
-  position: relative;
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(min-content, 1fr);
   gap: 24px;
   width: auto;
   min-height: 0;
   margin: 0;
-  padding: 36px 160px 36px;
-  overflow: hidden;
-}
-.slide-stage .game-main > .game-annotation:first-child {
-  position: absolute;
-  top: 44px;
-  right: 160px;
-  margin: 0;
+  padding: 36px 160px 60px;
+  overflow-y: auto;
+  scroll-padding-block: 36px 60px;
 }
 .slide-stage .game-page-heading {
   margin: 0;
@@ -840,9 +834,7 @@ body {
 }
 .slide-stage .game-preflight {
   box-sizing: border-box;
-  min-height: 0;
   padding: 36px 40px;
-  overflow: hidden;
 }
 
 /* Animated ink and paper states never change the stage or the text flow. */
