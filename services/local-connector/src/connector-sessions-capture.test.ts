@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registryPath, removeOwnRegistry, writeRegistry } from "./registry.ts";
 import { StateStore } from "./store.ts";
-import { type Harness, HttpClient, cleanups, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
+import { blankDocument, type Harness, HttpClient, cleanups, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
 describe("会话归属与重配 v0.2 第 8 节", () => {
   const OTHER_SESSION = "bbbb0000-0000-4000-8000-00000000000b";
 
@@ -398,7 +398,7 @@ describe("实机截图 v0.2.28", () => {
     const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     expect(heartbeat.status).toBe(200);
 
@@ -410,7 +410,7 @@ describe("实机截图 v0.2.28", () => {
     const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     const command = polled.body["command"] as Record<string, unknown>;
     const exercisePath = String(command["exercisePath"]);

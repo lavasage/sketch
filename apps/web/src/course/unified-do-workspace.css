@@ -266,6 +266,14 @@
   background: #fbf8f2;
 }
 
+.udo-practice-launch {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  color: var(--pencil-2b);
+  font: 400 16px / 22px var(--font-body);
+}
+
 .udo-guide-eyebrow {
   margin: 0 0 4px;
   color: var(--blue-pencil);

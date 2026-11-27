@@ -191,7 +191,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     const attached = await desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, { path: null, template: null }, { addonVersion: "0.2.27" }),
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.27" }),
     );
     expect(attached.status).toBe(200);
     desktop.bearer = String(attached.body["accessToken"]);
@@ -222,7 +222,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     const openPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     const openCommand = openPoll.body["command"] as Record<string, unknown>;
     expect(openCommand["type"]).toBe("open_exercise");

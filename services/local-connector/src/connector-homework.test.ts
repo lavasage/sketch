@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { type Harness, courseTemplateBytes, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
+import { blankDocument, type Harness, courseTemplateBytes, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
 describe("作业归档 v0.2", () => {
   interface Opened {
     sessionId: string;
@@ -44,7 +44,7 @@ describe("作业归档 v0.2", () => {
       const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
         protocolVersion: "0.2",
         instanceId: test.instanceId,
-        document: { path: null, template: null },
+        document: blankDocument,
       });
       expect(heartbeat.status).toBe(200);
     }
@@ -59,7 +59,7 @@ describe("作业归档 v0.2", () => {
     const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     expect(polled.status).toBe(200);
     const command = polled.body["command"] as Record<string, unknown>;

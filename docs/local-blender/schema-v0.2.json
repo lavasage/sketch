@@ -346,6 +346,7 @@
             "state": {
               "enum": ["unpaired", "online", "offline", "incompatible"]
             },
+            "protectsPersonalWork": { "type": "boolean" },
             "lastSeenAt": {
               "anyOf": [
                 {
@@ -1250,6 +1251,7 @@
       "additionalProperties": false,
       "required": ["path", "template"],
       "properties": {
+        "protectsPersonalWork": { "type": "boolean" },
         "path": {
           "anyOf": [
             {

@@ -7,7 +7,7 @@ import {
   type HomeworkEntry,
 } from "../blender-classroom-live";
 import { findPlan } from "../exercises/plan";
-import { findSkill, openDoLevels, units, type Unit } from "./course-data";
+import { findSkill, nextUnit, openDoLevels, units, type Unit } from "./course-data";
 import {
   evidenceFromAnswers,
   evidenceFromHomework,
@@ -15,12 +15,14 @@ import {
   type AnswerRecord,
 } from "./knowledge";
 import { lessonIdsForUnit, pointsForUnit } from "./knowledge-tree";
+import { practiceHash } from "./resume-page";
 import { LocalImage } from "./local-image";
 import {
   coverOf,
   graduation,
   imageOf,
   lessonPassed,
+  nextPracticeStep,
   orderedWork,
   workDate,
   workTitle,
@@ -31,7 +33,7 @@ import "./portfolio.css";
 type Album = {
   rows: HomeworkEntry[];
   answers: AnswerRecord[];
-  complete: number;
+  passedLessons: string[];
   answersOffline: boolean;
 };
 const chapters = [...units.slice(-1), ...units.slice(0, -1)];
@@ -47,14 +49,14 @@ async function loadAlbum(unit: Unit): Promise<Album> {
     listAnswers(unit.id),
   ]);
   const rows = orderedWork(unit, lists.flat());
-  let complete = levels.filter((id) => lessonPassed(id, rows)).length;
-  if (levels.includes("light-01-shadow-tile") && !lessonPassed("light-01-shadow-tile", rows)) {
+  const passedLessons = levels.filter((id) => lessonPassed(id, rows));
+  if (levels.includes("light-01-shadow-tile") && !passedLessons.includes("light-01-shadow-tile")) {
     const { submissions } = await requestLocal<{ submissions: unknown[] }>(
       "/submissions?lessonId=light-01-shadow-tile",
     );
-    if (submissions?.length) complete++;
+    if (submissions?.length) passedLessons.push("light-01-shadow-tile");
   }
-  return { rows, answers: answers ?? [], answersOffline: !answers, complete };
+  return { rows, answers: answers ?? [], answersOffline: !answers, passedLessons };
 }
 
 function Download({ url, name, children }: { url: string; name: string; children: string }) {
@@ -253,7 +255,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
               <strong>
                 {broken || (failed.size && !chosen)
                   ? "这张作品暂时打不开"
-                  : row || album.complete
+                  : row || album.passedLessons.length
                     ? "成绩已存，尚缺画面"
                     : "这一页等你的作品"}
               </strong>
@@ -374,7 +376,13 @@ export function Portfolio() {
   }, [revision]);
   const unit = units.find((item) => item.id === selected)!;
   const album = albums[selected];
-  const finished = units.filter((u) => albums[u.id]?.complete === openDoLevels(u).length).length;
+  const completed = units
+    .filter((item) => albums[item.id]?.passedLessons.length === openDoLevels(item).length)
+    .map((item) => item.id);
+  const recordsReady = !busy && Object.keys(albums).length === units.length;
+  const next = recordsReady ? nextUnit(completed) : undefined;
+  const record = next && albums[next.id];
+  const nextStep = next && record && nextPracticeStep(next, record.passedLessons, record.rows);
   return (
     <main className="blender-course album">
       <CourseTopbarUnit />
@@ -384,33 +392,46 @@ export function Portfolio() {
           <p>
             {busy
               ? "正在翻开画册…"
-              : Object.keys(albums).length === units.length
-                ? `已完成 ${finished} / ${units.length} 个单元`
+              : recordsReady
+                ? `已完成 ${completed.length} / ${units.length} 个单元`
                 : "部分学习记录暂时读不到"}
           </p>
+          {next && nextStep && (
+            <a href={practiceHash(next.id, nextStep.index)}>
+              下一项练习 · {next.title} · {nextStep.title}
+            </a>
+          )}
           <button disabled={busy} onClick={() => setRevision((n) => n + 1)}>
             重新读取
           </button>
         </header>
         <nav className="album-index" aria-label="作品集单元">
-          {chapters.map((chapter) => (
-            <button
-              key={chapter.id}
-              aria-pressed={selected === chapter.id}
-              onClick={() => setSelected(chapter.id)}
-            >
-              <small>{String(chapter.index + 1).padStart(2, "0")}</small>
-              {albums[chapter.id] && (
-                <ChapterThumbnail key={revision} album={albums[chapter.id]!} />
-              )}
-              <strong>{chapter.title}</strong>
-              <span>
-                {albums[chapter.id]
-                  ? `${albums[chapter.id]!.complete} / ${openDoLevels(chapter).length}`
-                  : "—"}
-              </span>
-            </button>
-          ))}
+          {chapters.map((chapter) => {
+            const record = albums[chapter.id];
+            const total = openDoLevels(chapter).length;
+            const status = !record
+              ? (busy ? "读取中" : "待核实")
+              : record.passedLessons.length === total
+                ? "已完成"
+                : record.rows.length || record.passedLessons.length
+                  ? "练习中"
+                  : "待练习";
+            return (
+              <button
+                key={chapter.id}
+                aria-pressed={selected === chapter.id}
+                onClick={() => setSelected(chapter.id)}
+              >
+                <small>{String(chapter.index + 1).padStart(2, "0")}</small>
+                {record && <ChapterThumbnail key={revision} album={record} />}
+                <strong>{chapter.title}</strong>
+                <span className="album-index-status">
+                  {status}
+                  {record && <small>{record.passedLessons.length} / {total}</small>}
+                </span>
+              </button>
+            );
+          })}
         </nav>
         {album ? (
           <AlbumPage key={`${selected}-${revision}`} unit={unit} album={album} />

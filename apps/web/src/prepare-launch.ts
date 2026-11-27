@@ -1,4 +1,4 @@
-import type { ConnectionStatus } from "./connection-diagnosis";
+import { classroomPluginNeedsUpdate, windowSelected, type ConnectionStatus } from "./connection-diagnosis";
 
 /**
  * `/setup/blender-launch` 的回执只有 blender 状态和这次的启动码，
@@ -16,11 +16,11 @@ export function isClassroomStatus(value: unknown): value is ConnectionStatus {
   );
 }
 
-export function windowSelected(status: ConnectionStatus): boolean {
-  return (
-    status.extension.selection?.state === "selected_online" ||
-    (!status.extension.selection && status.extension.state === "online")
-  );
+/** 开始实练前同时确认可用程序、已接入窗口和插件版本。 */
+export function practiceWindow(status: ConnectionStatus | undefined): string | undefined {
+  if (!status || !["ready", "starting", "running"].includes(status.blender.state) ||
+      !windowSelected(status) || classroomPluginNeedsUpdate(status)) return undefined;
+  return status.extension.selection?.sessionId ?? status.extension.target?.sessionId ?? "online";
 }
 
 export async function statusAfterLaunch(

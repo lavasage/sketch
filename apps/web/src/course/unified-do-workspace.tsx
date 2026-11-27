@@ -4,14 +4,19 @@ import { isGraduationWork } from "../exercises/creation";
 import { createLiveBackend } from "../exercises/backend";
 import { listHomework, requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
 import { hasPendingExternalReset, readProgressResetMarker } from "../classroom/reset-progress";
-import { classroomPluginNeedsUpdate, type ConnectionStatus } from "../connection-diagnosis";
+import { useBlenderConnection } from "./topbar";
+import { practiceWindow } from "../prepare-launch";
+import type { ConnectionStatus } from "../connection-diagnosis";
 import type { AttemptRef, CheckResult, ImageMark, StepCapture } from "../exercises/contracts";
 import { imageStateOf, originalShotOf } from "../homework-image";
 import { useRenderWatch } from "../render-watch";
 import type { Unit } from "./course-data";
 import { CreationSheet, creationTheme, restoreDraft, type CreationDraft } from "./creation-sheet";
 import { LocalImage } from "./local-image";
-import { placeFromHash } from "./resume-page";
+import { evidenceFromHomework, previousMiss } from "./knowledge";
+import { findKnowledgePoint } from "./knowledge-tree";
+import { KnowledgeReceipt } from "./knowledge-receipt";
+import { placeFromHash, practiceHash, rememberReconnect } from "./resume-page";
 import { unifiedDoSteps, type DoDiagram, type DoStep } from "./unified-do-steps";
 import "./unified-do-workspace.css";
 
@@ -657,7 +662,7 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
  * 左栏给出要求与每步参考小图；右栏给出当前步零基础操作详解、本步实机作答框与检查按钮。
  * 固定 1920×1080 画布内零内滚：左栏步骤卡为紧凑单行信息，右栏只在预留框里换内容。
  */
-export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchived: () => void }) {
+export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: Unit; practiceStep?: number | undefined; onArchived: () => void }) {
   const steps = useMemo(() => unifiedDoSteps(unit.id), [unit.id]);
   const lessons = useMemo(() => [...new Set(steps.map((step) => step.lessonId))], [steps]);
   const [backend] = useState(createLiveBackend);
@@ -669,7 +674,9 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
   const resetMarker = useRef(readProgressResetMarker());
   const pending = useRef(false);
   const operationLesson = useRef<string | undefined>(undefined);
-  const [stepIndex, setStepIndex] = useState(() => readCurrent(unit.id, steps.length));
+  const stepIndex = practiceStep ?? readCurrent(unit.id, steps.length);
+  const connection = useBlenderConnection();
+  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; error?: string }>();
   const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
   const [creationAttempt, setCreationAttempt] = useState("");
@@ -780,15 +787,13 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
 
   function ensureOpened(lessonId: string, manual = false): Promise<AttemptRef> {
     const inflight = openingPromises.current.get(lessonId);
-    if (inflight) return manual ? inflight.catch(() => ensureOpened(lessonId, true)) : inflight;
+    if (inflight) return inflight;
     const task = opening.current.catch(() => undefined).then(async () => {
+        const status = await requestLocal<ConnectionStatus>(`/status?lessonId=${encodeURIComponent(lessonId)}`);
         if (!isCurrentSession() || (latestLesson.current !== lessonId && operationLesson.current !== lessonId)) {
           throw new Error("已切换步骤。");
         }
-        const status = await requestLocal<ConnectionStatus>(`/status?lessonId=${encodeURIComponent(lessonId)}`);
-        if (classroomPluginNeedsUpdate(status)) {
-          throw new Error("请从准备工具页安装最新版课堂插件，再回到这一步。");
-        }
+        if (!practiceWindow(status)) throw new Error("请先连接本地 Blender，再继续练习。");
         const windowId = status.extension?.selection?.sessionId ?? status.extension?.target?.sessionId ?? null;
         const active = activeBlenderLesson.current;
         const compositionSwitch = lessonId.startsWith("composition-") && active?.lessonId !== lessonId;
@@ -804,9 +809,8 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
           if (status.extension?.target?.online === false || status.extension?.state === "offline") {
             throw new Error("选定的 Blender 窗口暂时离线。请回到该窗口，连接后再试。");
           }
-          throw new Error("请切回该步的课堂练习，或点「打开或切到 Blender 独立窗口」。");
+          throw new Error("请切回该步的课堂练习，或点「在 Blender 中练习」。");
         }
-        if (!isCurrentSession()) throw new Error("学习进度已重置。");
         const attempt = await backend.open(lessonId);
         activeBlenderLesson.current = { lessonId, windowId };
         return bindAttempt(attempt);
@@ -820,20 +824,29 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
   }
 
   useEffect(() => {
-    if (busy) return;
+    const windowId = connection.windowId;
+    setScene(undefined);
+    if (!windowId) return;
     let live = true;
-    void ensureOpened(current.lessonId)
-      .then((attempt) => backend.restoreCapture({
-        attemptId: attempt.attemptId, lessonId: current.lessonId,
-        stepId: current.stepId, annotate: Boolean(current.annotate),
-      }))
-      .then((capture) => {
-        if (!live || !isCurrentSession() || !capture) return;
-        setCaptures((previous) => ({ ...previous, [currentStepKey]: capture }));
-      })
-      .catch(() => undefined);
+    void ensureOpened(current.lessonId).then(
+      async (attempt) => {
+        if (!live || !isCurrentSession()) return;
+        setScene({ step: currentStepKey, windowId, ready: true });
+        const capture = await backend.restoreCapture({
+          attemptId: attempt.attemptId, lessonId: current.lessonId,
+          stepId: current.stepId, annotate: Boolean(current.annotate),
+        }).catch(() => undefined);
+        if (live && isCurrentSession() && capture) {
+          setCaptures((previous) => ({ ...previous, [currentStepKey]: capture }));
+        }
+      },
+      (cause: unknown) => {
+        if (live && isCurrentSession()) setScene({ step: currentStepKey, windowId, ready: false,
+          error: cause instanceof Error ? cause.message : "请回到 Blender 查看当前工程后再试。" });
+      },
+    );
     return () => { live = false; };
-  }, [backend, currentStepKey, busy]);
+  }, [backend, currentStepKey, connection.windowId]);
 
   useEffect(() => {
     let active = true;
@@ -890,6 +903,9 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
   const exactEntries = practiceEntries?.filter((item) => item.stepId === current.stepId) ?? [];
   const legacyEntry = practiceEntries?.find((item) => !item.stepId && realPhoto(item));
   const lastCheckResult = results[currentStepKey];
+  const checkedHomework = lastCheckResult?.homework ?? entry;
+  const earned = checkedHomework ? evidenceFromHomework([checkedHomework]).filter(item => item.passed) : [];
+  const earlier = earned.length ? evidenceFromHomework(exactEntries) : [];
   const capture = captures[currentStepKey];
   const liveCapture = capture?.image.url && capture.commandId !== lastCheckResult?.homeworkId &&
     !exactEntries.some((item) => item.commandId === capture.commandId) ? capture : undefined;
@@ -949,7 +965,8 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
   }
 
   async function runStepOperation(mode: "open" | "retake" | "check") {
-    if (pending.current || !isCurrentSession()) return;
+    const windowId = connection.windowId;
+    if (!windowId || pending.current || !isCurrentSession()) return;
     const step = current;
     const key = stepKey(step);
     const setStatus = (message: string, error = false) => {
@@ -963,6 +980,7 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
       const attempt = await ensureOpened(step.lessonId, mode === "open");
       if (!isCurrentSession()) return;
       if (mode === "open") {
+        setScene({ step: key, windowId, ready: true });
         const viewport = await requestLocal<ViewportStatus>("/viewport", { mode: "detached", focus: true });
         setStatus(
           viewport.desktopReady && viewport.desktop?.foreground === true
@@ -1027,13 +1045,24 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
       });
       if (!isCurrentSession()) return;
       setResults((previous) => ({ ...previous, [key]: next }));
+      // Preserve the exact receipt even if the background list request is delayed or offline.
+      setHomework(previous => ({
+        ...previous,
+        [step.lessonId]: [next.homework, ...(previous[step.lessonId] ?? []).filter(
+          item => item.homeworkId !== next.homeworkId,
+        )],
+      }));
       if (next.score?.passed) {
         if (!creating) markDone(step);
         onArchived();
       }
       setReloadTick((tick) => tick + 1);
     } catch (cause) {
-      setStatus(cause instanceof Error ? cause.message : "请确认 Blender 已连接，再试一次。", true);
+      const message = cause instanceof Error ? cause.message : "请确认 Blender 已连接，再试一次。";
+      if (mode === "open" && isCurrentSession() && latestStep.current === key) {
+        setScene({ step: key, windowId, ready: false, error: message });
+      }
+      setStatus(message, true);
     } finally {
       pending.current = false;
       operationLesson.current = undefined;
@@ -1075,7 +1104,13 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
   const savedImage = lastCheckResult?.image.url ?? realPhoto(entry);
   const photoFailed = Boolean(capture?.image.url && failedImages.has(capture.image.url)) ||
     Boolean(savedImage && failedImages.has(savedImage));
-  const statusMessage = busy === "retake"
+  const selectedScene = scene?.step === currentStepKey && scene.windowId === connection.windowId ? scene : undefined;
+  const preparing = Boolean(connection.windowId && !selectedScene);
+  const sceneMessage = connection.state === "checking" ? "正在连接…"
+    : !connection.windowId ? "等待连接"
+    : preparing || (busy === "open" && !selectedScene?.ready) ? "正在准备本步场景…"
+    : selectedScene?.ready ? "场景已就绪" : "场景暂未打开";
+  const statusMessage = selectedScene?.error ?? (busy === "retake"
     ? "正在读取 Blender 画面…"
     : busy === "check"
       ? creating && current.stepId === "submit" ? "正在渲染并保存作品，请稍候…" : "正在检查这一步…"
@@ -1094,7 +1129,7 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
                 : savedImage && shotUrl === savedImage
                   ? "成绩已保存，正在打开画面…"
                   : "成绩已保存。这次没取到画面，可以重新拍。"
-              : "在 Blender 完成操作后，点「检查这一步」。");
+              : selectedScene?.ready ? "在 Blender 完成操作后，点「检查这一步」。" : ""));
   const eyebrow = `${String(unit.index + 1).padStart(2, "0")} ${unit.title}`;
 
   return (
@@ -1118,7 +1153,8 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
                   type="button"
                   className="udo-step-copy"
                   aria-current={index === stepIndex ? "step" : undefined}
-                  onClick={() => setStepIndex(index)}
+                  disabled={Boolean(busy)}
+                  onClick={() => { window.location.hash = practiceHash(unit.id, index); }}
                 >
                   <span className="udo-step-meta">
                     <span className="udo-step-num">{doneHere ? "✓" : index + 1}</span>
@@ -1146,11 +1182,14 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
             <span>完成度：{progress}%</span>
           </div>
           <div className="udo-progress-track" aria-hidden="true">
-            <div className="udo-progress-fill" style={{ width: `${Math.max(6, progress)}%` }} />
+            <div className="udo-progress-fill" style={{ width: `${progress}%` }} />
           </div>
           <div className={`udo-eval${evaluation.ok ? " is-ok" : ""}`}>
             <p className="udo-eval-title">{evaluation.title}</p>
-            <p className="udo-eval-desc">{evaluation.desc}</p>
+            {evaluation.ok && earned.length ? earned.map(proof => (
+              <KnowledgeReceipt key={proof.pointId} unitId={unit.id} point={findKnowledgePoint(proof.pointId)!}
+                evidence={proof} previous={previousMiss(proof, earlier)} />
+            )) : <p className="udo-eval-desc">{evaluation.desc}</p>}
           </div>
         </section>
       </aside>
@@ -1170,9 +1209,23 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
               ))}
             </div>
           </div>
-          <button type="button" className="udo-secondary" disabled={Boolean(busy)} onClick={() => void runStepOperation("open")}>
-            打开或切到 Blender 独立窗口
-          </button>
+          <div className="udo-practice-launch">
+            <button
+              type="button"
+              className="udo-primary"
+              disabled={Boolean(busy) || preparing || connection.state === "checking"}
+              onClick={() => {
+                if (connection.windowId) void runStepOperation("open");
+                else {
+                  rememberReconnect(practiceHash(unit.id, stepIndex));
+                  window.location.hash = "#prepare";
+                }
+              }}
+            >
+              {connection.windowId ? "在 Blender 中练习" : "连接本地 Blender"}
+            </button>
+            <span role="status">{sceneMessage}</span>
+          </div>
         </div>
 
         <figure className="udo-answer">
@@ -1291,14 +1344,14 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
         </figure>
 
         <div className="udo-actions">
-          <div className="udo-status" role="status" data-error={status?.error || photoFailed || undefined}>
+          <div className="udo-status" role="status" data-error={Boolean(selectedScene?.error || status?.error || photoFailed) || undefined}>
             {statusMessage}
           </div>
           <div className="udo-action-buttons">
             <button
               type="button"
               className="udo-secondary"
-              disabled={Boolean(busy)}
+              disabled={Boolean(busy) || !selectedScene?.ready}
               onClick={() => void runStepOperation("retake")}
             >
               重新读取画面
@@ -1306,7 +1359,7 @@ export function UnifiedDoWorkspace({ unit, onArchived }: { unit: Unit; onArchive
             <button
               type="button"
               className="udo-primary"
-              disabled={Boolean(busy) || !annotateReady}
+              disabled={Boolean(busy) || !selectedScene?.ready || !annotateReady}
               onClick={() => void runStepOperation("check")}
             >
               {creating && current.stepId === "submit" ? "渲染并提交作品" : "检查这一步"}

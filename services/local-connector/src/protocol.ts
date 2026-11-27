@@ -229,6 +229,7 @@ export interface StatusView {
   blender: { state: BlenderState; version: string | null; problem: ProtocolErrorBody | null };
   extension: {
     state: ExtensionState;
+    protectsPersonalWork?: boolean;
     lastSeenAt: string | null;
     problem: ProtocolErrorBody | null;
   };
@@ -236,6 +237,8 @@ export interface StatusView {
 }
 
 export interface ExtensionDocument {
+  /** 该插件在 Blender 主线程切换文件前复核未保存作品，包括尚未命名的文件。 */
+  protectsPersonalWork?: boolean;
   /** 当前实际打开的 .blend 绝对路径；未保存的空白项目为 null。 */
   path: string | null;
   template: { templateId: typeof TEMPLATE_ID; templateVersion: typeof TEMPLATE_VERSION } | null;
@@ -713,14 +716,15 @@ export function parseExtensionDocument(value: unknown): ExtensionDocument {
   else fail(400, "invalid_request", "document.path 必须是 Windows 绝对路径或 null。");
 
   const template = value["template"];
-  if (template === null || template === undefined) return { path, template: null };
+  const guard = value["protectsPersonalWork"] === true ? { protectsPersonalWork: true } : {};
+  if (template === null || template === undefined) return { path, template: null, ...guard };
   if (!isPlainObject(template)) {
     fail(400, "invalid_request", "document.template 必须是对象或 null。");
   }
   if (template["templateId"] !== TEMPLATE_ID || template["templateVersion"] !== TEMPLATE_VERSION) {
     fail(400, "invalid_request", "document.template 不是合法的课堂模板身份。");
   }
-  return { path, template: { templateId: TEMPLATE_ID, templateVersion: TEMPLATE_VERSION } };
+  return { path, template: { templateId: TEMPLATE_ID, templateVersion: TEMPLATE_VERSION }, ...guard };
 }
 
 /** 课堂支持的 Blender 系列；与 `blender.ts` 的探测口径一致。 */

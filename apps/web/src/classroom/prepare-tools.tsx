@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { readResume, resumeHash, takeReconnect } from "../course/resume-page";
+import { placeFromHash, readReconnect, readResume, resumeHash, takeReconnect } from "../course/resume-page";
 import type { Connection } from "./classroom-helpers";
 import { ConnectionLine } from "./connection-status";
 import { resetProgress } from "./reset-progress";
@@ -69,6 +69,9 @@ export function PrepareTools({
   }
 
   const saved = readResume();
+  const returnHash = readReconnect();
+  const source = returnHash ? placeFromHash(returnHash) : undefined;
+  const returnLabel = source?.practiceStep !== undefined ? `返回练习 · 第 ${source.practiceStep + 1} 步` : undefined;
   const oldWindow = selection?.state === "selected_offline";
   const document = selection?.document?.name;
   const pairing = checking || Boolean(autoPairUntil);
@@ -80,7 +83,7 @@ export function PrepareTools({
     : !blenderReady
       ? "请选择已安装的 Blender 4.5 LTS。"
       : pluginNeedsUpdate
-        ? "请安装这里提供的课堂插件，再在 Blender 中接入课堂。"
+        ? "请用本页的插件 ZIP 覆盖安装，再重新接入 Blender 窗口，即可保护未保存的个人工程。"
         : connected
           ? document
             ? `已连上 Blender，当前文件是 ${document}。`
@@ -237,10 +240,10 @@ export function PrepareTools({
             ) : connected ? (
               <a
                 className="game-primary"
-                href={saved ? resumeHash(saved) : FIRST_LESSON}
+                href={returnHash ?? (saved ? resumeHash(saved) : FIRST_LESSON)}
                 onClick={resumeClass}
               >
-                {saved ? "继续上次" : "进入第一课"}
+                {returnLabel ?? (saved || returnHash ? "继续上次" : "进入第一课")}
               </a>
             ) : (
               <button

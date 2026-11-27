@@ -16,7 +16,7 @@ import {
   asBody,
   fail,
   isAcceptedProtocolVersion,
-  isManagedWindowsPath,
+  parseExtensionDocument,
   isUuid,
   parseCapabilityEvents,
   parseExtensionIdentity,
@@ -48,25 +48,10 @@ export function parseDocument(value: unknown): ExtensionDocument {
     fail(400, "invalid_request", "字段 document 必须是对象。");
   }
   const record = value as Record<string, unknown>;
-  const rawPath = record["path"];
-  let path: string | null;
-  if (rawPath === null) path = null;
-  else if (isManagedWindowsPath(rawPath)) path = rawPath;
-  else fail(400, "invalid_request", "document.path 必须是 Windows 绝对路径或 null。");
-
-  const template = record["template"];
-  if (template === null) return { path, template: null };
-  if (typeof template !== "object" || template === null || Array.isArray(template)) {
-    fail(400, "invalid_request", "document.template 必须是对象或 null。");
+  if (!("path" in record) || !("template" in record)) {
+    fail(400, "invalid_request", "document 缺少文件路径或模板信息。");
   }
-  const fields = template as Record<string, unknown>;
-  if (fields["templateId"] !== TEMPLATE_ID || fields["templateVersion"] !== TEMPLATE_VERSION) {
-    fail(400, "invalid_request", "document.template 不是合法的课堂模板身份。");
-  }
-  return {
-    path,
-    template: { templateId: TEMPLATE_ID, templateVersion: TEMPLATE_VERSION },
-  };
+  return parseExtensionDocument(record);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { classroomStatus, requestLocal } from "../blender-classroom-live";
-import { classroomPluginNeedsUpdate } from "../connection-diagnosis";
-import { isClassroomStatus, statusAfterLaunch, windowSelected } from "../prepare-launch";
+import { classroomPluginNeedsUpdate, windowSelected } from "../connection-diagnosis";
+import { isClassroomStatus, practiceWindow, statusAfterLaunch } from "../prepare-launch";
 import type { Connection, PairCode } from "./classroom-helpers";
 
 export function usePrepareTools(
@@ -19,7 +19,7 @@ export function usePrepareTools(
   const blenderReady = ["ready", "starting", "running"].includes(status?.blender.state ?? "");
   const pluginNeedsUpdate = classroomPluginNeedsUpdate(status);
   const selection = status?.extension.selection;
-  const connected = Boolean(status && windowSelected(status) && !pluginNeedsUpdate);
+  const connected = Boolean(practiceWindow(status));
   const pairExpired = Boolean(pair && new Date(pair.expiresAt).getTime() <= now);
 
   const readStatus = useCallback((): Promise<Connection | undefined> => {

@@ -3,6 +3,8 @@ import { units } from "./course-data";
 import { learnPages } from "./unit-sequence";
 import {
   placeFromHash,
+  practiceHash,
+  readReconnect,
   readResume,
   rememberReconnect,
   resumeHash,
@@ -40,6 +42,23 @@ describe("课程位置与旧书签", () => {
     expect(open("/gain/1")).toEqual({ unitId: unit.id, step: "gain", page: 0 });
     expect(resumeHash(open("/learn/0")!)).toBe(`#/unit/${unit.id}/learn`);
     expect(resumeHash(open("/look")!)).toBe(`#/unit/${unit.id}/learn/${readings}`);
+  });
+
+  it("练步索引独立于页码，刷新和一次性重连均指向同一操作卡", () => {
+    const localStorage = storage();
+    vi.stubGlobal("window", { localStorage, sessionStorage: storage() });
+    const link = practiceHash("perspective", 3);
+    const place = { unitId: "perspective", step: "practice", page: 0, practiceStep: 3 } as const;
+    expect(placeFromHash(link)).toEqual(place);
+    writeResume(place);
+    expect(resumeHash(readResume()!)).toBe(link);
+    rememberReconnect(link);
+    expect(readReconnect()).toBe(link);
+    expect(takeReconnect()).toBe(link);
+    expect(readReconnect()).toBeUndefined();
+    expect(placeFromHash(practiceHash("perspective", 500))).toEqual({
+      unitId: "perspective", step: "practice", page: 0,
+    });
   });
 
   it("单元入口与无效环节回到学的首页，未知单元交回首页路由", () => {

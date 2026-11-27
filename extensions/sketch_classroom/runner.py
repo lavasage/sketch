@@ -29,6 +29,8 @@ CAPABILITY_PENDING_MAX = 600
 # 最近一个 Runner：指令里的窗口动作要把实测状态记回它，下一条心跳带出去。
 # 用模块级引用而不是 import 回来，免得 __init__ ↔ runner 循环引用。
 _current = None
+# 学生另存为的文件仍带模板标签，只有课堂实际打开的路径可自动保存。
+_last_exercise_path = None
 
 
 def _iso(seconds):
@@ -247,14 +249,16 @@ def _apply_lesson_operability(lesson_id):
 
 
 def _open_exercise(command):
+    global _last_exercise_path
     _raise_host_window()
     target = command.get("exercisePath")
     if not isinstance(target, str) or not target:
         return Outcome(False, code="invalid_request", message="打开指令缺少练习路径。")
     current = bpy.data.filepath
     if not roles.same_path(current, target):
-        if current and bpy.data.is_dirty:
-            if (roles.template_identity() is not None and command.get("lessonId") != creation.LESSON
+        if bpy.data.is_dirty:
+            if (roles.same_path(current, _last_exercise_path)
+                    and roles.template_identity() is not None and command.get("lessonId") != creation.LESSON
                     and creation.SUBMISSION not in bpy.context.scene):
                 # 当前已经是课堂练习副本时，自动先保存再切下一关，不阻断正常跨关接续。
                 try:
@@ -304,6 +308,7 @@ def _open_exercise(command):
     if carried or roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
     snapshot = _as_snapshot(command)
+    _last_exercise_path = target
     # 开练初始化写入了角色表、守卫和视口设置，保存一次让文件保持干净，切下一关不会误报未保存。
     try:
         bpy.ops.wm.save_mainfile()

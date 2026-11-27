@@ -58,8 +58,15 @@
   color: var(--pencil-4b);
   font-size: 18px;
 }
-.album-index span {
+.album-index-status {
+  display: grid;
   margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+.album-index-status small {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 .album-index button[aria-pressed="true"] {
   background: var(--paper-dim, #e7e1d4);

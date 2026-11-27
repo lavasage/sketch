@@ -316,7 +316,7 @@ export function canDispatch(
   attempt: AttemptRecord,
   document: ExtensionDocument,
 ): boolean {
-  // 打开指令一律派发：是否真的切换由扩展判断（未保存改动会回 unsaved_changes）。
+  // 允许跨文件开练；dispatch 在真正交付给窗口之前核对插件的个人工程保护能力。
   if (command.type === "open_exercise") return true;
   if (!document.path || !samePath(document.path, attempt.exercisePath)) return false;
   return (
@@ -375,6 +375,13 @@ export async function dispatch(
     const attempt = state.attempts[command.attemptId];
     if (!attempt || attempt.state === "submitted") continue;
     if (!canDispatch(command, attempt, document)) continue;
+    if (command.type === "open_exercise" && !document.protectsPersonalWork) {
+      await failCommand(ctx, command.commandId, {
+        code: "extension_outdated",
+        message: "请从本课堂包重新安装插件，以保护尚未保存的个人工程。",
+      });
+      continue;
+    }
 
     const leaseId = ctx.hooks.newId();
     const now = ctx.hooks.now();

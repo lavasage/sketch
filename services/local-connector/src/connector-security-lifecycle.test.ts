@@ -2,7 +2,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
-import { HttpClient, authHeaders, cleanups, courseTemplateBytes, harness, nextId, openConnectedExercise, requestWithHost, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
+import { blankDocument, HttpClient, authHeaders, cleanups, courseTemplateBytes, harness, nextId, openConnectedExercise, requestWithHost, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
 describe("离线课堂的 Blender 路径", () => {
   it("重开优先使用有效配置；配置消失时只接纳实测的 4.5 安装", async () => {
     const test = await harness();
@@ -166,7 +166,7 @@ describe("进程启动与练习打开是两种状态", () => {
     const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.1",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     const command = polled.body["command"] as Record<string, unknown>;
     expect(command["type"]).toBe("open_exercise");

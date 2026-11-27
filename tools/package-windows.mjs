@@ -81,6 +81,17 @@ async function verifiedPlugin() {
     throw new Error("网页构建产物中的插件与下载清单已过期，请重新构建网页。");
   }
   const src = join(repoRoot, "extensions/sketch_classroom");
+  // 同版本插件也可能修订过。核对实际模块和静物，避免只看版本号放行旧下载。
+  const modules = (await readdir(src)).filter((file) => file.endsWith(".py"));
+  const assets = (await readdir(join(src, "still-life-assets")))
+    .filter((file) => file.endsWith(".blend"))
+    .map((file) => `still-life-assets/${file}`);
+  for (const file of [...modules, ...assets]) {
+    const archived = execFileSync("tar.exe", ["-xOf", plugin, file], { windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
+    if (!archived.equals(await readFile(join(src, file)))) {
+      throw new Error(`插件中的 ${file} 与源码不同，请重新生成下载 ZIP。`);
+    }
+  }
   for (const [file, pattern] of [
     ["blender_manifest.toml", /^version\s*=\s*"([^"]+)"/m],
     ["api.py", /^ADDON_VERSION\s*=\s*"([^"]+)"/m],
@@ -168,8 +179,12 @@ async function build(root, metadata) {
   }
   // 连接器只从模板目录根部读取 .blend。课件图与字体仅需在网页中保留一份。
   for (const file of await readdir(templates)) {
-    if (file.endsWith(".blend"))
+    if (file.endsWith(".blend")) {
+      if (await digest(join(templates, file)) !== await digest(join(site, "blender-lessons", file))) {
+        throw new Error(`网页与连接器的 ${file} 不一致，请重新构建网页。`);
+      }
       await copy(join(templates, file), join(root, "app/templates", file));
+    }
   }
   await copy(node, join(root, "runtime/node.exe"));
   await copy(plugin, join(root, "extension/sketch_classroom.zip"));

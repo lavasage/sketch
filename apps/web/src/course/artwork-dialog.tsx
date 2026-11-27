@@ -2,10 +2,12 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 export function ArtworkDialog({
   title,
+  closeLabel = "关闭大图",
   onClose,
   children,
 }: {
   title: string;
+  closeLabel?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -20,7 +22,17 @@ export function ArtworkDialog({
       aria-label={title}
       onClose={onClose}
       onKeyDown={(event) => {
-        if (event.key === "Tab") event.preventDefault();
+        if (event.key !== "Tab") return;
+        const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), a[href]",
+        );
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        const edge = event.shiftKey ? first : last;
+        if (document.activeElement === edge) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
       }}
     >
       <button
@@ -29,7 +41,7 @@ export function ArtworkDialog({
         autoFocus
         onClick={() => dialog.current?.close()}
       >
-        关闭大图
+        {closeLabel}
       </button>
       {children}
     </dialog>

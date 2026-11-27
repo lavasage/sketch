@@ -107,7 +107,8 @@ describe("REQ-012 工作区与页面接线", () => {
 
   it("右栏有当前步操作详解、实机作答框与检查按钮，且不露出工程口吻", () => {
     expect(workspaceTsx).toContain("当前操作详解");
-    expect(workspaceTsx).toContain("打开或切到 Blender 独立窗口");
+    expect(workspaceTsx).toContain("在 Blender 中练习");
+    expect(workspaceTsx).toContain("连接本地 Blender");
     expect(workspaceTsx).toContain("作答框");
     expect(workspaceTsx).toContain("检查这一步");
     expect(workspaceTsx).toContain("<kbd key={key}>{key}</kbd>");
@@ -115,7 +116,7 @@ describe("REQ-012 工作区与页面接线", () => {
   });
 
   it("八个开放单元的「练」页都进入统一工作区，只有当前练习可以写回状态", () => {
-    expect(unitPageTsx).toContain('step === "practice" && <UnifiedDoWorkspace unit={unit} onArchived={refreshProgress} />');
+    expect(unitPageTsx).toContain('step === "practice" && <UnifiedDoWorkspace unit={unit} practiceStep={practiceStep} onArchived={refreshProgress} />');
     expect(workspaceTsx).toContain('place?.unitId === unit.id && place.step === "practice"');
   });
 

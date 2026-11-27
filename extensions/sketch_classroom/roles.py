@@ -132,7 +132,7 @@ def current_path():
 
 
 def document():
-    return {"path": current_path(), "template": template_document()}
+    return {"path": current_path(), "template": template_document(), "protectsPersonalWork": True}
 
 
 def _vec(values):

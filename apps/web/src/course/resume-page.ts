@@ -1,3 +1,4 @@
+import { unifiedDoSteps } from "./unified-do-steps";
 import { findUnit } from "./course-data";
 import { learnPages, type StepId } from "./unit-sequence";
 import {
@@ -15,17 +16,29 @@ export type ResumePlace = {
   unitId: string;
   step: StepId;
   page: number;
+  practiceStep?: number | undefined;
 };
 
+export function practiceHash(unitId: string, index: number): string {
+  return `#/unit/${unitId}/practice?step=${index}`;
+}
+
 export function resumeHash(place: ResumePlace): string {
+  if (place.step === "practice" && place.practiceStep !== undefined) {
+    return practiceHash(place.unitId, place.practiceStep);
+  }
   const page = place.page > 0 ? `/${place.page}` : "";
   return `#/unit/${place.unitId}/${place.step}${page}`;
 }
 
 /** 旧书签和恢复记录在进入课堂时转换；课堂内部只使用三个正式环节。 */
-function normalizePlace(unitId: string, step: string, page: number): ResumePlace | undefined {
+function normalizePlace(unitId: string, step: string, page: number, practiceStep?: unknown): ResumePlace | undefined {
   const unit = findUnit(unitId);
   if (!unit) return undefined;
+  if (step === "practice" && typeof practiceStep === "number" && Number.isInteger(practiceStep) &&
+      practiceStep >= 0 && practiceStep < unifiedDoSteps(unitId).length) {
+    return { unitId, step, page: 0, practiceStep };
+  }
   if (step === "do" || step === "compare" || step === "practice")
     return { unitId, step: "practice", page: 0 };
   if (step === "gain") return { unitId, step, page: 0 };
@@ -39,12 +52,12 @@ function normalizePlace(unitId: string, step: string, page: number): ResumePlace
 }
 
 export function placeFromHash(hash: string): ResumePlace | undefined {
-  const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?$/.exec(hash);
+  const match = /^#\/unit\/([a-z-]+)(?:\/([a-z]+))?(?:\/(\d+))?(?:\?step=(\d+))?$/.exec(hash);
   if (!match?.[1]) return undefined;
   const unitId = match[1];
   if (!match[2]) return normalizePlace(unitId, "learn", 0);
   return (
-    normalizePlace(unitId, match[2], Number(match[3] ?? 0)) ?? normalizePlace(unitId, "learn", 0)
+    normalizePlace(unitId, match[2], Number(match[3] ?? 0), Number(match[4])) ?? normalizePlace(unitId, "learn", 0)
   );
 }
 
@@ -67,6 +80,7 @@ export function readResume(): ResumePlace | undefined {
       parsed.unitId,
       parsed.step,
       typeof parsed.page === "number" ? parsed.page : 0,
+      parsed.practiceStep,
     );
   } catch {
     return undefined;
@@ -92,10 +106,9 @@ export function rememberReconnect(hash: string): void {
   }
 }
 
-export function takeReconnect(): string | undefined {
+export function readReconnect(): string | undefined {
   try {
     const saved = window.sessionStorage.getItem(RECONNECT_KEY);
-    window.sessionStorage.removeItem(RECONNECT_KEY);
     if (!saved) return undefined;
     const marker = readProgressResetMarker();
     if (saved.startsWith("#")) return marker === null ? normalizedHash(saved) : undefined;
@@ -106,6 +119,12 @@ export function takeReconnect(): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function takeReconnect(): string | undefined {
+  const target = readReconnect();
+  clearReconnect();
+  return target;
 }
 
 export function clearReconnect(): void {

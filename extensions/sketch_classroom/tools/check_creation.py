@@ -41,6 +41,7 @@ def sample(folder, carry):
     attempt = str(uuid.uuid4())
     if carry:
         shutil.copyfile(TEMPLATE, upstream)
+        bpy.ops.wm.open_mainfile(filepath=str(upstream))
         run(command("open_exercise", upstream, str(uuid.uuid4()), "space-05-finish"))
         upstream_digest = hashlib.sha256(upstream.read_bytes()).digest()
     shutil.copyfile(upstream if carry else TEMPLATE, working)
@@ -51,6 +52,8 @@ def sample(folder, carry):
         assert runner.run_command(opening).code == "unsaved_changes"
         assert hashlib.sha256(upstream.read_bytes()).digest() == upstream_digest
         bpy.ops.wm.read_factory_settings(use_empty=True)
+    # 后台新建空窗同样报告 is_dirty。模拟学生已确认放弃后，手动打开指定副本。
+    bpy.ops.wm.open_mainfile(filepath=str(working))
     initial = run(opening)["snapshot"]
     assert initial["lights"]["key-light"]["energy"] == initial["lights"]["fill-light"]["energy"]
     subjects = {obj.get("sketch_role"): obj for obj in bpy.context.scene.objects}

@@ -1,17 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  attachHomeworkToEvidence,
   evidenceFromAnswers,
   evidenceFromHomework,
   evidenceState,
-  knowledgeState,
   lessonTitle,
   lookQuestionId,
-  latestEvidence,
-  listEvidence,
+  readCachedAnswers,
+  masteryEvidence,
   newestEvidence,
   recordAnswerEvidence,
-  recordScoreEvidence,
   type HomeworkEvidenceSource,
 } from "./knowledge";
 import { exercisePlans } from "../exercises/plan";
@@ -29,7 +26,10 @@ function memoryStorage() {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("window", { localStorage: memoryStorage() });
+  vi.stubGlobal("window", {
+    location: { hostname: "localhost", search: "" },
+    localStorage: memoryStorage(),
+  });
 });
 
 afterEach(() => {
@@ -38,151 +38,117 @@ afterEach(() => {
 
 const shadowLesson = "light-01-shadow-tile";
 
-describe("知识证据 · 判分项取证", () => {
-  it("同一次检查重复保存只留一条，不重复累计", () => {
-    const input = {
-      lessonId: shadowLesson,
-      attemptId: "att-1",
-      commandId: "cmd-1",
-      passed: true,
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "tip-band", hit: 1 },
-      ],
-    };
-    recordScoreEvidence(input);
-    recordScoreEvidence(input);
-    const castShadow = listEvidence().filter((e) => e.pointId === "sketch.light.cast-shadow");
-    expect(castShadow).toHaveLength(1);
-    expect(knowledgeState("sketch.light.cast-shadow")).toBe("evidenced");
-  });
-
-  it("新的独立检查（新 commandId）才累计为新记录", () => {
-    const base = { lessonId: shadowLesson, attemptId: "att-1", passed: true };
-    recordScoreEvidence({
-      ...base,
-      commandId: "cmd-1",
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "tip-band", hit: 1 },
-      ],
-    });
-    recordScoreEvidence({
-      ...base,
-      commandId: "cmd-2",
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "tip-band", hit: 1 },
-      ],
-    });
-    const castShadow = listEvidence().filter((e) => e.pointId === "sketch.light.cast-shadow");
-    expect(castShadow).toHaveLength(2);
-  });
-
-  it("采纳的判分项有一项未命中，即使整体过关也只记为做过未过关", () => {
-    recordScoreEvidence({
-      lessonId: shadowLesson,
-      attemptId: "att-2",
-      commandId: "cmd-1",
-      passed: true,
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "tip-band", hit: 0.4 },
-      ],
-    });
-    expect(knowledgeState("sketch.light.cast-shadow")).toBe("attempted");
-    expect(latestEvidence("sketch.light.cast-shadow")?.passed).toBe(false);
-  });
-
-  it("只采纳知识树声明的判分项，未声明的项不进证据", () => {
-    recordScoreEvidence({
-      lessonId: shadowLesson,
-      attemptId: "att-3",
-      commandId: "cmd-1",
-      passed: true,
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "tip-band", hit: 1 },
-        { id: "unrelated", hit: 0 },
-      ],
-    });
-    const evidence = latestEvidence("sketch.light.cast-shadow");
-    expect(evidence?.terms?.map((term) => term.id)).toEqual(["cover", "tip-band"]);
-  });
-
-  it("没有任何知识点声明的关卡不产生证据", () => {
-    recordScoreEvidence({
-      lessonId: "no-such-lesson",
-      attemptId: "att-4",
-      commandId: "cmd-1",
-      passed: true,
-      terms: [{ id: "cover", hit: 1 }],
-    });
-    expect(listEvidence()).toHaveLength(0);
-  });
-
-  it("归档作业后，作业 ID 补进同一条证据，重复调用不新增", () => {
-    recordScoreEvidence({
-      lessonId: shadowLesson,
-      attemptId: "att-5",
-      commandId: "cmd-9",
-      passed: true,
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "tip-band", hit: 1 },
-      ],
-    });
-    attachHomeworkToEvidence("att-5", "cmd-9", "hw-1");
-    attachHomeworkToEvidence("att-5", "cmd-9", "hw-1");
-    const evidence = listEvidence().filter((e) => e.pointId === "sketch.light.cast-shadow");
+describe("知识证据 · 判分归档", () => {
+  const point = "sketch.light.cast-shadow";
+  const row: HomeworkEvidenceSource = {
+    lessonId: shadowLesson,
+    attemptId: "att-1",
+    commandId: "cmd-1",
+    homeworkId: "hw-1",
+    savedAt: "2026-11-20T00:00:00Z",
+    passed: true,
+    terms: [
+      { id: "cover", hit: 1 },
+      { id: "tip-band", hit: 1 },
+    ],
+  };
+  it("同一次检查重试只留一条已达成的归档凭据", () => {
+    const evidence = evidenceFromHomework([row, { ...row }]);
     expect(evidence).toHaveLength(1);
-    expect(evidence[0]?.homeworkId).toBe("hw-1");
+    expect(evidenceState(masteryEvidence(point, evidence))).toBe("evidenced");
   });
-
-  it("画室三拍按观察回执组合取证；同一组回执不重复记录", () => {
-    const input = {
+  it("同一尝试的独立命令留下两份可区分的作业", () => {
+    const second = { ...row, commandId: "cmd-2", homeworkId: "hw-2" };
+    const evidence = evidenceFromHomework([row, second]);
+    expect(evidence.map((item) => [item.commandId, item.homeworkId])).toEqual([
+      ["cmd-1", "hw-1"],
+      ["cmd-2", "hw-2"],
+    ]);
+  });
+  it("即便练习总判通过，缺少命中的判分项仍是待改进", () => {
+    const evidence = evidenceFromHomework([
+      {
+        ...row,
+        terms: [
+          { id: "cover", hit: 1 },
+          { id: "tip-band", hit: 0.4 },
+        ],
+      },
+    ]);
+    expect(evidenceState(masteryEvidence(point, evidence))).toBe("attempted");
+  });
+  it("归档只采纳知识树声明的判分项", () => {
+    const evidence = evidenceFromHomework([
+      { ...row, terms: [...row.terms!, { id: "unrelated", hit: 0 }] },
+    ]);
+    expect(masteryEvidence(point, evidence)?.terms?.map((term) => term.id)).toEqual([
+      "cover",
+      "tip-band",
+    ]);
+  });
+  it("没有任何知识点声明的作业不会生成凭据", () => {
+    expect(evidenceFromHomework([{ ...row, lessonId: "no-such-lesson" }])).toEqual([]);
+  });
+  it("重复归档保留真实作业 ID、检查时刻和同一次原图", () => {
+    const archive = { ...row, frameUrl: "/frames/cmd-1" };
+    const evidence = evidenceFromHomework([archive, archive]);
+    expect(evidence).toHaveLength(1);
+    expect(evidence[0]).toMatchObject({
+      homeworkId: "hw-1",
+      commandId: "cmd-1",
+      at: row.savedAt,
+      frameUrl: archive.frameUrl,
+    });
+  });
+  it("旧版画室三拍的组合回执仍可读回且不重复记录", () => {
+    const archive = {
+      ...row,
       lessonId: "studio-01-walk-around",
-      attemptId: "att-6",
       commandId: "cap-1+cap-2+cap-3",
-      passed: true,
       terms: [
         { id: "spread", hit: 1 },
         { id: "framed", hit: 1 },
       ],
     };
-    recordScoreEvidence(input);
-    recordScoreEvidence(input);
-    const viewpoint = listEvidence().filter((e) => e.pointId === "sketch.studio.viewpoint");
-    expect(viewpoint).toHaveLength(1);
-    expect(knowledgeState("sketch.studio.viewpoint")).toBe("evidenced");
+    const evidence = evidenceFromHomework([archive, archive]);
+    expect(evidence).toHaveLength(1);
+    expect(evidenceState(masteryEvidence("sketch.studio.viewpoint", evidence))).toBe("evidenced");
   });
 });
 
 describe("知识证据 · 「看」作答取证", () => {
   it("答错记为做过未过关；揭晓后的改选不覆盖首答，改对也不变已取证", () => {
     recordAnswerEvidence({ unitId: "light", choice: 0, answer: 2 });
-    expect(knowledgeState("sketch.light.value-structure")).toBe("attempted");
+    expect(
+      evidenceState(masteryEvidence("sketch.light.value-structure", readCachedAnswers())),
+    ).toBe("attempted");
 
     recordAnswerEvidence({ unitId: "light", choice: 2, answer: 2 });
-    const answers = listEvidence().filter((e) => e.pointId === "sketch.light.value-structure");
+    const answers = readCachedAnswers().filter((e) => e.pointId === "sketch.light.value-structure");
     expect(answers).toHaveLength(1);
     expect(answers[0]?.choice).toBe(0);
-    expect(knowledgeState("sketch.light.value-structure")).toBe("attempted");
+    expect(
+      evidenceState(masteryEvidence("sketch.light.value-structure", readCachedAnswers())),
+    ).toBe("attempted");
   });
 
   it("首答答对则记为已取证，之后的重答不改变证据", () => {
     recordAnswerEvidence({ unitId: "light", choice: 2, answer: 2 });
     recordAnswerEvidence({ unitId: "light", choice: 0, answer: 2 });
-    expect(knowledgeState("sketch.light.value-structure")).toBe("evidenced");
-    expect(listEvidence().filter((e) => e.pointId === "sketch.light.value-structure")).toHaveLength(
-      1,
-    );
+    expect(
+      evidenceState(masteryEvidence("sketch.light.value-structure", readCachedAnswers())),
+    ).toBe("evidenced");
+    expect(
+      readCachedAnswers().filter((e) => e.pointId === "sketch.light.value-structure"),
+    ).toHaveLength(1);
   });
 
   it("未作答的知识点保持待补，不伪造证据", () => {
     recordAnswerEvidence({ unitId: "light", choice: 1, answer: 1 });
-    expect(knowledgeState("sketch.light.contrast")).toBe("pending");
-    expect(latestEvidence("sketch.light.contrast")).toBeUndefined();
+    expect(evidenceState(masteryEvidence("sketch.light.contrast", readCachedAnswers()))).toBe(
+      "pending",
+    );
+    expect(masteryEvidence("sketch.light.contrast", readCachedAnswers())).toBeUndefined();
   });
 });
 
@@ -218,12 +184,49 @@ describe("知识证据 · 连接器作答推证据（P0-46 第二批 E2）", () 
 });
 
 describe("知识证据 · 本机读回", () => {
+  it("已发布的混合缓存只恢复观察首答，浏览器评分不能代替正式归档", async () => {
+    const answer = {
+      pointId: "sketch.light.value-structure",
+      kind: "answer",
+      at: "2026-11-19T00:00:00Z",
+      questionId: "light:look",
+      choice: 0,
+      answer: 2,
+      passed: false,
+    };
+    const fakeScore = {
+      pointId: "sketch.light.cast-shadow",
+      kind: "score",
+      at: answer.at,
+      passed: true,
+    };
+    window.localStorage.setItem(
+      "sketch.knowledge.v1",
+      JSON.stringify({ version: 1, evidence: [fakeScore, answer] }),
+    );
+    expect(readCachedAnswers()).toEqual([answer]);
+    const send = vi
+      .fn()
+      .mockResolvedValue(new Response("{}", { headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", send);
+    await recordAnswerEvidence({ unitId: "light", choice: 2, answer: 2 });
+    expect(JSON.parse(send.mock.calls[0]![1].body)).toEqual({
+      questionId: "light:look",
+      unitId: "light",
+      choice: 0,
+      answer: 2,
+    });
+    expect(readCachedAnswers()).toEqual([answer]);
+  });
+
   it("存储内容损坏时视为无证据，不抛错", () => {
     const storage = memoryStorage();
     storage.setItem("sketch.knowledge.v1", "{not json");
     vi.stubGlobal("window", { localStorage: storage });
-    expect(listEvidence()).toEqual([]);
-    expect(knowledgeState("sketch.light.cast-shadow")).toBe("pending");
+    expect(readCachedAnswers()).toEqual([]);
+    expect(evidenceState(masteryEvidence("sketch.light.cast-shadow", readCachedAnswers()))).toBe(
+      "pending",
+    );
   });
 });
 

@@ -2,7 +2,7 @@
 import { archiveHomework, requestLocal } from "../blender-classroom-live";
 import { receiptError } from "../connection-diagnosis";
 import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
-import { imageStateOf, imageUrlOf, originalShotOf } from "../homework-image";
+import { originalShotOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
@@ -128,6 +128,11 @@ function lessonLevel(lessonId: string): ScorableLevel | undefined {
     }
   }
   return undefined;
+}
+
+export function criterionLabel(lessonId: string, termId: string) {
+  return findPlan(lessonId)?.terms?.find(term => term.id === termId)?.label ??
+    lessonLevel(lessonId)?.scoring?.terms?.find(term => term.id === termId)?.label;
 }
 
 function buildTermAdvice(
@@ -258,14 +263,15 @@ export function createLiveBackend(): ExerciseBackend {
           terms: [{ id: "names", hit: recognition.selected ? 1 : 0 }],
           stepId: "select",
         });
-        const url = imageUrlOf(saved);
+        const image = originalShotOf(saved);
         return {
-          homeworkId: commandId,
-          checkedAt: new Date().toISOString(),
+          homework: saved,
+          homeworkId: saved.homeworkId,
+          checkedAt: saved.savedAt,
           score,
           names: recognition.names,
           recognition,
-          image: { state: imageStateOf(saved), ...(url ? { url } : {}) },
+          image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
         };
       }
       // 摆静物（composition-00-place）走 setup 参数摆放核对，不再误报缺判分配置。
@@ -363,12 +369,13 @@ export function createLiveBackend(): ExerciseBackend {
           annotation: { frameId: request.annotation.frameId, marks: request.annotation.marks },
         } : {}),
       });
+      const image = originalShotOf(saved);
       if (creation) {
         if (finalRender && saved.passed && !isGraduationWork(saved)) {
           throw new Error("成图或创作文件未保存完整，请回到这份静物重新渲染并提交。");
         }
-        const image = originalShotOf(saved);
         return {
+          homework: saved,
           homeworkId: saved.homeworkId,
           checkedAt: saved.savedAt,
           score: {
@@ -380,16 +387,15 @@ export function createLiveBackend(): ExerciseBackend {
           image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
         };
       }
-      const savedState = imageStateOf(saved);
-      const savedUrl = savedState !== "missing" ? imageUrlOf(saved) : undefined;
       return {
-        homeworkId: commandId,
-        checkedAt: new Date().toISOString(),
+        homework: saved,
+        homeworkId: saved.homeworkId,
+        checkedAt: saved.savedAt,
         score,
         ...(saved.annotation ? { annotation: saved.annotation } : {}),
         image: {
-          state: savedState,
-          ...(savedUrl ? { url: savedUrl } : {}),
+          state: image.state,
+          ...(image.url ? { url: image.url } : {}),
         },
       };
     },

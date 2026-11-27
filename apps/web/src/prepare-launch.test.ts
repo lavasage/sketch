@@ -1,17 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { isClassroomStatus, statusAfterLaunch, windowSelected } from "./prepare-launch";
-import type { ConnectionStatus } from "./connection-diagnosis";
+import { isClassroomStatus, practiceWindow, statusAfterLaunch } from "./prepare-launch";
+import { windowSelected, type ConnectionStatus } from "./connection-diagnosis";
 
 const online: ConnectionStatus = {
   protocolVersion: "0.2",
   blender: { state: "running", version: "4.5.16" },
   extension: {
     state: "online",
+    protectsPersonalWork: true,
     selection: { state: "selected_online", sessionId: "a4d2e1ba-window" },
   },
 };
 
 describe("启动之后跟一次 /status", () => {
+  it("未选定窗口、插件过旧、安装路径未准备均不能开始实练", () => {
+    expect(practiceWindow(online)).toBe("a4d2e1ba-window");
+    expect(practiceWindow(undefined)).toBeUndefined();
+    expect(practiceWindow({ ...online, blender: { state: "unconfigured" } })).toBeUndefined();
+    expect(practiceWindow({ ...online, extension: {
+      state: "online", selection: { state: "selected_offline" },
+    } })).toBeUndefined();
+    expect(practiceWindow({ ...online, extension: {
+      state: "online", selection: { state: "selected_online", addonVersion: "0.2.29" },
+    } })).toBeUndefined();
+  });
+
   it("启动回执本身不是连接状态", () => {
     expect(
       isClassroomStatus({

@@ -282,11 +282,12 @@ async function main(): Promise<void> {
       await call("POST", "/extension/poll", {
         protocolVersion: "0.1",
         instanceId,
-        document: { path: null, template: null },
+        document: { path: null, template: null, protectsPersonalWork: true },
       }),
     )) as { command: { commandId: string; leaseId: string; exercisePath: string } };
 
     const document = {
+      protectsPersonalWork: true,
       path: polled.command.exercisePath,
       template: { templateId: "light", templateVersion: 1 },
     };

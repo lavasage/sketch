@@ -35,6 +35,34 @@ export function orderedWork(unit: Unit, records: readonly HomeworkEntry[]) {
     .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
 }
 
+/** 作业按新到旧排列；单关续练沿用最近一次尝试的步骤记录。 */
+export function nextPracticeStep(
+  unit: Unit,
+  passedLessons: readonly string[],
+  rows: readonly HomeworkEntry[],
+) {
+  const lessonId = openDoLevels(unit).find((id) => !passedLessons.includes(id));
+  if (!lessonId) return undefined;
+  const latestAttempt = rows.find((row) => row.lessonId === lessonId)?.attemptId;
+  const passedSteps = new Set(
+    rows
+      .filter(
+        (row) =>
+          row.lessonId === lessonId &&
+          row.attemptId === latestAttempt &&
+          row.passed &&
+          (row.lessonId !== "creation-01" || row.stepId !== "submit" || graduation(row)),
+      )
+      .map((row) => row.stepId),
+  );
+  const steps = unifiedDoSteps(unit.id);
+  const index = steps.findIndex(
+    (step) => step.lessonId === lessonId && step.scored && !passedSteps.has(step.stepId),
+  );
+  const step = steps[index];
+  return step && { index, title: step.title };
+}
+
 export function imageOf(row: HomeworkEntry) {
   if (graduation(row)) return row.creation?.renderUrl;
   if (row.available === false || row.imageState === "missing") return undefined;

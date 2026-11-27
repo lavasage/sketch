@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { localConnectorBase, localFetchCredentials } from "../blender-classroom-live";
+import { classroomStatus } from "../blender-classroom-live";
+import { isClassroomStatus, practiceWindow } from "../prepare-launch";
 import { courseTitle } from "./course-data";
 import { clearReconnect, rememberReconnect } from "./resume-page";
 
@@ -28,34 +29,37 @@ export function blenderConnected(data: StatusPayload | undefined): boolean {
 }
 
 /** 共享连接状态订阅源：顶栏与舞台头部读同一份 `/status`，绝不互相打架。 */
-const listeners = new Set<(state: TopbarConnectionState) => void>();
-let currentConnState: TopbarConnectionState = "checking";
+type ConnectionSnapshot = { state: TopbarConnectionState; windowId?: string | undefined };
+const listeners = new Set<(state: ConnectionSnapshot) => void>();
+let currentConnState: ConnectionSnapshot = { state: "checking" };
+let probeSequence = 0;
+let probing = false;
 let probeTimer: number | undefined;
 let focusBound = false;
 
-function broadcastConnState(next: TopbarConnectionState) {
-  if (currentConnState === "connected" && next === "disconnected") {
+function broadcastConnState(next: ConnectionSnapshot) {
+  if (currentConnState.state === "connected" && next.state === "disconnected") {
     rememberReconnect(window.location.hash);
   }
-  if (currentConnState === next) return;
+  if (currentConnState.state === next.state && currentConnState.windowId === next.windowId) return;
   currentConnState = next;
   for (const listener of listeners) listener(next);
 }
 
 async function probeBlenderConnection() {
+  if (probing) return;
+  probing = true;
+  const sequence = ++probeSequence;
   try {
-    const response = await fetch(`${localConnectorBase()}/status`, {
-      cache: "no-store",
-      credentials: localFetchCredentials(),
-      signal: AbortSignal.timeout(2500),
+    const data = await classroomStatus();
+    if (sequence === probeSequence) broadcastConnState({
+      state: blenderConnected(data) ? "connected" : "disconnected",
+      windowId: isClassroomStatus(data) ? practiceWindow(data) : undefined,
     });
-    const next: TopbarConnectionState =
-      response.ok && blenderConnected((await response.json()) as StatusPayload)
-        ? "connected"
-        : "disconnected";
-    broadcastConnState(next);
   } catch {
-    broadcastConnState("disconnected");
+    if (sequence === probeSequence) broadcastConnState({ state: "disconnected" });
+  } finally {
+    if (sequence === probeSequence) probing = false;
   }
 }
 
@@ -63,8 +67,8 @@ function handleWindowFocus() {
   void probeBlenderConnection();
 }
 
-export function useBlenderConnection(): TopbarConnectionState {
-  const [state, setState] = useState<TopbarConnectionState>(currentConnState);
+export function useBlenderConnection(): ConnectionSnapshot {
+  const [state, setState] = useState<ConnectionSnapshot>(currentConnState);
 
   useEffect(() => {
     listeners.add(setState);
@@ -80,6 +84,9 @@ export function useBlenderConnection(): TopbarConnectionState {
     return () => {
       listeners.delete(setState);
       if (listeners.size === 0) {
+        ++probeSequence;
+        probing = false;
+        currentConnState = { state: "checking" };
         if (probeTimer !== undefined) {
           window.clearInterval(probeTimer);
           probeTimer = undefined;
@@ -139,7 +146,7 @@ function StudioLink() {
  * 右侧「准备 Blender」入口：线稿图标 + 素描圆点状态 + 简明状态词，一眼辨别连接情况。
  */
 function SetupLink() {
-  const connection = useBlenderConnection();
+  const { state: connection } = useBlenderConnection();
   const label =
     connection === "connected"
       ? "已连接"

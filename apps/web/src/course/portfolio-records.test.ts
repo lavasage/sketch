@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HomeworkEntry } from "../blender-classroom-live";
 import { findUnit } from "./course-data";
-import { coverOf, lessonPassed, orderedWork } from "./portfolio-records";
+import { coverOf, lessonPassed, nextPracticeStep, orderedWork } from "./portfolio-records";
 
 const base: HomeworkEntry = {
   homeworkId: "whole",
@@ -51,5 +51,26 @@ describe("画册按本课原始作业归属取证", () => {
     ).toBe(false);
     expect(lessonPassed(final.lessonId, [final])).toBe(true);
     expect(coverOf([{ ...final, stepId: "compose" }, final], new Set())).toBe(final);
+  });
+});
+
+describe("下一项练习来自实际成绩", () => {
+  const studio = findUnit("studio")!;
+  it("只继承本次尝试，优先回到其缺少的步骤", () => {
+    const latest = { ...base, attemptId: "latest", stepId: "select", savedAt: "2026-11-05" };
+    expect(nextPracticeStep(studio, [], [latest, { ...base, stepId: "front" }])).toMatchObject({
+      index: 1,
+      title: "切到前视图",
+    });
+    expect(nextPracticeStep(studio, [base.lessonId], [base])).toBeUndefined();
+  });
+  it("缺少可读结业作品时可重新进入提交步", () => {
+    const creation = findUnit("creation")!;
+    const rows = ["theme", "compose", "contrast", "submit"].map((stepId) => ({
+      ...base,
+      lessonId: "creation-01",
+      stepId,
+    }));
+    expect(nextPracticeStep(creation, [], rows)?.index).toBe(3);
   });
 });

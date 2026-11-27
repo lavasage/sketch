@@ -1,14 +1,3 @@
-/*
- * 顶部章节目录栏（方案一：画册单行平铺）。
- * 8 个单元位置永远固定，不折叠、不横向伸展，零点击位移；
- * 状态用素描材料语言区分：
- * - 当前单元：炭黑宋体加粗 + 蓝铅序号 + 2.5px 蓝铅手绘底线
- * - 已学完：炭黑字 + 朱红手写勾 + 细炭笔底线
- * - 开放未学：中灰字，悬停浮现蓝铅底线
- * - 建设中：浅铅灰字 + 清晰铅笔虚线，悬停浮层说明可预览
- * - 未开放：极淡起稿灰，无底线，不可点击
- */
-
 .unit-progress {
   display: flex;
   align-items: center;
@@ -69,72 +58,20 @@
   transform: translateY(-2px) rotate(-8deg);
 }
 
-/* 铅笔底线：宽度贴合本项文本，永不伸缩位移。 */
-.unit-progress-stroke {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 4px;
-  width: calc(100% - 24px);
-  height: 6px;
-  overflow: visible;
-  pointer-events: none;
-}
-
-.unit-progress-stroke path {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 1.5px;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
-  transition:
-    stroke 140ms ease,
-    stroke-width 140ms ease,
-    opacity 140ms ease;
-}
-
-/* 当前单元 */
-.unit-progress li[data-state="current"] .unit-progress-item {
+.unit-progress-item[aria-current] {
+  box-shadow: inset 0 -2px var(--blue-pencil);
   color: var(--pencil-8b);
-  cursor: default;
 }
-.unit-progress li[data-state="current"] .unit-progress-index {
+
+.unit-progress-item[aria-current] .unit-progress-index {
   color: var(--blue-pencil);
   font-weight: 700;
 }
-.unit-progress li[data-state="current"] .unit-progress-name {
-  color: var(--pencil-8b);
-  font: 700 17px / 1 var(--font-display);
-}
-.unit-progress li[data-state="current"] .unit-progress-stroke path {
-  stroke: var(--blue-pencil);
-  stroke-width: 2.5px;
+
+.unit-progress-item[aria-current] .unit-progress-name {
+  font-weight: 700;
 }
 
-/* 已学完 */
-.unit-progress li[data-state="done"] .unit-progress-item {
-  color: var(--pencil-8b);
-}
-.unit-progress li[data-state="done"] .unit-progress-index {
-  color: var(--pencil-2b);
-}
-.unit-progress li[data-state="done"] .unit-progress-stroke path {
-  stroke: var(--pencil-4b);
-  stroke-width: 1.5px;
-  opacity: 0.65;
-}
-
-/* 开放未学 */
-.unit-progress li[data-state="upcoming"] .unit-progress-item {
-  color: var(--pencil-4b);
-}
-.unit-progress li[data-state="upcoming"] .unit-progress-stroke path {
-  stroke: var(--pencil-2h);
-  stroke-width: 1.2px;
-  opacity: 0.7;
-}
-
-/* 悬停与焦点反馈：只变色显线，绝不改变尺寸与位置 */
 a.unit-progress-item:hover {
   background: var(--paper-shade);
   color: var(--pencil-8b);
@@ -142,11 +79,6 @@ a.unit-progress-item:hover {
 }
 a.unit-progress-item:hover .unit-progress-index {
   color: var(--blue-pencil);
-}
-a.unit-progress-item:hover .unit-progress-stroke path {
-  stroke: var(--blue-pencil);
-  stroke-width: 1.8px;
-  opacity: 1;
 }
 
 a.unit-progress-item:focus-visible {
@@ -194,7 +126,6 @@ a.unit-progress-item:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .unit-progress-item,
   .unit-progress-index,
-  .unit-progress-stroke path,
   .unit-progress-item::after {
     transition: none;
   }

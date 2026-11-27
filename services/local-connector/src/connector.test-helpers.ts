@@ -331,7 +331,7 @@ export async function openConnectedExercise(
     const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.1",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     expect(heartbeat.status).toBe(200);
     expect(heartbeat.body["command"]).toBeNull();
@@ -348,7 +348,7 @@ export async function openConnectedExercise(
   const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
     protocolVersion: "0.1",
     instanceId: test.instanceId,
-    document: { path: null, template: null },
+    document: blankDocument,
   });
   expect(polled.status).toBe(200);
   const command = polled.body["command"] as Record<string, unknown>;
@@ -364,7 +364,7 @@ export async function openConnectedExercise(
     commandId: String(command["commandId"]),
     leaseId: String(command["leaseId"]),
     type: "open_exercise",
-    document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    document: exerciseDocument(exercisePath),
     outcome: "succeeded",
     result: { snapshot: snapshotFor(sessionId, attemptId) },
   });
@@ -417,7 +417,7 @@ export async function openAnotherExercise(
   const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
     protocolVersion: "0.2",
     instanceId: test.instanceId,
-    document: { path: null, template: null },
+    document: blankDocument,
   });
   expect(polled.status).toBe(200);
   const command = polled.body["command"] as Record<string, unknown>;
@@ -433,7 +433,7 @@ export async function openAnotherExercise(
     commandId: String(command["commandId"]),
     leaseId: String(command["leaseId"]),
     type: "open_exercise",
-    document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+    document: exerciseDocument(exercisePath),
     outcome: "succeeded",
     result: { snapshot: snapshotFor(sessionId, attemptId) },
   });
@@ -459,8 +459,9 @@ export const DESKTOP_SESSION = "ccccccc3-0000-4000-8000-000000000003";
 export const QA_SESSION = "ddddddd4-0000-4000-8000-000000000004";
 export const PAIRED_SESSION = "aaaa0000-0000-4000-8000-00000000000a";
 
-export const blankDocument = { path: null, template: null };
+export const blankDocument = { path: null, template: null, protectsPersonalWork: true };
 export const exerciseDocument = (path: string) => ({
+  protectsPersonalWork: true,
   path,
   template: { templateId: "light", templateVersion: 1 },
 });

@@ -2,6 +2,7 @@
 import type { HomeworkImageState } from "../homework-image";
 import type { IntentOption, ScoreReport, SetupReport } from "../course/practice-score";
 import type { PracticeSource } from "./practice-source";
+import type { HomeworkEntry } from "../blender-classroom-live";
 
 export type { HomeworkImageState, IntentOption, ScoreReport, SetupReport };
 
@@ -52,6 +53,7 @@ export type ExerciseImage = {
 
 /** 一次检查的结果。 */
 export type CheckResult = {
+  homework: HomeworkEntry;
   homeworkId: string;
   checkedAt: string;
   setup?: SetupReport;

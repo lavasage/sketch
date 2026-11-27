@@ -125,7 +125,7 @@ function App() {
     case "classroom":
       return <BlenderClassroom />;
     case "unit":
-      return <UnitPage key={route.unitId} unit={route.unit} step={route.step} page={route.page} />;
+      return <UnitPage key={route.unitId} unit={route.unit} step={route.step} page={route.page} practiceStep={route.practiceStep} />;
     default:
       return <CourseHome key={resetRevision} />;
   }

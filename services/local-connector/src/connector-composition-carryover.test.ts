@@ -258,7 +258,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     const attached = await desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, { path: null, template: null }, { addonVersion: "0.2.27" }),
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.27" }),
     );
     expect(attached.status).toBe(200);
     desktop.bearer = String(attached.body["accessToken"]);
@@ -302,7 +302,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
         const openPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
           protocolVersion: "0.2",
           instanceId: test.instanceId,
-          document: { path: null, template: null },
+          document: blankDocument,
         });
         const openCommand = openPoll.body["command"] as Record<string, unknown>;
         exercisePath = String(openCommand["exercisePath"]);
@@ -395,7 +395,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     const attached = await desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, { path: null, template: null }, { addonVersion: "0.2.27" }),
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.27" }),
     );
     expect(attached.status).toBe(200);
     desktop.bearer = String(attached.body["accessToken"]);
@@ -415,7 +415,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     const openPoll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
-      document: { path: null, template: null },
+      document: blankDocument,
     });
     const openCommand = openPoll.body["command"] as Record<string, unknown>;
     expect(

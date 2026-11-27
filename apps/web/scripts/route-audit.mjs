@@ -277,10 +277,12 @@ async function verifyProgressAndPicture(page, report) {
     if (
       photo === "ready" &&
       pathname.endsWith("/status") &&
-      searchParams.get("lessonId") === "studio-02-identify"
+      (!searchParams.has("lessonId") || searchParams.get("lessonId") === "studio-02-identify")
     ) {
       await route.fulfill({
         json: {
+          protocolVersion: "0.2",
+          blender: { state: "running" },
           attempt: {
             attemptId: "layout-audit",
             lessonId: "studio-02-identify",
@@ -288,10 +290,11 @@ async function verifyProgressAndPicture(page, report) {
           },
           extension: {
             state: "online",
+            protectsPersonalWork: true,
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.37",
+              addonVersion: "0.2.38",
             },
           },
         },
@@ -427,7 +430,11 @@ async function auditViewport(browser, viewport) {
           const bar = footer.getByRole("progressbar");
           assert.equal(Number(await bar.getAttribute("aria-valuenow")), pageNumber);
           const total = Number(await bar.getAttribute("aria-valuemax"));
-          assert.match(await footer.innerText(), new RegExp(`第\\s*${pageNumber}\\s*/\\s*${total}\\s*页`));
+          const position = section === "learn"
+            ? `学 · 第 ${pageNumber} / ${total - 2} 页`
+            : section === "practice" ? "练 · 第 2 / 3 环节" : "得 · 第 3 / 3 环节";
+          assert.equal(await footer.locator(".course-footer-progress > span").innerText(), position);
+          assert.equal(await bar.getAttribute("aria-valuetext"), `${position}，本课第 ${pageNumber} / ${total} 页`);
           if (section === "gain") assert.equal(total, pageNumber);
           const next = footer.getByRole("link", { name: "下一页", exact: true });
           if (section !== "learn" || !(await next.getAttribute("href")).startsWith(hash + "/")) break;
@@ -522,6 +529,19 @@ async function verifyAlbumFixtures(page, report, label) {
     await page.getByText(`已通过 ${unit.steps.practice.length} / ${unit.steps.practice.length} 项练习`).waitFor();
     await page.locator(".knowledge-summary [data-state=evidenced]").first().waitFor();
     await settled(page);
+    const badge = page.locator(".knowledge-summary .knowledge-badge").first();
+    await badge.click();
+    const receipt = page.getByRole("dialog", { name: /学习凭据/ });
+    await receipt.waitFor();
+    await settled(page);
+    assert(await receipt.evaluate((node) =>
+      node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1
+    ), `${label} · ${unit.id} 学习凭据应完整显示`);
+    if (evidence && unit.id === "perspective") {
+      await page.screenshot({ path: join(evidence, `${label}-perspective-receipt.png`) });
+    }
+    await receipt.getByRole("button", { name: "关闭凭据" }).click();
+    assert(await badge.evaluate((node) => node === document.activeElement), "关闭凭据回到知识点");
     if (unit.id === "creation") {
       await page.getByText("成图已归档", { exact: true }).waitFor();
       await page.getByText("创作文件已归档", { exact: true }).waitFor();

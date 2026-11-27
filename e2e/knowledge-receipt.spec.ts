@@ -1,0 +1,213 @@
+import { expect, test } from "@playwright/test";
+import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
+
+test("两点透视从未达成回到对应练步，失败、修正和重做均保留本次图证", async ({ page }) => {
+  const lessonId = "perspective-02-corner";
+  const rows: HomeworkEntry[] = [];
+  const status = {
+    protocolVersion: "0.3",
+    commands: ["read_scene", "open_exercise", "capture_view"],
+    blender: { state: "running" },
+    extension: {
+      protectsPersonalWork: true,
+      state: "online",
+      target: null,
+      legacy: false,
+      conflict: null,
+      selection: {
+        state: "selected_online",
+        sessionId: "window-1",
+        addonVersion: "0.2.38",
+        captureView: true,
+      },
+    },
+    attempt: { state: "connected", attemptId: "box", lessonId },
+  };
+  await page.route("**/local-blender/v1/**", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+    if (path.endsWith("/status")) return route.fulfill({ json: status });
+    if (path.endsWith("/homework") && req.method() === "POST") {
+      const posted = req.postDataJSON();
+      expect(posted.lessonId).toBe(lessonId);
+      const n = rows.length + 1;
+      const row: HomeworkEntry = {
+        ...posted,
+        attemptId: "box",
+        savedAt: new Date(n * 1000).toISOString(),
+        available: true,
+        imageState: "ready",
+        image: null,
+        frameUrl: `/local-blender/v1/frames/proof-${n}`,
+      };
+      rows.unshift(row);
+      return route.fulfill({ json: row });
+    }
+    if (path.endsWith("/homework")) {
+      if (page.url().includes("/practice") && url.searchParams.get("lessonId") === lessonId) {
+        // The archive POST succeeded, but the background list cannot supply the badge or its image.
+        return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+      }
+      return route.fulfill({
+        json: { homework: url.searchParams.get("lessonId") === lessonId ? rows : [] },
+      });
+    }
+    if (path.includes("/frames/proof-")) {
+      const n = Number(path.split("-").at(-1));
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${100 + n}" height="100"><rect width="100%" height="100%" fill="gray"/></svg>`,
+      });
+    }
+    if (path.includes("/commands/")) {
+      const angle = rows.length === 0 ? 0 : Math.PI / 4;
+      const objects = {
+        "camera-main": { location: [0, -2, 1] },
+        "subject-cube": {
+          location: [0, 0, 0],
+          rotationQuaternion: [Math.cos(angle / 2), 0, 0, Math.sin(angle / 2)],
+        },
+      };
+      return route.fulfill({ json: { state: "succeeded", result: { snapshot: { objects } } } });
+    }
+    if (path.endsWith("/frames")) return route.fulfill({ json: { frames: [] } });
+    if (path.endsWith("/answers")) return route.fulfill({ json: { answers: [] } });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/blender#/unit/perspective/gain");
+  const point = page.getByRole("listitem").filter({ hasText: "两点透视与转角" });
+  await point.getByRole("link", { name: "去练这一步" }).click();
+  await expect(page.locator(".udo-step-copy[aria-current=step]")).toContainText("转到两点透视");
+  const check = page.getByRole("button", { name: "检查这一步", exact: true });
+  const badge = page.getByRole("button", { name: "✓ 两点透视与转角", exact: true });
+  await check.click();
+  await expect(page.locator(".udo-eval-title")).toContainText("还差一点");
+  await expect(badge).toHaveCount(0);
+  await check.click();
+  await expect(badge).toHaveCount(1);
+  await badge.click();
+  const dialog = page.getByRole("dialog", { name: "两点透视与转角 · 学习凭据" });
+  const imageWidth = (alt: string) =>
+    dialog.getByRole("img", { name: alt }).evaluate((el) => (el as HTMLImageElement).naturalWidth);
+  await expect.poll(() => imageWidth("此前未达标的实机作答图")).toBe(101);
+  await expect.poll(() => imageWidth("修正通过的实机作答图")).toBe(102);
+  await expect(dialog).toContainText("正面与相机的夹角在 30°～60°");
+  await expect(dialog).toContainText("命中 25%");
+  await expect(dialog).toContainText("命中 100%");
+  await dialog.getByRole("button", { name: /关闭/ }).click();
+  await expect(badge).toBeFocused();
+  await check.click();
+  await expect.poll(() => rows.length).toBe(3);
+  await page
+    .getByRole("navigation", { name: "课件导航" })
+    .getByRole("link", { name: /^得/ })
+    .click();
+  await expect(page.locator(".knowledge-summary")).toContainText("1 / 3 个知识点");
+  await badge.click();
+  await expect.poll(() => imageWidth("修正通过的实机作答图")).toBe(103);
+  await expect.poll(() => imageWidth("此前未达标的实机作答图")).toBe(101);
+});
+
+for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
+  ["studio", "素描的定义与分类", "studio-02-identify", "select", "names", 0, "静物素描"],
+  [
+    "light",
+    "明暗如何交代结构",
+    "light-04-three-planes",
+    "mark-planes",
+    "side",
+    1,
+    "明暗可以为表现结构服务，不一定追求真实光照",
+  ],
+  [
+    "creation",
+    "用亮点与暗部的对照赏析作品",
+    "creation-01",
+    "contrast",
+    "lighting",
+    1,
+    "一小块亮色紧贴深色，明暗差别很明显",
+  ],
+] as const) {
+  test(`${unitId} 观察题凭据只展开对应实练的原图与评分`, async ({ page }) => {
+    let showMatch = false;
+    const wrongFrame = "/local-blender/v1/frames/unrelated";
+    let wrongImageReads = 0;
+    await page.route("**/local-blender/v1/**", async (route) => {
+      const url = new URL(route.request().url());
+      const row = {
+        lessonId: lessonId,
+        attemptId: "practice",
+        passed: false,
+        terms: [{ id: termId, hit: 0 }],
+        commandId: "check",
+        homeworkId: "hw",
+        savedAt: "2026-11-01T00:00:00Z",
+      };
+      if (url.pathname.endsWith("/homework")) {
+        const homework =
+          url.searchParams.get("lessonId") === lessonId
+            ? [
+                {
+                  ...row,
+                  stepId: "other",
+                  homeworkId: "other",
+                  savedAt: "2026-11-05T00:00:00Z",
+                  frameUrl: wrongFrame,
+                },
+                ...(showMatch
+                  ? [{ ...row, stepId: stepId, frameUrl: "/local-blender/v1/frames/own" }]
+                  : []),
+              ]
+            : [];
+        return route.fulfill({ json: { homework } });
+      }
+      if (url.pathname.endsWith("/answers"))
+        return route.fulfill({
+          json: {
+            answers: [
+              {
+                unitId,
+                questionId: `${unitId}:look`,
+                answeredAt: row.savedAt,
+                choice: choice,
+                answer: choice,
+                passed: true,
+              },
+            ],
+          },
+        });
+      if (url.pathname.includes("/frames/")) {
+        if (url.pathname === wrongFrame) wrongImageReads++;
+        return route.fulfill({
+          contentType: "image/svg+xml",
+          body: '<svg xmlns="http://www.w3.org/2000/svg" width="99" height="64"/>',
+        });
+      }
+      return route.fulfill({ json: {} });
+    });
+    await page.goto(`/blender#/unit/${unitId}/gain`);
+    const badge = page.getByRole("button", { name: `✓ ${title}`, exact: true });
+    await badge.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(`我的首答 · ${answerText}`);
+    const practice = dialog.getByRole("link", { name: "去练这一步" });
+    await expect(practice).toBeVisible();
+    await expect(dialog.getByRole("img")).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(practice).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "关闭凭据" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(practice).toBeFocused();
+    await dialog.getByRole("button", { name: "关闭凭据" }).click();
+    showMatch = true;
+    await badge.click();
+    await expect(dialog).toContainText("关联实练 · 未达标");
+    await expect(dialog).toContainText("命中 0%");
+    await expect(dialog.getByRole("img", { name: "关联实练 · 未达标的实机作答图" })).toBeVisible();
+    await expect(dialog).toContainText(`正确选项 · ${answerText}`);
+    expect(wrongImageReads).toBe(0);
+  });
+}

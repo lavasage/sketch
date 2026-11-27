@@ -248,7 +248,7 @@ function LearnSlide({ unit, page }: { unit: Unit; page: LearnPage }) {
   }
 }
 
-export function UnitPage({ unit, step, page }: { unit: Unit; step: StepId; page: number }) {
+export function UnitPage({ unit, step, page, practiceStep }: { unit: Unit; step: StepId; page: number; practiceStep?: number | undefined }) {
   const [progress, setProgress] = useState<Progress>();
   const [revision, setRevision] = useState(0);
   const refreshProgress = useCallback(() => setRevision((current) => current + 1), []);
@@ -267,22 +267,18 @@ export function UnitPage({ unit, step, page }: { unit: Unit; step: StepId; page:
   }, [unit]);
 
   useEffect(() => {
-    const place = { unitId: unit.id, step, page };
+    const place = { unitId: unit.id, step, page, practiceStep };
     if (window.location.hash !== resumeHash(place)) return;
     writeResume(place);
     clearReconnect();
-  }, [unit, step, page]);
+  }, [unit, step, page, practiceStep]);
 
   const learning = step === "learn" ? learnPages(unit)[page] : undefined;
   return (
     <main className="blender-course unit-page unit-slides">
       <CourseTopbarUnit
         center={
-          <UnitProgressBar
-            unit={unit}
-            completedUnits={progress?.completedUnits ?? []}
-            passedLessons={progress?.passedLessons ?? []}
-          />
+          <UnitProgressBar unit={unit} progress={progress} />
         }
       />
       <div className="unit-body" key={`${step}-${page}`} data-slide-step={step}>
@@ -292,7 +288,7 @@ export function UnitPage({ unit, step, page }: { unit: Unit; step: StepId; page:
         </p>
         <div className="slide-content">
           {learning && <LearnSlide unit={unit} page={learning} />}
-          {step === "practice" && <UnifiedDoWorkspace unit={unit} onArchived={refreshProgress} />}
+          {step === "practice" && <UnifiedDoWorkspace unit={unit} practiceStep={practiceStep} onArchived={refreshProgress} />}
           {step === "gain" && <UnitGain unit={unit} progress={progress} />}
         </div>
       </div>

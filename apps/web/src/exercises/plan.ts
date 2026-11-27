@@ -16,6 +16,7 @@ export const exercisePlans: ExercisePlan[] = [
     title: "认一认静物",
     stepIds: ["select", "front", "side", "top"],
     terms: [
+      { id: "names", label: "当前选中的静物" },
       { id: "front", label: "正前方" },
       { id: "side", label: "右侧" },
       { id: "top", label: "上方" },

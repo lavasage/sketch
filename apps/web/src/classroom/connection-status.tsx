@@ -1,4 +1,4 @@
-import { classroomPluginNeedsUpdate, diagnose, type Diagnosis } from "../connection-diagnosis";
+import { classroomPluginNeedsUpdate, diagnose, windowSelected, type Diagnosis } from "../connection-diagnosis";
 import type { Connection } from "./classroom-helpers";
 
 export function ConnectionLine({
@@ -9,9 +9,7 @@ export function ConnectionLine({
   checking?: boolean;
 }) {
   // §9：选定窗口在线才算连上；只有候选心跳不算。
-  const connected =
-    status?.extension.selection?.state === "selected_online" ||
-    (!status?.extension.selection && status?.extension.state === "online");
+  const connected = Boolean(status && windowSelected(status));
   const invalid = status?.blender.state === "incompatible" || classroomPluginNeedsUpdate(status);
   const state = invalid ? "invalid" : connected ? "online" : checking ? "checking" : "offline";
   return (

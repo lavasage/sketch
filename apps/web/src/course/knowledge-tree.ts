@@ -1,4 +1,5 @@
 import treeFile from "../../../../docs/design/course/knowledge-tree.json";
+import { unifiedDoSteps } from "./unified-do-steps";
 
 /**
  * 知识树来自课程包 `docs/design/course/knowledge-tree.json`，不在前端写死知识点。
@@ -10,6 +11,7 @@ import treeFile from "../../../../docs/design/course/knowledge-tree.json";
 export type EvidenceSource = {
   kind: "exerciseCriterion" | "observationQuestion" | string;
   levelId?: string;
+  stepId?: string;
   criteria?: string[];
 };
 
@@ -17,6 +19,7 @@ export type KnowledgePoint = {
   id: string;
   title: string;
   method: string;
+  practiceTarget?: { levelId: string; stepId: string };
   referenceSlides?: number[];
   relatedSkillIds?: string[];
   evidenceSources: EvidenceSource[];
@@ -49,18 +52,34 @@ export function findKnowledgePoint(id: string): KnowledgePoint | undefined {
 }
 
 /** 某关判分项对应的知识点，连同该知识点采纳哪几项判分。 */
-export function criteriaPointsForLesson(lessonId: string) {
+export function criteriaPointsForLesson(lessonId: string, stepId?: string) {
   const result: Array<{ point: KnowledgePoint; criteria: string[] }> = [];
   for (const unit of knowledgeUnits) {
     for (const point of unit.points) {
       for (const source of point.evidenceSources) {
-        if (source.kind === "exerciseCriterion" && source.levelId === lessonId) {
+        if (
+          source.kind === "exerciseCriterion" &&
+          source.levelId === lessonId &&
+          (!stepId || !source.stepId || stepId === source.stepId)
+        ) {
           result.push({ point, criteria: source.criteria ?? [] });
         }
       }
     }
   }
   return result;
+}
+
+export function practiceIndexForPoint(unitId: string, point: KnowledgePoint) {
+  const targets = point.practiceTarget
+    ? [point.practiceTarget]
+    : point.evidenceSources.filter((source) => source.kind === "exerciseCriterion");
+  return unifiedDoSteps(unitId).findIndex((step) =>
+    targets.some(
+      (target) =>
+        step.lessonId === target.levelId && step.stepId === (target.stepId ?? target.levelId),
+    ),
+  );
 }
 
 /** 某单元声明了判分项的全部关卡 ID（去重，按知识树顺序）。证据区块据此拉取各关的作业。 */

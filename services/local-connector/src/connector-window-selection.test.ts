@@ -5,6 +5,47 @@ import type { ClassroomStartup } from "./blender.ts";
 import { DESKTOP_SESSION as DESKTOP, PAIRED_SESSION, QA_SESSION as QA, attachBody, blankDocument, exerciseDocument, harness, nextId, openConnectedExercise, settle, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("选定窗口与本机登记 v0.2 第 9 节", () => {
+  it("同为 0.2.38 时按所选窗口实际声明的保护能力开练，旧插件无法领取切文件指令", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const addonVersion = "0.2.38";
+    const desktop = windowClient(test, DESKTOP, addonVersion);
+    const unprotected = { path: null, template: null };
+    const attached = await desktop.call("POST", "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, unprotected, { addonVersion }));
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const status = () => test.browser.call("GET", "/local-blender/v1/status");
+    const poll = (document: typeof unprotected) => desktop.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2", instanceId: test.instanceId, document,
+    });
+    expect((await status()).body["extension"]).toMatchObject({
+      protectsPersonalWork: false, selection: { sessionId: DESKTOP, addonVersion },
+    });
+    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
+      requestId: nextId(), templateId: "light",
+    });
+    const commands = `/local-blender/v1/attempts/${created.body["attemptId"]}/commands`;
+    const queueOpen = (commandId: string) => test.browser.call("POST", commands, { commandId, type: "open_exercise" });
+    const blockedId = nextId();
+    expect((await queueOpen(blockedId)).status).toBe(202);
+    expect((await poll(unprotected)).body["command"]).toBeNull();
+    expect((await test.browser.call("GET", `${commands}/${blockedId}`)).body).toMatchObject({
+      state: "failed", error: { code: "extension_outdated" },
+    });
+
+    expect((await poll(blankDocument)).body["command"]).toBeNull();
+    expect((await status()).body["extension"]).toMatchObject({
+      protectsPersonalWork: true, selection: { sessionId: DESKTOP, addonVersion },
+    });
+    const retryId = nextId();
+    expect((await queueOpen(retryId)).status).toBe(202);
+    expect((await poll(blankDocument)).body["command"]).toMatchObject({
+      commandId: retryId, type: "open_exercise",
+    });
+  });
+
   it("桌面上已开的窗口点「接入此窗口」即选定，不用配对码", async () => {
     const test = await harness();
     await test.browser.bootstrap();

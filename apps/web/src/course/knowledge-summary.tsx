@@ -7,15 +7,20 @@ import {
   evidenceState,
   lessonTitle,
   listAnswers,
-  listEvidence,
+  readCachedAnswers,
   lookQuestionId,
+  masteryEvidence,
   newestEvidence,
+  previousMiss,
   recordAnswerEvidence,
   type KnowledgeEvidence,
 } from "./knowledge";
-import { imageForCourseImage } from "./course-data";
+import { findUnit, imageForCourseImage } from "./course-data";
 import { isReferenceId, referenceImage } from "./classroom-references";
-import { lessonIdsForUnit, knowledgeUnitFor } from "./knowledge-tree";
+import { lessonIdsForUnit, knowledgeUnitFor, practiceIndexForPoint } from "./knowledge-tree";
+import { KnowledgeReceipt } from "./knowledge-receipt";
+import { practiceHash, resumeHash } from "./resume-page";
+import { learnPages } from "./unit-sequence";
 import "./knowledge.css";
 
 type Source =
@@ -62,8 +67,8 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
         if (!active) return;
         // 连接器里没有、本机有的首答：补发一次，让它在下次读回时成为正式记录。
         // 只补发本机已有的那条（首答），不会把后来的改选带上，也不会重复作答。
-        const cached = listEvidence().find(
-          (entry) => entry.kind === "answer" && entry.questionId === lookQuestionId(unitId),
+        const cached = readCachedAnswers().find(
+          (entry) => entry.questionId === lookQuestionId(unitId),
         );
         let confirmed = answers;
         if (
@@ -94,16 +99,18 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
     };
   }, [unitId]);
 
-  if (!curriculum) return null;
+  const unit = findUnit(unitId);
+  if (!curriculum || !unit) return null;
+  const questionPage = learnPages(unit).findIndex((page) => page.kind === "question");
   const { points, example } = curriculum;
   const image = isReferenceId(example.image)
     ? referenceImage(example.image)
     : imageForCourseImage(example.image);
 
   const formal = source.status === "ready" ? source.evidence : [];
-  const draft = listEvidence();
+  const draft = readCachedAnswers();
   const rows = points.map((point) => {
-    const evidence = newestEvidence(point.id, formal);
+    const evidence = masteryEvidence(point.id, formal);
     // 知识树里没有任何取证来源的点：这关还拿不到证据，如实说，不让学生白等。
     const sourced = point.evidenceSources.length > 0;
     const pendingSync = !evidence && newestEvidence(point.id, draft)?.kind === "answer";
@@ -120,7 +127,14 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
           : sourced
             ? evidenceState(evidence)
             : "unsourced";
-    return { point, evidence, sourced, state, pendingSync } as const;
+    return {
+      point,
+      evidence,
+      sourced,
+      state,
+      pendingSync,
+      target: practiceIndexForPoint(unitId, point),
+    } as const;
   });
   const evidenced = rows.filter((row) => row.state === "evidenced").length;
   const sourcedCount = rows.filter((row) => row.sourced).length;
@@ -141,12 +155,35 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
         </p>
       </header>
       <ul>
-        {rows.map(({ point, evidence, state, pendingSync }) => (
+        {rows.map(({ point, evidence, state, pendingSync, target }) => (
           <li key={point.id} data-state={state}>
-            <strong>{point.title}</strong>
-            <span className="knowledge-state">{stateLabels[state]}</span>
+            {evidence?.passed ? (
+              <KnowledgeReceipt
+                unitId={unitId}
+                point={point}
+                evidence={evidence}
+                previous={previousMiss(evidence, formal)}
+              />
+            ) : (
+              <strong>{point.title}</strong>
+            )}
+            <span className="knowledge-state">
+              {stateLabels[state]}
+              {(state === "pending" || state === "attempted") && target >= 0 && (
+                <a href={practiceHash(unitId, target)}>去练这一步</a>
+              )}
+            </span>
             <p className="knowledge-method">{point.method}</p>
             {evidence && <small>{describe(evidence)}</small>}
+            {questionPage >= 0 &&
+              point.evidenceSources.some((item) => item.kind === "observationQuestion") &&
+              (state === "pending" || state === "attempted") && (
+                <small>
+                  <a href={resumeHash({ unitId, step: "learn", page: questionPage })}>
+                    {evidence ? "回看观察题首答" : "回答观察题以取得凭据"}
+                  </a>
+                </small>
+              )}
             {pendingSync && source.status === "ready" && (
               <small className="knowledge-terms">这条作答正在同步。</small>
             )}

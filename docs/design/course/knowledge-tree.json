@@ -16,6 +16,7 @@
       "points": [
         {
           "id": "sketch.studio.sketch-types",
+          "practiceTarget": { "levelId": "studio-02-identify", "stepId": "select" },
           "title": "素描的定义与分类",
           "method": "先看画了什么，再辨别题材。桌上的器皿和水果属于静物，脸和人体属于人物。",
           "referenceSlides": [2, 3, 4],
@@ -41,6 +42,7 @@
             {
               "kind": "exerciseCriterion",
               "levelId": "studio-02-identify",
+              "stepId": "side",
               "criteria": ["side", "wall-hidden"]
             }
           ]
@@ -196,6 +198,7 @@
         },
         {
           "id": "sketch.light.value-structure",
+          "practiceTarget": { "levelId": "light-04-three-planes", "stepId": "mark-planes" },
           "title": "明暗如何交代结构",
           "method": "把亮、灰、暗先各归成一块，沿方体转折处核对明度在哪里改变。",
           "referenceSlides": [11],
@@ -355,6 +358,7 @@
       "points": [
         {
           "id": "sketch.creation.work-analysis",
+          "practiceTarget": { "levelId": "creation-01", "stepId": "contrast" },
           "title": "用亮点与暗部的对照赏析作品",
           "method": "眯眼找画面最先跳出来的亮点，再看它旁边是哪一块暗面托住了它。",
           "referenceSlides": [14],
@@ -368,7 +372,7 @@
           "referenceSlides": [13, 14, 15, 16, 17, 18],
           "relatedSkillIds": ["camera.view", "material.roughness", "render.image", "file.save"],
           "evidenceSources": [
-            { "kind": "exerciseCriterion", "levelId": "creation-01", "criteria": ["subjects", "framing", "lighting", "materials"] }
+            { "kind": "exerciseCriterion", "levelId": "creation-01", "stepId": "submit", "criteria": ["subjects", "framing", "lighting", "materials"] }
           ]
         }
       ]

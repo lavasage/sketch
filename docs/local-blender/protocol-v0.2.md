@@ -1,6 +1,8 @@
 ﻿# 协议 v0.2 · 能力账本与检查画面
 
-v0.2 只**加**，不改：v0.1 的配对、指令、回执、快照与错误码一字未动。连接器同时接受 `protocolVersion` 为 `0.1` 与 `0.2` 的扩展，装着旧插件的机器照常上课；`9.9` 这类未知版本仍按 `version_mismatch`（426）拒绝。
+连接器接受 `protocolVersion` 为 `0.1` 与 `0.2` 的扩展。未知版本按 `version_mismatch`（426）拒绝。
+
+REQ-019 起，随包插件在当前窗口的 `document` 中上报 `protectsPersonalWork: true`，表示它会在切换工程前于 Blender 主线程检查未保存修改（含未命名工程与另存的个人副本）。网页从 `GET /status` 的 `extension.protectsPersonalWork` 判断选定窗口是否具备该能力。连接器在派发 `open_exercise` 时再次核对领取指令的窗口。缺少该能力时，指令以 `extension_outdated` 结束，安装随包 ZIP 后可重新开练。具备保护能力但有未保存作品时，插件返回 `unsaved_changes`，待学生处理后手动重试。
 
 新增五件事：扩展上报能力事件、网页回填判分结果、两个账本读取接口，以及「检查」顺带回传一张画面（第 4 节）。另加一个可选的 `lessonId`（第 5 节），让同一个连接器按关卡打开不同单元的副本；「拍一张」的只读指令在第六节；作业归档在第七节。
 

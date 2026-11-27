@@ -302,6 +302,9 @@ export function statusView(
     },
     extension: {
       state: extensionState(ctx),
+      protectsPersonalWork: (pairing?.targetSession
+        ? ctx.extension.sessions[pairing.targetSession]?.document
+        : ctx.extension.document)?.protectsPersonalWork === true,
       lastSeenAt: ctx.extension.lastSeenAt,
       problem: ctx.extension.problem,
       target,
