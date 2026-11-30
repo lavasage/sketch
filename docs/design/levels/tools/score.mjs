@@ -602,12 +602,14 @@ export function quantity(name, term, ctx) {
       return Math.acos(Math.max(-1, Math.min(1, cosine))) * DEGREES;
     }
     case "camera.pitch": {
+      if (term.object) need(snapshot, term.object);
       const {
         forward: [x, y, z],
       } = cameraBasis(need(snapshot, term.camera ?? "camera-main"));
       return Math.atan2(Math.abs(z), Math.hypot(x, y)) * DEGREES;
     }
     case "view.orthographic":
+      if (term.object) need(snapshot, term.object);
       return snapshot.viewport === "ORTHO" ? 1 : 0;
     case "view.cardinal":
       return snapshot.viewportCardinal === (term.cardinal ?? "front") ? 1 : 0;
@@ -992,7 +994,7 @@ export function scoreCreation(snapshot, stepId) {
     subjects: [present, "三件静物", "保留前、中、后三件静物，并在渲染中显示它们。"],
     framing: [framed, "前后层次与取景", "沿 Y 轴错开至少 8 厘米，三件静物彼此相距至少 5 厘米。用相机看全三件，四边留白。"],
     lighting: [ratio >= 1.5 && ratio <= 4, "主光与辅光", "打开主光和辅光，把辅光功率调到主光的四分之一至三分之二。"],
-    materials: [contrasted, "材质对比", "分别为两件静物设置材质，让金属度、粗糙度或透射权重至少相差 0.30。"],
+    materials: [contrasted, "材质对比", "分别为两件静物设置材质，让金属度、糙度或透射权重至少相差 0.30。"],
   };
   const terms = (creationChecks[stepId] ?? []).map((id) => {
     const [ok, label, advice] = checks[id];

@@ -73,26 +73,33 @@ def _jar(scene, lesson):
     return jar
 
 
-def _paper(scene, x, y, width, height):
+def _paper(scene, x, y, width, height, behind_glass):
     members = scene.get(ROOM_OBJECTS_ATTR, {})
     card = members.get(CARD)
     if card is None:
-        # 斜切纸边在杯外连成直线，穿过厚壁的部分折弯。整张卡是一个平面网格。
         mesh = bpy.data.meshes.new("明暗纸卡")
-        edges = (-0.5, -0.28, -0.23, 0.07, 0.23, 0.30, 0.5)
-        vertices = []
-        for i, edge in enumerate(edges):
-            slant = 0.10 if 0 < i < len(edges) - 1 else 0
-            vertices.extend([(edge, 0, 0), (edge + slant, 0, 1)])
-        mesh.from_pydata(vertices, [], [(i, i + 2, i + 3, i + 1) for i in range(0, len(vertices) - 2, 2)])
-        for name, value in (("浅灰纸", 0.54), ("灰纸", 0.32)):
-            mesh.materials.append(_make_principled_material(name, base_color=(value, value, value, 1), roughness=0.93))
-        for face in mesh.polygons:
-            face.material_index = face.index % 2
         card = bpy.data.objects.new("明暗对照纸卡", mesh)
         scene.collection.objects.link(card)
         card.hide_select = True
         scene[ROOM_OBJECTS_ATTR] = {**members, CARD: card}
+        for name in ("浅灰纸", "灰纸"):
+            mesh.materials.append(_make_principled_material(name, roughness=0.93))
+    mesh = card.data
+    # 仅在杯后加宽斜带、拉开明度，罐肩仍衬低对比底色。
+    edges = (-0.5, -0.27, -0.17, 0.015, 0.18, 0.32, 0.5) if behind_glass else (-0.5, -0.28, -0.23, 0.07, 0.23, 0.30, 0.5)
+    slant = 0.16 if behind_glass else 0.10
+    vertices = []
+    for i, edge in enumerate(edges):
+        top = edge + slant if 0 < i < len(edges) - 1 else edge
+        vertices.extend([(edge, 0, 0), (top, 0, 1)])
+    mesh.clear_geometry()
+    mesh.from_pydata(vertices, [], [(i, i + 2, i + 3, i + 1) for i in range(0, len(vertices) - 2, 2)])
+    for mat, value in zip(mesh.materials, (0.84, 0.075) if behind_glass else (0.54, 0.32)):
+        color = (value, value, value, 1)
+        mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = color
+        mat.diffuse_color = color
+    for face in mesh.polygons:
+        face.material_index = face.index % 2
     card.location = (x, y, 0)
     card.scale = (width, 1, height)
 
@@ -109,9 +116,9 @@ def _frame(scene, subjects):
     if len(subjects) > 1:
         cup = bounds[-1]
         cup_x = (cup["min"][0] + cup["max"][0]) / 2
-        # 将纸上的窄斜带对准杯口，杯外与杯内都能跟踪同一条纸边。
-        card_x = cup_x - (0.22 if cup_x > x else -0.18) * width
-    _paper(scene, card_x, max(b["max"][1] for b in bounds) + 0.025, width, height * 0.875)
+        # 将纸上的斜带对准杯口，杯外与杯内都能跟踪同一条纸边。
+        card_x = cup_x - (0.245 if cup_x > x else -0.18) * width
+    _paper(scene, card_x, max(b["max"][1] for b in bounds) + 0.025, width, height * 0.875, len(subjects) > 1)
     camera = scene.camera
     if camera is None:
         return

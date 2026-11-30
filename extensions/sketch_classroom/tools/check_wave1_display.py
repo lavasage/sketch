@@ -5,10 +5,12 @@ import math
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import uuid
 
 import bpy
 from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "extensions"))
@@ -116,6 +118,26 @@ record(BOX, True, snap())
 assert new_box.get(students.ROLE_ATTR) == "subject-cube" and cube.hide_render and sphere.hide_render
 start(scene, CORNER)
 assert guides_overlay._find_subject_box(scene) == new_box
+bpy.data.objects.remove(new_box, do_unlink=True)
+record(CORNER, False, snap())
+assert not snap()["added"] and cube.hide_render
+
+# Without a completed 03-1, the connector can fork 02 straight into 03-3.
+scene = load("composition")
+start(scene, roles.COMPOSITION_SIZE)
+carried = {o.name: (o, o.matrix_world.copy(), o.data) for o in scene.objects
+           if o.get(students.ROLE_ATTR) in ("subject-cube", "subject-sphere")}
+assert len(carried) == 2
+start(scene, FACE)
+box = guides_overlay._find_subject_box(scene)
+assert all(obj.hide_render and obj.data == mesh and obj.matrix_world == transform
+           for obj, transform, mesh in carried.values())
+assert tuple(round(d, 4) for d in box.dimensions) == (0.24, 0.16, 0.14) and on_table(box)
+assert len(snap()["added"]) == 1
+record(FACE, True, snap())
+bpy.data.objects.remove(box, do_unlink=True)
+record(FACE, False, snap())
+assert not snap()["added"] and guides_overlay._find_subject_box(scene) is None
 
 scene = load("composition")
 record(BOX, False, start(scene, BOX))
@@ -126,8 +148,56 @@ cube = bpy.context.object
 cube.dimensions = (0.24, 0.16, 0.14)
 record(BOX, True, snap())
 assert on_table(cube) and len(cube.data.vertices) == 8 and len(cube.data.polygons) == 6
-facade = cube.data.materials[cube.data.polygons[0].material_index]
-assert any(node.type == "TEX_BRICK" for node in facade.node_tree.nodes)
+def assert_maquette(obj):
+    bpy.context.view_layer.update()
+    assert obj.modifiers.get("建筑工作模型") and len(obj.data.vertices) == 8
+    evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    mesh = evaluated.data
+    assert 100 < len(mesh.vertices) < 1800 and len(mesh.materials) == 6
+    assert all((Vector(a) - Vector(b)).length < 1e-6 for a, b in zip(obj.bound_box, evaluated.bound_box))
+    assert tuple(round(x, 4) for x in obj.dimensions) == (0.24, 0.16, 0.14)
+    assert abs(students.object_world_bounds(obj)["min"][2]) < 1e-6
+    assert len([i for i in snap()["added"] if i["renderVisible"]]) == 1
+    # Probe all four upper walls. A pier lies forward of the glass and the sill,
+    # while the parapet cap lies above the finished roof.
+    def hit(origin, direction):
+        local = tuple(value / scale for value, scale in zip(Vector(origin) - obj.location, obj.scale))
+        axis = tuple(value / scale for value, scale in zip(direction, obj.scale))
+        ok, point, _, index = evaluated.ray_cast(local, axis)
+        assert ok, origin
+        return Vector([v * scale for v, scale in zip(point, obj.scale)]) + obj.location, mesh.polygons[index].material_index
+    for axis in (0, 1):
+        for side in (-1, 1):
+            direction = Vector((0, 0, 0))
+            direction[axis] = -side
+            origin = Vector((0.011, 0.011, 0.110))
+            origin[axis] = side * 0.25
+            pane, slot = hit(origin, direction)
+            assert slot == 3, (origin, pane, slot)
+            origin[2] = 0.124
+            sill, slot = hit(origin, direction)
+            assert slot == 1 and abs(sill[axis] - pane[axis]) > 0.0069
+    deck, slot = hit((0, 0, 0.20), (0, 0, -1))
+    cap, cap_slot = hit((0, 0.078, 0.20), (0, 0, -1))
+    assert slot == 4 and cap_slot == 1 and abs(cap.z - deck.z - 0.010) < 1e-5
+
+
+def check_projection(scene, obj, pitched):
+    bpy.context.view_layer.update()
+    corners = [world_to_camera_view(scene, scene.camera, obj.matrix_world @ Vector(v))
+               for v in obj.bound_box]
+    assert all(0 < v.x < 1 and 0 < v.y < 1 for v in corners), corners
+    # Blender bound_box indices 0 and 1 form an upright. Repeat on the opposite side.
+    bottom_width = abs(corners[0].x - corners[4].x)
+    top_width = abs(corners[1].x - corners[5].x)
+    if pitched:
+        assert top_width - bottom_width > 0.003, corners
+    else:
+        assert abs(top_width - bottom_width) < 1e-6 and abs(corners[1].x - corners[0].x) < 1e-6
+        assert corners[2].y > corners[1].y and abs(corners[2].x - corners[1].x) > 0.004
+
+
+assert_maquette(cube)
 for lesson in (FACE, CORNER):
     start(scene, lesson)
     cube.rotation_euler.z = math.radians(45 if lesson == FACE else 0)
@@ -137,22 +207,56 @@ for lesson in (FACE, CORNER):
     assert guides_overlay._find_subject_box(scene) == cube
     geom = guides_overlay.compute_perspective_geometry(scene)
     assert len(geom["corners"]) == 8 and len(geom["diagonals"]) == 4
-    assert len(cube.data.materials) == 1 and cube.data.materials[0] == facade
+    check_projection(scene, cube, False)
 start(scene, PITCH)
 record(PITCH, False, snap())
 scene.camera.rotation_euler.x = math.radians(65)
 record(PITCH, True, snap())
+check_projection(scene, cube, True)
 start(scene, ORTHO)
 view = next(area.spaces.active.region_3d for area in bpy.context.screen.areas if area.type == "VIEW_3D")
-for mode in ("PERSP", "ORTHO"):
+for mode in ("CAMERA", "PERSP", "ORTHO"):
     view.view_perspective = mode
     record(ORTHO, mode == "ORTHO", snap())
 
-scene = load("composition")
-start(scene, CORNER)
-box = guides_overlay._find_subject_box(scene)
-assert box.get("sketch_model_facade") and on_table(box)
-assert len(snap()["added"]) == 1 and len(box.data.vertices) == 8
+for lesson in (FACE, CORNER, PITCH, ORTHO):
+    scene = load("composition")
+    start(scene, lesson)
+    box = guides_overlay._find_subject_box(scene)
+    assert_maquette(box)
+    assert abs(math.degrees(box.rotation_euler.z) - (45 if lesson in (PITCH, ORTHO) else 0)) < 1e-4
+    if lesson in (FACE, CORNER):
+        for angle, expected in ((0, lesson == FACE), (45, lesson == CORNER)):
+            box.rotation_euler.z = math.radians(angle)
+            record(lesson, expected, snap())
+    elif lesson == PITCH:
+        for angle, expected in ((90, False), (65, True)):
+            scene.camera.rotation_euler.x = math.radians(angle)
+            record(lesson, expected, snap())
+    else:
+        for mode in ("CAMERA", "ORTHO"):
+            area = next(a for a in bpy.context.screen.areas if a.type == "VIEW_3D")
+            area.spaces.active.region_3d.view_perspective = mode
+            record(lesson, mode == "ORTHO", snap())
+
+    bpy.data.objects.remove(box, do_unlink=True)
+    record(lesson, False, snap())
+
+# Saving and reopening must retain the modifier's non-scene source and student geometry.
+with tempfile.TemporaryDirectory() as folder:
+    scene = load("composition")
+    start(scene, CORNER)
+    path = str(Path(folder) / "model.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    scene = bpy.context.scene
+    box = guides_overlay._find_subject_box(scene)
+    assert_maquette(box)
+    for vertex in box.data.vertices:
+        vertex.co.x *= 0.5
+    box.data.update()
+    bpy.context.view_layer.update()
+    assert abs(box.dimensions.x - 0.12) < 1e-6
 
 # Keep score assertions in the production evaluator's runtime; Python supplies actual scene readbacks.
 script = """
@@ -170,6 +274,9 @@ for (const {lesson, expected, snapshot, options} of JSON.parse(readFileSync(0, '
     scoreLevel(level, snapshot, options);
   assert.equal(result.passed, expected, lesson + ' ' + JSON.stringify(result));
   if (expected && 'score' in result) assert.equal(result.score, 1);
+  const partial = {'composition-01-how-big': 0.4000, 'composition-02-where': 0.1997}[lesson];
+  if (!expected && partial !== undefined) assert.ok(Math.abs(result.score - partial) < 0.0001);
+  if (lesson.startsWith('perspective-') && snapshot.added.length === 0) assert.equal(result.score, 0);
   console.log(lesson, result.passed, result.score ?? Number(result.passed));
 }
 """

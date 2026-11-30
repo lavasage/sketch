@@ -40,68 +40,183 @@ def _scale_board(scene):
     scene[ROOM_OBJECTS_ATTR] = members
 
 
-def prepare_table(scene):
+def prepare_table(scene, lesson):
     members = scene.get(ROOM_OBJECTS_ATTR)
-    if members is None or members.get("model-scale-board") is not None:
+    if members is None:
         return
-    _scale_board(scene)
-    # The composition checkpoint is a copy. A student may reshape its cube or build a new one.
-    for obj in scene.objects:
-        if obj.get("sketch_role") == "subject-cube":
-            scene["sketch_model_source_cube"] = obj
-        elif obj.get("sketch_role") == "subject-sphere":
-            obj.hide_set(True)
-            obj.hide_render = True
+    if members.get("model-scale-board") is None:
+        _scale_board(scene)
+        # A composition fork retains both original meshes. Only the modelling lesson
+        # should let its cube stand in for a box the student reshapes themselves.
+        members = dict(scene[ROOM_OBJECTS_ATTR].items())
+        for obj in scene.objects:
+            role = obj.get("sketch_role")
+            if role == "subject-cube" and lesson == "perspective-00-box":
+                scene["sketch_model_source_cube"] = obj
+            elif role in ("subject-cube", "subject-sphere"):
+                members["composition-" + role] = obj
+                del obj["sketch_role"]
+                obj.hide_set(True)
+                obj.hide_render = True
+        scene[ROOM_OBJECTS_ATTR] = members
+    if scene.get("sketch_maquette_camera"):
+        _show_model_view(lesson)
+        return
     camera = scene.camera
     if camera is None:
         return
     # The camera and orbit start face the model's front; leave changes alone on reopen.
-    camera.location = (0, -0.59, 0.235)
+    camera.location = (0, -0.58, 0.235)
     camera.rotation_mode = "XYZ"
-    camera.rotation_euler = (math.radians(76), 0, 0)
-    camera.data.lens = 38
+    camera.rotation_euler = (math.pi / 2, 0, 0)
+    camera.data.lens = 42
+    # Vertical lens shift keeps the centre of the maquette framed as the student tilts
+    # the camera. The image plane remains vertical until the student changes rotation X.
+    driver = camera.data.driver_add("shift_y").driver
+    angle = driver.variables.new()
+    angle.name = "pitch"
+    angle.type = "SINGLE_PROP"
+    angle.targets[0].id = camera
+    angle.targets[0].data_path = "rotation_euler[0]"
+    driver.expression = f"{camera.data.lens / camera.data.sensor_width} * tan({math.atan2(0.58, 0.165)} - pitch)"
+    scene["sketch_maquette_camera"] = True
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == "VIEW_3D":
                 region = area.spaces.active.region_3d
-                region.view_location = (0, 0, 0.085)
+                region.view_location = (0, 0, 0.07)
                 region.view_rotation = camera.rotation_euler.to_quaternion()
                 region.view_distance = 0.62
+    _show_model_view(lesson)
+
+
+def _show_model_view(lesson):
+    if lesson not in ("perspective-01-face", "perspective-02-corner"):
+        return
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            area.spaces.active.region_3d.view_perspective = "CAMERA"
+
+
+def _maquette_mesh():
+    """Build in millimetres, normalized to a unit box for the fitted modifier."""
+    palette = (
+        ("暖白石膏", (0.76, 0.72, 0.63, 1), 0.77, 0.0),
+        ("石灰岩窗台", (0.55, 0.51, 0.44, 1), 0.64, 0.0),
+        ("炭灰铝框", (0.06, 0.067, 0.067, 1), 0.34, 0.55),
+        ("烟色玻璃", (0.080, 0.145, 0.155, 1), 0.15, 0.56),
+        ("灰砂屋面", (0.38, 0.365, 0.33, 1), 0.89, 0.0),
+        ("桦木底板", (0.44, 0.32, 0.21, 1), 0.72, 0.0),
+    )
+    wall, stone, frame, glass, roof, wood = range(len(palette))
+    vertices, faces, slots = [], [], []
+    def block(x0, x1, y0, y1, z0, z1, material):
+        base = len(vertices)
+        for z in (z0, z1):
+            for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
+                vertices.append((x / 240, y / 160, z / 140 - 0.5))
+        for quad in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+                     (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+            faces.append(tuple(base + i for i in quad))
+            slots.append(material)
+
+    def slab(inset, bottom, top, material):
+        block(-120 + inset, 120 - inset, -80 + inset, 80 - inset, bottom, top, material)
+
+    slab(0, 0, 2.2, wood)
+    slab(1.5, 2.2, 3.4, frame)
+    slab(0, 3.4, 6, stone)
+    for bottom, top, setback in ((6, 42, 13), (47, 83, 7), (88, 123, 7)):
+        slab(setback, bottom, top, glass)
+        # The portico has a deeper glazed back wall and independent corner columns.
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                x = sx * 115.5
+                y = sy * 75.5
+                block(x - 4.5, x + 4.5, y - 4.5, y + 4.5, bottom, top, wall)
+        for side in (-1, 1):
+            def bay(u0, u1, depth0, depth1, z0, z1, material, *, end=False):
+                half = 120 if end else 80
+                a, b = sorted((side * (half - depth0), side * (half - depth1)))
+                if end:
+                    block(a, b, u0, u1, z0, z1, material)
+                else:
+                    block(u0, u1, a, b, z0, z1, material)
+            for end, half, count in ((False, 120, 4), (True, 80, 3)):
+                width = (2 * half - 18) / count
+                for index in range(count):
+                    left = -half + 9 + index * width
+                    if index:
+                        bay(left - 2.7, left + 2.7, 1, setback, bottom, top, wall, end=end)
+                    mid = left + width / 2
+                    bay(mid - 0.85, mid + 0.85, setback - 1.8, setback, bottom, top, frame, end=end)
+                bay(-half + 9, half - 9, setback - 2.1, setback - 1.8,
+                    top - 9.4, top - 8.1, frame, end=end)
+        slab(0, top, top + 1.5, stone)
+        slab(0.8, top + 1.5, top + 4, wall)
+        slab(2.5, top + 4, top + 5, stone)
+    slab(1.2, 128, 130, roof)
+    # Parapet leaves the roof field visibly below the coping. Its corners define Z=140.
+    for side in (-1, 1):
+        y = side * 77.5
+        x = side * 117.5
+        block(-120, 120, y-2.5, y+2.5, 128, 139, wall)
+        block(x-2.5, x+2.5, -75, 75, 128, 139, wall)
+        block(-120, 120, y-2.5, y+2.5, 139, 140, stone)
+        block(x-2.5, x+2.5, -75, 75, 139, 140, stone)
+    block(-83, -40, 26, 52, 130, 135, stone)
+    block(-84, -39, 25, 53, 135, 137, wall)
+    mesh = bpy.data.meshes.new("工作模型 · 窗洞与退台")
+    mesh.from_pydata(vertices, [], faces)
+    for name, color, roughness, metallic in palette:
+        mat = _make_principled_material(name, color, roughness, metallic)
+        mat.diffuse_color = color
+        mesh.materials.append(mat)
+    mesh.polygons.foreach_set("material_index", slots)
+    mesh.update()
+    return mesh
+
+
+def _maquette_group():
+    source = bpy.data.objects.new("建筑工作模型 · 构件", _maquette_mesh())
+    # Referenced by the modifier only: never appears in the scene/outliner or scoring set.
+    group = bpy.data.node_groups.new("建筑工作模型", "GeometryNodeTree")
+    group.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    group.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    inputs = group.nodes.new("NodeGroupInput")
+    bounds = group.nodes.new("GeometryNodeBoundBox")
+    group.links.new(inputs.outputs["Geometry"], bounds.inputs["Geometry"])
+
+    def vector_math(operation, a, b=None):
+        node = group.nodes.new("ShaderNodeVectorMath")
+        node.operation = operation
+        group.links.new(a, node.inputs[0])
+        if b is not None:
+            group.links.new(b, node.inputs[1])
+        else:
+            node.inputs["Scale"].default_value = 0.5
+        return node.outputs["Vector"]
+
+    size = vector_math("SUBTRACT", bounds.outputs["Max"], bounds.outputs["Min"])
+    summed = vector_math("ADD", bounds.outputs["Max"], bounds.outputs["Min"])
+    center = vector_math("SCALE", summed)
+    geometry = group.nodes.new("GeometryNodeObjectInfo")
+    geometry.inputs["Object"].default_value = source
+    fitted = group.nodes.new("GeometryNodeTransform")
+    group.links.new(geometry.outputs["Geometry"], fitted.inputs["Geometry"])
+    group.links.new(center, fitted.inputs["Translation"])
+    group.links.new(size, fitted.inputs["Scale"])
+    output = group.nodes.new("NodeGroupOutput")
+    group.links.new(fitted.outputs["Geometry"], output.inputs["Geometry"])
+    return group
 
 
 def dress_box(obj):
-    """Generated coordinates lie on the original six faces, even after scaling or rotation."""
-    if obj.get("sketch_model_facade"):
+    """Keep the original editable box and its score data, including in saved checkpoints."""
+    if obj.type != "MESH" or obj.modifiers.get("建筑工作模型"):
         return
-    material = _make_principled_material("建筑体量 · 浅色窗带", roughness=0.74)
-    nodes, links = material.node_tree.nodes, material.node_tree.links
-    tex = nodes.new("ShaderNodeTexCoord")
-    axes = nodes.new("ShaderNodeSeparateXYZ")
-    links.new(tex.outputs["Generated"], axes.inputs[0])
-    u = nodes.new("ShaderNodeMath")
-    u.operation = "ADD"
-    links.new(axes.outputs["X"], u.inputs[0])
-    links.new(axes.outputs["Y"], u.inputs[1])
-    plane = nodes.new("ShaderNodeCombineXYZ")
-    links.new(u.outputs[0], plane.inputs["X"])
-    links.new(axes.outputs["Z"], plane.inputs["Y"])
-    windows = nodes.new("ShaderNodeTexBrick")
-    windows.label = "两层窗带 · 立面分格"
-    windows.offset = 0
-    windows.inputs["Scale"].default_value = 1
-    windows.inputs["Brick Width"].default_value = 0.25
-    windows.inputs["Row Height"].default_value = 0.5
-    windows.inputs["Mortar Size"].default_value = 0.038
-    windows.inputs["Color1"].default_value = (0.38, 0.44, 0.45, 1)
-    windows.inputs["Color2"].default_value = (0.38, 0.44, 0.45, 1)
-    windows.inputs["Mortar"].default_value = (0.77, 0.74, 0.65, 1)
-    links.new(plane.outputs[0], windows.inputs["Vector"])
-    surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
-    links.new(windows.outputs["Color"], surface.inputs["Base Color"])
-    if obj.data.users > 1:
-        obj.data = obj.data.copy()
-    obj.data.materials.append(material)
-    slot = len(obj.data.materials) - 1
-    for face in obj.data.polygons:
-        face.material_index = slot
-    obj["sketch_model_facade"] = True
+    if len(obj.data.vertices) != 8 or len(obj.data.polygons) != 6:
+        return
+    group = _maquette_group()
+    modifier = obj.modifiers.new("建筑工作模型", "NODES")
+    modifier.node_group = group

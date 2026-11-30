@@ -154,7 +154,7 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "material",
     title: "粗糙与光滑",
     terms: [
-      { id: "roughness", label: "粗糙度已调高" },
+      { id: "roughness", label: "糙度已调高" },
     ],
   },
   {

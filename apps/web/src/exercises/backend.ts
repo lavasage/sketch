@@ -2,6 +2,7 @@
 import { archiveHomework, requestLocal } from "../blender-classroom-live";
 import { receiptError } from "../connection-diagnosis";
 import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
+import { setupGap, type SetupItem } from "../course/practice-score";
 import { originalShotOf } from "../homework-image";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
@@ -135,6 +136,31 @@ export function criterionLabel(lessonId: string, termId: string) {
     lessonLevel(lessonId)?.scoring?.terms?.find(term => term.id === termId)?.label;
 }
 
+export function placementFeedback(failed: SetupItem[]) {
+  const missing = failed.filter(item => item.field === "primitive");
+  const missingRoles = new Set(missing.map(item => item.role));
+  const remaining = failed.filter(item => !missingRoles.has(item.role));
+  const ordered = [...missing, ...remaining.filter(item => item.field === "dimensions"),
+    ...remaining.filter(item => item.field !== "dimensions")];
+  return ordered.slice(0, 3).map(item => {
+    const object = item.role === "subject-sphere" ? "经纬球" : "立方体";
+    const field = item.field === "dimensions" ? "尺寸" : item.field === "rotationDeg" ? "旋转" : "位置";
+    const axis = item.axis?.toUpperCase() ?? "";
+    const primitiveIssue = item.field === "primitive";
+    const isMissing = primitiveIssue && item.value == null && !item.standIn && !item.outOfBounds;
+    const target = item.field === "location" && axis !== "Z" && typeof item.target === "number"
+      ? Number(item.target.toFixed(2)) : item.target;
+    return {
+      id: [item.role, item.field, item.axis].filter(Boolean).join("-"),
+      label: primitiveIssue ? `${isMissing ? "添加" : "检查"}${object}` : `${object}${field} ${axis}`,
+      hit: 0,
+      advice: isMissing
+        ? `台面上还没有可用的${object}。把鼠标移入三维视口，按 Shift+A → 网格 → ${object}，再按上方步骤填写尺寸和位置。`
+        : primitiveIssue ? (setupGap(item, object) ?? `请在大纲中检查${object}。`) : `选中${object}，在三维视口按 N，在「条目 → ${field}」把 ${axis} 填为 ${target}。`,
+    };
+  });
+}
+
 function buildTermAdvice(
   spec: LevelTermSpec | undefined,
   rawTerm: { id: string; hit: number; advice?: string; value?: unknown },
@@ -153,7 +179,7 @@ function buildTermAdvice(
       }
       return `当前正面夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，需要 ≤ ${spec.max ?? 5}°（请把立方体「旋转 Z」改为 0°）`;
     case "material.roughness":
-      return `当前粗糙度 ${num !== undefined ? num.toFixed(2) : "未达标"}，提交需要 ≥ ${spec.min ?? 0.6}（请设为 0.75 后检查）`;
+      return `当前糙度 ${num !== undefined ? num.toFixed(2) : "未达标"}，提交需要 ≥ ${spec.min ?? 0.6}（请设为 0.75 后检查）`;
     case "material.value":
       return `当前基础色明度 ${num !== undefined ? num.toFixed(2) : "偏亮"}，需要 ≤ ${spec.max ?? 0.35}（请调深至深灰或深褐）`;
     case "material.metallic":
@@ -311,12 +337,7 @@ export function createLiveBackend(): ExerciseBackend {
               stars: setupReport.passed ? 1 : 0,
               terms:
                 failed.length > 0
-                  ? failed.slice(0, 3).map((item) => ({
-                      id: `${item.role}-${item.field}${item.axis ? `-${item.axis}` : ""}`,
-                      label: `${item.role === "subject-sphere" ? "球体" : "立方体"}${item.field === "dimensions" ? "尺寸" : "位置"}${item.axis ? ` ${item.axis.toUpperCase()}` : ""}`,
-                      hit: 0,
-                      advice: `当前 ${item.value ?? "缺失"}，目标 ${item.target ?? "按上方数值填写"}`,
-                    }))
+                  ? placementFeedback(failed)
                   : [{ id: "setup", label: "静物尺寸与位置", hit: 1 }],
             };
           })()

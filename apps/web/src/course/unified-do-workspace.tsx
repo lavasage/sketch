@@ -173,7 +173,7 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
 }
 
 /** 一步的参考示范小图；全部内联绘制，放大后仍然清晰。 */
-function StepDiagram({ kind }: { kind: DoDiagram }) {
+function StepDiagram({ kind, enlarged = false }: { kind: DoDiagram; enlarged?: boolean }) {
   const ink = "#24211e";
   const paper = "#e8e1d4";
   const well = "#d4cab8";
@@ -341,11 +341,12 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
-          {frame(18, 20, 124, 68)}
-          {cube(64, 42, 34, 30)}
-          <line x1="30" y1="40" x2="60" y2="56" stroke={blue} strokeWidth="1.2" />
-          <path d="M 54 44 A 16 16 0 0 1 62 53" fill="none" stroke={red} strokeWidth="1.3" />
-          {text(8, 16, "夹角 < 5°", red, 9)}
+          <line x1="12" y1="26" x2="146" y2="26" stroke="#b8af9f" />
+          <polygon points="30,48 130,48 105,37 55,37" fill="#fff" stroke={ink} />
+          <rect x="30" y="48" width="100" height="38" fill="#efe8db" stroke={ink} />
+          <path d="M55 37 L80 26 L105 37" fill="none" stroke={blue} strokeDasharray="3 2" />
+          <circle cx="80" cy="26" r="2.5" fill={red} />
+          {text(66, 18, "消失点", red, 9)}
         </>
       );
       break;
@@ -379,11 +380,12 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
-          <line x1="10" y1="46" x2="150" y2="46" stroke="#837a6d" strokeWidth="1" strokeDasharray="4 3" />
-          {cube(54, 48, 44, 30)}
-          <path d="M 76 92 L 76 66" stroke={red} strokeWidth="1.4" />
-          <polygon points="76,62 71,70 81,70" fill={red} />
-          {text(8, 18, "俯仰 > 15°", red, 9)}
+          <polygon points="40,32 80,21 120,32 80,46" fill="#fff" stroke={ink} />
+          <polygon points="40,32 80,46 80,82 48,69" fill="#efe8db" stroke={ink} />
+          <polygon points="80,46 120,32 112,69 80,82" fill="#c7bdae" stroke={ink} />
+          <path d="M48 69 L54.5 99 M112 69 L105.5 99" fill="none" stroke={blue} strokeDasharray="3 2" />
+          <path d="M128 47 L120 84 M118 77 L120 84 L125 79" fill="none" stroke={red} strokeWidth="1.8" />
+          {text(8, 15, "竖棱向下会聚", red, 9)}
         </>
       );
       break;
@@ -505,9 +507,10 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
     case "value":
     case "roughness":
     case "metal":
-    case "glass":
-    case "assign": {
-      body = <image href={`/blender-lessons/levels/material-${kind}.webp`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />;
+    case "assign":
+    case "glass": {
+      const image = kind === "glass" && !enlarged ? "glass-detail" : kind;
+      body = <image href={`/blender-lessons/levels/material-${image}.webp`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />;
       break;
     }
     case "layer-front":
@@ -1326,7 +1329,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               </div>
             ) : zoom.step ? (
               <div className="udo-lightbox-diagram">
-                <StepDiagram kind={zoom.step.diagram} />
+                <StepDiagram kind={zoom.step.diagram} enlarged />
               </div>
             ) : null}
           </div>

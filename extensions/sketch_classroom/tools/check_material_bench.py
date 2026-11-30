@@ -61,6 +61,8 @@ def check_path(handmade):
         card = scene["sketch_studio_objects"][material_bench.CARD]
         assert card.hide_select and not card.get("sketch_role")
         assert not any(item["name"] == card.name for item in start["added"] + start.get("outside", []))
+        paper_values = [m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value[0] for m in card.data.materials]
+        assert [round(v, 3) for v in paper_values] == ([0.54, 0.32] if index < 3 else [0.84, 0.075])
         if index < 3:
             key = objects["key-light"]
             signatures.append((tuple(scene.camera.location), tuple(scene.camera.rotation_euler),

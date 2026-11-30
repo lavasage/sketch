@@ -486,7 +486,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
     if isinstance(lesson_id, str) and lesson_id.startswith("perspective-"):
         from .perspective_model import dress_box, prepare_table
 
-        prepare_table(scene)
+        prepare_table(scene, lesson_id)
         if lesson_id == "perspective-00-box":
             return
         subject = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == "subject-cube"), None)
@@ -495,6 +495,8 @@ def ensure_requested_subjects(scene, lesson_id=None):
         if subject is None:
             subject = _spawn_subject(scene, "练习方盒", "subject-cube",
                                      lambda: _box_mesh("练习方盒", (0.24, 0.16, 0.14)), (0, 0, 0.07))
+            if lesson_id in ("perspective-03-pitch", "perspective-04-ortho"):
+                subject.rotation_euler.z = math.radians(45)
         subject[ROLE_ATTR] = "subject-cube"
         dress_box(subject)
         return
@@ -590,8 +592,8 @@ def added_objects(scene, included, excluded):
     source_cube = scene.get("sketch_model_source_cube")
     if model_lesson and source_cube in candidates:
         another_box = any(obj != source_cube and kind == "cube" for obj, kind in candidates.items())
-        if another_box:
-            # A new student box takes the modelling role. Keep the inherited original on this copy.
+        if another_box or (source_cube.hide_render and scene.get("sketch_lesson_id") != "perspective-00-box"):
+            # Later perspective cards never promote the parked original if the student deletes their model.
             candidates.pop(source_cube)
             if source_cube.get(ROLE_ATTR) == "subject-cube":
                 del source_cube[ROLE_ATTR]

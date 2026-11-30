@@ -270,7 +270,7 @@
     },
     {
       "id": "material.roughness",
-      "name": "调粗糙度",
+      "name": "调糙度",
       "unit": "material",
       "phase": "B",
       "keys": "材质 → 原理化 BSDF → 糙度",

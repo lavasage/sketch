@@ -57,6 +57,7 @@
             "id": "pitch",
             "kind": "atLeast",
             "quantity": "camera.pitch",
+            "object": "subject-cube",
             "camera": "camera-main",
             "min": 15,
             "zero": 15,
@@ -78,6 +79,7 @@
             "id": "ortho",
             "kind": "atLeast",
             "quantity": "view.orthographic",
+            "object": "subject-cube",
             "min": 1,
             "zero": 1,
             "weight": 1,
@@ -337,7 +339,7 @@
             "min": 0.6,
             "zero": 0.4,
             "weight": 1,
-            "label": "粗糙度调高"
+            "label": "糙度调高"
           }
         ],
         "passScore": 1,
@@ -403,7 +405,7 @@
             "zero": 1,
             "weight": 0.25,
             "label": "陶罐是哑光不透明的",
-            "advice": { "low": "给陶罐用独立材质，把粗糙度设为 0.70，金属度、透射权重都设为 0。" }
+            "advice": { "low": "给陶罐用独立材质，把糙度设为 0.70，金属度、透射权重都设为 0。" }
           },
           {
             "id": "metal",
@@ -415,7 +417,7 @@
             "zero": 1,
             "weight": 0.25,
             "label": "金属球带清楚的反光",
-            "advice": { "low": "给金属球单独新建材质，把金属度设为 1、粗糙度设为 0.25，透射权重保持 0。" }
+            "advice": { "low": "给金属球单独新建材质，把金属度设为 1、糙度设为 0.25，透射权重保持 0。" }
           },
           {
             "id": "glass",
@@ -427,7 +429,7 @@
             "zero": 1,
             "weight": 0.25,
             "label": "玻璃杯表面光滑并透光",
-            "advice": { "low": "给玻璃杯单独新建材质，把透射权重设为 1、粗糙度设为 0.10，金属度保持 0。" }
+            "advice": { "low": "给玻璃杯单独新建材质，把透射权重设为 1、糙度设为 0.10，金属度保持 0。" }
           },
           {
             "id": "distinct",

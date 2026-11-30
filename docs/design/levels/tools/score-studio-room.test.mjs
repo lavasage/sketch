@@ -597,6 +597,19 @@ test("P3: perspective-01-face 兼容学生新建方盒，空场景也不抛英�
   }
 });
 
+test("03 模型被删除后，俯拍和用户正交均不能给空台得分", () => {
+  const current = snapshot();
+  current.objects["camera-main"].rotationQuaternion = fromEulerDeg([65, 0, 0]);
+  current.viewport = "ORTHO";
+  current.added = [];
+  for (const id of ["perspective-03-pitch", "perspective-04-ortho"]) {
+    const result = scoreLevel(batch3Levels.find((level) => level.id === id), current);
+    assert.equal(result.passed, false);
+    assert.equal(result.score, 0);
+    assert.equal(result.terms[0].reasons[0].code, "object_missing");
+  }
+});
+
 test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过，移到侧面 100% 通过", () => {
   const level = batch3Levels.find((item) => item.id === "light-04-three-planes");
   assert.ok(level);

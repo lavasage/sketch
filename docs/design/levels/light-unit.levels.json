@@ -178,6 +178,9 @@
             "id": "cover",
             "kind": "coverage",
             "label": "影子盖住红格",
+            "advice": {
+              "low": "选中主光，把鼠标移入三维视口，按 G 再按 Y 向台后移，让影子朝向红格。若偏在格旁，按 G 再按 X 横移灯，直到影子反向移入红格，单击确认。"
+            },
             "object": "shape-cube",
             "light": "key-light",
             "rect": {
@@ -194,6 +197,10 @@
             "kind": "band",
             "label": "影尖不越过黄线，也不缩回",
             "quantity": "shadowTip.y",
+            "advice": {
+              "low": "影尖越过黄线了。选中主光，在三维视口按 G 再按 Z 抬高灯，让影尖缩回黄线附近，单击确认后检查。",
+              "high": "影尖还没到黄线。先让影子盖住红格，再选中主光，在三维视口按 G 再按 Z 降低灯，让影尖伸到黄线附近，单击确认后检查。"
+            },
             "object": "shape-cube",
             "light": "key-light",
             "target": -0.255,

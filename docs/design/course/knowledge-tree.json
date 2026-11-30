@@ -294,8 +294,8 @@
         },
         {
           "id": "sketch.material.roughness",
-          "title": "粗糙度与高光的大小、软硬",
-          "method": "固定视角和灯光，只改粗糙度。比较亮斑是集中一小点，还是铺成一片。",
+          "title": "糙度与高光的大小、软硬",
+          "method": "固定视角和灯光，只改糙度。比较亮斑是集中一小点，还是铺成一片。",
           "referenceSlides": [14],
           "relatedSkillIds": ["material.roughness"],
           "evidenceSources": [

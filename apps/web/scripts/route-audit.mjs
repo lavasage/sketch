@@ -231,6 +231,24 @@ async function inspectWorkspace(page, where, failures, screenshotPrefix) {
     await card.locator(".udo-step-copy").click();
     await settled(page);
     await inspect(page, `${where} 第 ${i + 1} 步`, failures);
+    if (screenshotPrefix.endsWith("-perspective-practice") && (i === 2 || i === 4)) {
+      const converges = await card.locator("svg[aria-label='本步参考示范']").evaluate((svg, step) => {
+        const faces = svg.querySelectorAll("polygon");
+        if (step === 2) {
+          const roof = faces[0].points;
+          const point = svg.querySelector("circle");
+          const x = point.cx.baseVal.value, y = point.cy.baseVal.value;
+          return [[roof[0], roof[3]], [roof[1], roof[2]]].every(([front, back]) =>
+            back.y < front.y && back.y > y &&
+            Math.abs((x - front.x) * (back.y - front.y) - (y - front.y) * (back.x - front.x)) < 1
+          );
+        }
+        const left = faces[1].points, right = faces[2].points;
+        return left[3].y > left[0].y && right[2].y > right[1].y &&
+          left[3].x > left[0].x && right[2].x < right[1].x;
+      }, i);
+      assert(converges, `${where} 第 ${i + 1} 步的实际示范图须显示正确的棱线收敛方向`);
+    }
     if (evidence && i > 0) {
       await page.screenshot({ path: join(evidence, `${screenshotPrefix}-${i + 1}.png`) });
     }
@@ -414,7 +432,7 @@ async function verifyProgressAndPicture(page, report) {
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.39",
+              addonVersion: "0.2.40",
             },
           },
         },
