@@ -58,9 +58,11 @@ def named_primitive(name):
         "uv球体": "uv_sphere",
         "球体": "uv_sphere",
         "cylinder": "cylinder",
+        "柱体": "cylinder",
         "圆柱": "cylinder",
         "圆柱体": "cylinder",
         "cone": "cone",
+        "锥体": "cone",
         "圆锥": "cone",
         "圆锥体": "cone",
     }
@@ -138,16 +140,20 @@ def _input(node, names):
     return None
 
 
+def primary_material_slot(obj):
+    coverage = Counter()
+    for face in obj.data.polygons:
+        coverage[face.material_index] += face.area
+    return max(coverage, key=coverage.get) if coverage else None
+
+
 def material_readback(obj, primary=False):
     """原理化材质的四个教学旋钮。没有节点材质时不报，避免把缺省当成石膏。"""
     if primary:
         # 结业创作允许书脊、果梗等单独配色，按占表面积最多的材质读回。
-        coverage = Counter()
-        for face in obj.data.polygons:
-            coverage[face.material_index] += face.area
-        if not coverage:
+        slot = primary_material_slot(obj)
+        if slot is None:
             return None
-        slot = max(coverage, key=coverage.get)
     else:
         used_slots = {face.material_index for face in obj.data.polygons}
         if len(used_slots) != 1:
@@ -507,15 +513,9 @@ def ensure_requested_subjects(scene, lesson_id=None):
         prepare(scene, lesson_id)
         return
 
-    # 空间单元（space-01..05）：缺前/中/后三层时自动补齐。第 1 步同排齐放，让学生亲自拉开前后；后续步骤默认拉开三层。
     if isinstance(lesson_id, str) and lesson_id.startswith("space-"):
-        if lesson_id == "space-01-layers":
-            front_loc, middle_loc, back_loc = (-0.22, 0.0, 0.07), (0.0, 0.0, 0.085), (0.22, 0.0, 0.11)
-        else:
-            front_loc, middle_loc, back_loc = (-0.18, -0.22, 0.07), (0.0, 0.0, 0.085), (0.18, 0.22, 0.11)
-        _spawn_subject(scene, "前景方体", "front", _cube_mesh("前景方体网格", 0.14), front_loc, None)
-        _spawn_subject(scene, "中景球体", "middle", _uv_sphere_mesh("中景球体网格", 0.085), middle_loc, None)
-        _spawn_subject(scene, "后景圆柱", "back", _cylinder_mesh("后景圆柱网格", 0.07, 0.22), back_loc, None)
+        from . import space_still_life
+        space_still_life.prepare(scene, lesson_id)
         return
 
     raw = scene.get(SETUP_ATTR)
@@ -630,6 +630,8 @@ def added_objects(scene, included, excluded):
 
     for role in by_role:
         bound = bindings.get(role)
+        if by_role[role].get("allowAssets") and (bound not in remaining or bound.get(ROLE_ATTR) != role):
+            bound = next((obj for obj in remaining if obj.get(ROLE_ATTR) == role), None)
         if bound in remaining and bound.get(ROLE_ATTR) == role:
             assigned[bound] = role
             remaining.remove(bound)

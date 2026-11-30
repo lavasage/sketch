@@ -37,8 +37,12 @@ test("frame.overlap 检查全部遮挡与分开", () => {
   const term = { of: ["sphere", "cube"] };
   near(read("frame.overlap", term), 1);
   const current = snapshot();
-  current.added[1].location[0] = 4;
+  current.added[1].dimensions = [1, 1, 1];
+  current.added[1].location[0] = 1.8;
   near(read("frame.overlap", term, current), 0);
+  current.added[1].location[0] = 4;
+  assert.ok(Number.isNaN(read("frame.overlap", term, current)));
+  assert.ok(Number.isNaN(read("frame.overlap", { of: ["cube", "sphere"] })));
 });
 
 test("depth.order 按相机深度检查近、远", () => {

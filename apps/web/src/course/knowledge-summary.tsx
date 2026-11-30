@@ -11,7 +11,7 @@ import {
   lookQuestionId,
   masteryEvidence,
   newestEvidence,
-  previousMiss,
+  previousCheck,
   recordAnswerEvidence,
   type KnowledgeEvidence,
 } from "./knowledge";
@@ -162,7 +162,7 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
                 unitId={unitId}
                 point={point}
                 evidence={evidence}
-                previous={previousMiss(evidence, formal)}
+                previous={previousCheck(evidence, formal)}
               />
             ) : (
               <strong>{point.title}</strong>

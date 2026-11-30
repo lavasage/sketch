@@ -185,7 +185,46 @@ describe("结构、透视与空间单元跨关承接", () => {
   });
 
   it.each([
+    { lesson: "space-01-layers", book: false },
+    { lesson: "space-03-depth-of-field", book: false },
+    { lesson: "space-01-layers", book: true },
+    { lesson: "space-03-depth-of-field", book: true },
+    { lesson: "space-01-layers", book: true, existingDraft: true },
+  ])("独立的书与罐、空白草稿和已有空间作品（%j）", async ({ lesson, book, existingDraft }) => {
+    const test = await harness({ withStructureTemplates: true });
+    await test.browser.bootstrap();
+    const begin = async (lessonId: string) => {
+      const result = await test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(), templateId: "light", lessonId,
+      });
+      expect(result.status).toBe(200);
+      return result.body;
+    };
+    const folder = (id: unknown) => join(test.dataDir, "student-cache", "attempts", String(id));
+    const file = (id: unknown) => join(folder(id), "exercise.blend");
+    const early = await begin(lesson);
+    if (existingDraft) await writeFile(file(early["attemptId"]), "本人未交的摆位");
+    const jarCard = await begin("structure-02-jar");
+    const bookCard = await begin("structure-03-book");
+    if (book) await writeFile(file(bookCard["attemptId"]), "我的书，无陶罐");
+    await writeFile(file(jarCard["attemptId"]), "手作罐");
+    const space = await begin(lesson);
+    if (existingDraft) {
+      expect(space["attemptId"]).toBe(early["attemptId"]);
+      expect(await readFile(file(space["attemptId"]), "utf8")).toBe("本人未交的摆位");
+    } else {
+      expect(space["practiceSource"]).toBe("previous-lesson");
+      expect(await readFile(file(space["attemptId"]), "utf8")).toBe(book ? "我的书，无陶罐" : "手作罐");
+      if (book) expect(await readFile(join(folder(space["attemptId"]), "space-jar-source.blend"), "utf8")).toBe("手作罐");
+    }
+    expect((await begin("creation-01"))["practiceSource"]).toBe("preset");
+  });
+
+  it.each([
     { lesson: "space-01-layers", next: "space-02-overlap" },
+    { lesson: "space-01-layers", next: "space-03-depth-of-field" },
+    { lesson: "space-01-layers", next: "space-04-mark-layers", failed: true },
+    { lesson: "space-01-layers", next: "creation-01", noFinish: true },
     { lesson: "space-02-overlap", next: "space-03-depth-of-field" },
     { lesson: "space-03-depth-of-field", next: "space-04-mark-layers" },
     { lesson: "space-03-depth-of-field", next: "space-04-mark-layers", legacy: true },
@@ -196,7 +235,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     { lesson: "space-05-finish", next: "creation-01" },
     { lesson: "space-05-finish", next: "creation-01", missing: true },
     { lesson: "space-05-finish", next: "creation-01", legacy: true, missing: true },
-  ])("空间承接 $lesson → $next（%j）", async ({ lesson, next, legacy, partial, failed, missing }) => {
+  ])("空间承接 $lesson → $next（%j）", async ({ lesson, next, legacy, partial, failed, missing, noFinish }) => {
     const stepId = legacy ? undefined : partial ? "before" : lesson;
     const test = await harness({ withStructureTemplates: true });
     await test.browser.bootstrap();
@@ -258,7 +297,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     const queued = await test.browser.call(
       "POST",
       `/local-blender/v1/attempts/${upstreamId}/commands`,
-      { commandId: nextId(), type: "read_scene", stepId },
+      { commandId: nextId(), type: "read_scene", stepId, ...(lesson === "space-02-overlap" && { intentId: "overlap" }) },
     );
     expect(queued.status).toBe(202);
     const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
@@ -319,6 +358,7 @@ describe("结构、透视与空间单元跨关承接", () => {
       })) } } : {}),
     });
     expect(saved.status).toBe(201);
+    if (lesson === "space-02-overlap") expect(saved.body["intentId"]).toBe("overlap");
 
     const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
@@ -326,13 +366,18 @@ describe("结构、透视与空间单元跨关承接", () => {
       lessonId: next,
     });
     expect(recovered.status).toBe(200);
-    if (partial || failed || (missing && !legacy)) {
+    if (noFinish || partial || failed || (missing && !legacy)) {
       expect(recovered.body["practiceSource"]).toBe("preset");
       expect(recovered.body["attemptId"]).toBe(earlyId);
       return;
     }
     expect(recovered.body["practiceSource"]).toBe("previous-lesson");
     expect(recovered.body["attemptId"]).not.toBe(earlyId);
+    if (next === "creation-01") {
+      const state = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8"));
+      expect(state.attempts[recovered.body["attemptId"] as string].sourceHomeworkId).toBe(saved.body["homeworkId"]);
+      expect(state.attempts[earlyId].sourceHomeworkId).toBeUndefined();
+    }
     expect(
       await readFile(join(test.dataDir, "student-cache", "attempts", String(recovered.body["attemptId"]), "exercise.blend"), "utf8"),
     ).toBe(missing ? "旧版空间成图工程" : "上游空间");

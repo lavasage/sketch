@@ -17,7 +17,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
       selection: {
         state: "selected_online",
         sessionId: "window-1",
-        addonVersion: "0.2.40",
+        addonVersion: "0.2.41",
         captureView: true,
       },
     },
@@ -107,6 +107,13 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
   await badge.click();
   await expect.poll(() => imageWidth("修正通过的实机作答图")).toBe(103);
   await expect.poll(() => imageWidth("此前未达标的实机作答图")).toBe(101);
+  await dialog.getByRole("button", { name: "只看前图" }).click();
+  await expect(dialog.getByRole("img")).toHaveCount(1);
+  await expect.poll(() => imageWidth("此前未达标的实机作答图")).toBe(101);
+  await dialog.getByRole("button", { name: "只看后图" }).click();
+  await expect.poll(() => imageWidth("修正通过的实机作答图")).toBe(103);
+  await dialog.getByRole("button", { name: "前后并看" }).click();
+  await expect(dialog.getByRole("img")).toHaveCount(2);
 });
 
 for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [

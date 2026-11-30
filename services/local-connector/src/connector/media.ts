@@ -373,7 +373,7 @@ export async function archiveHomework(
   if (request.stepId === lessonId && command.stepId !== lessonId) {
     fail(409, "receipt_conflict", "整张操作卡须使用本卡的检查回执。");
   }
-  const intentId = command.composition?.intentId;
+  const intentId = command.overlapIntent ?? command.composition?.intentId;
   // REQ-014 P3：统一单页工作区检查构图大小/位置时若未选意图，允许照常归档实机截图，不再静默丢图。
 
   // 一次检查只归档一次：换一个 homeworkId 再来，就是重复归档。

@@ -357,6 +357,21 @@
   font: 400 16px / 21px var(--font-body);
 }
 
+.udo-layer-names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.udo-overlap-choice {
+  flex-shrink: 0;
+}
+
+.udo-overlap-choice select {
+  margin-left: 8px;
+  padding: 3px 8px;
+  font: inherit;
+}
+
 .udo-answer-head strong {
   color: var(--pencil-8b);
   font: 700 17px / 22px var(--font-body);

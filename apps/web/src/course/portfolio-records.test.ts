@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { HomeworkEntry } from "../blender-classroom-live";
 import { findUnit } from "./course-data";
-import { coverOf, lessonPassed, nextPracticeStep, orderedWork } from "./portfolio-records";
+import {
+  checkFrame,
+  earlierFrame,
+  graduationSource,
+  coverOf,
+  lessonPassed,
+  nextPracticeStep,
+  orderedWork,
+} from "./portfolio-records";
 
 const base: HomeworkEntry = {
   homeworkId: "whole",
@@ -73,4 +81,62 @@ describe("下一项练习来自实际成绩", () => {
     }));
     expect(nextPracticeStep(creation, [], rows)?.index).toBe(3);
   });
+});
+
+it("前后只取同一关同步骤的本人原图，优先同一工程的失败修正", () => {
+  const row = (n: number, passed: boolean, fields: Partial<HomeworkEntry> = {}) =>
+    checkFrame({
+      ...base,
+      homeworkId: String(n),
+      stepId: "side",
+      passed,
+      frameUrl: `/photo/${n}`,
+      savedAt: new Date(n * 1000).toISOString(),
+      ...fields,
+    });
+  const current = row(10, true);
+  const earlier = row(2, false);
+  const wrong = [
+    row(9, false, { stepId: "top" }),
+    row(8, false, { lessonId: "another" }),
+    row(7, false, { available: false }),
+    row(6, false, { frameUrl: null }),
+    current,
+  ];
+  expect(earlierFrame(current, wrong)).toBeUndefined();
+  expect(earlierFrame(current, [...wrong, row(4, true), earlier])).toBe(earlier);
+  expect(earlierFrame(current, [row(4, true)])?.frameUrl).toBe("/photo/4");
+  expect(earlierFrame(current, [row(5, true, { attemptId: "redone" })])?.frameUrl).toBe("/photo/5");
+});
+
+it("结业来源仅认创建该副本时固定的空间收尾作业编号", () => {
+  const source = {
+    ...base,
+    homeworkId: "older",
+    lessonId: "space-05-finish",
+    stepId: "space-05-finish",
+  };
+  const final = {
+    ...base,
+    lessonId: "creation-01",
+    stepId: "submit",
+    creation: {
+      sourceHomeworkId: source.homeworkId,
+      renderUrl: "/final.png",
+      projectUrl: "/final.blend",
+    },
+  };
+  expect(graduationSource(final, [{ ...source, homeworkId: "latest" }, source])).toBe(source);
+  expect(
+    graduationSource(final, [
+      { ...source, passed: false },
+      { ...source, stepId: "partial" },
+    ]),
+  ).toBeUndefined();
+  expect(
+    graduationSource(
+      { ...final, creation: { renderUrl: "/final.png", projectUrl: "/final.blend" } },
+      [source],
+    ),
+  ).toBeUndefined();
 });

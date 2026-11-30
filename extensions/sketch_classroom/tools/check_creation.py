@@ -60,7 +60,9 @@ def sample(folder, carry):
     front, middle, back = [subjects[key] for key in ("front", "middle", "back")]
     assert all(not obj.hide_select and not any(obj.lock_location) for obj in (front, middle, back, subjects["camera-main"], subjects["key-light"], subjects["fill-light"]))
     if carry:
-        assert initial["added"] and front.get("sketch_asset_id") is None
+        assert [obj.get("sketch_asset_id") for obj in (front, middle, back)] == [
+            "asset-book", "asset-pottery-jar", "asset-vase",
+        ]
         camera = subjects["camera-main"]
         camera.location = (0.12, -1.4, 0.56)
         creation._aim(camera, (0, 0, 0.12))
@@ -68,7 +70,9 @@ def sample(folder, carry):
         subjects["key-light"].location = (-0.70, -0.55, 0.95)
         creation._aim(subjects["key-light"], (0, 0, 0.10))
     else:
-        assert all(obj.get("sketch_asset_id") for obj in (front, middle, back))
+        assert [obj.get("sketch_asset_id") for obj in (front, middle, back)] == [
+            "asset-apple", "asset-pottery-jar", "asset-book",
+        ]
         front.location.y -= 0.12
         back.location.y += 0.12
     subjects["fill-light"].data.energy = 24 if carry else 30

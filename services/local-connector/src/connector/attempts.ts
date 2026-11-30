@@ -20,12 +20,13 @@ import type { AttemptRecord } from "../store.ts";
 import {
   attemptForSlot,
   compositionSeed,
+  exerciseChanged,
   forksComposition,
   resolveLesson,
   roomShadowTileTemplate,
   shadowTileTemplate,
   shadowWorkSlot,
-  upstreamCarryPath,
+  upstreamCarry,
 } from "./lessons.ts";
 import { attemptView } from "./status.ts";
 import { type ConnectorContext, iso, studentCacheDir } from "./types.ts";
@@ -68,13 +69,16 @@ export async function createOrReuseAttempt(
   ) {
     fail(409, "request_conflict", "当前练习已切换，请刷新后重新确认。");
   }
-  const carryPath = upstreamCarryPath(ctx, lesson.lessonId);
+  const carry = await upstreamCarry(ctx, lesson.lessonId);
+  const carryPath = carry?.path ?? null;
   const recoverPreset =
     existing?.practiceSource === "preset" &&
     typeof existing.lessonId === "string" &&
     (existing.lessonId.startsWith("space-") || existing.lessonId === "creation-01") &&
     !Object.values(state.homework).some(item => item.attemptId === existing.attemptId) &&
-    carryPath !== null;
+    carryPath !== null &&
+    !existing.initialSnapshot && !existing.lastSnapshot &&
+    !(await exerciseChanged(existing));
   if (existing && restartFromAttemptId === undefined && !recoverPreset) {
     await ctx.store.mutate((next) => {
       next.requestIds[requestId] = {
@@ -119,7 +123,12 @@ export async function createOrReuseAttempt(
       : await copyExercise(ctx, attemptId, sourcePath);
   if (lesson.setup !== undefined && practiceSource !== undefined) {
     // 预置模板、构图作业和上一关副本的角色表都不同，开练时按本关重写。
-    await writeFile(join(dirname(exercise.path), "setup.json"), JSON.stringify(lesson.setup));
+    const folder = dirname(exercise.path);
+    if (carry?.jarSource) await copyFile(carry.jarSource.path, join(folder, "space-jar-source.blend"));
+    await writeFile(join(folder, "setup.json"), JSON.stringify({
+      ...lesson.setup,
+      ...(carry?.jarSource?.name && { jarSourceName: carry.jarSource.name }),
+    }));
   }
   const seed = lesson.slot === shadowWorkSlot ? compositionSeed(ctx) : null;
   let compositionSource: CompositionSource | undefined;
@@ -136,6 +145,7 @@ export async function createOrReuseAttempt(
     ...(lesson.lessonId !== null && isCompositionLesson(lesson.lessonId)
       ? { sharedComposition: true }
       : {}),
+    ...(lesson.lessonId === "creation-01" && carry?.homeworkId && { sourceHomeworkId: carry.homeworkId }),
     ...(compositionSource ? { compositionSource } : {}),
     ...(practiceSource === undefined ? {} : { practiceSource }),
     ...(lesson.lessonId === null

@@ -60,6 +60,47 @@ def aim(location, target):
     return (Vector(target) - Vector(location)).to_track_quat("-Z", "Y")
 
 
+def observation_seat(scene, right_wall):
+    wood = principled("画架榉木", (0.36, 0.22, 0.12, 1), 0.72)
+    paper = principled("画板素描纸", (0.72, 0.66, 0.54, 1), 0.91)
+    clip = principled("画夹", (0.11, 0.105, 0.09, 1), 0.46)
+    for material in (wood, paper, clip):
+        surface = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+        material.diffuse_color = surface.inputs["Base Color"].default_value
+
+    # A wall and its mounted fittings are a single mesh: Outliner eye, H and
+    # render visibility all operate on the exact same geometry, even offline.
+    def attach(host, components):
+        bpy.ops.object.select_all(action="DESELECT")
+        host.select_set(True)
+        for name, dims, center, material, rotation in components:
+            piece = box(scene, "fitting", name, dims, center, material)
+            piece.rotation_euler = rotation
+            piece.select_set(True)
+        bpy.context.view_layer.objects.active = host
+        bpy.ops.object.join()
+
+    flat = (0, 0, 0)
+    attach(right_wall, [
+        ("墙挂木画板", (0.045, 0.78, 1.02), (3.125, 0.08, 0.64), wood, flat),
+        ("墙挂纸", (0.008, 0.64, 0.86), (3.098, 0.08, 0.64), paper, flat),
+        ("画夹", (0.032, 0.12, 0.05), (3.083, 0.08, 1.07), clip, flat),
+        ("托条", (0.095, 0.84, 0.035), (3.10, 0.08, 0.113), wood, flat),
+    ])
+    # Everything stays behind/below the observation platform and off its Z=0 surface.
+    stand = box(scene, "studio-easel", "画架", (0.70, 0.04, 0.88), (-1.43, 1.62, 0.37), wood)
+    attach(stand, [
+        ("纸", (0.59, 0.008, 0.75), (-1.43, 1.594, 0.37), paper, flat),
+        ("托条", (0.78, 0.095, 0.035), (-1.43, 1.59, -0.08), wood, flat),
+        ("画夹", (0.09, 0.025, 0.045), (-1.43, 1.58, 0.75), clip, flat),
+        ("左支脚", (0.055, 0.055, 1.86), (-1.69, 1.65, -0.13), wood, (0, 0.10, 0)),
+        ("右支脚", (0.055, 0.055, 1.86), (-1.17, 1.65, -0.13), wood, (0, -0.10, 0)),
+        ("后支脚", (0.055, 0.055, 1.84), (-1.43, 1.89, -0.16), wood, (0.28, 0, 0)),
+    ])
+    box(scene, "studio-table-edge", "前侧木台沿", (1.71, 0.055, 0.041),
+        (0, -TABLE_DEPTH / 2 - 0.039, -0.044), wood)
+
+
 def display_stand(scene):
     # A narrow rim frames the display without raising the student's working surface.
     wood = principled("浅桦木台沿", (0.42, 0.32, 0.23, 1), 0.78)
@@ -185,7 +226,7 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     box(scene, "ground", "地面", (8, 8, 0.2), (0, -0.8, -TABLE_HEIGHT - 0.1), floor)
     box(scene, "backdrop", "后墙", (8, 0.20, 4.2), (0, 2.6, 1.05), wall)
     box(scene, "wall-left", "左墙", (0.20, 8, 4.2), (-3.25, -0.95, 1.05), wall)
-    box(scene, "wall-right", "右墙", (0.20, 8, 4.2), (3.25, -0.95, 1.05), wall)
+    right_wall = box(scene, "wall-right", "右墙", (0.20, 8, 4.2), (3.25, -0.95, 1.05), wall)
     box(scene, "support", "静物台", (TABLE_WIDTH, TABLE_DEPTH, 0.065), (0, 0, -0.035), wood)
     pedestal_height = TABLE_HEIGHT - 0.07
     box(scene, "table-base", "静物台木底座", (TABLE_WIDTH - 0.14, TABLE_DEPTH - 0.13, pedestal_height),
@@ -229,6 +270,7 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         display_stand(scene)
 
     if preplaced:
+        observation_seat(scene, right_wall)
         plaster = principled("石膏", neutral(PLASTER), 0.68)
         box(scene, "shape-cube", "立方体", (0.40, 0.40, 0.40), (-0.22, 0.13, 0.20), plaster)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.16, location=(0.20, -0.13, 0.16))

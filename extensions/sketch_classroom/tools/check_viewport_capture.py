@@ -1,4 +1,4 @@
-"""后台核对 0.2.40：回图、窗口唤起、右墙显隐及课程网格。
+"""后台核对 0.2.41：回图、窗口唤起、右墙显隐及课程网格。
 
 后台没有窗口，所以这里验的是四件在无头环境里也应该成立的事：
 
@@ -189,7 +189,7 @@ def main():
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.40", api.ADDON_VERSION == "0.2.40", api.ADDON_VERSION)
+    check("插件版本已升至 0.2.41", api.ADDON_VERSION == "0.2.41", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -338,19 +338,52 @@ def main():
     bpy.data.scenes.remove(space_scene)
 
     # 8. 真模板检查当前视图层的墙显隐，与渲染开关独立。
+    prefs = bpy.context.preferences.view
+    prefs.language = "zh_HANS"
+    prefs.use_translate_new_dataname = True
+    bpy.ops.mesh.primitive_cylinder_add()
+    edited = bpy.context.object
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.subdivide(number_cuts=3)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    check("简体中文新建柱体改过网格仍可认作陶罐的柱体",
+          edited.name.startswith("柱体") and student_objects.primitive_type(edited) == "cylinder")
     template = Path(__file__).resolve().parents[3] / "apps/web/public/blender-lessons/studio-room-walk-around.blend"
     bpy.ops.wm.open_mainfile(filepath=str(template))
     roles.set_practice_lesson("studio-02-identify")
     view_layer = bpy.context.view_layer
     wall = next(obj for obj in bpy.context.scene.objects if obj.get("sketch_role") == "wall-right")
+    scene = bpy.context.scene
+    four = {obj.get("sketch_role"): obj for obj in scene.objects
+            if str(obj.get("sketch_role", "")).startswith("shape-")}
+    check("四件石膏各有独立身份，底面均在 Z=0",
+          set(four) == {"shape-cube", "shape-sphere", "shape-cylinder", "shape-cone"} and
+          all(abs(min((obj.matrix_world @ Vector(corner)).z for corner in obj.bound_box)) < 1e-5
+              for obj in four.values()))
+    # Probe from inside the room, so the ray first meets the mounted drawing
+    # sheet. The same probe must pass the old sheet position when the eye closes.
+    def board_hit():
+        view_layer.update()
+        hit, _, _, face, obj, _ = scene.ray_cast(
+            bpy.context.evaluated_depsgraph_get(), Vector((2, .08, .64)), Vector((1, 0, 0)), distance=1.5)
+        return (obj.name, obj.data.materials[obj.data.polygons[face].material_index].name) if hit else None
+
     session, attempt = str(uuid.uuid4()), str(uuid.uuid4())
     wall.hide_set(False, view_layer=view_layer)
     wall.hide_render = True
-    visible = roles.snapshot(session, attempt)["studioObservation"]["wallRightVisible"]
+    opening = roles.snapshot(session, attempt)
+    visible = opening["studioObservation"]["wallRightVisible"]
+    check("画板、画架与台沿不占学生角色或认物选项",
+          not opening["added"] and {item["role"] for item in opening["studioObservation"]["objects"]} == set(four))
+    mounted = board_hit()
     wall.hide_set(True, view_layer=view_layer)
     hidden = roles.snapshot(session, attempt)["studioObservation"]["wallRightVisible"]
+    clear = board_hit()
     wall.hide_set(False, view_layer=view_layer)
     revealed = roles.snapshot(session, attempt)["studioObservation"]["wallRightVisible"]
+    check("内侧射线命中右墙画纸、隐藏穿过、恢复再命中",
+          mounted == (wall.name, "画板素描纸") and clear is None and board_hit() == mounted,
+          str((mounted, clear, board_hit())))
     check("右墙初始显示、用视图层隐藏、恢复显示可被区分", (visible, hidden, revealed) == (True, False, True))
     camera = bpy.context.scene.camera
     camera.rotation_mode = "QUATERNION"
@@ -365,7 +398,7 @@ def main():
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.40 headless checks passed")
+    print("viewport capture 0.2.41 headless checks passed")
 
 
 main()

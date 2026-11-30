@@ -24,7 +24,7 @@ export function ArtworkDialog({
       onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         const controls = event.currentTarget.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), a[href], [tabindex="0"]',
+          'button:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]',
         );
         const first = controls[0];
         const last = controls[controls.length - 1];

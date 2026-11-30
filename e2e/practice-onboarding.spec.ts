@@ -18,7 +18,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
         state: online ? "selected_online" : "waiting",
         sessionId: online ? "window" : null,
-        addonVersion: protectsPersonalWork ? "0.2.40" : "0.2.36",
+        addonVersion: protectsPersonalWork ? "0.2.41" : "0.2.36",
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
@@ -118,6 +118,45 @@ test("首次连接后回到原来的两点透视步骤，回执到达才显示�
   await page.getByRole("button", { name: "在 Blender 中练习", exact: true }).click();
   await expect.poll(mock.focuses).toBe(1);
   expect(mock.opens).toEqual(["perspective-02-corner"]);
+});
+
+test("空间遮挡按学生选择的成图意图读场景，缩略图与放大图同步", async ({ page }) => {
+  const mock = await classroom(page, true);
+  mock.resumeLesson("space-02-overlap");
+  await page.route("**/status?lessonId=space-02-overlap", async route => {
+    await route.fulfill({ json: {
+      protocolVersion: "0.2", blender: { state: "ready" },
+      extension: { state: "online", protectsPersonalWork: true,
+        selection: { state: "selected_online", sessionId: "window", addonVersion: "0.2.41" } },
+      attempt: { state: "connected", attemptId: "space-02-overlap", initialSnapshot: { added: [
+        { role: "back", name: "后景圆柱" }, { role: "front", name: "数学课本" }, { role: "middle", name: "手捏小罐" },
+      ] } },
+    } });
+  });
+  const intents: string[] = [];
+  await page.route("**/commands", async route => {
+    const request = route.request().postDataJSON();
+    if (request.type !== "read_scene") return route.fallback();
+    intents.push(request.intentId);
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/blender#/unit/space/practice?step=1");
+  const choice = page.getByRole("combobox", { name: "我要保留的画面" });
+  const thumbnail = page.getByRole("button", { name: "放大第 2 步参考示范图" });
+  const submit = page.getByRole("button", { name: "检查这一步" });
+  await expect(choice).toHaveValue("apart");
+  await expect(page.locator(".udo-layer-names")).toHaveText("大纲　前景「数学课本」 · 中景「手捏小罐」 · 后景「后景圆柱」");
+  for (const intent of ["overlap", "apart"]) {
+    await choice.selectOption(intent);
+    const path = `/blender-lessons/levels/space-${intent}.webp`;
+    await expect(thumbnail.locator("image")).toHaveAttribute("href", path);
+    await thumbnail.click();
+    await expect(page.getByRole("dialog").locator("image")).toHaveAttribute("href", path);
+    await page.keyboard.press("Escape");
+    await submit.click();
+    await expect.poll(() => intents.at(-1)).toBe(intent);
+  }
+  expect(intents).toEqual(["overlap", "apart"]);
 });
 
 for (const viewport of [

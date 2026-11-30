@@ -39,6 +39,8 @@ export interface AttemptRecord {
   /** 课程关卡的内部标识，旧版记录可由当前练习槽与模板摘要确认。 */
   lessonId?: string;
   sharedComposition?: true;
+  /** 创作副本实际承接的空间作业，在创建时固定。 */
+  sourceHomeworkId?: string;
   compositionSource?: CompositionSource;
   /** 结构练习的起点：预置台面、构图作业，或上一关副本。预置不伪装成学生作品。 */
   practiceSource?: "preset" | "composition" | "previous-lesson";
@@ -171,6 +173,7 @@ export interface CommandRecord {
   extensionSession?: string;
   type: CommandType;
   composition?: CompositionCommand;
+  overlapIntent?: "apart" | "overlap" | "touch";
   renderRequested?: true;
   /** 提交指令的解释文本；其余指令为 null。 */
   explanation: string | null;

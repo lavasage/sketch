@@ -11,7 +11,7 @@ import modeling from "../../../../docs/design/levels/modeling.levels.json";
 import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
 import { isGraduationWork } from "./creation";
 import { asPracticeSource } from "./practice-source";
-import { recognizeSelection } from "./scene-names";
+import { layerNames, recognizeSelection } from "./scene-names";
 import type {
   AttemptRef,
   CheckRequest,
@@ -230,6 +230,7 @@ export function createLiveBackend(): ExerciseBackend {
         attemptId: attempt.attemptId,
         lessonId,
         ...(practiceSource ? { practiceSource } : {}),
+        layerNames: layerNames(opened.snapshot ?? seedSnapshot),
       };
     },
     async retake(request: StepCaptureRequest): Promise<StepCapture> {
@@ -402,6 +403,7 @@ export function createLiveBackend(): ExerciseBackend {
               ...enrichedTerms.find((item) => item.id === term.id), ...term,
             })),
           },
+          layerNames: layerNames(snapshot),
           image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
         };
       }
@@ -410,6 +412,7 @@ export function createLiveBackend(): ExerciseBackend {
         homeworkId: saved.homeworkId,
         checkedAt: saved.savedAt,
         score,
+        ...(request.lessonId.startsWith("space-") ? { layerNames: layerNames(snapshot) } : {}),
         ...(saved.annotation ? { annotation: saved.annotation } : {}),
         image: {
           state: image.state,

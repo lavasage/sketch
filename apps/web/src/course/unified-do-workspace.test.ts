@@ -24,6 +24,17 @@ const CHINESE = /[\u4e00-\u9fa5]/u;
 const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
 
 describe("REQ-012 每个单元只有一页「练」", () => {
+  it("04 开场四张局部参考图均可放大，未作答时也有真实图源", () => {
+    const unit = findUnit("structure")!;
+    const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep: 0 }));
+    ["lamp", "jar", "book", "vase"].forEach((detail, index) => {
+      const path = `/blender-lessons/levels/structure-detail-${detail}.jpg`;
+      expect(html).toContain(`aria-label="放大第 ${index + 1} 步参考示范图"`);
+      expect(html).toContain(`href="${path}"`);
+      expect(readFileSync(join(here, "../../public", path)).readUInt16BE(0)).toBe(0xffd8);
+    });
+  });
+
   it("八个开放单元都收敛为单页统一工作区，计划练习仍保留在课程清单里", () => {
     for (const unitId of openDoUnits) {
       const unit = findUnit(unitId);
@@ -102,7 +113,7 @@ describe("REQ-012 每一步都讲得清、看得见", () => {
 
 describe("REQ-012 工作区与页面接线", () => {
   it("每个步骤卡右侧都渲染参考小图，点开有灯箱放大", () => {
-    expect(workspaceTsx).toContain("<StepDiagram kind={step.diagram} />");
+    expect(workspaceTsx).toContain("<StepDiagram kind={step.diagram} overlapIntent={overlapIntent} />");
     expect(workspaceTsx).toContain("udo-step-thumb");
     expect(workspaceTsx).toContain("udo-lightbox");
     expect(workspaceTsx).toContain("第 ${index + 1} 步 · ${step.title}");

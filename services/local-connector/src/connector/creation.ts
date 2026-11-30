@@ -259,6 +259,7 @@ export async function creationView(ctx: ConnectorContext, record: HomeworkRecord
     record.attemptId,
     record.commandId,
   );
+  const sourceHomeworkId = ctx.store.read().attempts[record.attemptId]?.sourceHomeworkId;
   const files = data.files;
   const valid =
     files &&
@@ -270,6 +271,7 @@ export async function creationView(ctx: ConnectorContext, record: HomeworkRecord
     ).every(Boolean);
   return {
     creation: {
+      ...(sourceHomeworkId && { sourceHomeworkId }),
       ...(data.theme ? { theme: data.theme } : {}),
       ...(data.reflection ? { reflection: data.reflection } : {}),
       ...(valid

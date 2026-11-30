@@ -40,6 +40,9 @@ def _material(obj, name, inherited):
                 if source not in copies:
                     copies[source] = source.copy()
                 slot.material = copies[source]
+        primary = student_objects.primary_material_slot(obj)
+        if primary is not None:
+            obj.active_material_index = primary
         return
     material = student_objects._make_principled_material(name, roughness=0.55)
     obj.data.materials.clear()
@@ -65,8 +68,8 @@ def prepare(command):
         if obj is None:
             obj = still_life.load_object(asset_id, scene.collection)
             obj["sketch_role"] = role
-            student_objects._place_on_table(scene, obj, (x, 0.0, 0.001))
-        obj.name = name
+            student_objects._place_on_table(scene, obj, (x, 0.0, 0.0))
+            obj.name = name
         obj.hide_render = False
         obj.hide_set(False)
         obj.hide_select = False

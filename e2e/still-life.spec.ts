@@ -28,20 +28,44 @@ test("首页起稿保留露出的底边，圆锥止于方体、方体止于球�
   expect.soft(samples.hiddenCube).toBeGreaterThan(220);
 });
 
-test("空间遮挡示范中，前景方体截住中景球的左轮廓", async ({ page }) => {
-  await page.goto("/blender#/unit/space/practice");
-  await page.getByRole("button", { name: "放大第 2 步参考示范图" }).click();
-  const diagram = page.getByRole("dialog").getByRole("img", { name: "本步参考示范" });
-  const faces = await diagram.evaluate((svg: SVGSVGElement) => {
-    const transform = svg.getScreenCTM()!;
-    const visibleAt = (x: number, y: number) => {
-      const point = new DOMPoint(x, y).matrixTransform(transform);
-      return document.elementFromPoint(point.x, point.y);
-    };
-    const face = visibleAt(48, 60);
-    const overlap = visibleAt(65, 60);
-    const ball = visibleAt(88, 60);
-    return { sameFace: face === overlap, ballVisible: ball?.tagName === "circle" };
-  });
-  expect(faces).toEqual({ sameFace: true, ballVisible: true });
+test("空间两张同机位示范中，书挡住罐腹并保留罐口", async ({ page }) => {
+  await page.goto("/blender#/unit/space/practice?step=1");
+  const choice = page.getByRole("combobox", { name: "我要保留的画面" });
+  const thumbnail = page.getByRole("button", { name: "放大第 2 步参考示范图" });
+  const urls: string[] = [];
+  for (const intent of ["apart", "overlap"]) {
+    await choice.selectOption(intent);
+    await thumbnail.click();
+    const image = page.getByRole("dialog").getByRole("img", { name: "本步参考示范" }).locator("image");
+    urls.push((await image.getAttribute("href"))!);
+    await page.keyboard.press("Escape");
+  }
+  const counts = await page.evaluate(async paths => {
+    const [separated, overlapped] = await Promise.all(paths.map(async path => {
+      const image = new Image();
+      image.src = path;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(image, 0, 0, 320, 240);
+      return ctx.getImageData(0, 0, 320, 240).data;
+    }));
+    let pottery = 0, occluded = 0, rimY = 240, firstCoveredY = 240;
+    for (let i = 0; i < separated!.length; i += 4) {
+      if (separated![i]! - separated![i + 2]! < 28) continue;
+      pottery++;
+      const y = Math.floor(i / (4 * 320));
+      rimY = Math.min(rimY, y);
+      if (overlapped![i + 2]! - overlapped![i]! < 10) continue;
+      occluded++;
+      firstCoveredY = Math.min(firstCoveredY, y);
+    }
+    return { pottery, occluded, rimY, firstCoveredY };
+  }, urls);
+  expect(counts.pottery).toBeGreaterThan(500);
+  expect(counts.occluded).toBeGreaterThan(30);
+  expect(counts.occluded / counts.pottery).toBeLessThan(0.35);
+  expect(counts.firstCoveredY - counts.rimY).toBeGreaterThan(15);
 });

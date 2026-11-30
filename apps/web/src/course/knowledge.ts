@@ -1,3 +1,4 @@
+import { earlierFrame } from "./portfolio-records";
 import { requestLocal } from "../blender-classroom-live";
 import { findPlan } from "../exercises/plan";
 import catalog from "../../../../docs/design/levels/light-unit.levels.json";
@@ -171,6 +172,11 @@ export function previousMiss(earned: KnowledgeEvidence, evidence: readonly Knowl
         Date.parse(entry.at) < Date.parse(earned.at),
     ),
   );
+}
+
+export function previousCheck(earned: KnowledgeEvidence, records: readonly KnowledgeEvidence[]) {
+  const samePoint = records.filter((entry) => entry.kind === "score" && entry.pointId === earned.pointId);
+  return earlierFrame(earned, samePoint) ?? previousMiss(earned, samePoint);
 }
 
 /** 连接器里的一条作答记录（P0-25 接口，137b242 起）。 */

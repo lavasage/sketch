@@ -269,7 +269,12 @@ export function subjectFrameBox(snapshot, scene, subjects, cameraId) {
       behind = true;
       continue;
     }
-    for (const corner of worldCorners(obj, scene?.objects?.[id]?.bounds)) {
+    // Added meshes may put the origin on their support plane. The centre of Blender's
+    // transformed bound box is also the centre of its measured world-axis extents.
+    const corners = obj.bounds
+      ? worldCorners({ ...obj, location: obj.bounds.min.map((v, i) => (v + obj.bounds.max[i]) / 2) })
+      : worldCorners(obj, scene?.objects?.[id]?.bounds);
+    for (const corner of corners) {
       const p = projectToFrame(corner, camera, intrinsics);
       if (!p) {
         behind = true;
@@ -342,13 +347,17 @@ export function frameQuantity(name, term, ctx) {
     const [front, back] = term.of;
     const a = subjectFrameBox(snapshot, scene, [front], camera);
     const b = subjectFrameBox(snapshot, scene, [back], camera);
-    if (a.behind || b.behind) return NaN;
+    if ([a, b].some(box => box.behind || box.minU < 0 || box.minV < 0 || box.maxU > 1 || box.maxV > 1)) return NaN;
+    const view = need(snapshot, camera);
+    const { forward } = cameraBasis(view);
+    if (dot(sub(worldPlacement(snapshot, back).location, worldPlacement(snapshot, front).location), forward) <= 0) return NaN;
     const span = (low, high) => Math.max(0, Math.min(high, 1) - Math.max(low, 0));
     const backArea = span(b.minU, b.maxU) * span(b.minV, b.maxV);
     const area =
       span(Math.max(a.minU, b.minU), Math.min(a.maxU, b.maxU)) *
       span(Math.max(a.minV, b.minV), Math.min(a.maxV, b.maxV));
-    return backArea > 0 ? area / backArea : 0;
+    if (term.clearTop && area > 0 && a.maxV > b.maxV - term.clearTop * (b.maxV - b.minV)) return NaN;
+    return backArea > 0 ? area / backArea : NaN;
   }
   if (name.startsWith("views.")) {
     const views = snapshot.views ?? [];
@@ -391,9 +400,9 @@ const ROLE_LABELS = {
   jar: "陶罐",
   book: "书",
   cup: "玻璃杯",
-  front: "前景方体",
+  front: "前景静物",
   middle: "中景物体",
-  back: "后景圆柱",
+  back: "后景静物",
   "key-light": "主光",
   "fill-light": "辅光",
   "camera-main": "相机",

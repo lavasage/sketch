@@ -10,6 +10,15 @@ function named(value: unknown): string | undefined {
 
 export type StudioObject = { role: string; name: string };
 
+export function layerNames(snapshot: unknown): string[] {
+  if (!snapshot || typeof snapshot !== "object" || !("added" in snapshot) || !Array.isArray(snapshot.added)) return [];
+  const added = snapshot.added;
+  return [["front", "前景"], ["middle", "中景"], ["back", "后景"]].flatMap(([role, label]) => {
+    const name = named(added.find((item: StudioObject | null) => item?.role === role));
+    return name ? [`${label}「${name}」`] : [];
+  });
+}
+
 /** 认一认这一次检查读到的选中情况。旧快照没有 studioObservation 时走名字提示。 */
 export type Recognition = {
   message: string;

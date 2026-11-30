@@ -63,6 +63,86 @@ export function nextPracticeStep(
   return step && { index, title: step.title };
 }
 
+/** Only frameUrl identifies the student's actual viewport. Legacy image.url can point to a render. */
+export function checkFrame(row: HomeworkEntry) {
+  const plan = findPlan(row.lessonId);
+  return {
+    at: row.savedAt,
+    lessonId: row.lessonId,
+    stepId: row.stepId ?? (plan && !plan.stepIds ? plan.lessonId : undefined),
+    attemptId: row.attemptId,
+    homeworkId: row.homeworkId,
+    passed: row.passed,
+    frameUrl: row.available === false ? undefined : (row.frameUrl ?? undefined),
+    terms: row.terms ?? undefined,
+  };
+}
+
+export type CheckFrame = {
+  at: string;
+  lessonId?: string | undefined;
+  stepId?: string | undefined;
+  attemptId?: string | undefined;
+  homeworkId?: string | undefined;
+  passed: boolean;
+  frameUrl?: string | undefined;
+  terms?: HomeworkEntry["terms"] | undefined;
+};
+
+/** The connector exposes one local student's archive. Two different exercises never form a pair. */
+export function earlierFrame<T extends CheckFrame>(current: T, frames: readonly T[]) {
+  const eligible = frames
+    .filter(
+      (row) =>
+        row.lessonId === current.lessonId &&
+        row.stepId === current.stepId &&
+        row.homeworkId !== current.homeworkId &&
+        Date.parse(row.at) < Date.parse(current.at) &&
+        row.frameUrl &&
+        row.frameUrl !== current.frameUrl,
+    )
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const sameAttempt = eligible.filter((row) => row.attemptId === current.attemptId);
+  return (
+    (current.passed && sameAttempt.find((row) => !row.passed)) || sameAttempt[0] || eligible[0]
+  );
+}
+
+/** 提交命令可能只产出 PNG 和工程，此时展示本次创作在提交前保存的最近一张操作原图。 */
+export function processOf(row: HomeworkEntry, rows: readonly HomeworkEntry[]) {
+  if (!graduation(row) || checkFrame(row).frameUrl) return row;
+  return (
+    rows
+      .filter(
+        (item) =>
+          item.lessonId === row.lessonId &&
+          item.attemptId === row.attemptId &&
+          Date.parse(item.savedAt) <= Date.parse(row.savedAt) &&
+          checkFrame(item).frameUrl,
+      )
+      .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))[0] ?? row
+  );
+}
+
+export function graduationSource(row: HomeworkEntry, space: readonly HomeworkEntry[]) {
+  const id = row.creation?.sourceHomeworkId;
+  if (!id || !graduation(row)) return undefined;
+  return space.find(
+    (item) =>
+      item.homeworkId === id &&
+      item.lessonId === "space-05-finish" &&
+      (!item.stepId || item.stepId === item.lessonId) &&
+      item.passed,
+  );
+}
+
+export function practiceIndex(row: Pick<CheckFrame, "lessonId" | "stepId">, unitId: string) {
+  const steps = unifiedDoSteps(unitId);
+  return steps.findIndex(
+    (step) => step.lessonId === row.lessonId && (!row.stepId || step.stepId === row.stepId),
+  );
+}
+
 export function imageOf(row: HomeworkEntry) {
   if (graduation(row)) return row.creation?.renderUrl;
   if (row.available === false || row.imageState === "missing") return undefined;

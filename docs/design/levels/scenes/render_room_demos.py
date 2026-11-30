@@ -67,37 +67,25 @@ def plaster(name):
     return material
 
 
-def orbit(camera, target, azimuth):
-    offset = camera.location - Vector(target)
-    flat = Vector((offset.x, offset.y, 0))
-    radius = flat.length or 1.0
-    height = offset.z
-    base = math.atan2(flat.x, flat.y)
-    angle = base + math.radians(azimuth)
-    camera.location = Vector(target) + Vector((math.sin(angle) * radius, math.cos(angle) * radius, height))
-    camera.rotation_mode = "XYZ"
-    direction = Vector(target) - camera.location
-    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler("XYZ")
-
-
 def views():
     scene = load("studio-room-walk-around.blend")
     camera = scene.camera
-    shapes = [obj for obj in scene.objects if str(obj.get("sketch_role") or "").startswith("shape-")]
-    if not shapes or camera is None:
-        raise SystemExit("环绕画室缺少静物或相机")
-    center = sum((obj.matrix_world.translation for obj in shapes), Vector()) / len(shapes)
-    center.z = sum(obj.matrix_world.translation.z for obj in shapes) / len(shapes)
-    home = camera.location.copy()
-    home_rot = camera.rotation_euler.copy()
     camera.rotation_mode = "XYZ"
-    shots = (("oblique", None), ("front", 0), ("side", 70))
-    for name, azimuth in shots:
-        if azimuth is None:
-            camera.location = home
-            camera.rotation_euler = home_rot
+    wall = by_role("wall-right")
+    for name, eye, center, scale in (
+        ("oblique", (-1.9, -3.2, 1.45), (.3, .3, .05), None),
+        ("front", (0, -5, .16), (0, 0, .16), 1.60),
+        ("side", (5, 0, .16), (0, 0, .16), 1.25),
+        ("top", (0, 0, 4), (0, 0, 0), 1.8),
+    ):
+        wall.hide_render = name == "side"
+        camera.location = eye
+        camera.rotation_euler = (Vector(center) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
+        camera.data.type = "ORTHO" if scale else "PERSP"
+        if scale:
+            camera.data.ortho_scale = scale
         else:
-            orbit(camera, center, azimuth)
+            camera.data.lens = 30
         render_to(scene, OUT / f"studio-view-{name}.jpg")
 
 
@@ -190,7 +178,9 @@ def light_levels():
 
 if __name__ == "__main__":
     only = parsed.get("only")
-    if only == "composition":
+    if only == "views":
+        views()
+    elif only == "composition":
         composition()
     elif only == "lights":
         light_levels()

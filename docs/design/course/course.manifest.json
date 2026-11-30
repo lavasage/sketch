@@ -158,7 +158,7 @@
           }
         ],
         "gain": {
-          "takeaway": "从正面、侧面和顶面观察静物，比较轮廓怎样相互遮挡。切到侧视图时，如果右墙挡住静物，在大纲视图点右墙旁的眼睛隐藏它，观察后再点一次恢复显示。",
+          "takeaway": "比较正面和关右墙后的侧面原图：球体露在哪里？从球顶沿右侧圆弧往下找，看看背后的方体边缘在哪一处被挡住。",
           "skills": ["view.axis", "view.visibility", "view.orbit", "view.pan", "view.zoom"],
           "optionalSkills": []
         }
@@ -490,7 +490,7 @@
           }
         ],
         "gain": {
-          "takeaway": "先用基本体概括体块，沿中轴检查部件是否接实，再找表面转折。画台灯时，可以从灯杆和底座的连接处开始。",
+          "takeaway": "从原图找灯杆与罩口的连接、罐口的一圈厚边、沿书脊的窄亮面。回看花瓶时，分别指认概括宽腹和窄颈的体块。",
           "skills": ["object.add", "transform.move", "transform.scale", "shading.mode"]
         }
       }

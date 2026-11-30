@@ -16,6 +16,7 @@ export type AttemptRef = {
   lessonId: string;
   /** 连接器给出的起点。页面用它写「承接上一关／承接构图／预置示范」。 */
   practiceSource?: PracticeSource;
+  layerNames?: string[];
 };
 
 /** 一次检查的请求。字段与连接器协议 v0.3 的 read_scene 一致。 */
@@ -51,6 +52,7 @@ export type ExerciseImage = {
 
 /** 一次检查的结果。 */
 export type CheckResult = {
+  layerNames?: string[];
   homework: HomeworkEntry;
   homeworkId: string;
   checkedAt: string;

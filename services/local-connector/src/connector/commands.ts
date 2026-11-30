@@ -170,12 +170,18 @@ export async function enqueueCommand(
   }
 
   const composition = attempt.sharedComposition ? parseCompositionCommand(type, body) : undefined;
+  const overlapIntent = type === "read_scene" && attempt.lessonId === "space-02-overlap"
+    ? body["intentId"] : undefined;
+  if (overlapIntent !== undefined && overlapIntent !== "apart" && overlapIntent !== "overlap" && overlapIntent !== "touch") {
+    fail(400, "invalid_request", "请选择要保留的遮挡关系。");
+  }
   const stepId = type === "capture_view" || type === "read_scene"
     ? parseStepId(body["stepId"])
     : undefined;
   const duplicate = findDuplicateCommand(ctx, commandId, attempt.attemptId, type, null);
   if (duplicate) {
-    if (duplicate.stepId !== stepId || JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
+    if (duplicate.stepId !== stepId || duplicate.overlapIntent !== overlapIntent ||
+        JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
       fail(409, "request_conflict", "这次操作已经用于另一步。请重新操作。");
     }
     return duplicate;
@@ -231,6 +237,7 @@ export async function enqueueCommand(
     ...(stepId ? { stepId } : {}),
     type,
     ...(composition ? { composition } : {}),
+    ...(overlapIntent ? { overlapIntent } : {}),
     explanation: null,
     state: "queued",
     queuedAt: iso(now),

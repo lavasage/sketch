@@ -180,3 +180,37 @@
   margin: 0;
   object-fit: contain;
 }
+
+.gain-practice-heading,
+.receipt-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.gain-practice-heading button,
+.receipt-controls button,
+.receipt-terms button {
+  border: 1px solid var(--pencil-2h);
+  background: var(--paper);
+  padding: 3px 10px;
+  color: var(--blue-pencil);
+  cursor: pointer;
+}
+.receipt-controls button[aria-pressed="true"] {
+  color: var(--paper);
+  background: var(--blue-pencil);
+}
+.artwork-dialog .receipt-controls button,
+.artwork-dialog .receipt-terms button {
+  margin: 0;
+}
+.receipt-controls a {
+  color: var(--blue-pencil);
+  margin-inline-start: auto;
+}
+.receipt-frame figcaption, .receipt-terms p {
+  flex-wrap: wrap;
+}
+
+.receipt-sheet select { max-width: 100%; font: inherit; }

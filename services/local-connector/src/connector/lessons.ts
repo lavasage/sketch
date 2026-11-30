@@ -2,7 +2,8 @@
  * 关卡模板注册表、跨关承接路径与构图摆放判定。
  */
 
-import { readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createReadStream, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json" with { type: "json" };
 // 承接复用课程判分规则。
@@ -65,7 +66,6 @@ export const forksComposition = new Set([
   "material-03-metal",
   "material-04-glass",
   "material-05-assign",
-  "space-01-layers",
 ]);
 
 const SPACE_LAYER_ROLES = [
@@ -429,43 +429,88 @@ function completedSnapshot(ctx: ConnectorContext, item: HomeworkRecord): Snapsho
   return command.result?.["snapshot"] as Snapshot | undefined;
 }
 
-export function spaceCheckpointFor(ctx: ConnectorContext, attempt: AttemptRecord, lessonId: string): string | null {
+type CarrySource = { path: string; homeworkId?: string; jarSource?: { path: string; name?: string } };
+
+function spaceCheckpointFor(ctx: ConnectorContext, attempt: AttemptRecord, lessonId: string): CarrySource | null {
   const homework = Object.values(ctx.store.read().homework)
     .filter(item => item.attemptId === attempt.attemptId && item.lessonId === lessonId)
     .reverse()
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  let legacy: string | null = null;
+  let legacy: CarrySource | null = null;
   for (const item of homework) {
     const snapshot = completedSnapshot(ctx, item);
     if (!["front", "middle", "back"].every(role => snapshot?.added?.some(obj => obj.role === role))) continue;
     const path = spaceCheckpoint(attempt, item.commandId);
-    if (usableFile(path)) return path;
+    if (usableFile(path)) return { path, homeworkId: item.homeworkId };
     // 在结业关新增检查点之前，整关成图记录只附学生自己的工程。
     if (lessonId === "space-05-finish" && item.stepId === undefined && usableFile(attempt.exercisePath)) {
-      legacy = attempt.exercisePath;
+      legacy ??= { path: attempt.exercisePath, homeworkId: item.homeworkId };
     }
   }
   return legacy;
 }
 
-export function upstreamCarryPath(ctx: ConnectorContext, lessonId: string | null): string | null {
+export async function exerciseChanged(attempt: AttemptRecord): Promise<boolean> {
+  const digest = createHash("sha256");
+  for await (const chunk of createReadStream(attempt.exercisePath)) digest.update(chunk);
+  return digest.digest("hex") !== attempt.templateDigest;
+}
+
+async function structureSource(ctx: ConnectorContext, slot: string) {
+  const attempt = attemptForSlot(ctx, slot);
+  if (!attempt || !usableFile(attempt.exercisePath)) return null;
+  const objects = attempt.lastSnapshot?.added;
+  if (objects) {
+    if (!objects.some(obj => obj.role === "book" || obj.role === "jar")) return null;
+  } else {
+    // An older saved .blend may have no role readback. Ignore untouched exercise forks.
+    if (!(await exerciseChanged(attempt))) return null;
+  }
+  return { path: attempt.exercisePath, objects };
+}
+
+async function structureStillLife(ctx: ConnectorContext): Promise<CarrySource | null> {
+  const book = await structureSource(ctx, "structure-03-book");
+  if (book?.objects?.some(obj => obj.role === "jar")) return { path: book.path };
+  const jar = await structureSource(ctx, "structure-02-jar");
+  if (!book) return jar && { path: jar.path };
+  if (!jar) return { path: book.path };
+  // Independently started structure cards can contain one handmade piece each.
+  const name = jar.objects?.find(obj => obj.role === "jar")?.name;
+  return { path: book.path, jarSource: { path: jar.path, ...(name && { name }) } };
+}
+
+export async function upstreamCarry(ctx: ConnectorContext, lessonId: string | null): Promise<CarrySource | null> {
   if (!lessonId) return null;
   const carryLesson = lessonCarry[lessonId];
   if (!carryLesson) return null;
+  if (spaceCheckpointLessons.has(lessonId)) {
+    // A skipped or unfinished card must not discard an earlier successful space study.
+    for (let previous = carryLesson; spaceCheckpointLessons.has(previous); previous = lessonCarry[previous]!) {
+      const attempt = attemptForSlot(ctx, previous);
+      const checkpoint = attempt && spaceCheckpointFor(ctx, attempt, previous);
+      if (checkpoint) return checkpoint;
+    }
+    return structureStillLife(ctx);
+  }
   const carryAttempt = attemptForSlot(ctx, carryLesson);
   if (carryAttempt) {
-    if (spaceCheckpointLessons.has(carryLesson)) return spaceCheckpointFor(ctx, carryAttempt, carryLesson);
-    if (carryLesson === perspectiveBoxId) {
-      // 03-1 一打开就有副本，里面可能还只有 02 的构图方体。必须同时通过尺寸和位置检查。
-      const snapshot = carryAttempt.lastSnapshot;
-      if (!perspectiveBoxLevel) throw new Error("透视摆方盒关卡缺少判分规则。");
-      if (!snapshot || !scoreLevel(perspectiveBoxLevel, snapshot).passed) return null;
+    if (spaceCheckpointLessons.has(carryLesson)) {
+      const checked = spaceCheckpointFor(ctx, carryAttempt, carryLesson);
+      if (checked) return checked;
+    } else {
+      if (carryLesson === perspectiveBoxId) {
+        // 03-1 一打开就有副本，里面可能还只有 02 的构图方体。必须同时通过尺寸和位置检查。
+        const snapshot = carryAttempt.lastSnapshot;
+        if (!perspectiveBoxLevel) throw new Error("透视摆方盒关卡缺少判分规则。");
+        if (!snapshot || !scoreLevel(perspectiveBoxLevel, snapshot).passed) return null;
+      }
+      if (usableFile(carryAttempt.exercisePath)) return { path: carryAttempt.exercisePath };
     }
-    if (usableFile(carryAttempt.exercisePath)) return carryAttempt.exercisePath;
   }
   if (lessonId.startsWith("material-")) {
     const jar = attemptForSlot(ctx, "structure-02-jar");
-    if (jar && usableFile(jar.exercisePath)) return jar.exercisePath;
+    if (jar && usableFile(jar.exercisePath)) return { path: jar.exercisePath };
   }
   return null;
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode }
 import { findPlan } from "../exercises/plan";
 import { isGraduationWork } from "../exercises/creation";
 import { practiceSourceLabel } from "../exercises/practice-source";
+import { layerNames } from "../exercises/scene-names";
 import { createLiveBackend } from "../exercises/backend";
 import { listHomework, requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
 import { hasPendingExternalReset, readProgressResetMarker } from "../classroom/reset-progress";
@@ -14,7 +15,7 @@ import { useRenderWatch } from "../render-watch";
 import type { Unit } from "./course-data";
 import { CreationSheet, creationTheme, restoreDraft, type CreationDraft } from "./creation-sheet";
 import { LocalImage } from "./local-image";
-import { evidenceFromHomework, previousMiss } from "./knowledge";
+import { evidenceFromHomework, previousCheck } from "./knowledge";
 import { findKnowledgePoint } from "./knowledge-tree";
 import { KnowledgeReceipt } from "./knowledge-receipt";
 import { placeFromHash, practiceHash, rememberReconnect } from "./resume-page";
@@ -34,7 +35,6 @@ const DEFAULT_INTENT: Record<string, string | string[]> = {
   "composition-02-where": ["center", "even"],
   "light-06-real-source": "window",
   "light-07-contrast": "soft",
-  "space-02-overlap": "apart",
 };
 
 /** 标注点之间最小间距（按画幅归一化坐标计），防止把全部标点叠在同一个小区域里蒙混过关。 */
@@ -172,8 +172,10 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
   };
 }
 
-/** 一步的参考示范小图；全部内联绘制，放大后仍然清晰。 */
-function StepDiagram({ kind, enlarged = false }: { kind: DoDiagram; enlarged?: boolean }) {
+type OverlapIntent = "apart" | "overlap";
+function StepDiagram({ kind, enlarged = false, overlapIntent = "overlap" }: {
+  kind: DoDiagram; enlarged?: boolean; overlapIntent?: OverlapIntent;
+}) {
   const ink = "#24211e";
   const paper = "#e8e1d4";
   const well = "#d4cab8";
@@ -216,23 +218,6 @@ function StepDiagram({ kind, enlarged = false }: { kind: DoDiagram; enlarged?: b
 
   let body: ReactNode;
   switch (kind) {
-    case "studio-front":
-    case "studio-oblique":
-    case "studio-side": {
-      const cx = kind === "studio-front" ? 46 : kind === "studio-oblique" ? 62 : 92;
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {sphere(66, 50, 16)}
-          {cube(82, 34, 34, 30)}
-          <path d={`M ${cx} 94 Q 80 8 ${cx + 34} ${kind === "studio-front" ? 72 : 40}`} fill="none" stroke={red} strokeWidth="1.4" strokeDasharray="4 3" />
-          <circle cx={cx} cy="92" r="3" fill={red} />
-          {text(8, 18, kind === "studio-front" ? "正面观察位" : kind === "studio-oblique" ? "斜侧面观察位" : "侧面观察位", red)}
-        </>
-      );
-      break;
-    }
     case "identify":
       body = (
         <>
@@ -250,26 +235,7 @@ function StepDiagram({ kind, enlarged = false }: { kind: DoDiagram; enlarged?: b
     case "ortho-front":
     case "ortho-side":
     case "ortho-top":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {kind === "ortho-top" ? (
-            <>
-              <rect x="32" y="22" width="96" height="62" fill="#f5f1e9" stroke="#b8af9f" />
-              <rect x="46" y="42" width="26" height="24" fill="none" stroke={ink} strokeWidth="1.5" />
-              <circle cx="96" cy="54" r="12" fill="none" stroke={ink} strokeWidth="1.5" />
-            </>
-          ) : (
-            <>
-              {table}
-              {cube(52, 42, 36, 32)}
-              {kind === "ortho-side" ? sphere(46, 58, 14) : null}
-              <line x1="80" y1="20" x2="80" y2="90" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
-            </>
-          )}
-          {text(8, 18, kind === "ortho-front" ? "前视图" : kind === "ortho-side" ? "右视图" : "顶视图", blue)}
-        </>
-      );
+      body = <image href={`/blender-lessons/levels/studio-view-${kind.slice(6)}.jpg`} width="160" height="104" />;
       break;
     case "place":
       body = (
@@ -407,56 +373,25 @@ function StepDiagram({ kind, enlarged = false }: { kind: DoDiagram; enlarged?: b
       );
       break;
     case "lamp":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          <rect x="56" y="70" width="48" height="10" fill="#e4dccd" stroke={ink} strokeWidth="1.4" />
-          <rect x="76" y="40" width="8" height="30" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
-          <polygon points="54,40 106,40 96,22 64,22" fill="#f7f3eb" stroke={ink} strokeWidth="1.3" />
-          <line x1="80" y1="20" x2="80" y2="82" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
-          {text(8, 18, "底座 + 灯杆对齐", blue, 9)}
-        </>
-      );
-      break;
     case "jar":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          <path d="M 64 26 Q 46 46 56 72 Q 60 80 80 80 Q 100 80 104 72 Q 114 46 96 26 Z" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
-          <ellipse cx="80" cy="26" rx="16" ry="5" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
-          <ellipse cx="80" cy="28" rx="10" ry="3" fill="#e2d8c7" stroke={ink} strokeWidth="1" />
-          <line x1="80" y1="18" x2="80" y2="84" stroke={blue} strokeWidth="1" strokeDasharray="3 2" />
-          {text(8, 18, "鼓肚 + 收口", blue, 9)}
-        </>
-      );
-      break;
     case "book":
+    case "primitives": {
+      const detail = kind === "primitives" ? "vase" : kind;
       body = (
         <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          <polygon points="42,50 112,42 126,54 56,62" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
-          <polygon points="42,50 56,62 56,70 42,58" fill="#dcd3c4" stroke={ink} strokeWidth="1.3" />
-          <polygon points="56,62 126,54 126,62 56,70" fill="#e4dccd" stroke={ink} strokeWidth="1.3" />
-          <line x1="56" y1="62" x2="126" y2="54" stroke={red} strokeWidth="2.5" strokeLinecap="round" />
-          {text(8, 18, "沿红色长边倒角", red, 9)}
+          <image href={`/blender-lessons/levels/structure-detail-${detail}.jpg`} width="160" height="104" />
+          {kind === "book" && enlarged && (
+            <g>
+              <path d="M106 85L96 65" fill="none" stroke="#fff" strokeWidth="1.2" />
+              <circle cx="95" cy="63" r="1.5" fill="#fff" />
+              <rect x="92" y="84" width="64" height="14" rx="2" fill="#283536" />
+              {text(97, 94, "沿 Y 的倒角窄面", "#fff", 7)}
+            </g>
+          )}
         </>
       );
       break;
-    case "primitives":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(26, 46, 26, 24)}
-          {sphere(74, 60, 14)}
-          <path d="M 100 44 L 118 44 L 126 72 L 92 72 Z" fill="#f0ebe1" stroke={ink} strokeWidth="1.3" />
-          {text(8, 18, "1–3 个基本体", blue, 9)}
-        </>
-      );
-      break;
+    }
     case "light-kind":
       body = (
         <>
@@ -515,64 +450,13 @@ function StepDiagram({ kind, enlarged = false }: { kind: DoDiagram; enlarged?: b
     }
     case "layer-front":
     case "mark-layers":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          <g fill="#ded7c9" stroke={ink} strokeWidth="1.3">
-            <path d="M90 42v24a14 4 0 0 0 28 0V42Z" />
-            <ellipse cx="104" cy="42" rx="14" ry="4" />
-          </g>
-          {sphere(79, 58, 15)}
-          {cube(30, 52, 32, 26)}
-          {kind === "mark-layers" ? (
-            <>
-              {text(34, 36, "前", red)}
-              {text(76, 37, "中", blue)}
-              {text(101, 32, "后", "#2e6b4a")}
-            </>
-          ) : text(8, 18, "前景 · 最近", red)}
-        </>
-      );
-      break;
     case "overlap":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {sphere(78, 57, 18)}
-          {cube(34, 46, 34, 30)}
-          <path d="M35 28h30m-4-3 4 3-4 3" fill="none" stroke={red} strokeWidth="1.4" />
-          {text(8, 18, "只横移前景", red, 9)}
-        </>
-      );
-      break;
     case "dof":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(30, 44, 36, 32)}
-          <circle cx="106" cy="60" r="18" fill="#e4dccd" stroke="#9c958a" strokeWidth="1.3" strokeDasharray="2 3" />
-          <line x1="30" y1="34" x2="66" y2="34" stroke={red} strokeWidth="1.4" />
-          {text(8, 18, "前景实 · 远景虚", red, 9)}
-        </>
-      );
+    case "finish": {
+      const view = kind === "overlap" ? overlapIntent : kind === "dof" ? "focus" : "apart";
+      body = <image href={`/blender-lessons/levels/space-${view}.webp`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />;
       break;
-    case "finish":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          <rect x="22" y="64" width="116" height="20" fill={well} stroke="#837a6d" />
-          {frame(22, 20, 116, 66)}
-          {cube(54, 44, 26, 22)}
-          {sphere(96, 56, 12)}
-          <line x1="22" y1="20" x2="36" y2="20" stroke={red} strokeWidth="2" />
-          <line x1="22" y1="20" x2="22" y2="34" stroke={red} strokeWidth="2" />
-          {text(8, 16, "16:9 画幅", red, 9)}
-        </>
-      );
-      break;
+    }
     default:
       body = (
         <>
@@ -609,7 +493,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const operationLesson = useRef<string | undefined>(undefined);
   const stepIndex = practiceStep ?? readCurrent(unit.id, steps.length);
   const connection = useBlenderConnection();
-  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; origin?: string; error?: string }>();
+  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; layerNames?: string[] | undefined; origin?: string; error?: string }>();
   const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
   const [creationAttempt, setCreationAttempt] = useState("");
@@ -617,6 +501,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const [results, setResults] = useState<Record<string, CheckResult>>({});
   const [captures, setCaptures] = useState<Record<string, StepCapture>>({});
   const [draft, setDraft] = useState<{ frameId: string; marks: ImageMark[] }>();
+  const [chosenOverlap, setChosenOverlap] = useState<OverlapIntent>();
   const [activeMarkSlot, setActiveMarkSlot] = useState<number | null>(null);
   const [busy, setBusy] = useState<"open" | "retake" | "check">();
   const [feedback, setFeedback] = useState<{ step: string; message: string; error?: boolean }>();
@@ -731,8 +616,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         const active = activeBlenderLesson.current;
         const compositionSwitch = lessonId.startsWith("composition-") && active?.lessonId !== lessonId;
         if (status.attempt?.state === "connected" && !compositionSwitch) {
-          const attempt = attempts.current.get(lessonId) ??
-            { attemptId: status.attempt.attemptId, lessonId, ...(status.attempt.practiceSource ? { practiceSource: status.attempt.practiceSource } : {}) };
+          const attempt = attempts.current.get(lessonId) ?? {
+            attemptId: status.attempt.attemptId,
+            lessonId,
+            layerNames: layerNames(status.attempt.initialSnapshot),
+            ...(status.attempt.practiceSource ? { practiceSource: status.attempt.practiceSource } : {}),
+          };
           if (attempt.attemptId === status.attempt.attemptId) {
             activeBlenderLesson.current = { lessonId, windowId };
             return bindAttempt(attempt);
@@ -764,7 +653,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     void ensureOpened(current.lessonId).then(
       async (attempt) => {
         if (!live || !isCurrentSession()) return;
-        setScene({ step: currentStepKey, windowId, ready: true, origin: practiceSourceLabel(attempt.practiceSource) });
+        setScene({ step: currentStepKey, windowId, ready: true, layerNames: attempt.layerNames, origin: practiceSourceLabel(attempt.practiceSource) });
         const capture = await backend.restoreCapture({
           attemptId: attempt.attemptId, lessonId: current.lessonId,
           stepId: current.stepId, annotate: Boolean(current.annotate),
@@ -809,6 +698,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     ? homework["creation-01"]?.filter((item) => item.attemptId === creationAttempt)
     : homework[current.lessonId];
   const entry = stepEntryOf(practiceEntries, current);
+  const overlapIntent = chosenOverlap ?? (entry?.intentId === "overlap" ? "overlap" : "apart");
   const savedTheme = practiceEntries?.find((item) => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
   const savedReflection = practiceEntries?.find((item) => item.stepId === "submit" && item.passed)?.creation?.reflection ?? "";
   const sheet = useMemo(() => creationDraft && creationDraft.attemptId === creationAttempt
@@ -914,7 +804,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       const attempt = await ensureOpened(step.lessonId, mode === "open");
       if (!isCurrentSession()) return;
       if (mode === "open") {
-        setScene({ step: key, windowId, ready: true, origin: practiceSourceLabel(attempt.practiceSource) });
+        setScene({ step: key, windowId, ready: true, layerNames: attempt.layerNames, origin: practiceSourceLabel(attempt.practiceSource) });
         const viewport = await requestLocal<ViewportStatus>("/viewport", { mode: "detached", focus: true });
         setStatus(
           viewport.desktopReady && viewport.desktop?.foreground === true
@@ -966,13 +856,13 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         }
         creation = { theme, ...(step.stepId === "submit" ? { reflection } : {}) };
       }
-      const defaultIntent = DEFAULT_INTENT[step.lessonId];
+      const intentId = step.lessonId === "space-02-overlap" ? overlapIntent : DEFAULT_INTENT[step.lessonId];
       const next = await backend.check({
         attemptId: attempt.attemptId,
         lessonId: step.lessonId,
         stepId: step.stepId,
         ...(creation ? { creation } : {}),
-        ...(defaultIntent ? { intentId: defaultIntent } : {}),
+        ...(intentId ? { intentId } : {}),
         ...(frameForMarks && liveCapture
           ? { annotation: { commandId: liveCapture.commandId, frameId: frameForMarks, marks } }
           : {}),
@@ -1039,6 +929,10 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const photoFailed = Boolean(capture?.image.url && failedImages.has(capture.image.url)) ||
     Boolean(savedImage && failedImages.has(savedImage));
   const selectedScene = scene?.step === currentStepKey && scene.windowId === connection.windowId ? scene : undefined;
+  const liveAttempt = attempts.current.get(current.lessonId);
+  const roster = selectedScene?.ready && lastCheckResult && lastCheckResult.homework.attemptId === liveAttempt?.attemptId
+    ? lastCheckResult.layerNames ?? selectedScene.layerNames
+    : selectedScene?.layerNames;
   const preparing = Boolean(connection.windowId && !selectedScene);
   const sceneMessage = connection.state === "checking" ? "正在连接…"
     : !connection.windowId ? "等待连接"
@@ -1102,7 +996,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                   aria-label={`放大第 ${index + 1} 步参考示范图`}
                   onClick={(event) => openZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step }, event.currentTarget)}
                 >
-                  <StepDiagram kind={step.diagram} />
+                  <StepDiagram kind={step.diagram} overlapIntent={overlapIntent} />
                   <span className="udo-step-tag">{step.thumbTag}</span>
                 </button>
               </div>
@@ -1122,7 +1016,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             <p className="udo-eval-title">{evaluation.title}</p>
             {evaluation.ok && earned.length ? earned.map(proof => (
               <KnowledgeReceipt key={proof.pointId} unitId={unit.id} point={findKnowledgePoint(proof.pointId)!}
-                evidence={proof} previous={previousMiss(proof, earlier)} />
+                evidence={proof} previous={previousCheck(proof, earlier)} />
             )) : <p className="udo-eval-desc">{evaluation.desc}</p>}
           </div>
         </section>
@@ -1165,6 +1059,18 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         <figure className="udo-answer">
           <div className="udo-answer-head">
             <strong>{currentPhoto?.finalRender ? "我的结业成图" : `第 ${stepIndex + 1} 步作答框`}</strong>
+            {(unit.id === "space" || creating) && roster?.length ? (
+              <span className="udo-layer-names" title={roster.join(" · ")}>大纲　{roster.join(" · ")}</span>
+            ) : null}
+            {current.lessonId === "space-02-overlap" && (
+              <label className="udo-overlap-choice">我要保留的画面
+                <select value={overlapIntent} disabled={Boolean(busy)}
+                  onChange={event => setChosenOverlap(event.target.value === "overlap" ? "overlap" : "apart")}>
+                  <option value="apart">分开</option>
+                  <option value="overlap">轻挡中景</option>
+                </select>
+              </label>
+            )}
             {currentPhoto?.legacy && <span>本关历史画面</span>}
           </div>
           <div className={`udo-answer-slot${shotUrl ? " is-filled" : ""}`}>
@@ -1329,7 +1235,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               </div>
             ) : zoom.step ? (
               <div className="udo-lightbox-diagram">
-                <StepDiagram kind={zoom.step.diagram} enlarged />
+                <StepDiagram kind={zoom.step.diagram} overlapIntent={overlapIntent} enlarged />
               </div>
             ) : null}
           </div>
