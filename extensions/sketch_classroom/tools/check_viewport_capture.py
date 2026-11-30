@@ -373,7 +373,7 @@ def main():
     wall.hide_render = True
     opening = roles.snapshot(session, attempt)
     visible = opening["studioObservation"]["wallRightVisible"]
-    check("画板、画架与台沿不占学生角色或认物选项",
+    check("画板与画架不占学生角色或认物选项",
           not opening["added"] and {item["role"] for item in opening["studioObservation"]["objects"]} == set(four))
     mounted = board_hit()
     wall.hide_set(True, view_layer=view_layer)

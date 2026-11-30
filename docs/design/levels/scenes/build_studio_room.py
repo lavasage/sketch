@@ -97,8 +97,6 @@ def observation_seat(scene, right_wall):
         ("右支脚", (0.055, 0.055, 1.86), (-1.17, 1.65, -0.13), wood, (0, -0.10, 0)),
         ("后支脚", (0.055, 0.055, 1.84), (-1.43, 1.89, -0.16), wood, (0.28, 0, 0)),
     ])
-    box(scene, "studio-table-edge", "前侧木台沿", (1.71, 0.055, 0.041),
-        (0, -TABLE_DEPTH / 2 - 0.039, -0.044), wood)
 
 
 def display_stand(scene):
