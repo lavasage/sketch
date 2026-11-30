@@ -1,9 +1,97 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DESKTOP_SESSION as DESKTOP, HttpClient, attachBody, blankDocument, exerciseDocument, grayPng, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("构图共享副本与承接检查 v0.2", () => {
+  it.each(["仅打开", "只改尺寸", "尺寸与位置均合格"])("构图过关后，03-1 %s时选择正确的观察起点", async (progress) => {
+    const test = await harness({ withCompositionTemplate: true });
+    await test.browser.bootstrap();
+    const desktop = windowClient(test, DESKTOP, "0.2.12");
+    const attached = await desktop.call("POST", "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }));
+    expect(attached.status).toBe(200);
+    desktop.bearer = String(attached.body["accessToken"]);
+
+    const start = async (lessonId: string) => {
+      const attempt = await test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(), templateId: "light", lessonId,
+      });
+      expect(attempt.status).toBe(200);
+      const id = String(attempt.body["attemptId"]);
+      return {
+        url: `/local-blender/v1/attempts/${id}`,
+        id,
+        sessionId: String(attempt.body["sessionId"]),
+        source: attempt.body["practiceSource"],
+        path: join(test.dataDir, "student-cache", "attempts", id, "exercise.blend"),
+      };
+    };
+    const cube = {
+      name: "构图方体", role: "subject-cube", primitive: "cube",
+      location: [-0.1625, 0, 0.125], dimensions: [0.25, 0.25, 0.25], rotationDeg: [0, 0, 0],
+    };
+    const sphere = {
+      name: "构图球体", role: "subject-sphere", primitive: "uv_sphere",
+      location: [0.0875, -0.0625, 0.1], dimensions: [0.2, 0.2, 0.2], rotationDeg: [0, 0, 0],
+    };
+    let document: unknown = blankDocument;
+    const run = async (
+      attempt: Awaited<ReturnType<typeof start>>, lessonId: string,
+      type: "open_exercise" | "read_scene", added: unknown[], stepId?: string,
+    ) => {
+      const commandId = nextId();
+      const queued = await test.browser.call("POST", `${attempt.url}/commands`, {
+        commandId, type, lessonId, ...(stepId === undefined ? {} : { stepId }),
+      });
+      expect(queued.status).toBe(202);
+      const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2", instanceId: test.instanceId, document,
+      });
+      const command = polled.body["command"] as Record<string, unknown>;
+      expect(command["commandId"]).toBe(commandId);
+      document = exerciseDocument(String(command["exercisePath"]));
+      if (typeof command["checkpointPath"] === "string") {
+        await mkdir(dirname(command["checkpointPath"]), { recursive: true });
+        await writeFile(command["checkpointPath"], "合格构图检查点");
+      }
+      const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
+        protocolVersion: "0.2", instanceId: test.instanceId, attemptId: attempt.id,
+        sessionId: attempt.sessionId, templateId: "light", templateVersion: 1,
+        commandId, leaseId: command["leaseId"], type, document, outcome: "succeeded",
+        result: { snapshot: { ...snapshotFor(attempt.sessionId, attempt.id), added } },
+      });
+      expect(receipt.status).toBe(200);
+      return commandId;
+    };
+
+    const place = "composition-00-place";
+    const composition = await start(place);
+    await run(composition, place, "open_exercise", []);
+    const commandId = await run(composition, place, "read_scene", [cube, sphere], place);
+    expect((await test.browser.call("POST", `${composition.url}/homework`, {
+      homeworkId: nextId(), commandId, lessonId: place, stepId: place, score: 1, passed: true,
+    })).status).toBe(201);
+
+    const box = "perspective-00-box";
+    const draft = await start(box);
+    expect(draft.source).toBe("composition");
+    await run(draft, box, "open_exercise", [cube]);
+    const ready = progress === "尺寸与位置均合格";
+    if (progress !== "仅打开") {
+      await writeFile(draft.path, "学生自建长方盒");
+      await run(draft, box, "read_scene", [{
+        ...cube, name: "学生自建长方盒", dimensions: [0.24, 0.16, 0.14],
+        location: ready ? [0, 0, 0.07] : cube.location,
+      }], ready ? "size" : "add");
+    }
+
+    const observation = await start("perspective-01-face");
+    expect(observation.source).toBe(ready ? "previous-lesson" : "composition");
+    expect(await readFile(observation.path, "utf8")).toBe(ready ? "学生自建长方盒" : "合格构图检查点");
+    expect(await readFile(draft.path, "utf8")).toBe(progress === "仅打开" ? "合格构图检查点" : "学生自建长方盒");
+  });
+
   it("构图共享副本，意图和成图能归档，光影沿用过关作品", async () => {
     // 画室副本要在连接器启动前就位（它扫一次模板目录），事后补写不算。
     const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });

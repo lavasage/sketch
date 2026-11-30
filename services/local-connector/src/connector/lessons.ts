@@ -4,9 +4,10 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-// score.mjs 是判分参考实现，连接器只在承接时调用，不另写一份摆放规则。
+import batch3 from "../../../../docs/design/levels/batch3.levels.json" with { type: "json" };
+// 承接复用课程判分规则。
 // @ts-expect-error 该模块没有声明文件，由 Node 直接加载。
-import { checkSetup } from "../../../../docs/design/levels/tools/score.mjs";
+import { checkSetup, scoreLevel } from "../../../../docs/design/levels/tools/score.mjs";
 import { COMPOSITION_ROOM, PLACE, isCompositionLesson } from "../composition.ts";
 import { type CompositionSource, type Snapshot, fail } from "../protocol.ts";
 import type { AttemptRecord, HomeworkRecord } from "../store.ts";
@@ -25,12 +26,15 @@ const structureChain: Record<string, string> = {
   "structure-03-book": "structure-02-jar",
   "structure-04-bull": "structure-03-book",
 };
+const perspectiveBoxId = "perspective-00-box";
 const perspectiveChain: Record<string, string> = {
-  "perspective-01-face": "perspective-00-box",
+  "perspective-01-face": perspectiveBoxId,
   "perspective-02-corner": "perspective-01-face",
   "perspective-03-pitch": "perspective-02-corner",
   "perspective-04-ortho": "perspective-03-pitch",
 };
+const perspectiveBoxLevel = batch3.levels.find((level) => level.id === perspectiveBoxId);
+
 export const lessonCarry: Record<string, string> = {
   ...structureChain,
   ...perspectiveChain,
@@ -451,6 +455,12 @@ export function upstreamCarryPath(ctx: ConnectorContext, lessonId: string | null
   const carryAttempt = attemptForSlot(ctx, carryLesson);
   if (carryAttempt) {
     if (spaceCheckpointLessons.has(carryLesson)) return spaceCheckpointFor(ctx, carryAttempt, carryLesson);
+    if (carryLesson === perspectiveBoxId) {
+      // 03-1 一打开就有副本，里面可能还只有 02 的构图方体。必须同时通过尺寸和位置检查。
+      const snapshot = carryAttempt.lastSnapshot;
+      if (!perspectiveBoxLevel) throw new Error("透视摆方盒关卡缺少判分规则。");
+      if (!snapshot || !scoreLevel(perspectiveBoxLevel, snapshot).passed) return null;
+    }
     if (usableFile(carryAttempt.exercisePath)) return carryAttempt.exercisePath;
   }
   if (lessonId.startsWith("material-")) {

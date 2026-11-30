@@ -2,6 +2,7 @@
  * node tools/package-windows.mjs --out <空目录>
  * 使用当前提交、Vite 构建产物和对应下载清单，生成 Windows 离线目录、ZIP 及 SHA-256。
  */
+import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
@@ -149,7 +150,9 @@ async function copyConnector(root) {
   for (const name of ["score.mjs", "score-mesh.mjs", "score-placement.mjs"]) {
     await copy(join(repoRoot, "docs/design/levels/tools", name), join(scoring, name));
   }
-  await copy(join(repoRoot, "docs/design/levels/modeling.levels.json"), join(scoring, "modeling.levels.json"));
+  for (const name of ["modeling.levels.json", "batch3.levels.json"]) {
+    await copy(join(repoRoot, "docs/design/levels", name), join(scoring, name));
+  }
   // 发布目录独立于仓库，需要将判分脚本导入指向随包副本。
   for await (const file of files(source)) {
     if (
@@ -167,7 +170,10 @@ async function copyConnector(root) {
       code.replace(
         /["'](?:\.\.\/)+docs\/design\/levels\/tools\/score\.mjs["']/g,
         JSON.stringify(specifier),
-      ).replace("../../../../docs/design/levels/modeling.levels.json", specifier.replace("score.mjs", "modeling.levels.json")),
+      ).replace(
+        /(?:\.\.\/)+docs\/design\/levels\/(modeling|batch3)\.levels\.json/g,
+        (_match, level) => specifier.replace("score.mjs", `${level}.levels.json`),
+      ),
     );
   }
 }
