@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions"))
 
-from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
+from build_studio import PLASTER, gray
 from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
 from sketch_classroom.student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
@@ -56,17 +56,22 @@ def box(scene, role, name, size, center, material):
     return obj
 
 
+def eased_edges(obj, width):
+    bevel = obj.modifiers.new("边缘高光", "BEVEL")
+    bevel.width = width
+    bevel.segments = 3
+    bevel.harden_normals = True
+    obj.modifiers.new("平面法线", "WEIGHTED_NORMAL")
+
+
 def aim(location, target):
     return (Vector(target) - Vector(location)).to_track_quat("-Z", "Y")
 
 
 def observation_seat(scene, right_wall):
-    wood = principled("画架榉木", (0.36, 0.22, 0.12, 1), 0.72)
-    paper = principled("画板素描纸", (0.72, 0.66, 0.54, 1), 0.91)
-    clip = principled("画夹", (0.11, 0.105, 0.09, 1), 0.46)
-    for material in (wood, paper, clip):
-        surface = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-        material.diffuse_color = surface.inputs["Base Color"].default_value
+    wood = principled("哑光炭灰画架", gray(0.062), 0.78)
+    paper = principled("石膏白画纸", gray(0.83), 0.94)
+    clip = principled("深灰金属画夹", gray(0.14), 0.31, metallic=0.72)
 
     # A wall and its mounted fittings are a single mesh: Outliner eye, H and
     # render visibility all operate on the exact same geometry, even offline.
@@ -75,6 +80,10 @@ def observation_seat(scene, right_wall):
         host.select_set(True)
         for name, dims, center, material, rotation in components:
             piece = box(scene, "fitting", name, dims, center, material)
+            eased_edges(piece, 0.001 if material == paper else 0.003)
+            bpy.context.view_layer.objects.active = piece
+            for modifier in list(piece.modifiers):
+                bpy.ops.object.modifier_apply(modifier=modifier.name)
             piece.rotation_euler = rotation
             piece.select_set(True)
         bpy.context.view_layer.objects.active = host
@@ -101,14 +110,16 @@ def observation_seat(scene, right_wall):
 
 def display_stand(scene):
     # A narrow rim frames the display without raising the student's working surface.
-    wood = principled("浅桦木台沿", (0.42, 0.32, 0.23, 1), 0.78)
-    paper = principled("暖灰展品衬纸", (0.34, 0.32, 0.29, 1), 0.93)
+    rim = principled("中灰陈列台边饰", gray(0.32), 0.61)
+    paper = principled("浅灰展品衬纸", gray(0.59), 0.93)
     for side, y in (("front", -0.26), ("back", 0.32)):
-        box(scene, "display-" + side, "陈列台横沿", (0.88, 0.014, 0.007), (0, y, 0.0035), wood)
+        edge = box(scene, "display-" + side, "陈列台横沿", (0.88, 0.014, 0.007), (0, y, 0.0035), rim)
+        eased_edges(edge, 0.0013)
     for side, x in (("left", -0.433), ("right", 0.433)):
-        box(scene, "display-" + side, "陈列台侧沿", (0.014, 0.566, 0.007), (x, 0.03, 0.0035), wood)
+        edge = box(scene, "display-" + side, "陈列台侧沿", (0.014, 0.566, 0.007), (x, 0.03, 0.0035), rim)
+        eased_edges(edge, 0.0013)
     # A folded sheet catches the key light gradually along the rear crease.
-    profile = [(0.23, 0.001), (0.265, 0.002), (0.285, 0.009), (0.30, 0.024),
+    profile = [(-0.253, 0.00035), (0.23, 0.001), (0.265, 0.002), (0.285, 0.009), (0.30, 0.024),
                (0.306, 0.045), (0.32, 0.36)]
     vertices = [(x, y, z) for y, z in profile for x in (-0.424, 0.424)]
     faces = [(i, i + 1, i + 3, i + 2) for i in range(0, len(vertices) - 2, 2)]
@@ -118,14 +129,8 @@ def display_stand(scene):
     link(scene, mesh, "陈列台后衬纸", "display-paper", paper, smooth=True)
 
 
-def neutral(color, strength=1.0):
-    red, green, blue, alpha = color
-    value = (0.299 * red + 0.587 * green + 0.114 * blue) * strength
-    return (value, value, value, alpha)
-
-
 def cloth_mesh():
-    """一整张蓝布覆盖台面，翻过桌沿后自然垂落，近角布脚更长。"""
+    """一整张衬布覆盖台面，翻过桌沿后自然垂落，近角布脚更长。"""
     half_x = TABLE_WIDTH / 2
     half_y = TABLE_DEPTH / 2
     corners = [(-half_x, -half_y), (half_x, -half_y), (half_x, half_y), (-half_x, half_y)]
@@ -203,14 +208,11 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     background.inputs[0].default_value = (0.76, 0.76, 0.76, 1.0)
     background.inputs[1].default_value = 0.12
 
-    wall = principled("暖灰墙面", neutral(BACKDROP, 0.58), 0.9)
-    floor = principled("温灰地面", neutral(FABRIC, 0.70), 0.85)
+    wall = principled("浅灰墙面", gray(0.45), 0.9)
+    floor = principled("灰色地面", gray(0.29), 0.85)
 
-    wood = principled("旧木台座", neutral(WOOD, 0.48), 0.79)
-    fabric = principled("深灰衬布", neutral(FABRIC, 0.70), 0.92)
-    for material in (wall, floor, wood, fabric):
-        bsdf = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-        material.diffuse_color = bsdf.inputs["Base Color"].default_value
+    wood = principled("中灰台座", gray(0.22), 0.79)
+    fabric = principled("深灰衬布", gray(0.26), 0.92)
     nodes = fabric.node_tree.nodes
     surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     surface.inputs["Sheen Weight"].default_value = 0.12
@@ -269,7 +271,7 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
 
     if preplaced:
         observation_seat(scene, right_wall)
-        plaster = principled("石膏", neutral(PLASTER), 0.68)
+        plaster = principled("石膏", PLASTER, 0.68)
         box(scene, "shape-cube", "立方体", (0.40, 0.40, 0.40), (-0.22, 0.13, 0.20), plaster)
         bpy.ops.mesh.primitive_uv_sphere_add(radius=0.16, location=(0.20, -0.13, 0.16))
         sphere = bpy.context.object

@@ -327,6 +327,7 @@ def _make_principled_material(
     transmission=0.0,
 ):
     material = bpy.data.materials.new(name=name)
+    material.diffuse_color = base_color
     material.use_nodes = True
     bsdf = next(
         (node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"),
@@ -424,18 +425,22 @@ def _composition_pair(scene):
                 face.use_smooth = True
             name = "石膏球体"
         obj = _spawn_subject(scene, name, role, mesh, item["location"])
-        material = _make_principled_material(name, base_color=(0.72, 0.69, 0.64, 1), roughness=0.76)
+        material = _make_principled_material(name, base_color=(0.76, 0.76, 0.76, 1), roughness=0.76)
         if role == "subject-cube":
+            bevel = obj.modifiers.new("盒边微倒角", "BEVEL")
+            bevel.width = 0.0012
+            bevel.segments = 3
+            bevel.harden_normals = True
             nodes, links = material.node_tree.nodes, material.node_tree.links
             axes = nodes.new("ShaderNodeSeparateXYZ")
             links.new(nodes.new("ShaderNodeTexCoord").outputs["Generated"], axes.inputs[0])
             seam = nodes.new("ShaderNodeValToRGB")
             seam.label = "盒盖细缝"
             seam.color_ramp.interpolation = "CONSTANT"
-            seam.color_ramp.elements[0].color = (0.65, 0.62, 0.56, 1)
-            seam.color_ramp.elements.new(0.83).color = (0.44, 0.42, 0.39, 1)
-            seam.color_ramp.elements.new(0.843).color = (0.71, 0.68, 0.62, 1)
-            seam.color_ramp.elements[-1].color = (0.71, 0.68, 0.62, 1)
+            seam.color_ramp.elements[0].color = (0.60, 0.60, 0.60, 1)
+            seam.color_ramp.elements.new(0.83).color = (0.26, 0.26, 0.26, 1)
+            seam.color_ramp.elements.new(0.843).color = (0.68, 0.68, 0.68, 1)
+            seam.color_ramp.elements[-1].color = (0.68, 0.68, 0.68, 1)
             links.new(axes.outputs["Z"], seam.inputs[0])
             surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
             links.new(seam.outputs["Color"], surface.inputs["Base Color"])
@@ -480,8 +485,8 @@ def ensure_requested_subjects(scene, lesson_id=None):
                 _reference_vase_mesh,
                 position,
                 {
-                    "base_color": (0.72, 0.68, 0.62, 1.0),
-                    "roughness": 0.55,
+                    "base_color": (0.24, 0.24, 0.24, 1.0),
+                    "roughness": 0.21,
                     "metallic": 0.0,
                     "transmission": 0.0,
                 },

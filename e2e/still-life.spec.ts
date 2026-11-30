@@ -53,18 +53,23 @@ test("空间两张同机位示范中，书挡住罐腹并保留罐口", async ({
       return ctx.getImageData(0, 0, 320, 240).data;
     }));
     let pottery = 0, occluded = 0, rimY = 240, firstCoveredY = 240;
-    for (let i = 0; i < separated!.length; i += 4) {
-      if (separated![i]! - separated![i + 2]! < 28) continue;
-      pottery++;
-      const y = Math.floor(i / (4 * 320));
-      rimY = Math.min(rimY, y);
-      if (overlapped![i + 2]! - overlapped![i]! < 10) continue;
-      occluded++;
-      firstCoveredY = Math.min(firstCoveredY, y);
+    // Both plates use a fixed camera. Within the jar's projected bounds,
+    // its lit plaster is lighter than the backdrop and the dark book cover.
+    for (let y = 78; y < 160; y++) {
+      for (let x = 125; x < 193; x++) {
+        const i = (y * 320 + x) * 4;
+        if (separated![i]! < 185) continue;
+        pottery++;
+        rimY = Math.min(rimY, y);
+        if (overlapped![i]! > 135) continue;
+        occluded++;
+        firstCoveredY = Math.min(firstCoveredY, y);
+      }
     }
     return { pottery, occluded, rimY, firstCoveredY };
   }, urls);
   expect(counts.pottery).toBeGreaterThan(500);
+  expect(counts.rimY).toBeLessThan(85);
   expect(counts.occluded).toBeGreaterThan(30);
   expect(counts.occluded / counts.pottery).toBeLessThan(0.35);
   expect(counts.firstCoveredY - counts.rimY).toBeGreaterThan(15);

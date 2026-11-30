@@ -13,14 +13,13 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom" / "tools"))
 from build_shadow_tile import add_marker, roles, setup_viewports
 from build_studio import PLASTER, link, mesh_box, mesh_uv_sphere, principled
-from build_studio_room import ROOM_OBJECTS_ATTR, neutral
+from build_studio_room import ROOM_OBJECTS_ATTR
 
 
 def build(doc, out):
     level = next(item for item in doc["levels"] if item["id"] == "light-01-shadow-tile")
     scene = bpy.context.scene
-    material = principled("石膏", neutral(PLASTER), 0.68)
-    material.diffuse_color = neutral(PLASTER)
+    material = principled("石膏", PLASTER, 0.68)
     link(scene, mesh_box("立方体", (2, 2, 2)), "立方体", "shape-cube", material)
     link(scene, mesh_uv_sphere("球体"), "球体", "shape-sphere", material, smooth=True)
     objects = roles(scene)

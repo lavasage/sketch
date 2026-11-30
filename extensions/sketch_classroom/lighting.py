@@ -27,7 +27,7 @@ def _window_outline(scene):
     outline = bpy.data.objects.new("侧窗轮廓", mesh)
     scene.collection.objects.link(outline)
     material = bpy.data.materials.new("浅灰窗沿")
-    material.diffuse_color = (0.68, 0.70, 0.72, 1)
+    material.diffuse_color = (0.70, 0.70, 0.70, 1)
     mesh.materials.append(material)
     outline.visible_shadow = False
     outline.hide_select = True

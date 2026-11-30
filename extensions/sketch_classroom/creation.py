@@ -28,11 +28,11 @@ def require_owner(command):
         raise roles.RoleError("different_project", "请从创作单元重新打开自己的这份练习。")
 
 
-def _material(obj, name, inherited):
+def _material(obj, name):
     """分出可独立编辑的表面，同时保留上一单元已有的材质分区。"""
     if obj.data.users > 1:
         obj.data = obj.data.copy()
-    if inherited and obj.data.materials and any(obj.data.materials):
+    if any(obj.data.materials):
         copies = {}
         for slot in obj.material_slots:
             source = slot.material
@@ -64,9 +64,9 @@ def prepare(command):
     inherited = any(role in subjects for role, *_ in SUBJECTS)
     for role, name, asset_id, x in SUBJECTS:
         obj = subjects.get(role)
-        has_subject = obj is not None
         if obj is None:
             obj = still_life.load_object(asset_id, scene.collection)
+            still_life.set_real_material(obj, True)
             obj["sketch_role"] = role
             student_objects._place_on_table(scene, obj, (x, 0.0, 0.0))
             obj.name = name
@@ -74,7 +74,7 @@ def prepare(command):
         obj.hide_set(False)
         obj.hide_select = False
         obj.lock_location = obj.lock_rotation = obj.lock_scale = (False,) * 3
-        _material(obj, name + "材质", has_subject)
+        _material(obj, name + "材质")
     camera = roles.find_role("camera-main")
     camera.name = "取景相机"
     key = roles.find_role("key-light")

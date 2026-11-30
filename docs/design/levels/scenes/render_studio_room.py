@@ -12,7 +12,6 @@ from mathutils import Euler, Quaternion, Vector
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from build_studio import PLASTER, link, mesh_box, mesh_uv_sphere, principled
-from build_studio_room import neutral
 
 
 VARIANTS = (
@@ -59,7 +58,7 @@ def render_lesson_references(blends, out, levels, samples):
         render(scene, out / f"studio-view-{name}.jpg")
 
     scene = load(blends / "studio-room-composition.blend")
-    material = principled("石膏", neutral(PLASTER), 0.68)
+    material = principled("石膏", PLASTER, 0.68)
     if samples["placed"]["added"]:
         for shape in samples["placed"]["added"]:
             dimensions = shape["dimensions"]

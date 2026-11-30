@@ -81,7 +81,8 @@ for part in (belly, neck):
     for face in part.data.polygons:
         face.use_smooth = part == belly or len(face.vertices) == 4
     mat = bpy.data.materials.new("概括体块")
-    mat.diffuse_color = (0.67, 0.61, 0.51, 1) if part == belly else (0.50, 0.40, 0.28, 1)
+    gray = 0.62 if part == belly else 0.49
+    mat.diffuse_color = (gray, gray, gray, 1)
     part.data.materials.append(mat)
 
 camera = scene.camera

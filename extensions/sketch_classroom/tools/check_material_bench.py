@@ -18,6 +18,8 @@ LESSONS = ["material-01-value", "material-02-roughness", "material-03-metal",
            material_bench.GLASS, material_bench.ASSIGN]
 CASES = []
 IDENTITY = "00000000-0000-4000-8000-000000000006"
+# The authored hollow jar has 32 circular rings with 80 vertices, plus two axis points.
+JAR_VERTICES = 32 * 80 + 2
 
 
 def state():
@@ -54,7 +56,7 @@ def check_path(handmade):
             if index >= 3:
                 assert jar.active_material == hand_surface
         else:
-            assert jar.get("sketch_asset_id") == "asset-pottery-jar" and len(jar.data.vertices) == 434
+            assert jar.get("sketch_asset_id") == "asset-pottery-jar" and len(jar.data.vertices) == JAR_VERTICES
             assert jar.get("sketch_material_sample")
             assert max(jar.scale) - min(jar.scale) < 1e-6 and abs(jar.dimensions.z - .20) < 1e-6
             assert jar.active_material != jar["sketch_plaster"]
@@ -107,7 +109,7 @@ def check_legacy():
     scene["sketch_lesson_id"] = scene["sketch_material_preset"] = LESSONS[1]
     bpy.context.view_layer.update()
     student_objects.ensure_requested_subjects(scene, LESSONS[1])
-    assert len(jar.data.vertices) == 434 and jar.active_material == material and jar.get("sketch_material_sample")
+    assert len(jar.data.vertices) == JAR_VERTICES and jar.active_material == material and jar.get("sketch_material_sample")
     assert abs(student_objects.object_world_bounds(jar)["min"][2]) < 1e-6
     CASES.append((LESSONS[1], True, state()))
 

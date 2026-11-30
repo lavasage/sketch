@@ -65,7 +65,7 @@ def _jar(scene, lesson):
         jar.data.materials.clear()
         jar.active_material_index = 0
         roughness = 0.15 if lesson == "material-02-roughness" else 0.35
-        base = (0.45, 0.42, 0.40, 1.0) if lesson in (GLASS, ASSIGN) else (0.76, 0.76, 0.76, 1.0)
+        base = (0.43, 0.43, 0.43, 1.0) if lesson in (GLASS, ASSIGN) else (0.76, 0.76, 0.76, 1.0)
         jar.data.materials.append(_make_principled_material("陶罐练习材质", base_color=base, roughness=roughness))
         for face in jar.data.polygons:
             face.material_index = 0
@@ -159,7 +159,7 @@ def prepare(scene, lesson):
             subjects.append(ball)
         spacing = 0.38 if lesson == ASSIGN else 0.26
         subjects.append(_glass_subject(scene, (jar_x + direction * spacing, -0.06 if lesson == GLASS else -0.08, 0.06), {
-            "base_color": (0.92, 0.95, 0.97, 1),
+            "base_color": (0.95, 0.95, 0.95, 1),
             "roughness": 0.5 if lesson == ASSIGN else 0.025,
         }))
     if scene.get("sketch_material_framing") != lesson:

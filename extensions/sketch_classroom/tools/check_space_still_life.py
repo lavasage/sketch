@@ -87,6 +87,10 @@ for i, lesson in enumerate(STEPS):
     assert {item["role"] for item in snapshot()["added"]} == set(LAYERS)
     assert all(abs(students.object_world_bounds(obj)["min"][2]) < 1e-6 for obj in (front, middle, back))
     if i == 0:
+        finishes = [students.material_readback(obj, primary=True) for obj in (front, middle, back)]
+        cover, pottery, glaze = finishes
+        assert cover["value"] < glaze["value"] < pottery["value"], finishes
+        assert glaze["roughness"] < pottery["roughness"] < cover["roughness"], finishes
         record(lesson, False)
         front.location.y, back.location.y = -.22, .22
         record(lesson, True)

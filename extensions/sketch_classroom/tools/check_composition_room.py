@@ -1,6 +1,7 @@
 """QA：在一个后台 Blender 文件里走一遍构图三关，留下数值证据。"""
 
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -55,7 +56,7 @@ def check(source, out):
 
     run(source, "open_exercise", POSITION)
     assert not any(camera.lock_rotation) and all(camera.lock_location) and camera.data.lens == 46
-    camera.rotation_quaternion = (0.77902794, 0.625704269, -0.025123664, -0.031280011)
+    camera.rotation_euler = tuple(map(math.radians, (77.5, 0, -4.6)))
     position = run(source, "read_scene", POSITION)
     assert position["added"] == placed["added"]
     run(source, "open_exercise", SIZE)

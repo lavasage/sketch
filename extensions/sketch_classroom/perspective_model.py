@@ -9,8 +9,8 @@ from .student_objects import ROOM_OBJECTS_ATTR, _make_principled_material
 
 def _scale_board(scene):
     # Board and all its ink are one template mesh. Nothing stands in front of the model.
-    paper = _make_principled_material("建筑模型尺板", (0.43, 0.40, 0.35, 1), roughness=0.88)
-    ink = _make_principled_material("尺板刻线", (0.28, 0.28, 0.26, 1), roughness=0.88)
+    paper = _make_principled_material("建筑模型尺板", (0.41, 0.41, 0.41, 1), roughness=0.88)
+    ink = _make_principled_material("尺板刻线", (0.18, 0.18, 0.18, 1), roughness=0.88)
     vertices, faces = [], []
 
     def rectangle(left, front, right, back, z):
@@ -101,14 +101,14 @@ def _show_model_view(lesson):
 def _maquette_mesh():
     """Build in millimetres, normalized to a unit box for the fitted modifier."""
     palette = (
-        ("暖白石膏", (0.76, 0.72, 0.63, 1), 0.77, 0.0),
-        ("石灰岩窗台", (0.55, 0.51, 0.44, 1), 0.64, 0.0),
-        ("炭灰铝框", (0.06, 0.067, 0.067, 1), 0.34, 0.55),
-        ("烟色玻璃", (0.080, 0.145, 0.155, 1), 0.15, 0.56),
-        ("灰砂屋面", (0.38, 0.365, 0.33, 1), 0.89, 0.0),
-        ("桦木底板", (0.44, 0.32, 0.21, 1), 0.72, 0.0),
+        ("哑光石膏", (0.78, 0.78, 0.78, 1), 0.84, 0.0),
+        ("石灰岩窗台", (0.51, 0.51, 0.51, 1), 0.64, 0.0),
+        ("炭灰铝框", (0.064, 0.064, 0.064, 1), 0.31, 0.55),
+        ("墨黑玻璃", (0.025, 0.025, 0.025, 1), 0.10, 0.0),
+        ("灰砂屋面", (0.36, 0.36, 0.36, 1), 0.89, 0.0),
+        ("混凝土基座", (0.23, 0.23, 0.23, 1), 0.85, 0.0),
     )
-    wall, stone, frame, glass, roof, wood = range(len(palette))
+    wall, stone, frame, glass, roof, concrete = range(len(palette))
     vertices, faces, slots = [], [], []
     def block(x0, x1, y0, y1, z0, z1, material):
         base = len(vertices)
@@ -123,7 +123,7 @@ def _maquette_mesh():
     def slab(inset, bottom, top, material):
         block(-120 + inset, 120 - inset, -80 + inset, 80 - inset, bottom, top, material)
 
-    slab(0, 0, 2.2, wood)
+    slab(0, 0, 2.2, concrete)
     slab(1.5, 2.2, 3.4, frame)
     slab(0, 3.4, 6, stone)
     for bottom, top, setback in ((6, 42, 13), (47, 83, 7), (88, 123, 7)):
@@ -165,12 +165,16 @@ def _maquette_mesh():
         block(-120, 120, y-2.5, y+2.5, 139, 140, stone)
         block(x-2.5, x+2.5, -75, 75, 139, 140, stone)
     block(-83, -40, 26, 52, 130, 135, stone)
-    block(-84, -39, 25, 53, 135, 137, wall)
+    block(-84, -39, 25, 53, 135, 136, frame)
+    block(-83, -40, 26, 52, 136, 136.6, glass)
+    for x in (-83, -69, -54, -40):
+        block(x - 0.55, x + 0.55, 25, 53, 136, 137, frame)
+    for y in (25.6, 52.4):
+        block(-84, -39, y - 0.6, y + 0.6, 136, 137, frame)
     mesh = bpy.data.meshes.new("工作模型 · 窗洞与退台")
     mesh.from_pydata(vertices, [], faces)
     for name, color, roughness, metallic in palette:
         mat = _make_principled_material(name, color, roughness, metallic)
-        mat.diffuse_color = color
         mesh.materials.append(mat)
     mesh.polygons.foreach_set("material_index", slots)
     mesh.update()

@@ -12,13 +12,15 @@ from sketch_classroom.still_life import ASSETS, ASSET_ATTR
 from sketch_classroom.lathe_mesh import GLASS_PROFILE, lathe_geometry
 
 
-def material(name, rgb, roughness, metallic=0, transmission=0):
+def material(name, gray, roughness, metallic=0, transmission=0):
     value = bpy.data.materials.new(name)
-    value.diffuse_color = (*rgb, 1)
+    value.diffuse_color = (gray, gray, gray, 1)
     value.use_raytrace_refraction = transmission > 0
+    value.roughness = roughness
+    value.metallic = metallic
     value.use_nodes = True
     shader = next(node for node in value.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
-    shader.inputs["Base Color"].default_value = (*rgb, 1)
+    shader.inputs["Base Color"].default_value = (gray, gray, gray, 1)
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic
     shader.inputs["Transmission Weight"].default_value = transmission
@@ -69,29 +71,42 @@ class Geometry:
 
 def build(asset, target):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    plaster = material("课堂石膏", (0.59, 0.59, 0.59), 0.68)
+    plaster = material("课堂石膏", .59, 0.68)
     geometry = Geometry()
     paints = []
     if asset == "asset-vase":
-        geometry.lathe([(0, 0), (0, .052), (.025, .064), (.095, .080), (.16, .060),
-                        (.21, .032), (.25, .035), (.25, .028), (.21, .025), (.03, .014), (.025, 0)])
-        paints = [material("青釉", (.12, .32, .27), .26)]
+        geometry.lathe([
+            (0, 0), (0, .049), (.002, .052), (.009, .053), (.025, .064),
+            (.06, .076), (.095, .080), (.126, .075), (.16, .060),
+            (.194, .037), (.21, .032), (.232, .031), (.243, .032),
+            (.246, .0345), (.2485, .035), (.25, .034), (.25, .029),
+            (.248, .028), (.237, .026), (.21, .025), (.03, .014), (.025, 0),
+        ], count=80)
+        paints = [material("石墨灰亮釉", .15, .17)]
     elif asset == "asset-pottery-jar":
-        geometry.lathe([(0, 0), (0, .068), (.035, .082), (.11, .104), (.17, .091),
-                        (.21, .068), (.22, .072), (.22, .061), (.182, .059), (.025, .041), (.023, 0)])
-        paints = [material("陶土", (.41, .19, .10), .74)]
+        geometry.lathe([
+            (0, 0), (0, .066), (.002, .068), (.009, .069), (.035, .082),
+            (.075, .100), (.11, .104), (.14, .100), (.154, .0955),
+            (.156, .0952), (.1575, .0943), (.159, .0940), (.161, .0937),
+            (.163, .0927), (.165, .0922), (.17, .091), (.188, .081),
+            (.202, .069), (.208, .066), (.212, .067), (.215, .071),
+            (.217, .072), (.219, .0715), (.22, .070), (.22, .064),
+            (.219, .062), (.217, .061), (.208, .060), (.197, .061),
+            (.181, .076), (.155, .086), (.105, .095), (.035, .073), (.023, 0),
+        ], count=80)
+        paints = [material("浅灰素陶", .62, .47)]
     elif asset == "asset-wine-bottle":
         geometry.lathe([(0, 0), (0, .037), (.018, .041), (.19, .041),
                         (.223, .026), (.245, .014), (.295, .014), (.300, .016),
                         (.302, .011), (.285, .010), (.021, .032), (.02, 0)])
-        paints = [material("深色瓶玻璃", (.08, .14, .055), .17, transmission=.66)]
+        paints = [material("深色瓶玻璃", .075, .17, transmission=.66)]
     elif asset == "asset-glass":
         geometry.lathe(GLASS_PROFILE)
-        paints = [material("清玻璃", (.89, .94, .96), .11, transmission=.99)]
+        paints = [material("清玻璃", .94, .11, transmission=.99)]
     elif asset == "asset-bowl":
         geometry.lathe([(0, 0), (0, .046), (.013, .052), (.036, .079), (.077, .107),
                         (.08, .108), (.08, .102), (.041, .079), (.016, .044), (.014, 0)])
-        paints = [material("米色陶瓷", (.81, .72, .56), .30)]
+        paints = [material("白瓷", .77, .30)]
     elif asset in ("asset-apple", "asset-pear"):
         apple = asset == "asset-apple"
         rings = [(0, 0), (.006, .029), (.026, .045), (.056, .040), (.070, .028), (.074, 0)] if apple else [
@@ -99,30 +114,32 @@ def build(asset, target):
         geometry.lathe(rings, count=32)
         h = rings[-1][0]
         geometry.lathe([(h-.005, 0), (h-.005, .0021), (h+.016, .0017), (h+.016, 0)], 1, 12)
-        paints = [material("果皮", (.54, .075, .037) if apple else (.48, .49, .10), .47),
-                  material("果蒂", (.15, .075, .04), .8)]
+        paints = [material("果皮", .32 if apple else .55, .47),
+                  material("果蒂", .065, .8)]
     elif asset == "asset-book":
-        geometry.box((.154, .223, .029), (.003, 0, .018), 0)
-        for height in (.002, .034):
-            geometry.box((.160, .232, .004), (0, 0, height), 1)
-        geometry.box((.007, .232, .031), (-.077, 0, .018), 1)
-        paints = [material("书页", (.77, .70, .54), .82), material("布面书封", (.10, .15, .24), .64)]
+        geometry.box((.151, .223, .028), (.002, 0, .018), 0)
+        geometry.box((.160, .232, .004), (0, 0, .002), 1)
+        # Depressed hinge separates the spine strip and front board inside the original cover outline.
+        geometry.box((.007, .232, .032), (-.0765, 0, .020), 1)
+        geometry.box((.0018, .232, .0027), (-.0721, 0, .03335), 1)
+        geometry.box((.1512, .232, .004), (.0044, 0, .034), 1)
+        paints = [material("浅灰纸页切口", .79, .87), material("炭黑布面书封", .043, .81)]
     elif asset == "asset-candlestick":
         geometry.lathe([(0, 0), (0, .045), (.01, .045), (.02, .028), (.076, .012),
                         (.091, .023), (.099, .024), (.102, .015), (.098, 0)])
         geometry.lathe([(.10, 0), (.10, .013), (.222, .013), (.226, 0)], 1)
         geometry.lathe([(.225, 0), (.225, .0012), (.232, .0012), (.232, 0)], 2, 12)
-        paints = [material("黄铜", (.56, .32, .085), .28, metallic=.89),
-                  material("蜡", (.82, .65, .37), .49), material("烛芯", (.04, .03, .022), .9)]
+        paints = [material("磨砂金属", .34, .28, metallic=.89),
+                  material("蜡", .81, .49), material("烛芯", .028, .9)]
     elif asset == "asset-wooden-box":
         geometry.box((.26, .18, .012), (0, 0, .006), 0)
         for sign in (-1, 1):
             geometry.box((.26, .012, .113), (0, sign*.084, .0685), 0)
             geometry.box((.012, .156, .113), (sign*.124, 0, .0685), 0)
-        paints = [material("木材", (.36, .21, .10), .74)]
+        paints = [material("木材", .31, .74)]
     else:
         geometry.cloth(asset == "asset-cloth-drop")
-        paints = [material("棉布", (.09, .17, .29), .90)]
+        paints = [material("棉布", .23, .90)]
 
     z_min = min(z for _, _, z in geometry.vertices)
     mesh = bpy.data.meshes.new(ASSETS[asset])
@@ -135,12 +152,17 @@ def build(asset, target):
         polygon.use_smooth = smooth
     obj = bpy.data.objects.new("SketchAsset", mesh)
     bpy.context.scene.collection.objects.link(obj)
+    if asset == "asset-book":
+        bevel = obj.modifiers.new("封皮滚边", "BEVEL")
+        bevel.width = 0.00065
+        bevel.segments = 3
+        bevel.harden_normals = True
     obj[ASSET_ATTR] = asset
     obj["sketch_asset_license"] = "CC0-1.0"
     obj["sketch_plaster"] = plaster
     obj["sketch_real_materials"] = {str(index): item for index, item in enumerate(paints)}
-    bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(target), compress=True)
+    # Distribute the scene and its mesh/material dependencies without the workstation's UI state.
+    bpy.data.libraries.write(str(target), {bpy.context.scene}, compress=True)
 
 
 if __name__ == "__main__":

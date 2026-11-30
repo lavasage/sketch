@@ -25,6 +25,10 @@ def check():
         assert all(value == plaster for value in obj.data.materials)
         still_life.set_real_material(obj, True)
         assert all(value != plaster for value in obj.data.materials)
+        for material in (*obj.data.materials, plaster):
+            surface = material.node_tree.nodes.get("Principled BSDF")
+            for color in (material.diffuse_color, surface.inputs["Base Color"].default_value):
+                assert color[0] == color[1] == color[2], (asset, material.name, color[:])
         still_life.set_real_material(obj, False)
         assert all(value == plaster for value in obj.data.materials)
         snap = roles.snapshot(SESSION, ATTEMPT)

@@ -414,7 +414,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       pairing: { targetSession: null, addonVersion: null }, pendingLaunch: { code },
     });
 
-    const updated = windowClient(test, QA, "0.2.42");
+    const updated = windowClient(test, QA, "0.2.43");
     const paired = await updated.call("POST", "/local-blender/v1/extension/pair", {
       protocolVersion: "0.2", instanceId: test.instanceId, code, blenderVersion: "4.5.16",
     });
@@ -426,11 +426,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(polled.status).toBe(200);
     expect(await status()).toMatchObject({
       extension: { state: "online", protectsPersonalWork: true, selection: {
-        state: "selected_online", sessionId: QA, addonVersion: "0.2.42",
+        state: "selected_online", sessionId: QA, addonVersion: "0.2.43",
       } },
     });
     expect(await persisted()).toMatchObject({
-      pairing: { targetSession: QA, addonVersion: "0.2.42" }, pendingLaunch: null,
+      pairing: { targetSession: QA, addonVersion: "0.2.43" }, pendingLaunch: null,
     });
   });
 

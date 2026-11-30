@@ -19,7 +19,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
         state: online ? "selected_online" : selected ? "selected_offline" : "waiting",
         sessionId: selected ? "window" : null,
-        addonVersion: online ? (protectsPersonalWork ? "0.2.42" : "0.2.36") : selected ? cachedAddonVersion : null,
+        addonVersion: online ? (protectsPersonalWork ? "0.2.43" : "0.2.36") : selected ? cachedAddonVersion : null,
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
@@ -133,7 +133,7 @@ test("空间遮挡按学生选择的成图意图读场景，缩略图与放大�
     await route.fulfill({ json: {
       protocolVersion: "0.2", blender: { state: "ready" },
       extension: { state: "online", protectsPersonalWork: true,
-        selection: { state: "selected_online", sessionId: "window", addonVersion: "0.2.42" } },
+        selection: { state: "selected_online", sessionId: "window", addonVersion: "0.2.43" } },
       attempt: { state: "connected", attemptId: "space-02-overlap", initialSnapshot: { added: [
         { role: "back", name: "后景圆柱" }, { role: "front", name: "数学课本" }, { role: "middle", name: "手捏小罐" },
       ] } },
@@ -276,7 +276,7 @@ for (const viewport of [
     await expect(guide).toHaveCount(0);
     expect(mock.opens).toEqual([]);
     await details.click();
-    await expect(detailsPanel.getByText("0.2.42", { exact: true })).toBeVisible();
+    await expect(detailsPanel.getByText("0.2.43", { exact: true })).toBeVisible();
     await card.getByRole("link", { name: "返回练习 · 第 4 步" }).click();
     await expect(page).toHaveURL(/\/perspective\/practice\?step=3$/);
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();

@@ -153,11 +153,15 @@ DRAPE = {"x": (-21.5, 21.5), "flat": (-6.0, 7.2), "radius": 0.0, "amp": 0.008}
 
 # 浅灰纸色：P0-39 起示范与题图统一用纸色背景、柔和主光，禁用深色渐变底。
 # 背景纸要亮，石膏与台面要压得住：一整片近白会把三大面洗没，素描就没有明暗可讲。
-PAPER = (0.70, 0.67, 0.60, 1.0)
-PLASTER = (0.60, 0.58, 0.54, 1.0)
-FABRIC = (0.44, 0.41, 0.36, 1.0)
-WOOD = (0.50, 0.45, 0.38, 1.0)
-BACKDROP = (0.80, 0.78, 0.72, 1.0)
+def gray(value):
+    return (value, value, value, 1.0)
+
+
+PAPER = gray(0.67)
+PLASTER = gray(0.72)
+FABRIC = gray(0.38)
+WOOD = gray(0.24)
+BACKDROP = gray(0.78)
 
 # 静物与构图副本用柔光：灯更大、更近的面光源，投影边缘软，暗部不死。
 # 光影单元的课堂副本仍用 P0-28 固件（`assert_frozen` 与 `verify.mjs` 按那份对账）。
@@ -281,13 +285,13 @@ def reset_scene():
     world = bpy.data.worlds.new("World")
     background = world_background(world)
     # 环境光也按纸色走：深色渐变底会在成图里留下灰幕，P0-39 起统一取消。
-    background.inputs[0].default_value = (0.78, 0.76, 0.70, 1.0)
+    background.inputs[0].default_value = gray(0.76)
     background.inputs[1].default_value = 0.22
     scene.world = world
     return scene
 
 
-def principled(name, rgba, roughness, gradient=None):
+def principled(name, rgba, roughness, gradient=None, metallic=0.0):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     nodes = material.node_tree.nodes
@@ -298,9 +302,12 @@ def principled(name, rgba, roughness, gradient=None):
         if output is None:
             output = nodes.new("ShaderNodeOutputMaterial")
         material.node_tree.links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
+    material.diffuse_color = rgba
+    material.metallic = metallic
+    material.roughness = roughness
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = roughness
-    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Metallic"].default_value = metallic
     if gradient is not None:
         _vertical_gradient(material, gradient)
     return material

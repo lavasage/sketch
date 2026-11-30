@@ -62,7 +62,7 @@ def plaster(name):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     node = next(item for item in material.node_tree.nodes if item.type == "BSDF_PRINCIPLED")
-    node.inputs["Base Color"].default_value = (0.78, 0.76, 0.72, 1)
+    node.inputs["Base Color"].default_value = (0.72, 0.72, 0.72, 1)
     node.inputs["Roughness"].default_value = 0.62
     return material
 
@@ -132,7 +132,7 @@ def lighting_studies():
             key.location = (-0.55, -0.45, 0.45)
             key.rotation_mode = "XYZ"
             key.rotation_euler = (math.radians(62), 0, math.radians(-24))
-            key.data.color = (0.9, 0.95, 1)
+            key.data.color = (1, 1, 1)
             render_to(scene, OUT / "light-window.jpg")
         else:
             key.location = (0.45, -0.45, 0.55)
