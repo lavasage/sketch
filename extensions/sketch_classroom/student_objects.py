@@ -463,7 +463,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
     if lesson_id == "structure-04-bull":
         from .still_life import ASSET_ATTR
 
-        existing_asset = next(
+        vase = next(
             (
                 obj
                 for obj in scene.objects
@@ -471,13 +471,14 @@ def ensure_requested_subjects(scene, lesson_id=None):
             ),
             None,
         )
-        if existing_asset is None:
+        position = (0.68, 0.14, 0.10)
+        if vase is None:
             vase = _spawn_subject(
                 scene,
                 "参考花瓶",
                 "asset-vase",
                 _reference_vase_mesh,
-                (0.26, 0.14, 0.10),
+                position,
                 {
                     "base_color": (0.72, 0.68, 0.62, 1.0),
                     "roughness": 0.55,
@@ -486,6 +487,8 @@ def ensure_requested_subjects(scene, lesson_id=None):
                 },
             )
             vase[ASSET_ATTR] = "asset-vase"
+        # 留出前三步手作的正面轮廓，把两件对照都放在陶罐右侧。
+        vase.location = position
         return
 
     # 透视观察关（perspective-01-face 等）：既无承接方盒也无学生新建方盒时，自动在台面中央补一个 0.24×0.16×0.14 参考方盒。

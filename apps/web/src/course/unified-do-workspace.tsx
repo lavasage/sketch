@@ -212,10 +212,6 @@ function StepDiagram({ kind, enlarged = false, overlapIntent = "overlap" }: {
   const sphere = (cx: number, cy: number, r: number, fill = "#f2eee5") => (
     <circle cx={cx} cy={cy} r={r} fill={fill} stroke={ink} strokeWidth="1.5" />
   );
-  const frame = (x: number, y: number, w: number, h: number) => (
-    <rect x={x} y={y} width={w} height={h} fill="none" stroke={ink} strokeWidth="1.5" />
-  );
-
   let body: ReactNode;
   switch (kind) {
     case "identify":
@@ -1060,7 +1056,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
           <div className="udo-answer-head">
             <strong>{currentPhoto?.finalRender ? "我的结业成图" : `第 ${stepIndex + 1} 步作答框`}</strong>
             {(unit.id === "space" || creating) && roster?.length ? (
-              <span className="udo-layer-names" title={roster.join(" · ")}>大纲　{roster.join(" · ")}</span>
+              <span className="udo-layer-names" title={roster.join(" · ")}>大纲：{roster.join(" · ")}</span>
             ) : null}
             {current.lessonId === "space-02-overlap" && (
               <label className="udo-overlap-choice">我要保留的画面

@@ -257,19 +257,23 @@ def _open_exercise(command):
     current = bpy.data.filepath
     if not roles.same_path(current, target):
         if bpy.data.is_dirty:
-            if (roles.same_path(current, _last_exercise_path)
-                    and roles.template_identity() is not None and command.get("lessonId") != creation.LESSON
-                    and creation.SUBMISSION not in bpy.context.scene):
-                # 当前已经是课堂练习副本时，自动先保存再切下一关，不阻断正常跨关接续。
+            scene = bpy.context.scene
+            # 07-5 的「保存副本」不切走课堂原件。进入 08 时也只允许保存
+            # 这份当前受管的原件，另开或另存的个人文件仍受保护。
+            can_save = (
+                roles.same_path(current, _last_exercise_path)
+                and roles.template_identity() is not None
+                and creation.SUBMISSION not in scene
+                and (command.get("lessonId") != creation.LESSON
+                     or scene.get(guides_overlay.LESSON_ATTR) == "space-05-finish")
+            )
+            saved = False
+            if can_save:
                 try:
-                    bpy.ops.wm.save_mainfile()
+                    saved = "FINISHED" in bpy.ops.wm.save_mainfile()
                 except RuntimeError:
-                    return Outcome(
-                        False,
-                        code="unsaved_changes",
-                        message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
-                    )
-            else:
+                    pass
+            if not saved:
                 return Outcome(
                     False,
                     code="unsaved_changes",

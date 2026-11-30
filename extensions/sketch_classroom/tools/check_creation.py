@@ -12,7 +12,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "extensions"))
-from sketch_classroom import creation, frame, runner
+from sketch_classroom import creation, frame, roles, runner
 
 TEMPLATE = ROOT / "apps/web/public/blender-lessons/studio-room-structure.blend"
 OUTPUT = Path(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv else Path(tempfile.mkdtemp())
@@ -34,27 +34,64 @@ def material(obj):
     return next(node for node in obj.active_material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
 
 
+def finish_space_and_open_creation(folder, upstream, working, attempt):
+    scene = bpy.context.scene
+    checkpoint = folder / "space-checkpoint.blend"
+    run(command("read_scene", upstream, str(uuid.uuid4()), "space-05-finish", spaceCheckpointPath=str(checkpoint)))
+    shutil.copyfile(checkpoint, working)
+
+    png = folder / "student-space.png"
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 1
+    scene.render.resolution_percentage = 8
+    scene.render.filepath = str(png)
+    assert "FINISHED" in bpy.ops.render.render(write_still=True)
+    assert frame._png_size(str(png))
+
+    personal = folder / "student-space.blend"
+    assert "FINISHED" in bpy.ops.wm.save_as_mainfile(filepath=str(personal), copy=True)
+    assert Path(bpy.data.filepath) == upstream
+    personal_digest = hashlib.sha256(personal.read_bytes()).digest()
+    checkpoint_digest = hashlib.sha256(checkpoint.read_bytes()).digest()
+    before = {obj.get("sketch_role"): (obj.name, tuple(obj.location), len(obj.data.vertices))
+              for obj in scene.objects if obj.get("sketch_role") in ("front", "middle", "back")}
+    opened = run(command("open_exercise", working, attempt))
+    assert Path(bpy.data.filepath) == working
+    after = {obj.get("sketch_role"): (obj.name, tuple(obj.location), len(obj.data.vertices))
+             for obj in bpy.context.scene.objects if obj.get("sketch_role") in before}
+    assert len(before) == 3 and before == after
+    assert hashlib.sha256(personal.read_bytes()).digest() == personal_digest
+    assert hashlib.sha256(checkpoint.read_bytes()).digest() == checkpoint_digest
+
+    bpy.ops.wm.open_mainfile(filepath=str(personal))
+    personal_object = next(obj for obj in bpy.context.scene.objects if obj.get("sketch_role") == "front")
+    personal_object.location.x += 0.01
+    denied = runner.run_command(command("open_exercise", working, attempt))
+    assert not denied.ok and denied.code == "unsaved_changes"
+    assert Path(bpy.data.filepath) == personal and roles.template_identity() is not None
+    assert hashlib.sha256(personal.read_bytes()).digest() == personal_digest
+    bpy.ops.wm.open_mainfile(filepath=str(working))
+    print("PASS 07-5 PNG + Save Copy → 08; inherited all three roles; edited personal copy blocked", flush=True)
+    return opened["snapshot"]
+
+
 def sample(folder, carry):
     folder.mkdir(parents=True, exist_ok=True)
     working = folder / "work.blend"
     upstream = folder / "space.blend"
     attempt = str(uuid.uuid4())
+    opening = command("open_exercise", working, attempt)
     if carry:
         shutil.copyfile(TEMPLATE, upstream)
         bpy.ops.wm.open_mainfile(filepath=str(upstream))
         run(command("open_exercise", upstream, str(uuid.uuid4()), "space-05-finish"))
+        initial = finish_space_and_open_creation(folder, upstream, working, attempt)
         upstream_digest = hashlib.sha256(upstream.read_bytes()).digest()
-    shutil.copyfile(upstream if carry else TEMPLATE, working)
-    opening = command("open_exercise", working, attempt)
-    if carry:
-        # 后台 Blender 读取已有文件后仍报告 is_dirty。验证保护，再模拟新窗口接续。
-        bpy.context.scene["unsaved_classwork"] = True
-        assert runner.run_command(opening).code == "unsaved_changes"
-        assert hashlib.sha256(upstream.read_bytes()).digest() == upstream_digest
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-    # 后台新建空窗同样报告 is_dirty。模拟学生已确认放弃后，手动打开指定副本。
-    bpy.ops.wm.open_mainfile(filepath=str(working))
-    initial = run(opening)["snapshot"]
+    else:
+        shutil.copyfile(TEMPLATE, working)
+        # 后台新建空窗同样报告 is_dirty。直开样本从已打开的副本开始。
+        bpy.ops.wm.open_mainfile(filepath=str(working))
+        initial = run(opening)["snapshot"]
     assert initial["lights"]["key-light"]["energy"] == initial["lights"]["fill-light"]["energy"]
     subjects = {obj.get("sketch_role"): obj for obj in bpy.context.scene.objects}
     front, middle, back = [subjects[key] for key in ("front", "middle", "back")]

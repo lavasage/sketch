@@ -14,6 +14,7 @@ def verify(current, last_exercise, has_template, protected, dirty=True):
     # 只替换该应用边界，实际执行打开指令，监视所有读写文件操作。
     target = "next.blend"
     file_ops = Mock()
+    file_ops.save_mainfile.return_value = {"FINISHED"}
     file_ops.open_mainfile.side_effect = StopIteration("reached file switch")
     fake_bpy = SimpleNamespace(
         data=SimpleNamespace(filepath=current, is_dirty=dirty),

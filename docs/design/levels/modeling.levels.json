@@ -448,7 +448,7 @@
       "courseUnit": "structure",
       "index": 4,
       "title": "用基本体概括静物",
-      "goal": "看《公牛图》怎样简化形体。选台上一件静物，用一到三个新加的基本体保留它最明显的形状。",
+      "goal": "看《公牛图》怎样简化形体。用一到三个新加的基本体概括参考花瓶，在它左侧并排对照。",
       "mode": "hands-on",
       "skills": ["object.add"],
       "scoring": {
@@ -460,7 +460,7 @@
             "primitives": ["cube", "uv_sphere", "cylinder", "cone"],
             "min": 1,
             "max": 3,
-            "zero": 4,
+            "zero": 1,
             "weight": 0.4,
             "hard": true,
             "label": "用 1 到 3 个基本体"
@@ -470,17 +470,18 @@
             "kind": "atLeast",
             "quantity": "group.fit",
             "object": "asset-vase",
+            "offsetX": -0.24,
             "max": 0.02,
             "zero": 0.08,
             "weight": 0.6,
-            "label": "外框接近所选静物"
+            "label": "外框接近左侧对照位"
           }
         ],
         "passScore": 0.75,
         "hardFloor": 0.6,
         "stars": [{ "stars": 1, "minScore": 0.75, "title": "概括出来了" }]
       },
-      "note": "新加的、还没有角色的基本体才算概括，外框与指定的参考花瓶对照。"
+      "note": "只计新加且无角色的基本体。对照位的外框取自参考花瓶，再沿 X 向左移 0.24 m。"
     }
   ]
 }

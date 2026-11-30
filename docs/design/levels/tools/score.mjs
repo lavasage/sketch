@@ -683,6 +683,8 @@ export function quantity(name, term, ctx) {
       };
       const boxes = parts.map(box);
       const target = box(asset);
+      const offsetX = term.offsetX ?? 0;
+      target[0] = target[0].map((edge) => edge + offsetX);
       return Math.max(
         ...[0, 1, 2].map((axis) =>
           Math.max(

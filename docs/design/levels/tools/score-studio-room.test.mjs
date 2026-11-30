@@ -294,6 +294,26 @@ test("公牛图只数没有角色的基本体，外框贴着素材", () => {
   near(read("group.fit", { object: "asset-vase" }, current), 0);
 });
 
+test("04-4 按坐标并排的球腹与柱颈满分，重叠、空台和过大体块不通过", () => {
+  const { levels } = JSON.parse(readFileSync(new URL("../modeling.levels.json", import.meta.url), "utf8"));
+  const level = levels.find(({ id }) => id === "structure-04-bull");
+  const vase = added("asset-vase", "asset-vase", [0.68, 0.14, 0.10], [0.14, 0.14, 0.20]);
+  const belly = added(null, "uv_sphere", [0.44, 0.14, 0.075], [0.14, 0.14, 0.15]);
+  const neck = added(null, "cylinder", [0.44, 0.14, 0.17], [0.062, 0.062, 0.06]);
+  const grade = (...parts) => scoreLevel(level, { ...snapshot(), added: [vase, ...parts] });
+  const sideBySide = grade(belly, neck);
+  assert.equal(sideBySide.score, 1);
+  assert.equal(sideBySide.passed, true);
+  const overlapping = [belly, neck].map((part) => ({
+    ...part,
+    location: [vase.location[0], ...part.location.slice(1)],
+  }));
+  assert.equal(grade(...overlapping).passed, false);
+  assert.equal(grade().score, 0);
+  assert.equal(grade(added(null, "cube", [0.44, 0.14, 0.2], [0.48, 0.48, 0.4])).passed, false);
+  assert.equal(grade(belly, neck, belly, neck).passed, false);
+});
+
 test("灯光种类、正交和材质旋钮按快照读数", () => {
   const current = snapshot();
   current.lights = { "key-light": { type: "SPOT", energy: 40, color: [1, 0.8, 0.4], size: 0.5 } };
