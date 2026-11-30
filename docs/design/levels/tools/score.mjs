@@ -447,11 +447,7 @@ function resolveObject(snapshot, id) {
   if (id === "subject-cube") {
     const added = snapshot.added ?? [];
     const outside = snapshot.outside ?? [];
-    const candidate =
-      added.find((item) => isCubeLike(item)) ??
-      added.find((item) => item.role == null && Array.isArray(item.dimensions)) ??
-      added.find((item) => Array.isArray(item.dimensions)) ??
-      outside.find((item) => isCubeLike(item));
+    const candidate = added.find(isCubeLike) ?? outside.find(isCubeLike);
     if (candidate) return normalizeAddedObject(candidate);
     for (const [key, value] of Object.entries(snapshot.objects ?? {})) {
       if (STATIC_OBJECT_KEYS.has(key) || !value) continue;
@@ -684,6 +680,24 @@ export function quantity(name, term, ctx) {
           ),
         ),
       );
+    }
+    case "light.hardShadow": {
+      const previous = ctx.pointShadow;
+      const hard = previous?.lights?.["key-light"];
+      if (!hard || hard.type !== "POINT" || !(hard.energy >= 1 && hard.size >= 0 && hard.size <= 0.02)) return 0;
+      const camera = "camera-main";
+      const same = (a, b) => a != null && JSON.stringify(a) === JSON.stringify(b);
+      const subject = (state) => state.added?.find((item) => item.role === "subject-cube");
+      const a = subject(previous), b = subject(snapshot);
+      return Number(previous.attemptId === snapshot.attemptId && previous.viewport === "CAMERA" &&
+        snapshot.viewport === "CAMERA" && same(previous.objects?.[camera], snapshot.objects?.[camera]) &&
+        same(previous.cameras?.[camera], snapshot.cameras?.[camera]) &&
+        same(hard.location, snapshot.lights?.["key-light"]?.location) &&
+        same(a?.location, b?.location) && same(a?.dimensions, b?.dimensions) && same(a?.rotationDeg, b?.rotationDeg));
+    }
+    case "light.softShadow": {
+      const soft = snapshot.lights?.["key-light"];
+      return Number(soft?.type === "AREA" && soft.energy >= 1 && soft.size >= 0.25);
     }
     case "light.type": {
       const record = snapshot.lights?.[scoredLightId(snapshot, term.light ?? term.object)];
@@ -991,7 +1005,7 @@ export function scoreCreation(snapshot, stepId) {
 }
 
 /** 单关判分。 */
-export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId } = {}) {
+export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, intentId, stepId } = {}) {
   if (level.id === "creation-01") return scoreCreation(snapshot, stepId);
   if (level.id === "space-05-finish" && intentId === undefined) {
     const aspect = snapshot.cameras?.["camera-main"]?.aspect;
@@ -1014,6 +1028,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot, intentId, stepId 
   const subjects = level.setup?.objects?.map(({ role }) => role);
   const ctx = {
     snapshot,
+    pointShadow,
     scene: level.scene ?? { groundPlaneZ: 0, objects: {} },
     subjects: subjects?.length ? subjects : undefined,
   };

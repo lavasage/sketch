@@ -28,6 +28,7 @@ def setup(scene):
     scene.render.engine = "BLENDER_EEVEE_NEXT"
     scene.render.film_transparent = False
     scene.render.use_freestyle = False
+    scene.render.use_stamp_filename = False
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 92
     scene.render.image_settings.color_mode = "RGB"
@@ -102,22 +103,18 @@ def views():
 
 def composition():
     scene = load("studio-room-composition.blend")
-    material = plaster("示范石膏")
-    cube = bpy.data.meshes.new("示范方体")
-    bpy.ops.mesh.primitive_cube_add(size=0.25, location=(-0.1625, 0, 0.125))
-    cube_obj = bpy.context.active_object
-    cube_obj.data.materials.append(material)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(0.0875, -0.0625, 0.1))
-    sphere = bpy.context.active_object
-    sphere.data.materials.append(material)
-    for polygon in sphere.data.polygons:
-        polygon.use_smooth = True
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "extensions"))
+    from sketch_classroom import roles, student_objects
+    student_objects.ensure_requested_subjects(scene, roles.COMPOSITION_SIZE)
+    roles.activate_composition_lesson(roles.COMPOSITION_SIZE)
     camera = scene.camera
-    origin = camera.data.lens
-    for name, scale in (("small", 0.62), ("fit", 1.0), ("full", 1.55)):
-        camera.data.lens = origin * scale
+    for name, lens in (("small", 42), ("fit", 75), ("full", 98)):
+        camera.data.lens = lens
         render_to(scene, OUT / f"composition-{name}.jpg")
-    del cube
+    roles.activate_composition_lesson(roles.COMPOSITION_POSITION)
+    camera.rotation_mode = "XYZ"
+    camera.rotation_euler = tuple(math.radians(angle) for angle in (75.5, 0, 2.4))
+    render_to(scene, OUT / "composition-position.jpg")
 
 
 def shadow():
@@ -128,6 +125,30 @@ def shadow():
     render_to(scene, OUT / "light-01-shadow-tile-start.jpg")
     key.location = (-0.45, 0.495, 0.735)
     render_to(scene, OUT / "light-01-shadow-tile-solved.jpg")
+
+
+def lighting_studies():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "extensions"))
+    from sketch_classroom import lighting
+
+    for lesson in ("light-04-three-planes", "light-04-kinds", "light-06-real-source"):
+        scene = load("studio-room-shadow-tile.blend")
+        lighting.prepare(scene, lesson)
+        key = by_role("key-light")
+        if lesson == "light-04-kinds":
+            render_to(scene, OUT / "light-hard-shadow.jpg")
+            key.data.type = "AREA"
+            key.data.size = 0.35
+            render_to(scene, OUT / "light-soft-shadow.jpg")
+        elif lesson == "light-06-real-source":
+            key.location = (-0.55, -0.45, 0.45)
+            key.rotation_mode = "XYZ"
+            key.rotation_euler = (math.radians(62), 0, math.radians(-24))
+            key.data.color = (0.9, 0.95, 1)
+            render_to(scene, OUT / "light-window.jpg")
+        else:
+            key.location = (0.45, -0.45, 0.55)
+            render_to(scene, OUT / "light-three-planes.jpg")
 
 
 def _subject(material):
@@ -169,9 +190,14 @@ def light_levels():
 
 if __name__ == "__main__":
     only = parsed.get("only")
-    if only == "lights":
+    if only == "composition":
+        composition()
+    elif only == "lights":
         light_levels()
+    elif only == "lighting-studies":
+        lighting_studies()
     else:
         views()
         composition()
         shadow()
+        lighting_studies()

@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DESKTOP_SESSION as DESKTOP, attachBody, blankDocument, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
+import { DESKTOP_SESSION as DESKTOP, attachBody, blankDocument, grayPng, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("结构、透视与空间单元跨关承接", () => {
   it("结构单元第 2 关接着第 1 关的副本练，角色表换成本关的", async () => {
@@ -184,7 +184,20 @@ describe("结构、透视与空间单元跨关承接", () => {
     );
   });
 
-  it("空间关提前打开的空预置，在上游整关通过后改接检查点", async () => {
+  it.each([
+    { lesson: "space-01-layers", next: "space-02-overlap" },
+    { lesson: "space-02-overlap", next: "space-03-depth-of-field" },
+    { lesson: "space-03-depth-of-field", next: "space-04-mark-layers" },
+    { lesson: "space-03-depth-of-field", next: "space-04-mark-layers", legacy: true },
+    { lesson: "space-03-depth-of-field", next: "space-04-mark-layers", partial: true },
+    { lesson: "space-03-depth-of-field", next: "space-04-mark-layers", failed: true },
+    { lesson: "space-03-depth-of-field", next: "space-04-mark-layers", missing: true },
+    { lesson: "space-04-mark-layers", next: "space-05-finish" },
+    { lesson: "space-05-finish", next: "creation-01" },
+    { lesson: "space-05-finish", next: "creation-01", missing: true },
+    { lesson: "space-05-finish", next: "creation-01", legacy: true, missing: true },
+  ])("空间承接 $lesson → $next（%j）", async ({ lesson, next, legacy, partial, failed, missing }) => {
+    const stepId = legacy ? undefined : partial ? "before" : lesson;
     const test = await harness({ withStructureTemplates: true });
     await test.browser.bootstrap();
     const desktop = windowClient(test, DESKTOP, "0.2.27");
@@ -199,7 +212,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     const early = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
       templateId: "light",
-      lessonId: "space-04-mark-layers",
+      lessonId: next,
     });
     expect(early.status).toBe(200);
     expect(early.body["practiceSource"]).toBe("preset");
@@ -208,7 +221,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     const upstream = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
       templateId: "light",
-      lessonId: "space-03-depth-of-field",
+      lessonId: lesson,
     });
     expect(upstream.status).toBe(200);
     const upstreamId = String(upstream.body["attemptId"]);
@@ -245,7 +258,7 @@ describe("结构、透视与空间单元跨关承接", () => {
     const queued = await test.browser.call(
       "POST",
       `/local-blender/v1/attempts/${upstreamId}/commands`,
-      { commandId: nextId(), type: "read_scene" },
+      { commandId: nextId(), type: "read_scene", stepId },
     );
     expect(queued.status).toBe(202);
     const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
@@ -261,7 +274,14 @@ describe("结构、透视与空间单元跨关承接", () => {
     expect(typeof command["spaceCheckpointPath"]).toBe("string");
     const checkpointPath = String(command["spaceCheckpointPath"]);
     await mkdir(join(test.dataDir, "student-cache", "attempts", upstreamId, "space-checks"), { recursive: true });
-    await writeFile(checkpointPath, "上游空间", "utf8");
+    await writeFile(exercisePath, "旧版空间成图工程", "utf8");
+    if (!missing) await writeFile(checkpointPath, "上游空间", "utf8");
+    const needsMarks = lesson === "space-04-mark-layers";
+    const png = grayPng(1200, 900);
+    if (needsMarks) {
+      await mkdir(join(test.dataDir, "student-cache", "frames", upstreamId), { recursive: true });
+      await writeFile(String(command["framePath"]), png);
+    }
     const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
@@ -274,28 +294,48 @@ describe("结构、透视与空间单元跨关承接", () => {
       type: "read_scene",
       document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
       outcome: "succeeded",
-      result: { snapshot: snapshotFor(sessionId, upstreamId) },
+      result: { ...(needsMarks ? { frame: {
+        path: command["framePath"], width: 1200, height: 900, bytes: png.length, captureMs: 12,
+        source: "viewport_area", status: "ok", annotationRegions: { columns: 3, rows: 1, tiles: "123" },
+      } } : {}), snapshot: {
+        ...snapshotFor(sessionId, upstreamId),
+        added: ["front", "middle", "back"].map((role, index) => ({
+          role, name: role, primitive: "cube", location: [0, index * 0.2, 0.1],
+          dimensions: [0.2, 0.2, 0.2], rotationDeg: [0, 0, 0],
+        })),
+      } },
     });
     expect(receipt.status).toBe(200);
+    const checked = await test.browser.call("GET", `/local-blender/v1/attempts/${upstreamId}/commands/${command["commandId"]}`);
+    const frameId = (checked.body["result"] as { frame?: { frameId: string } }).frame?.frameId;
     const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${upstreamId}/homework`, {
       homeworkId: nextId(),
       commandId: String(command["commandId"]),
+      stepId,
       score: 1,
-      passed: true,
+      passed: !failed,
+      ...(needsMarks ? { annotation: { frameId, marks: ["前景", "中景", "后景"].map((label, index) => ({
+        label, kind: "point", at: [(index + 0.5) / 3, 0.5],
+      })) } } : {}),
     });
     expect(saved.status).toBe(201);
 
     const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: nextId(),
       templateId: "light",
-      lessonId: "space-04-mark-layers",
+      lessonId: next,
     });
     expect(recovered.status).toBe(200);
+    if (partial || failed || (missing && !legacy)) {
+      expect(recovered.body["practiceSource"]).toBe("preset");
+      expect(recovered.body["attemptId"]).toBe(earlyId);
+      return;
+    }
     expect(recovered.body["practiceSource"]).toBe("previous-lesson");
     expect(recovered.body["attemptId"]).not.toBe(earlyId);
     expect(
       await readFile(join(test.dataDir, "student-cache", "attempts", String(recovered.body["attemptId"]), "exercise.blend"), "utf8"),
-    ).toBe("上游空间");
+    ).toBe(missing ? "旧版空间成图工程" : "上游空间");
   });
 
 });

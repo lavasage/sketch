@@ -214,7 +214,7 @@ def _box_mesh(name, dimensions):
         (hx, hy, hz),
         (-hx, hy, hz),
     ]
-    faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+    faces = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(corners, [], faces)
     mesh.update()
@@ -274,6 +274,17 @@ def _glass_subject(scene, location, material=None):
     scene.eevee.use_raytracing = True
     if cup.active_material is not None:
         cup.active_material.use_raytrace_refraction = True
+        # 薄壁杯有内腔；Eevee 的实体球近似会把整只杯渲染成反光实心柱。
+        cup.active_material.thickness_mode = "SLAB"
+        nodes = cup.active_material.node_tree
+        output = next(n for n in nodes.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output)
+        if not output.inputs["Thickness"].is_linked:
+            thickness = nodes.nodes.new("ShaderNodeValue")
+            thickness.label = "杯壁折射光程"
+            # 4 mm 的两层壁在杯口相切方向上的弦长约为 3.6 cm。
+            thickness.outputs[0].default_value = 0.036
+            thickness.location = (output.location.x - 190, output.location.y - 200)
+            nodes.links.new(thickness.outputs[0], output.inputs["Thickness"])
     return cup
 
 
@@ -373,29 +384,74 @@ def _place_on_table(scene, obj, location):
         obj.location = [float(value) for value in location]
 
 
-def _find_student_cube(scene):
+def _find_student_primitive(scene, wanted):
     members = template_objects(scene)
     for obj in scene.objects:
         if obj.type != "MESH" or is_room_fixture(obj):
             continue
         if members is not None and obj in members:
             continue
-        if primitive_type(obj) == "cube" or primitive_from_name(obj.name) == "cube":
+        if primitive_type(obj) == wanted or primitive_from_name(obj.name) == wanted:
             return obj
     return None
 
 
+def _composition_pair(scene):
+    setup = json.loads(scene.get(SETUP_ATTR, "{}"))
+    for item in setup.get("objects", []):
+        role = item["role"]
+        if role not in ("subject-cube", "subject-sphere"):
+            continue
+        if any(obj.get(ROLE_ATTR) == role for obj in scene.objects):
+            continue
+        existing = _find_student_primitive(scene, item["primitive"])
+        if existing is not None:
+            existing[ROLE_ATTR] = role
+            continue
+        dimensions = item["dimensions"]
+        if role == "subject-cube":
+            mesh = _box_mesh("展品方盒", dimensions)
+            name = "展品方盒"
+        else:
+            mesh = _uv_sphere_mesh("石膏球", dimensions[0] / 2, segments=32)
+            for face in mesh.polygons:
+                face.use_smooth = True
+            name = "石膏球体"
+        obj = _spawn_subject(scene, name, role, mesh, item["location"])
+        material = _make_principled_material(name, base_color=(0.72, 0.69, 0.64, 1), roughness=0.76)
+        if role == "subject-cube":
+            nodes, links = material.node_tree.nodes, material.node_tree.links
+            axes = nodes.new("ShaderNodeSeparateXYZ")
+            links.new(nodes.new("ShaderNodeTexCoord").outputs["Generated"], axes.inputs[0])
+            seam = nodes.new("ShaderNodeValToRGB")
+            seam.label = "盒盖细缝"
+            seam.color_ramp.interpolation = "CONSTANT"
+            seam.color_ramp.elements[0].color = (0.65, 0.62, 0.56, 1)
+            seam.color_ramp.elements.new(0.83).color = (0.44, 0.42, 0.39, 1)
+            seam.color_ramp.elements.new(0.843).color = (0.71, 0.68, 0.62, 1)
+            seam.color_ramp.elements[-1].color = (0.71, 0.68, 0.62, 1)
+            links.new(axes.outputs["Z"], seam.inputs[0])
+            surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
+            links.new(seam.outputs["Color"], surface.inputs["Base Color"])
+        mesh.materials.append(material)
+        obj["sketch_composition_preset"] = True
+
+
 def ensure_requested_subjects(scene, lesson_id=None):
     """缺承接静物时自动补齐可判分的练习物体。学生自建关（perspective-00-box / composition-00-place）不预填。"""
-    if lesson_id in ("perspective-00-box", "composition-00-place"):
+    if lesson_id == "composition-00-place":
+        for obj in list(scene.objects):
+            if obj.get("sketch_composition_preset"):
+                bpy.data.objects.remove(obj, do_unlink=True)
+        return
+    if lesson_id in ("composition-01-how-big", "composition-02-where"):
+        _composition_pair(scene)
         return
 
-    if lesson_id == "light-07-contrast" and not scene.get("sketch_wave1_contrast_initialized"):
-        light_watts = {"key-light": 40, "fill-light": 5}
-        for obj in scene.objects:
-            if obj.type == "LIGHT" and obj.get(ROLE_ATTR) in light_watts:
-                obj.data.energy = light_watts[obj[ROLE_ATTR]]
-        scene["sketch_wave1_contrast_initialized"] = True
+    if lesson_id in ("light-04-three-planes", "light-04-kinds", "light-06-real-source", "light-07-contrast"):
+        from . import lighting
+        lighting.prepare(scene, lesson_id)
+        return
 
     # 结构第 4 关（用基本体概括静物）：确保台面上有带 asset-vase 角色的「参考花瓶」，让 group.fit 稳定有参照。
     if lesson_id == "structure-04-bull":
@@ -428,86 +484,26 @@ def ensure_requested_subjects(scene, lesson_id=None):
 
     # 透视观察关（perspective-01-face 等）：既无承接方盒也无学生新建方盒时，自动在台面中央补一个 0.24×0.16×0.14 参考方盒。
     if isinstance(lesson_id, str) and lesson_id.startswith("perspective-"):
-        if any(obj.get(ROLE_ATTR) == "subject-cube" for obj in scene.objects):
+        from .perspective_model import dress_box, prepare_table
+
+        prepare_table(scene)
+        if lesson_id == "perspective-00-box":
             return
-        existing_cube = _find_student_cube(scene)
-        if existing_cube is not None:
-            existing_cube[ROLE_ATTR] = "subject-cube"
-            return
-        subject = bpy.data.objects.new("练习方盒", _box_mesh("练习方盒", (0.24, 0.16, 0.14)))
-        scene.collection.objects.link(subject)
+        subject = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == "subject-cube"), None)
+        if subject is None:
+            subject = _find_student_primitive(scene, "cube")
+        if subject is None:
+            subject = _spawn_subject(scene, "练习方盒", "subject-cube",
+                                     lambda: _box_mesh("练习方盒", (0.24, 0.16, 0.14)), (0, 0, 0.07))
         subject[ROLE_ATTR] = "subject-cube"
-        _place_on_table(scene, subject, (0.0, 0.0, 0.07))
+        dress_box(subject)
         return
 
-    # 材质单元（material-01..05）：缺对应角色时自动补齐带原理化材质（或待配材质）的静物，学生开练即可操作。
     if isinstance(lesson_id, str) and lesson_id.startswith("material-"):
-        if lesson_id in ("material-01-value", "material-02-roughness", "material-03-metal"):
-            starting_roughness = 0.15 if lesson_id == "material-02-roughness" else 0.35
-            jar = _spawn_subject(
-                scene,
-                "陶罐",
-                "jar",
-                lambda: _cylinder_mesh("陶罐网格", 0.08, 0.20),
-                (0.0, 0.0, 0.10),
-            )
-            if scene.get("sketch_material_preset") != lesson_id:
-                if jar.data.users > 1:
-                    jar.data = jar.data.copy()
-                jar.data.materials.clear()
-                jar.data.materials.append(_make_principled_material(
-                    "陶罐练习材质", base_color=(0.76, 0.76, 0.76, 1.0),
-                    roughness=starting_roughness,
-                ))
-                for polygon in jar.data.polygons:
-                    polygon.material_index = 0
-                scene["sketch_material_preset"] = lesson_id
-            return
-        if lesson_id == "material-04-glass":
-            _spawn_subject(
-                scene,
-                "陶罐",
-                "jar",
-                _cylinder_mesh("陶罐网格", 0.08, 0.20),
-                (-0.14, 0.04, 0.10),
-                {
-                    "base_color": (0.45, 0.42, 0.40, 1.0),
-                    "roughness": 0.65,
-                    "metallic": 0.0,
-                    "transmission": 0.0,
-                },
-            )
-            _glass_subject(scene, (0.12, -0.06, 0.06), {
-                    "base_color": (0.88, 0.92, 0.95, 1.0),
-                    "roughness": 0.08,
-                    "metallic": 0.0,
-                    "transmission": 0.0,
-            })
-            return
-        if lesson_id == "material-05-assign":
-            _spawn_subject(
-                scene,
-                "陶罐",
-                "jar",
-                _cylinder_mesh("陶罐网格", 0.08, 0.20),
-                (-0.18, 0.04, 0.10),
-                {
-                    "base_color": (0.30, 0.28, 0.26, 1.0),
-                    "roughness": 0.72,
-                    "metallic": 0.0,
-                    "transmission": 0.0,
-                },
-            )
-            _spawn_subject(
-                scene,
-                "金属球",
-                "middle",
-                _uv_sphere_mesh("金属球网格", 0.08),
-                (0.02, -0.04, 0.08),
-                None,
-            )
-            _glass_subject(scene, (0.20, -0.08, 0.06), {"roughness": 0.5})
-            return
+        from .material_bench import prepare
+
+        prepare(scene, lesson_id)
+        return
 
     # 空间单元（space-01..05）：缺前/中/后三层时自动补齐。第 1 步同排齐放，让学生亲自拉开前后；后续步骤默认拉开三层。
     if isinstance(lesson_id, str) and lesson_id.startswith("space-"):
@@ -535,7 +531,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
     )
     if wanted is None or any(obj.get(ROLE_ATTR) == "subject-cube" for obj in scene.objects):
         return
-    existing_cube = _find_student_cube(scene)
+    existing_cube = _find_student_primitive(scene, "cube")
     if existing_cube is not None:
         existing_cube[ROLE_ATTR] = "subject-cube"
         return
@@ -590,6 +586,21 @@ def added_objects(scene, included, excluded):
     candidates = {
         obj: primitive_type(obj) for obj in included if not is_room_fixture(obj)
     }
+    model_lesson = str(scene.get("sketch_lesson_id", "")).startswith("perspective-")
+    source_cube = scene.get("sketch_model_source_cube")
+    if model_lesson and source_cube in candidates:
+        another_box = any(obj != source_cube and kind == "cube" for obj, kind in candidates.items())
+        if another_box:
+            # A new student box takes the modelling role. Keep the inherited original on this copy.
+            candidates.pop(source_cube)
+            if source_cube.get(ROLE_ATTR) == "subject-cube":
+                del source_cube[ROLE_ATTR]
+            if not source_cube.hide_render:
+                source_cube.hide_set(True)
+                source_cube.hide_render = True
+        elif source_cube.hide_render:
+            source_cube.hide_set(False)
+            source_cube.hide_render = False
     bindings = scene.get(BINDINGS_ATTR, {})
     remaining = set(candidates)
     assigned = {}
@@ -657,6 +668,9 @@ def added_objects(scene, included, excluded):
 
     for obj in candidates:
         role = assigned.get(obj)
+        if role == "subject-cube" and model_lesson:
+            from .perspective_model import dress_box
+            dress_box(obj)
         if role is not None and obj.get(ROLE_ATTR) != role:
             obj[ROLE_ATTR] = role
         elif role is None and obj.get(ROLE_ATTR) in by_role:

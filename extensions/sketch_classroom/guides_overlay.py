@@ -144,8 +144,6 @@ def _find_subject_box(scene):
     for obj in student_meshes:
         if primitive_type(obj) == "cube" or primitive_from_name(obj.name) == "cube":
             return obj
-    if student_meshes:
-        return student_meshes[0]
     for fallback_role in ("shape-cube", "shape-sphere"):
         for obj in scene.objects:
             if obj.type == "MESH" and obj.get(ROLE_ATTR) == fallback_role and _is_visible(obj):

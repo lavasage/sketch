@@ -11,11 +11,11 @@ from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parents[3] / "extensions" / "sketch_classroom"))
+sys.path.insert(0, str(HERE.parents[3] / "extensions"))
 
 from build_studio import BACKDROP, FABRIC, PLASTER, WOOD
 from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
-from student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
+from sketch_classroom.student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
 TABLE_WIDTH = 1.65
 TABLE_DEPTH = 1.18
@@ -58,6 +58,25 @@ def box(scene, role, name, size, center, material):
 
 def aim(location, target):
     return (Vector(target) - Vector(location)).to_track_quat("-Z", "Y")
+
+
+def display_stand(scene):
+    # A narrow rim frames the display without raising the student's working surface.
+    wood = principled("浅桦木台沿", (0.42, 0.32, 0.23, 1), 0.78)
+    paper = principled("暖灰展品衬纸", (0.34, 0.32, 0.29, 1), 0.93)
+    for side, y in (("front", -0.26), ("back", 0.32)):
+        box(scene, "display-" + side, "陈列台横沿", (0.88, 0.014, 0.007), (0, y, 0.0035), wood)
+    for side, x in (("left", -0.433), ("right", 0.433)):
+        box(scene, "display-" + side, "陈列台侧沿", (0.014, 0.566, 0.007), (x, 0.03, 0.0035), wood)
+    # A folded sheet catches the key light gradually along the rear crease.
+    profile = [(0.23, 0.001), (0.265, 0.002), (0.285, 0.009), (0.30, 0.024),
+               (0.306, 0.045), (0.32, 0.36)]
+    vertices = [(x, y, z) for y, z in profile for x in (-0.424, 0.424)]
+    faces = [(i, i + 1, i + 3, i + 2) for i in range(0, len(vertices) - 2, 2)]
+    mesh = bpy.data.meshes.new("对折衬纸")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    link(scene, mesh, "陈列台后衬纸", "display-paper", paper, smooth=True)
 
 
 def neutral(color, strength=1.0):
@@ -206,6 +225,9 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         )
         scene["sketch_composition_camera"] = camera_pose
 
+    if unit == "composition" and camera_pose is not None:
+        display_stand(scene)
+
     if preplaced:
         plaster = principled("石膏", neutral(PLASTER), 0.68)
         box(scene, "shape-cube", "立方体", (0.40, 0.40, 0.40), (-0.22, 0.13, 0.20), plaster)
@@ -228,8 +250,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     half_width = TABLE_WIDTH / 2 - TABLE_INSET
     half_depth = TABLE_DEPTH / 2 - TABLE_INSET
     scene["sketch_work_volume"] = json.dumps({
-        # 底面略低于台面，底边正好贴在 z=0 的方体仍算在练习区内。
-        "min": [round(-half_width, 6), round(-half_depth, 6), -0.02],
+        # 与衬布台面和作业世界原点一致。边界舍入误差由 work_volume.fits 容忍。
+        "min": [round(-half_width, 6), round(-half_depth, 6), 0.0],
         "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
         "showBounds": True,
     })
@@ -252,6 +274,11 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
 
     for screen in bpy.data.screens:
         for area in screen.areas:
+            for editor in area.spaces:
+                if editor.type == "FILE_BROWSER" and editor.params is not None:
+                    # RNA copies up to the first NUL. Scrub the old bytes of the fixed buffer too.
+                    editor.params.directory = b"/" * 1023
+                    editor.params.directory = b"//"
             if area.type != "VIEW_3D":
                 continue
             space = area.spaces.active

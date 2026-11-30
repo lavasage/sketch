@@ -94,6 +94,7 @@ describe("作业归档 v0.2", () => {
       withFrame?: boolean;
       height?: number;
       stepId?: string;
+      lightType?: "POINT" | "AREA";
       regions?: { columns: number; rows: number; tiles: string };
     },
   ): Promise<{ commandId: string; bytes: number }> {
@@ -114,7 +115,12 @@ describe("作业归档 v0.2", () => {
     if (options?.regions) expect(command["annotationCapture"]).toBe(true);
     const png = grayPng(1200, options?.height ?? 900);
     let result: Record<string, unknown> = {
-      snapshot: snapshotFor(opened.sessionId, opened.attemptId),
+      snapshot: {
+        ...snapshotFor(opened.sessionId, opened.attemptId),
+        ...(options?.lightType ? { lights: { "key-light": {
+          type: options.lightType, energy: 40, color: [1, 1, 1], size: options.lightType === "POINT" ? 0.005 : 0.35,
+        } } } : {}),
+      },
     };
     if (options?.withFrame !== false) {
       const framePath = String(command["framePath"]);
@@ -155,6 +161,21 @@ describe("作业归档 v0.2", () => {
   function archive(test: Harness, attemptId: string, body: Record<string, unknown>) {
     return test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, body);
   }
+
+  it("灯型对照只从本副本已检查的点光回执取证，跳过开练初值", async () => {
+    const test = await harness({ withRoomTemplates: true });
+    const opened = await openAnother(test, "light-04-kinds");
+    const receipt = async (id: string) => {
+      const response = await test.browser.call("GET", `/local-blender/v1/attempts/${opened.attemptId}/commands/${id}`);
+      return response.body["result"] as { pointShadowCommandId?: string };
+    };
+    const measure = async (lightType: "POINT" | "AREA") =>
+      (await check(test, opened, { lightType, withFrame: false })).commandId;
+    expect((await receipt(await measure("AREA"))).pointShadowCommandId).toBeUndefined();
+    const hard = await measure("POINT");
+    expect((await receipt(hard)).pointShadowCommandId).toBe(hard);
+    expect((await receipt(await measure("AREA"))).pointShadowCommandId).toBe(hard);
+  });
 
   it.each([
     { lessonId: "light-04-three-planes", stepId: "mark-planes", labels: ["亮面", "灰面", "暗面", "投影"] },

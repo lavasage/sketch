@@ -251,8 +251,8 @@ describe("构图共享副本与承接检查 v0.2", () => {
   });
 
 
-  it("摆静物整关合格才承接给光影，后到的坏方体不能盖住合格作品", async () => {
-    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
+  it.each([undefined, "composition-00-place"])("摆静物通过（stepId=%s）后，坏方体不能盖住合格作品", async (stepId) => {
+    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true, withStructureTemplates: true });
     await test.browser.bootstrap();
     const desktop = windowClient(test, DESKTOP, "0.2.27");
     const attached = await desktop.call(
@@ -292,7 +292,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
         dimensions: [0.2, 0.2, 0.2],
       },
     ];
-    async function check(cubeX: number, fileText: string) {
+    async function check(cubeX: number, fileText: string | null, passed = true) {
       const opened = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
         commandId: nextId(),
         type: "open_exercise",
@@ -328,6 +328,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
       const queued = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
         commandId: nextId(),
         type: "read_scene",
+        stepId,
         lessonId: "composition-00-place",
       });
       expect(queued.status).toBe(202);
@@ -343,7 +344,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
       expect(command["type"]).toBe("read_scene");
       const checkpoint = String(command["checkpointPath"]);
       await mkdir(join(test.dataDir, "student-cache", "attempts", attemptId, "composition-checks"), { recursive: true });
-      await writeFile(checkpoint, fileText, "utf8");
+      if (fileText !== null) await writeFile(checkpoint, fileText, "utf8");
       const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
         protocolVersion: "0.2",
         instanceId: test.instanceId,
@@ -366,26 +367,31 @@ describe("构图共享副本与承接检查 v0.2", () => {
         homeworkId: nextId(),
         commandId: String(command["commandId"]),
         lessonId: "composition-00-place",
+        stepId,
         score: 1,
-        passed: true,
+        passed,
       });
       expect(saved.status).toBe(201);
+      return checkpoint;
     }
 
-    await check(-0.1625, "合格构图");
+    const original = await check(-0.1625, "合格构图");
     test.clock.advance(1000);
     await check(-0.4, "坏构图");
+    await check(-0.1625, "未通过的作业", false);
+    await check(-0.1625, null);
+    await check(-0.1625, "");
 
-    const light = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "light-04-three-planes",
-    });
-    expect(light.status).toBe(200);
-    expect(light.body["practiceSource"]).toBe("composition");
-    expect(
-      await readFile(join(test.dataDir, "student-cache", "attempts", String(light.body["attemptId"]), "exercise.blend"), "utf8"),
-    ).toBe("合格构图");
+    for (const lessonId of ["perspective-00-box", "structure-01-lamp-frame", "light-04-three-planes"]) {
+      const opened = await test.browser.call("POST", "/local-blender/v1/attempts", {
+        requestId: nextId(), templateId: "light", lessonId,
+      });
+      expect(opened.body["practiceSource"]).toBe("composition");
+      const copy = join(test.dataDir, "student-cache", "attempts", String(opened.body["attemptId"]), "exercise.blend");
+      expect(await readFile(copy, "utf8")).toBe("合格构图");
+      await writeFile(copy, "下游编辑", "utf8");
+      expect(await readFile(original, "utf8")).toBe("合格构图");
+    }
   });
 
   it("只有改坏的方体整关时，光影不承接这幅构图", async () => {

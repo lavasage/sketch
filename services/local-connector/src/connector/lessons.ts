@@ -2,14 +2,14 @@
  * 关卡模板注册表、跨关承接路径与构图摆放判定。
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 // score.mjs 是判分参考实现，连接器只在承接时调用，不另写一份摆放规则。
 // @ts-expect-error 该模块没有声明文件，由 Node 直接加载。
 import { checkSetup } from "../../../../docs/design/levels/tools/score.mjs";
 import { COMPOSITION_ROOM, PLACE, isCompositionLesson } from "../composition.ts";
 import { type CompositionSource, type Snapshot, fail } from "../protocol.ts";
-import type { AttemptRecord } from "../store.ts";
+import type { AttemptRecord, HomeworkRecord } from "../store.ts";
 import type { ConnectorContext, UnitName } from "./types.ts";
 
 export const shadowTileTemplate = "light-01-shadow-tile";
@@ -321,17 +321,7 @@ let placeSetupCache: { objects: unknown[] } | null = null;
 
 function compositionPlaceSetup(): { objects: unknown[] } {
   if (placeSetupCache) return placeSetupCache;
-  const path = join(
-    import.meta.dirname,
-    "..",
-    "..",
-    "..",
-    "..",
-    "docs",
-    "design",
-    "levels",
-    "modeling.levels.json",
-  );
+  const path = new URL("../../../../docs/design/levels/modeling.levels.json", import.meta.url);
   const levels = JSON.parse(readFileSync(path, "utf8")) as {
     levels: Array<{ id: string; setup?: { objects: unknown[] } }>;
   };
@@ -419,44 +409,55 @@ export function spaceCheckpoint(attempt: AttemptRecord, commandId: string): stri
   return join(dirname(attempt.exercisePath), "space-checks", `${commandId}.blend`);
 }
 
-export function spaceCheckpointFor(
-  ctx: ConnectorContext,
-  attempt: AttemptRecord,
-  lessonId: string,
-): string | null {
-  const state = ctx.store.read();
-  const homework = Object.values(state.homework)
-    .filter(
-      (item) =>
-        item.attemptId === attempt.attemptId &&
-        item.lessonId === lessonId &&
-        item.passed &&
-        (item.stepId === undefined || (lessonId === "space-05-finish" && item.stepId === lessonId)),
-    )
+function usableFile(path: string): boolean {
+  const info = statSync(path, { throwIfNoEntry: false });
+  return Boolean(info?.isFile() && info.size > 0);
+}
+
+/** 教材里 02 与 07 每题各有一张完整操作卡。其它 stepId 仅是分步凭据。 */
+function completedSnapshot(ctx: ConnectorContext, item: HomeworkRecord): Snapshot | undefined {
+  if (!item.passed || (item.stepId !== undefined && item.stepId !== item.lessonId)) return;
+  const command = ctx.store.read().commands[item.commandId];
+  const attempt = ctx.store.read().attempts[item.attemptId];
+  if (!attempt || command?.attemptId !== item.attemptId || command.state !== "succeeded" ||
+      command.type !== "read_scene" || command.stepId !== item.stepId ||
+      (command.composition?.lessonId ?? command.lessonId ?? attempt.lessonId) !== item.lessonId) return;
+  return command.result?.["snapshot"] as Snapshot | undefined;
+}
+
+export function spaceCheckpointFor(ctx: ConnectorContext, attempt: AttemptRecord, lessonId: string): string | null {
+  const homework = Object.values(ctx.store.read().homework)
+    .filter(item => item.attemptId === attempt.attemptId && item.lessonId === lessonId)
     .reverse()
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  let legacy: string | null = null;
   for (const item of homework) {
+    const snapshot = completedSnapshot(ctx, item);
+    if (!["front", "middle", "back"].every(role => snapshot?.added?.some(obj => obj.role === role))) continue;
     const path = spaceCheckpoint(attempt, item.commandId);
-    if (existsSync(path)) return path;
+    if (usableFile(path)) return path;
+    // 在结业关新增检查点之前，整关成图记录只附学生自己的工程。
+    if (lessonId === "space-05-finish" && item.stepId === undefined && usableFile(attempt.exercisePath)) {
+      legacy = attempt.exercisePath;
+    }
   }
-  return null;
+  return legacy;
 }
 
 export function upstreamCarryPath(ctx: ConnectorContext, lessonId: string | null): string | null {
-  if (lessonId === null) return null;
+  if (!lessonId) return null;
   const carryLesson = lessonCarry[lessonId];
-  if (carryLesson === undefined) return null;
+  if (!carryLesson) return null;
   const carryAttempt = attemptForSlot(ctx, carryLesson);
-  if (!carryAttempt) return null;
-  if (spaceCheckpointLessons.has(carryLesson)) {
-    const checkpoint = spaceCheckpointFor(ctx, carryAttempt, carryLesson);
-    if (checkpoint || carryLesson !== "space-05-finish") return checkpoint;
-    // Wave 1 did not write checkpoints for the last space lesson.
-    const passed = Object.values(ctx.store.read().homework).some((item) =>
-      item.attemptId === carryAttempt.attemptId && item.lessonId === carryLesson && item.passed);
-    return passed && existsSync(carryAttempt.exercisePath) ? carryAttempt.exercisePath : null;
+  if (carryAttempt) {
+    if (spaceCheckpointLessons.has(carryLesson)) return spaceCheckpointFor(ctx, carryAttempt, carryLesson);
+    if (usableFile(carryAttempt.exercisePath)) return carryAttempt.exercisePath;
   }
-  return existsSync(carryAttempt.exercisePath) ? carryAttempt.exercisePath : null;
+  if (lessonId.startsWith("material-")) {
+    const jar = attemptForSlot(ctx, "structure-02-jar");
+    if (jar && usableFile(jar.exercisePath)) return jar.exercisePath;
+  }
+  return null;
 }
 
 export function compositionSnapshotReady(snapshot: Snapshot): boolean {
@@ -471,14 +472,13 @@ export function compositionSeed(ctx: ConnectorContext): CompositionSource | null
   const state = ctx.store.read();
   const homework = Object.values(state.homework)
     .filter(
-      (item) => item.passed && item.stepId === undefined && isCompositionLesson(item.lessonId),
+      (item) => item.passed && isCompositionLesson(item.lessonId),
     )
     .reverse()
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  let legacy: CompositionSource | null = null;
   for (const item of homework) {
     const attempt = state.attempts[item.attemptId];
-    const checked = state.commands[item.commandId]?.result?.["snapshot"] as Snapshot | undefined;
+    const checked = completedSnapshot(ctx, item);
     if (!attempt?.sharedComposition || !checked?.added) continue;
     const objects = checked.added.map(({ name, role, location, dimensions }) => ({
       name,
@@ -494,13 +494,9 @@ export function compositionSeed(ctx: ConnectorContext): CompositionSource | null
     // 网页标了通过也不够：整关快照必须自己过摆放检查。较新的失败记录不能盖住上一份合格作品。
     if (!compositionSnapshotReady(checked)) continue;
     const path = compositionCheckpoint(attempt, item.commandId);
-    if (existsSync(path)) return { path, objects, sourceId: item.commandId };
-    if (!legacy && existsSync(attempt.exercisePath)) {
-      // 旧课堂包只留个人副本。插件会核对物体，未保存到该副本时保留预置静物。
-      legacy = { path: attempt.exercisePath, objects, sourceId: item.commandId };
-    }
+    if (usableFile(path)) return { path, objects, sourceId: item.commandId };
   }
-  return legacy;
+  return null;
 }
 
 /**

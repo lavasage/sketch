@@ -370,6 +370,9 @@ export async function archiveHomework(
   ) {
     fail(409, "receipt_conflict", "这条检查回执不属于指定的构图关卡。");
   }
+  if (request.stepId === lessonId && command.stepId !== lessonId) {
+    fail(409, "receipt_conflict", "整张操作卡须使用本卡的检查回执。");
+  }
   const intentId = command.composition?.intentId;
   // REQ-014 P3：统一单页工作区检查构图大小/位置时若未选意图，允许照常归档实机截图，不再静默丢图。
 

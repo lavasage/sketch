@@ -238,11 +238,11 @@ def _apply_lesson_operability(lesson_id):
             cam.hide_select = False
             cam.lock_location = (False, False, False)
             cam.lock_rotation = (False, False, False)
-    if lesson_id in ("light-04-kinds", "light-06-real-source", "light-07-contrast"):
+    if lesson_id in ("light-04-three-planes", "light-04-kinds", "light-06-real-source", "light-07-contrast"):
         for obj in scene.objects:
-            if obj.type == "LIGHT":
+            if obj.type == "LIGHT" and (obj.get("sketch_role") == "key-light" or lesson_id == "light-07-contrast"):
                 obj.hide_select = False
-                obj.lock_location = (False, False, False)
+                obj.lock_location = (lesson_id not in ("light-04-three-planes", "light-06-real-source"),) * 3
                 if lesson_id == "light-06-real-source" and obj.get("sketch_role") == "key-light":
                     obj.lock_rotation = (False, False, False)
                     roles.expose_rotation_degrees(obj)
@@ -314,7 +314,11 @@ def _open_exercise(command):
         bpy.ops.wm.save_mainfile()
     except RuntimeError:
         pass
-    return Outcome(True, {"snapshot": snapshot})
+    result = {"snapshot": snapshot}
+    if lesson_id and lesson_id.startswith("material-"):
+        result["usesSampleJar"] = any(obj.get("sketch_material_sample") and obj.get("sketch_role") == "jar"
+                                      for obj in bpy.context.scene.objects)
+    return Outcome(True, result)
 
 
 def _capture_view(command):

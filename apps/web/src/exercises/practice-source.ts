@@ -1,6 +1,8 @@
 /** 练习副本从哪来。预置台面不写成学生自己的作品。 */
 
-export type PracticeSource = "preset" | "composition" | "previous-lesson";
+import type { AttemptView } from "../../../../services/local-connector/src/protocol";
+
+export type PracticeSource = NonNullable<AttemptView["practiceSource"]>;
 
 export function asPracticeSource(value: unknown): PracticeSource | undefined {
   if (value === "preset" || value === "composition" || value === "previous-lesson") return value;

@@ -188,7 +188,8 @@ export function checkAdjust(level, snapshot, initialSnapshot) {
       continue;
     }
     const target = targets.get(role);
-    const initial = initialSnapshot && snapshotObject(initialSnapshot, role);
+    // A shared exercise file can first open on a different card with another camera pose.
+    const initial = level.start?.[role] ?? (initialSnapshot && snapshotObject(initialSnapshot, role));
     function compareLimit(field, value, max, min = 0) {
       if (value === undefined || !Number.isFinite(value)) {
         issues.push({ role, field, code: "baseline_missing" });

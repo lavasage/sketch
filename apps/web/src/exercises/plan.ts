@@ -118,9 +118,8 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "light",
     title: "光的种类",
     terms: [
-      { id: "type", label: "当前灯型" },
-      { id: "energy", label: "灯光强度" },
-      { id: "size", label: "光源大小" },
+      { id: "point", label: "记录同机位点光硬影" },
+      { id: "area", label: "记录面光软影" },
     ],
   },
   {

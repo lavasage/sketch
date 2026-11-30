@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { findPlan } from "../exercises/plan";
 import { isGraduationWork } from "../exercises/creation";
+import { practiceSourceLabel } from "../exercises/practice-source";
 import { createLiveBackend } from "../exercises/backend";
 import { listHomework, requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
 import { hasPendingExternalReset, readProgressResetMarker } from "../classroom/reset-progress";
@@ -285,27 +286,10 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
       );
       break;
     case "focal":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {frame(18, 20, 124, 68)}
-          {cube(52, 46, 24, 22)}
-          {sphere(92, 58, 12)}
-          <path d="M 26 58 L 39 58" stroke={blue} strokeWidth="1.4" />
-          <path d="M 121 58 L 134 58" stroke={blue} strokeWidth="1.4" />
-          {text(8, 16, "只改焦距看留白", blue, 9)}
-        </>
-      );
-      break;
     case "camera":
       body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {frame(18, 20, 124, 68)}
-          {cube(88, 44, 26, 24)}
-          <path d="M 30 54 Q 64 30 118 46" fill="none" stroke={blue} strokeWidth="1.3" strokeDasharray="4 3" />
-          {text(8, 16, "只转相机找位置", blue, 9)}
-        </>
+        <image href={`/blender-lessons/levels/composition-${kind === "focal" ? "fit" : "position"}.jpg`}
+          width="160" height="104" preserveAspectRatio="xMidYMid meet" />
       );
       break;
     case "box-add":
@@ -383,6 +367,8 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
           <polygon points="80,48 47,36 80,32 113,36" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
           <polygon points="47,36 80,48 80,82 47,53" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
           <polygon points="80,48 113,36 113,53 80,82" fill="#dcd3c4" stroke={ink} strokeWidth="1.5" />
+          <path d="M49 40 L78 50.6 V55.5 L49 42.7 Z M49 46 L78 62 V67 L49 49 Z" fill="#a5b1b1" />
+          <path d="M82 50.6 L111 40 V42.7 L82 55.5 Z M82 62 L111 46 V49 L82 67 Z" fill="#89999a" />
           {text(8, 16, "左消失点", red, 8)}
           {text(114, 16, "右消失点", red, 8)}
           {text(44, 96, "两组棱双向收敛", blue, 9)}
@@ -469,99 +455,59 @@ function StepDiagram({ kind }: { kind: DoDiagram }) {
         </>
       );
       break;
-    case "light-move":
-    case "light-planes":
     case "light-kind":
-    case "light-preset":
-    case "light-contrast": {
-      const showLabels = kind === "light-planes";
       body = (
         <>
           <rect width="160" height="104" fill={paper} />
-          {table}
-          {kind !== "light-kind" && (
-            <polygon points="52,76 96,76 110,64 137,72 121,82 77,82" fill="#aa9f8f" />
-          )}
-          {cube(52, 44, 44, 32, showLabels ? "#cfc6b6" : white, showLabels ? "#8f887c" : "#dcd3c4")}
-          {showLabels && (
+          <image href="/blender-lessons/levels/light-hard-shadow.jpg" x="0" y="12" width="79" height="76" preserveAspectRatio="xMidYMid slice" />
+          <image href="/blender-lessons/levels/light-soft-shadow.jpg" x="81" y="12" width="79" height="76" preserveAspectRatio="xMidYMid slice" />
+          {text(5, 100, "点光 · 影边清楚", blue, 9)}
+          {text(85, 100, "面光 · 影边渐淡", blue, 9)}
+        </>
+      );
+      break;
+    case "light-move":
+    case "light-planes":
+    case "light-preset": {
+      const image = {
+        "light-move": "light-01-shadow-tile-solved",
+        "light-planes": "light-three-planes",
+        "light-preset": "light-window",
+      }[kind];
+      body = (
+        <>
+          <image href={`/blender-lessons/levels/${image}.jpg`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />
+          {kind === "light-planes" && (
             <>
-              {text(74, 40, "亮", ink, 8)}
-              {text(70, 63, "灰", ink, 8)}
-              {text(98, 54, "暗", white, 8)}
-              {text(100, 96, "投影", blue, 9)}
-            </>
-          )}
-          {kind === "light-kind" ? (
-            <>
-              <circle cx="36" cy="26" r="7" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
-              <circle cx="120" cy="26" r="12" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" opacity="0.8" />
-              <line x1="36" y1="34" x2="52" y2="44" stroke="#d9a441" strokeWidth="1.2" />
-              <line x1="120" y1="38" x2="96" y2="46" stroke="#d9a441" strokeWidth="1.2" />
-              {text(20, 100, "点光 · 硬投影", blue, 9)}
-              {text(98, 100, "面光 · 软投影", blue, 9)}
-            </>
-          ) : (
-            <>
-              <circle cx="32" cy="29" r="7" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
-              <line x1="37" y1="34" x2="52" y2="44" stroke="#d9a441" strokeWidth="1.2" />
-              {text(8, 14, kind === "light-preset" ? "窗光从侧面来" : "亮 · 灰 · 暗", blue, 9)}
+              {text(100, 58, "亮", ink, 8)}
+              {text(86, 34, "灰", ink, 8)}
+              {text(69, 51, "暗", white, 8)}
+              {text(34, 69, "投影", white, 8)}
             </>
           )}
         </>
       );
       break;
     }
+    case "light-contrast":
+      body = (
+        <>
+          <rect width="160" height="104" fill={paper} />
+          {table}
+          <polygon points="52,76 96,76 110,64 137,72 121,82 77,82" fill="#aa9f8f" />
+          {cube(52, 44, 44, 32)}
+          <circle cx="32" cy="29" r="7" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
+          <line x1="37" y1="34" x2="52" y2="44" stroke="#d9a441" strokeWidth="1.2" />
+          {text(8, 14, "亮 · 灰 · 暗", blue, 9)}
+        </>
+      );
+      break;
     case "value":
     case "roughness":
     case "metal":
     case "glass":
     case "assign": {
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {kind === "value" ? (
-            <>
-              {sphere(58, 54, 18, "#b9b0a1")}
-              {sphere(100, 54, 18, "#6e685f")}
-              {text(36, 88, "浅", blue, 9)}
-              {text(84, 88, "深", blue, 9)}
-            </>
-          ) : kind === "roughness" ? (
-            <>
-              {sphere(56, 54, 18)}
-              <ellipse cx="50" cy="46" rx="5" ry="3" fill="#ffffff" stroke="#cfc5b4" />
-              {sphere(102, 54, 18, "#e4dccd")}
-              <ellipse cx="98" cy="49" rx="10" ry="5" fill="#f7f3eb" stroke="#cfc5b4" opacity="0.8" />
-              {text(28, 88, "光滑", blue, 9)}
-              {text(78, 88, "粗糙", blue, 9)}
-            </>
-          ) : kind === "metal" ? (
-            <>
-              {sphere(80, 54, 22, "#cfd6dc")}
-              <path d="M 64 44 Q 80 34 96 44" fill="none" stroke="#ffffff" strokeWidth="2" />
-              <path d="M 62 62 Q 80 74 98 62" fill="none" stroke="#8b98a5" strokeWidth="2" />
-              {text(8, 18, "映出周围的明暗", blue, 9)}
-            </>
-          ) : kind === "glass" ? (
-            <>
-              <line x1="20" y1="60" x2="140" y2="60" stroke="#8b98a5" strokeWidth="1.2" strokeDasharray="3 2" />
-              <path d="M 60 26 L 100 26 L 94 78 L 66 78 Z" fill="rgba(226,236,242,0.55)" stroke={ink} strokeWidth="1.4" />
-              <line x1="64" y1="44" x2="96" y2="44" stroke="#8b98a5" strokeWidth="1" strokeDasharray="3 2" />
-              {text(8, 18, "背景线透出来", blue, 9)}
-            </>
-          ) : (
-            <>
-              {sphere(40, 56, 15, "#e9e2d5")}
-              {cube(62, 46, 26, 24)}
-              <path d="M 102 40 L 122 40 L 130 72 L 94 72 Z" fill="rgba(226,236,242,0.6)" stroke={ink} strokeWidth="1.3" />
-              {text(20, 92, "石膏", blue, 9)}
-              {text(64, 92, "陶", blue, 9)}
-              {text(98, 92, "玻璃", blue, 9)}
-            </>
-          )}
-        </>
-      );
+      body = <image href={`/blender-lessons/levels/material-${kind}.webp`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />;
       break;
     }
     case "layer-front":
@@ -660,7 +606,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const operationLesson = useRef<string | undefined>(undefined);
   const stepIndex = practiceStep ?? readCurrent(unit.id, steps.length);
   const connection = useBlenderConnection();
-  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; error?: string }>();
+  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; origin?: string; error?: string }>();
   const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
   const [creationAttempt, setCreationAttempt] = useState("");
@@ -783,7 +729,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         const compositionSwitch = lessonId.startsWith("composition-") && active?.lessonId !== lessonId;
         if (status.attempt?.state === "connected" && !compositionSwitch) {
           const attempt = attempts.current.get(lessonId) ??
-            { attemptId: status.attempt.attemptId, lessonId, source: "preset" as const };
+            { attemptId: status.attempt.attemptId, lessonId, ...(status.attempt.practiceSource ? { practiceSource: status.attempt.practiceSource } : {}) };
           if (attempt.attemptId === status.attempt.attemptId) {
             activeBlenderLesson.current = { lessonId, windowId };
             return bindAttempt(attempt);
@@ -815,7 +761,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     void ensureOpened(current.lessonId).then(
       async (attempt) => {
         if (!live || !isCurrentSession()) return;
-        setScene({ step: currentStepKey, windowId, ready: true });
+        setScene({ step: currentStepKey, windowId, ready: true, origin: practiceSourceLabel(attempt.practiceSource) });
         const capture = await backend.restoreCapture({
           attemptId: attempt.attemptId, lessonId: current.lessonId,
           stepId: current.stepId, annotate: Boolean(current.annotate),
@@ -965,7 +911,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       const attempt = await ensureOpened(step.lessonId, mode === "open");
       if (!isCurrentSession()) return;
       if (mode === "open") {
-        setScene({ step: key, windowId, ready: true });
+        setScene({ step: key, windowId, ready: true, origin: practiceSourceLabel(attempt.practiceSource) });
         const viewport = await requestLocal<ViewportStatus>("/viewport", { mode: "detached", focus: true });
         setStatus(
           viewport.desktopReady && viewport.desktop?.foreground === true
@@ -1209,7 +1155,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             >
               {connection.windowId ? "在 Blender 中练习" : "连接本地 Blender"}
             </button>
-            <span role="status">{sceneMessage}</span>
+            <span role="status">{sceneMessage}{selectedScene?.ready && selectedScene.origin && ` · ${selectedScene.origin}`}</span>
           </div>
         </div>
 

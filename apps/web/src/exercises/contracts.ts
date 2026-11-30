@@ -14,8 +14,6 @@ export type UnitId =
 export type AttemptRef = {
   attemptId: string;
   lessonId: string;
-  /** 来源：学生上一单元的作品，还是预置台面（预置不冒充学生作品）。 */
-  source: "student-work" | "preset";
   /** 连接器给出的起点。页面用它写「承接上一关／承接构图／预置示范」。 */
   practiceSource?: PracticeSource;
 };

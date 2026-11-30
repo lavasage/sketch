@@ -72,7 +72,8 @@ export async function createOrReuseAttempt(
   const recoverPreset =
     existing?.practiceSource === "preset" &&
     typeof existing.lessonId === "string" &&
-    existing.lessonId.startsWith("space-") &&
+    (existing.lessonId.startsWith("space-") || existing.lessonId === "creation-01") &&
+    !Object.values(state.homework).some(item => item.attemptId === existing.attemptId) &&
     carryPath !== null;
   if (existing && restartFromAttemptId === undefined && !recoverPreset) {
     await ctx.store.mutate((next) => {
@@ -100,6 +101,7 @@ export async function createOrReuseAttempt(
       lesson.lessonId.startsWith("space-") ||
       lesson.lessonId === "creation-01" ||
       lesson.lessonId === "studio-02-identify" ||
+      lesson.lessonId === shadowTileTemplate ||
       lesson.lessonId === "light-04-three-planes" ||
       lesson.lessonId === "light-04-kinds" ||
       lesson.lessonId === "light-06-real-source" ||

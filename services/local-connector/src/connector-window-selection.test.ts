@@ -268,10 +268,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
   it("离线课堂包在浏览器会话响应中提供精确的包标识", async () => {
     const packageBuild = "ab".repeat(32);
     const packaged = await harness({ packageBuild });
-    const ordinary = await harness();
     expect((await packaged.browser.bootstrap()).headers.get("x-sketch-package-build")).toBe(
       packageBuild,
     );
+    await packaged.connector.close();
+    const ordinary = await harness();
     expect((await ordinary.browser.bootstrap()).headers.has("x-sketch-package-build")).toBe(false);
   });
 

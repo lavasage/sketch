@@ -95,42 +95,21 @@
       "scoring": {
         "terms": [
           {
-            "id": "type",
-            "kind": "atLeast",
-            "quantity": "light.type",
-            "light": "key-light",
-            "min": 0,
-            "max": 3,
-            "zero": 1,
-            "weight": 0.4,
-            "label": "读到灯光种类"
+            "id": "point", "kind": "atLeast", "quantity": "light.hardShadow",
+            "min": 1, "zero": 1, "weight": 0.5, "hard": true, "label": "记录同机位点光硬影",
+            "advice": { "low": "切到相机视角，选主光的「点光」，半径填 0.005 米，点检查记录硬影。随后保持机位、方体和灯的位置。" }
           },
           {
-            "id": "energy",
-            "kind": "atLeast",
-            "quantity": "light.energy",
-            "light": "key-light",
-            "min": 1,
-            "zero": 1,
-            "weight": 0.3,
-            "label": "强度开着"
-          },
-          {
-            "id": "size",
-            "kind": "atLeast",
-            "quantity": "light.size",
-            "light": "key-light",
-            "min": 0,
-            "zero": 1,
-            "weight": 0.3,
-            "label": "读到光源大小"
+            "id": "area", "kind": "atLeast", "quantity": "light.softShadow",
+            "min": 1, "zero": 1, "weight": 0.5, "hard": true, "label": "记录面光软影",
+            "advice": { "low": "记录硬影后，把同一盏主光切为「面光」，尺寸填 0.35 米、功率 40 瓦，看原来的影边变软，再点检查。" }
           }
         ],
-        "passScore": 0.75,
-        "hardFloor": 0.6,
-        "stars": [{ "stars": 1, "minScore": 0.75, "title": "这盏灯对上了" }]
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [{ "stars": 1, "minScore": 1, "title": "同一条影边从硬变软" }]
       },
-      "note": "light.type：点光 0、日光 1、聚光 2、面光 3。色温用 light.warmth（红减蓝）。这一关先确认读数在，具体预设范围等参考照片再收紧。开练时 isolate 只留 subject-cube。学生新加的灯出现在 lights 里，键是它的名字。"
+      "note": "按同一练习副本的两次检查配对。点光半径不超过 2 cm，面光尺寸至少 25 cm，两次都须通电；相机、方体和主光位置保持一致。"
     },
     {
       "id": "material-01-value",
@@ -152,7 +131,7 @@
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "调深了" }]
       },
-      "note": "material.value 是基础色 RGB 平均。粗糙度、金属度、透射用 material.roughness / material.metallic / material.transmission。开练从结构第 3 关副本另存，没有就用构图副本；isolate 只留 jar。"
+      "note": "明度 V 取原理化材质线性 RGB 的最大分量。材质课在独立副本上练习；有手作罐时沿用原网格，没有时装入素材库陶罐。前三关只显示陶罐与纸卡。"
     },
     {
       "id": "perspective-00-box",
@@ -407,7 +386,7 @@
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "透出来了" }]
       },
-      "note": "优先读角色 cup。没有这个角色时，读素材 id 为 asset-glass 的那一件。"
+      "note": "打开厚壁杯的透射，沿杯外笔直的纸边观察穿过杯壁的偏折。"
     },
     {
       "id": "material-05-assign",

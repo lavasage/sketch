@@ -36,7 +36,7 @@ type CommandFrame = {
   annotationMissing?: string[];
 };
 
-type CommandResult = { snapshot?: unknown; frame?: CommandFrame };
+type CommandResult = { snapshot?: unknown; practiceSource?: string; frame?: CommandFrame; pointShadowCommandId?: string };
 
 function toStepCapture(request: StepCaptureRequest, frame: CommandFrame | undefined): StepCapture | undefined {
   if (!frame?.available || !frame.frameUrl || !frame.commandId ||
@@ -184,7 +184,6 @@ export function createLiveBackend(): ExerciseBackend {
       const attempt = await requestLocal<{
         attemptId: string;
         practiceSource?: string;
-        source?: string;
         initialSnapshot?: unknown;
       }>("/attempts", {
         requestId: crypto.randomUUID(),
@@ -200,15 +199,10 @@ export function createLiveBackend(): ExerciseBackend {
       const opened = await waitForCommand(attempt.attemptId, commandId);
       const seedSnapshot = attempt.initialSnapshot ?? opened.snapshot;
       if (seedSnapshot) initialSnapshots.set(attempt.attemptId, seedSnapshot);
-      const practiceSource = asPracticeSource(attempt.practiceSource);
-      const fromStudent =
-        practiceSource === "composition" ||
-        practiceSource === "previous-lesson" ||
-        attempt.source === "student-work";
+      const practiceSource = asPracticeSource(opened.practiceSource ?? attempt.practiceSource);
       return {
         attemptId: attempt.attemptId,
         lessonId,
-        source: fromStudent ? "student-work" : "preset",
         ...(practiceSource ? { practiceSource } : {}),
       };
     },
@@ -227,7 +221,7 @@ export function createLiveBackend(): ExerciseBackend {
       const commandId = request.annotation?.commandId ?? await requestStepCommand(request, "read_scene");
       const creation = request.lessonId === "creation-01";
       const finalRender = creation && request.stepId === "submit";
-      const { snapshot, frame } = await waitForCommand(request.attemptId, commandId, finalRender ? 300_000 : 20_000);
+      const { snapshot, frame, pointShadowCommandId } = await waitForCommand(request.attemptId, commandId, finalRender ? 300_000 : 20_000);
       if (!snapshot) throw new Error("Blender 没有读到本步练习，请重新检查。");
       if (request.annotation && (!frame?.available || frame.frameId !== request.annotation.frameId ||
           frame.lessonId !== request.lessonId || frame.stepId !== request.stepId)) {
@@ -301,6 +295,8 @@ export function createLiveBackend(): ExerciseBackend {
           initialSnapshots.set(request.attemptId, initialSnapshot);
         }
       }
+      const pointShadow = pointShadowCommandId === commandId ? snapshot : pointShadowCommandId
+        ? (await waitForCommand(request.attemptId, pointShadowCommandId)).snapshot : undefined;
       const rawScore = isSetupOnly
         ? (() => {
             const setupReport = checkSetup(level.setup, snapshot);
@@ -325,6 +321,7 @@ export function createLiveBackend(): ExerciseBackend {
             };
           })()
         : scoreLevel(effectiveLevel, snapshot, {
+            ...(pointShadow ? { pointShadow } : {}),
             ...(initialSnapshot ? { initialSnapshot } : {}),
             ...(request.intentId ? { intentId: request.intentId } : {}),
             ...(stepId ? { stepId } : {}),

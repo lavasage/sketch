@@ -838,3 +838,18 @@ test("成图接受横幅与竖幅，每件都需要留在安全画框内", () =>
     }
   }
 });
+
+test("从位置卡折返大小卡，锁定相机使用本卡的起始姿态", () => {
+  const { levels } = JSON.parse(readFileSync(new URL("../studio-frame.levels.json", import.meta.url)));
+  const size = levels.find(level => level.id === "composition-01-how-big");
+  const where = levels.find(level => level.id === "composition-02-where");
+  const firstOpen = { objects: { "camera-main": where.start["camera-main"] } };
+  const current = {
+    added: size.setup.objects,
+    objects: { "camera-main": size.start["camera-main"] },
+    cameras: { "camera-main": { ...size.start.cameras["camera-main"], lens: 75 } },
+  };
+  assert.equal(checkAdjust(size, current, firstOpen).passed, true);
+  current.objects = firstOpen.objects;
+  assert.equal(checkAdjust(size, current, firstOpen).passed, false);
+});

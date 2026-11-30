@@ -1,4 +1,4 @@
-"""后台核对 0.2.38：回图、窗口唤起、右墙显隐及课程网格。
+"""后台核对 0.2.39：回图、窗口唤起、右墙显隐及课程网格。
 
 后台没有窗口，所以这里验的是四件在无头环境里也应该成立的事：
 
@@ -189,7 +189,7 @@ def main():
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.38", api.ADDON_VERSION == "0.2.38", api.ADDON_VERSION)
+    check("插件版本已升至 0.2.39", api.ADDON_VERSION == "0.2.39", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -319,12 +319,13 @@ def main():
     bm.free()
     old_cup = student_objects._cylinder_mesh("玻璃杯网格", .045, .12)
     material = cup_obj.active_material
+    cup_location = cup_obj.location.copy()
     old_cup.materials.append(material)
     cup_obj.data = old_cup
     student_objects.ensure_requested_subjects(mat_scene, "material-04-glass")
     check("封口旧杯保留角色、位置及材质并升级杯体",
           cup_obj.data != old_cup and cup_obj.active_material == material
-          and math.dist(cup_obj.location, (.12, -.06, .06)) < 1e-7)
+          and math.dist(cup_obj.location, cup_location) < 1e-7)
     space_scene = bpy.data.scenes.new("probe-space")
     student_objects.ensure_requested_subjects(space_scene, "space-02-overlap")
     space_roles = {o.get(student_objects.ROLE_ATTR) for o in space_scene.objects}
@@ -364,7 +365,7 @@ def main():
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.38 headless checks passed")
+    print("viewport capture 0.2.39 headless checks passed")
 
 
 main()

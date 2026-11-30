@@ -18,7 +18,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
         state: online ? "selected_online" : "waiting",
         sessionId: online ? "window" : null,
-        addonVersion: protectsPersonalWork ? "0.2.38" : "0.2.36",
+        addonVersion: protectsPersonalWork ? "0.2.39" : "0.2.36",
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });

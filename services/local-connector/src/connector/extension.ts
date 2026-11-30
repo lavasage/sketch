@@ -448,16 +448,23 @@ export async function receiveReceipt(
   }
 
   if (command.type === "open_exercise") {
+    let practiceSource = attempt.practiceSource;
+    if (attempt.lessonId === "light-01-shadow-tile") {
+      practiceSource = snapshot.shadowOffset ? "composition" : "preset";
+    } else if (attempt.lessonId?.startsWith("material-") && resultRecord["usesSampleJar"] === true) {
+      practiceSource = "preset";
+    }
     await ctx.store.mutate((next) => {
       const record = next.attempts[attempt.attemptId];
       if (!record) return;
+      if (practiceSource) record.practiceSource = practiceSource;
       record.initialSnapshot ??= snapshot;
       record.lastSnapshot = snapshot;
       record.problem = null;
       if (record.state !== "submitted") record.state = "created";
       record.updatedAt = iso(ctx.hooks.now());
     });
-    await finishCommand(ctx, commandId, { snapshot });
+    await finishCommand(ctx, commandId, { snapshot, ...(practiceSource ? { practiceSource } : {}) });
     return;
   }
 
@@ -491,8 +498,27 @@ export async function receiveReceipt(
         message: `这次检查没能取到实机画面：${frameState?.reason ?? "原因未知"}。判分照常，可再点一次检查重拍。`,
       });
     }
+    // Only a student's earlier check in this copy can supply the hard-edge observation.
+    let pointShadowCommandId: string | undefined;
+    if (attempt.lessonId === "light-04-kinds") {
+      if (snapshot.lights?.["key-light"]?.type === "POINT") {
+        pointShadowCommandId = commandId;
+      } else {
+        const commands = ctx.store.read().commands;
+        for (const id of attempt.commands.slice().reverse()) {
+          const prior = commands[id];
+          if (prior?.attemptId !== attempt.attemptId || prior.state !== "succeeded" || prior.type !== "read_scene") continue;
+          const measured = prior.result?.["snapshot"] as Snapshot | undefined;
+          if (measured?.lights?.["key-light"]?.type === "POINT") {
+            pointShadowCommandId = id;
+            break;
+          }
+        }
+      }
+    }
     await finishCommand(ctx, commandId, {
       snapshot,
+      ...(pointShadowCommandId ? { pointShadowCommandId } : {}),
       ...(stored === null ? {} : { frame: await frameView(ctx, attempt.attemptId, stored) }),
       ...(frameState === null ? {} : { frameState }),
       ...(attempt.lessonId === "creation-01" && command.stepId === "submit" ? { creationDigests } : {}),

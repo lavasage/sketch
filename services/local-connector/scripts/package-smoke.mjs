@@ -15,7 +15,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -197,6 +197,19 @@ async function main() {
     note(ready, `包内连接器在 ${port} 起来并返回 200`);
     if (!ready) throw new Error(`包内连接器没有起来。\n${log}`);
 
+    // This call must resolve the setup catalog using only files inside the release.
+    execFileSync(parts.node, ["--input-type=module", "--eval", `
+      import assert from "node:assert/strict";
+      import { compositionSnapshotReady } from "./app/connector/connector/lessons.ts";
+      const added = [
+        { role: "subject-cube", primitive: "cube", rotationDeg: [0,0,0], dimensions: [.25,.25,.25], location: [-.1625,0,.125] },
+        { role: "subject-sphere", primitive: "uv_sphere", rotationDeg: [0,0,0], dimensions: [.2,.2,.2], location: [.0875,-.0625,.1] },
+      ];
+      assert.equal(compositionSnapshotReady({ added }), true);
+      assert.equal(compositionSnapshotReady({ added: added.slice(0, 1) }), false);
+    `], { cwd: packageRoot, windowsHide: true });
+    note(true, "包内构图配置能判别合格双件和缺球作业");
+
     const session = await fetch(`${base}/local-blender/v1/browser/session`, {
       method: "POST",
       headers: { Origin: base, "Content-Type": "application/json" },
@@ -252,7 +265,7 @@ async function main() {
     const probe = spawn(
       blender || "blender",
       [
-        "-b",
+        "-b", "--factory-startup", "--disable-autoexec",
         join(parts.templates, "studio-room-structure.blend"),
         "--offline-mode",
         "--python-exit-code", "1",

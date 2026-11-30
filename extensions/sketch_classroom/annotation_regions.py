@@ -15,44 +15,50 @@ def capture(lesson_id, window, area, region):
     scene = window.scene
     space = area.spaces.active
     view = space.region_3d
-    objects = {
-        obj.get(ROLE_ATTR): obj for obj in scene.objects
-        if obj.visible_get(view_layer=window.view_layer, viewport=space)
-    }
+    visible = {obj for obj in scene.objects if obj.visible_get(view_layer=window.view_layer, viewport=space)}
+    objects = {obj.get(ROLE_ATTR): obj for obj in visible}
     light = objects.get("key-light")
     cube = objects.get("subject-cube") or objects.get("shape-cube")
     lights_lesson = lesson_id == "light-04-three-planes"
     if view is None or (lights_lesson and (light is None or cube is None)):
         return None
-    light_pos = light.matrix_world.translation if lights_lesson else None
-    face_light = {}
-    tiles = []
     with bpy.context.temp_override(window=window, area=area, region=region):
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        for row in range(ROWS):
+        def ray(column, row):
+            x = area.x - region.x + area.width * (column + 0.5) / COLUMNS
             y = area.y - region.y + area.height * (1.0 - (row + 0.5) / ROWS)
-            for column in range(COLUMNS):
-                x = area.x - region.x + area.width * (column + 0.5) / COLUMNS
-                if not (0 <= x < region.width and 0 <= y < region.height):
-                    tiles.append(0)
-                    continue
+            if 0 <= x < region.width and 0 <= y < region.height:
                 origin = region_2d_to_origin_3d(region, view, (x, y), clamp=50.0)
-                direction = region_2d_to_vector_3d(region, view, (x, y))
-                hit, point, normal, _, obj, _ = scene.ray_cast(depsgraph, origin, direction)
-                if not hit or not obj.visible_get(view_layer=window.view_layer, viewport=space):
-                    tiles.append(0)
-                elif not lights_lesson:
-                    tiles.append(LAYER_CODES.get(obj.get(ROLE_ATTR), 0))
-                elif obj == cube:
-                    # Group samples by the six box normals, then rank the three visible faces.
-                    face = tuple(round(value, 2) for value in normal)
-                    face_light.setdefault(face, []).append(normal.dot((light_pos - point).normalized()))
-                    tiles.append(face)
-                elif normal.z > 0.9 and _under_cube_shadow(cube, point, light_pos, scene, depsgraph):
-                    tiles.append(4)
-                else:
-                    tiles.append(0)
-    if lights_lesson:
+                return origin, region_2d_to_vector_3d(region, view, (x, y))
+            return None
+
+        return sample_regions(scene, depsgraph, ray, visible,
+                              cube if lights_lesson else None, light if lights_lesson else None)
+
+
+def sample_regions(scene, depsgraph, ray, visible, cube=None, light=None):
+    light_pos = light.matrix_world.translation if light else None
+    face_light, tiles = {}, []
+    for row in range(ROWS):
+        for column in range(COLUMNS):
+            line = ray(column, row)
+            if line is None:
+                tiles.append(0)
+                continue
+            hit, point, normal, _, obj, _ = scene.ray_cast(depsgraph, *line)
+            if not hit or obj not in visible:
+                tiles.append(0)
+            elif cube is None:
+                tiles.append(LAYER_CODES.get(obj.get(ROLE_ATTR), 0))
+            elif obj == cube:
+                face = tuple(round(value, 2) for value in normal)
+                face_light.setdefault(face, []).append(normal.dot((light_pos - point).normalized()))
+                tiles.append(face)
+            elif normal.z > 0.9 and obj.get(ROLE_ATTR) in {"drape", "support", "table", "ground"} and _under_cube_shadow(cube, point, light_pos, scene, depsgraph):
+                tiles.append(4)
+            else:
+                tiles.append(0)
+    if cube is not None:
         # The largest surfaces are the faces, even when the student has bevelled the edges.
         faces = sorted(face_light, key=lambda face: len(face_light[face]), reverse=True)[:3]
         faces.sort(key=lambda face: sum(face_light[face]) / len(face_light[face]), reverse=True)

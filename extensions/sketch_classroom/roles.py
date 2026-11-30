@@ -325,7 +325,8 @@ def snapshot(session_id, attempt_id):
             "type": str(obj.data.type),
             "energy": round(float(obj.data.energy), 4),
             "color": [round(float(color[channel]), 4) for channel in range(3)],
-            "size": round(float(getattr(obj.data, "shadow_soft_size", getattr(obj.data, "size", 0.0))), 4),
+            "size": round(float(obj.data.size if obj.data.type == "AREA"
+                                else getattr(obj.data, "shadow_soft_size", 0.0)), 4),
             "location": _vec(obj.matrix_world.translation),
             "direction": _vec(obj.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))),
         }

@@ -99,7 +99,7 @@ export function classroomPluginNeedsUpdate(status: ConnectionStatus | undefined)
   if (status.extension.state === "incompatible") return true;
   if (windowSelected(status) && status.extension.protectsPersonalWork !== true) return true;
   const window = status.extension.selection ?? status.extension.target;
-  return Boolean(window?.addonVersion && !versionAtLeast(window.addonVersion, [0, 2, 38]));
+  return Boolean(window?.addonVersion && !versionAtLeast(window.addonVersion, [0, 2, 39]));
 }
 
 const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {

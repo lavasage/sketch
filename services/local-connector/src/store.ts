@@ -122,7 +122,7 @@ export interface HomeworkRecord {
   /** 这次检查的指令 ID，兼作「一次检查只归档一次」的去重键。 */
   commandId: string;
   /**
-   * 单步作业的步骤 ID。有它就只是这一步的回看，不能当下一单元的作品来源。
+   * 操作卡 ID。构图和空间的单卡 ID 等于关卡 ID 时表示整题检查。
    * 旧的整关作业没有这个字段。
    */
   stepId?: string;

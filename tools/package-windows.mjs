@@ -7,6 +7,8 @@ import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -58,6 +60,37 @@ async function* files(root, prefix = "") {
   }
 }
 
+// Blender compresses blocks as concatenated zstd frames; inspecting just the first
+// frame misses paths saved by file browsers in inactive workspaces.
+function unpackBlend(buffer) {
+  if (buffer.subarray(0, 7).toString() === "BLENDER") return buffer;
+  if (buffer.readUInt16BE() === 0x1f8b) return gunzipSync(buffer);
+  const frames = [];
+  while (buffer.length) {
+    if ((buffer.readUInt32LE() >>> 4) === (0x184d2a50 >>> 4)) {
+      buffer = buffer.subarray(8 + buffer.readUInt32LE(4));
+      continue;
+    }
+    const frame = zstdDecompressSync(buffer, { info: true });
+    frames.push(frame.buffer);
+    buffer = buffer.subarray(frame.engine.bytesWritten);
+  }
+  return Buffer.concat(frames);
+}
+
+const buildRoots = [repoRoot, homedir(), outRoot].flatMap((root) =>
+  [root.replaceAll("\\", "/"), root.replaceAll("/", "\\")].flatMap((spelling) =>
+    ["utf8", "utf16le"].map(encoding => Buffer.from(spelling, encoding)),
+  ),
+);
+
+function checkPortable(file, bytes) {
+  const payload = file.endsWith(".blend") ? unpackBlend(bytes) : bytes;
+  if (buildRoots.some(root => payload.includes(root))) {
+    throw new Error(`分发文件含构建机路径：${file}`);
+  }
+}
+
 async function verifiedPlugin() {
   const declared = JSON.parse(
     await readFile(join(downloads, "sketch_classroom-update.json"), "utf8"),
@@ -88,6 +121,7 @@ async function verifiedPlugin() {
     .map((file) => `still-life-assets/${file}`);
   for (const file of [...modules, ...assets]) {
     const archived = execFileSync("tar.exe", ["-xOf", plugin, file], { windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
+    checkPortable(file, archived);
     if (!archived.equals(await readFile(join(src, file)))) {
       throw new Error(`插件中的 ${file} 与源码不同，请重新生成下载 ZIP。`);
     }
@@ -115,6 +149,7 @@ async function copyConnector(root) {
   for (const name of ["score.mjs", "score-mesh.mjs", "score-placement.mjs"]) {
     await copy(join(repoRoot, "docs/design/levels/tools", name), join(scoring, name));
   }
+  await copy(join(repoRoot, "docs/design/levels/modeling.levels.json"), join(scoring, "modeling.levels.json"));
   // 发布目录独立于仓库，需要将判分脚本导入指向随包副本。
   for await (const file of files(source)) {
     if (
@@ -132,7 +167,7 @@ async function copyConnector(root) {
       code.replace(
         /["'](?:\.\.\/)+docs\/design\/levels\/tools\/score\.mjs["']/g,
         JSON.stringify(specifier),
-      ),
+      ).replace("../../../../docs/design/levels/modeling.levels.json", specifier.replace("score.mjs", "modeling.levels.json")),
     );
   }
 }
@@ -223,6 +258,7 @@ async function build(root, metadata) {
   const records = [];
   for await (const file of files(root)) {
     const path = join(root, file);
+    checkPortable(file, await readFile(path));
     records.push({ file, bytes: (await stat(path)).size, sha256: await digest(path) });
   }
   records.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
