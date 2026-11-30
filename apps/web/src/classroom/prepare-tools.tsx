@@ -83,16 +83,18 @@ export function PrepareTools({
       : "请双击离线课堂文件夹里的「启动课堂」，再检测连接。"
     : !blenderReady
       ? "请选择已安装的 Blender 4.5 LTS。"
-      : pluginNeedsUpdate
-        ? "请按下方步骤覆盖安装课堂插件。"
-        : connected
-          ? document
-            ? `已连上 Blender，当前文件是 ${document}。`
-            : "已连上 Blender，可以开始练习。"
-          : oldWindow
-            ? "先切回上次选定的 Blender 窗口。若它已关闭，可以重新启动 Blender。"
-            : autoPairUntil
-              ? "正在等待 Blender 的窗口打开。连上后，这里会自动显示进入课堂的按钮。"
+      : autoPairUntil
+        ? "正在等待 Blender 启动。课堂会自动连接。"
+        : pluginNeedsUpdate
+          ? extensionDownload
+            ? "若尚未覆盖安装，请先下载 ZIP，按下方步骤安装。"
+            : "若尚未覆盖安装，请按下方步骤操作。"
+          : connected
+            ? document
+              ? `已连上 Blender，当前文件是 ${document}。`
+              : "已连上 Blender，可以开始练习。"
+            : oldWindow
+              ? "先切回上次选定的 Blender 窗口。若它已关闭，可以重新启动 Blender。"
               : "从这里启动 Blender，课堂会自动连接。";
 
   return (
@@ -208,8 +210,8 @@ export function PrepareTools({
         <section className="game-preflight game-sheet" aria-labelledby="game-setup-title">
           <h2 id="game-setup-title">连接 Blender</h2>
           <ConnectionLine status={status} checking={checking} />
-          <p className="game-setup-next" role="status">
-            {diagnosis}
+          <p className={notice ? "game-setup-next game-annotation" : "game-setup-next"} role="status">
+            {notice || diagnosis}
           </p>
           <div className="game-actions">
             {!status ? (
@@ -238,7 +240,7 @@ export function PrepareTools({
               >
                 {returnLabel ?? (saved || returnHash ? "继续上次" : "进入第一课")}
               </a>
-            ) : !pluginNeedsUpdate && (
+            ) : (
               <button
                 type="button"
                 className="game-primary"
@@ -250,12 +252,22 @@ export function PrepareTools({
             )}
             {showPluginGuide && extensionDownload && (
               <a
-                className={pluginNeedsUpdate ? "game-primary" : "game-secondary"}
+                className="game-secondary"
                 href={PLUGIN_DOWNLOAD}
                 download
               >
                 下载课堂插件 ZIP
               </a>
+            )}
+            {showPluginGuide && pluginNeedsUpdate && (
+              <button
+                type="button"
+                className="game-secondary"
+                disabled={pairing}
+                onClick={() => void check()}
+              >
+                重新连接
+              </button>
             )}
             {saved && !connected && resetStage !== "done" && (
               <a className="game-secondary" href={resumeHash(saved)} onClick={resumeClass}>
@@ -285,20 +297,10 @@ export function PrepareTools({
               </li>
               <li>
                 {pluginNeedsUpdate
-                  ? "回到本页点「重新连接」。若仍提示旧版，先保存工程，关闭并重开 Blender 后再试。若显示未连接，可按下方「使用已经打开的 Blender」接入。"
+                  ? `装好后回到本页，点「${launchLabel}」。已接入的窗口可点「重新连接」。`
                   : `回到本页点「${launchLabel}」。`}
               </li>
             </ol>
-          )}
-          {blenderReady && pluginNeedsUpdate && (
-            <button
-              type="button"
-              className="game-secondary"
-              disabled={checking}
-              onClick={() => void check()}
-            >
-              重新连接
-            </button>
           )}
           {status && blenderReady && (
             <details className="game-repair" name="prepare-connection-more">
@@ -389,11 +391,6 @@ export function PrepareTools({
                 </button>
               )}
             </details>
-          )}
-          {notice && (
-            <p role="status" className="game-annotation">
-              {notice}
-            </p>
           )}
         </section>
       </div>

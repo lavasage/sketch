@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { classroomStatus, requestLocal } from "../blender-classroom-live";
-import { classroomPluginNeedsUpdate, windowSelected } from "../connection-diagnosis";
+import { classroomPluginNeedsUpdate } from "../connection-diagnosis";
 import { isClassroomStatus, practiceWindow, statusAfterLaunch } from "../prepare-launch";
 import type { Connection, PairCode } from "./classroom-helpers";
 
@@ -126,10 +126,10 @@ export function usePrepareTools(
       await pendingStatus.current;
       const current = await statusAfterLaunch(
         () => requestLocal("/setup/blender-launch", {}),
-      classroomStatus,
+        classroomStatus,
       );
       onStatus(current);
-      if (!windowSelected(current)) setAutoPairUntil(Date.now() + 60_000);
+      if (!practiceWindow(current)) setAutoPairUntil(Date.now() + 60_000);
     });
 
   const chooseBlender = () =>

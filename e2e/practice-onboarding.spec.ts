@@ -1,7 +1,8 @@
 import { test, expect, type Locator, type Page, type Route } from "@playwright/test";
 
-async function classroom(page: Page, initiallyOnline = false, protectsPersonalWork = true) {
+async function classroom(page: Page, initiallyOnline = false, protectsPersonalWork = true, cachedAddonVersion?: string) {
   let online = initiallyOnline;
+  let selected = initiallyOnline || cachedAddonVersion !== undefined;
   let unsaved = false;
   let rejectOpen = false;
   let holdReceipt = false;
@@ -16,13 +17,16 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
     if (pathname.endsWith("/status")) return send({
       protocolVersion: "0.2", blender: { state: "ready" },
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
-        state: online ? "selected_online" : "waiting",
-        sessionId: online ? "window" : null,
-        addonVersion: protectsPersonalWork ? "0.2.42" : "0.2.36",
+        state: online ? "selected_online" : selected ? "selected_offline" : "waiting",
+        sessionId: selected ? "window" : null,
+        addonVersion: online ? (protectsPersonalWork ? "0.2.42" : "0.2.36") : selected ? cachedAddonVersion : null,
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
-    if (pathname.endsWith("/blender-launch")) return send({ blender: { state: "starting" } });
+    if (pathname.endsWith("/blender-launch")) {
+      selected = false;
+      return send({ blender: { state: "starting" } });
+    }
     if (pathname.endsWith("/blender-picker")) return route.fulfill({ status: 202, json: {} });
     if (pathname.endsWith("/attempts")) return send({ attemptId: route.request().postDataJSON().lessonId });
     if (pathname.endsWith("/commands")) {
@@ -44,7 +48,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
     return send({});
   });
   return {
-    connect: () => { online = true; }, block: () => { unsaved = true; },
+    connect: () => { online = true; selected = true; }, block: () => { unsaved = true; },
     installPlugin: () => { protectsPersonalWork = true; },
     rejectRequest: () => { rejectOpen = true; },
     resumeLesson: (lesson: string) => { openLesson = lesson; },
@@ -57,6 +61,8 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
 
 async function expectPrepareActionInView(action: Locator, card: Locator, scrollport: Locator) {
   expect(await card.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+  expect(await scrollport.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+  await expect(scrollport).toHaveJSProperty("scrollTop", 0);
   await expect(action).toBeVisible();
   const button = (await action.boundingBox())!;
   const viewport = { x: 0, y: 0, ...action.page().viewportSize()! };
@@ -164,15 +170,19 @@ for (const viewport of [
   { width: 1440, height: 900 },
   { width: 1366, height: 768 },
 ]) {
-  test(`准备页覆盖安装指引与重连 · ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
+  test(`旧插件缓存且 Blender 已关闭时，从练习经准备页直接启动并连接 · ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
-    const mock = await classroom(page, true, false);
+    const mock = await classroom(page, false, false, "0.2.35");
     await page.goto("/blender#/unit/perspective/practice?step=3");
     await page.getByRole("button", { name: "连接本地 Blender", exact: true }).click();
     await expect(page).toHaveURL(/#prepare$/);
 
     const card = page.getByRole("region", { name: "连接 Blender" });
+    const scrollport = page.locator(".game-main");
     await expect(card.getByText("需要更新", { exact: true })).toBeVisible();
+    const launch = card.getByRole("button", { name: "重新启动 Blender", exact: true });
+    await expect(launch).toBeEnabled();
+    await expectPrepareActionInView(launch, card, scrollport);
     const download = card.getByRole("link", { name: "下载课堂插件 ZIP" });
     await expect(download).toHaveAttribute("href", "/downloads/sketch_classroom.zip");
     await expect(page.getByRole("link", { name: "下载课堂插件 ZIP" })).toHaveCount(1);
@@ -181,7 +191,7 @@ for (const viewport of [
     await expect(guide.getByRole("listitem")).toHaveText([
       /sketch_classroom\.zip.*下载.*文件夹/,
       /编辑 → 偏好设置 → 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip.*覆盖安装.*Edit → Preferences → Get Extensions → Install from Disk\.\.\./,
-      /重新连接.*仍.*旧版.*保存.*关闭.*重开 Blender/,
+      /回到本页.*重新启动 Blender.*重新连接/,
     ]);
     const bounds = await card.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -199,8 +209,6 @@ for (const viewport of [
       };
     });
     expect(bounds).toEqual({ noScroll: true, cardFits: true, contentFits: true });
-    const scrollport = page.locator(".game-main");
-    expect(await scrollport.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
     expect((await download.boundingBox())!.y).toBeLessThan((await guide.boundingBox())!.y);
     await page.screenshot({ path: testInfo.outputPath("prepare-update.png") });
     const zip = page.waitForEvent("download");
@@ -215,6 +223,7 @@ for (const viewport of [
     const usePairCode = card.getByRole("button", { name: "无法接入？使用配对码", exact: true });
     await details.click();
     await expect(detailsPanel).toHaveAttribute("open", "");
+    await expect(detailsPanel.getByText("0.2.35", { exact: true })).toBeVisible();
     await expect(scrollport).toHaveJSProperty("scrollTop", 0);
     await expectPrepareActionInView(picker, card, scrollport);
     await page.screenshot({ path: testInfo.outputPath("prepare-update-details.png") });
@@ -243,10 +252,6 @@ for (const viewport of [
     await expect(card.getByText("请在打开的文件选择窗口里选择 Blender 程序。")).toBeVisible();
     await expect(scrollport).toHaveJSProperty("scrollTop", 0);
     await expectPrepareActionInView(picker, card, scrollport);
-    await page.mouse.wheel(0, viewport.height);
-    await expect.poll(() => scrollport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-    await page.mouse.wheel(0, -viewport.height);
-    await expect(scrollport).toHaveJSProperty("scrollTop", 0);
 
     await attach.click();
     await expectPrepareActionInView(card.getByRole("button", { name: "取消", exact: true }), card, scrollport);
@@ -258,13 +263,37 @@ for (const viewport of [
     await Promise.all([page.waitForResponse("**/local-blender/v1/status"), reconnect.click()]);
     await expect(card.getByText("需要更新", { exact: true })).toBeVisible();
     mock.installPlugin();
+    const [launched] = await Promise.all([
+      page.waitForResponse("**/local-blender/v1/setup/blender-launch"),
+      launch.click(),
+    ]);
+    expect(launched.request().method()).toBe("POST");
+    expect(launched.ok()).toBe(true);
+    await expect(card.getByRole("button", { name: "正在连接…" })).toBeDisabled();
+    mock.connect();
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(card.getByText("已连接", { exact: true })).toBeVisible();
     await expect(guide).toHaveCount(0);
-    await expect(card.getByRole("link", { name: /返回练习/ })).toBeVisible();
     expect(mock.opens).toEqual([]);
+    await details.click();
+    await expect(detailsPanel.getByText("0.2.42", { exact: true })).toBeVisible();
+    await card.getByRole("link", { name: "返回练习 · 第 4 步" }).click();
+    await expect(page).toHaveURL(/\/perspective\/practice\?step=3$/);
+    await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
+    expect(mock.opens).toEqual(["perspective-02-corner"]);
   });
 }
+
+test("已接入的 Blender 窗口覆盖安装后，可就地重新连接", async ({ page }) => {
+  const mock = await classroom(page, true, false);
+  await page.goto("/blender#prepare");
+  const card = page.getByRole("region", { name: "连接 Blender" });
+  await expect(card.getByText("需要更新", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "启动并连接 Blender", exact: true })).toBeEnabled();
+  mock.installPlugin();
+  await card.getByRole("button", { name: "重新连接", exact: true }).click();
+  await expect(card.getByText("已连接", { exact: true })).toBeVisible();
+});
 
 test("首次手动安装在右卡沿用同一条 Blender 菜单路径", async ({ page }) => {
   await classroom(page);

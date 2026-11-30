@@ -389,6 +389,51 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(claimed.body["command"]).toBeNull();
   });
 
+  it("旧插件的选定窗口离线后仍能启动，新窗口的版本随配对保存并在首次心跳生效", async () => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const old = windowClient(test, DESKTOP, "0.2.35");
+    const attached = await old.call("POST", "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.35" }));
+    expect(attached.status).toBe(200);
+    const persisted = async () => JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8"));
+    expect(await persisted()).toMatchObject({ pairing: { targetSession: DESKTOP, addonVersion: "0.2.35" } });
+
+    test.clock.advance(9_000);
+    const status = async () => (await test.browser.call("GET", "/local-blender/v1/status")).body;
+    expect(await status()).toMatchObject({
+      blender: { state: "ready" },
+      extension: { state: "offline", selection: { state: "selected_offline", addonVersion: "0.2.35" } },
+    });
+    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(launched.status).toBe(200);
+    const code = launched.body["pairingCode"];
+    expect(code).toMatch(/^\d{6}$/);
+    expect(test.launches).toEqual([{ startup: expect.objectContaining({ pairingCode: code }) }]);
+    expect(await persisted()).toMatchObject({
+      pairing: { targetSession: null, addonVersion: null }, pendingLaunch: { code },
+    });
+
+    const updated = windowClient(test, QA, "0.2.42");
+    const paired = await updated.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.2", instanceId: test.instanceId, code, blenderVersion: "4.5.16",
+    });
+    expect(paired.status).toBe(200);
+    updated.bearer = String(paired.body["accessToken"]);
+    const polled = await updated.call("POST", "/local-blender/v1/extension/poll", {
+      protocolVersion: "0.2", instanceId: test.instanceId, document: blankDocument,
+    });
+    expect(polled.status).toBe(200);
+    expect(await status()).toMatchObject({
+      extension: { state: "online", protectsPersonalWork: true, selection: {
+        state: "selected_online", sessionId: QA, addonVersion: "0.2.42",
+      } },
+    });
+    expect(await persisted()).toMatchObject({
+      pairing: { targetSession: QA, addonVersion: "0.2.42" }, pendingLaunch: null,
+    });
+  });
+
   it("没选定窗口时开练不排队，也不再拉起一扇新窗口", async () => {
     const test = await harness();
     const { attemptId } = await openConnectedExercise(test);

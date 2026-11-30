@@ -119,7 +119,7 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
   extension_outdated: {
     kind: "extension_outdated",
     title: "课堂插件版本太旧",
-    detail: "请安装准备工具页提供的课堂插件，然后回到你正在用的 Blender 窗口。",
+    detail: "请按准备工具页的指引覆盖安装课堂插件。装好后可从准备工具页启动或重新连接 Blender。",
     action: "update_extension",
   },
   extension_unknown: {
@@ -137,7 +137,7 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
   target_offline: {
     kind: "target_offline",
     title: "目标 Blender 窗口掉线",
-    detail: "切回先前选定的 Blender 窗口。若已关闭，请到准备工具页重新连接。",
+    detail: "切回先前选定的 Blender 窗口。若已关闭，请到准备工具页点「重新启动 Blender」。",
     action: "connect",
   },
   limited: {
@@ -258,7 +258,7 @@ export const errorRecovery: Record<string, string> = {
   selection_required:
     "还没选定 Blender 窗口。到准备工具页「启动并连接 Blender」，或在已开的窗口里接入。",
   selection_in_use: "另一扇窗口正在使用课堂。要换窗，请在那扇窗口的「课堂」面板确认。",
-  target_offline: "先前选定的 Blender 窗口离线了。请切回那扇窗口，或到准备工具页重新连接。",
+  target_offline: "先前选定的 Blender 窗口离线了。请切回那扇窗口，或到准备工具页重新启动 Blender。",
   target_ambiguous: "请切到你要用的 Blender 窗口，在「课堂」面板点「接入此窗口」。",
   extension_outdated: "请在准备工具页下载并安装最新版课堂插件，再按原步骤继续。",
   version_mismatch: "请使用 Blender 4.5 LTS 和准备工具页提供的课堂插件。",
