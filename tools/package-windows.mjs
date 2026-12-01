@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { gunzipSync, zstdDecompressSync } from "node:zlib";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { MANUAL_FILENAME } from "../apps/web/src/classroom/student-manual.ts";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -37,6 +38,7 @@ const name = `Sketch课堂-${version}`;
 const webDir = resolve(values.web ?? join(repoRoot, "apps/web/dist"));
 const templates = resolve(values.templates ?? join(repoRoot, "apps/web/public/blender-lessons"));
 const downloads = resolve(values.downloads ?? join(repoRoot, "apps/web/public/downloads"));
+const builtManual = join(webDir, "downloads", MANUAL_FILENAME);
 const plugin = resolve(values.zip ?? join(downloads, "sketch_classroom.zip"));
 const node = resolve(values.node ?? process.execPath);
 const distribution = join(import.meta.dirname, "distribution");
@@ -199,6 +201,7 @@ async function copyLicenses(root, nodeVersion) {
     join(repoRoot, "apps/web/src/course/reference-materials.json"),
     join(dest, "参考图片来源.json"),
   );
+  await copy(join(webDir, "licenses/markdown-reader.txt"), join(dest, "markdown-reader.txt"));
   const webRequire = createRequire(join(repoRoot, "apps/web/package.json"));
   const domRequire = createRequire(webRequire.resolve("react-dom/package.json"));
   for (const module of ["react", "react-dom", "scheduler"]) {
@@ -234,6 +237,14 @@ async function build(root, metadata) {
     join(downloads, "sketch_classroom-update.json"),
     join(site, "downloads/sketch_classroom-update.json"),
   );
+  if (
+    !existsSync(builtManual) ||
+    (await digest(builtManual)) !==
+      (await digest(join(repoRoot, "apps/web/public/downloads", MANUAL_FILENAME)))
+  ) {
+    throw new Error("网页构建产物中的学生自学手册缺失或已过期，请重新构建网页。");
+  }
+  await copy(builtManual, join(site, "downloads", MANUAL_FILENAME));
   await copyLicenses(root, metadata.runtime.node);
   await copy(
     join(import.meta.dirname, "launcher-probe.ps1"),

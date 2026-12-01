@@ -3,6 +3,7 @@ import { placeFromHash, readReconnect, readResume, resumeHash, takeReconnect } f
 import type { Connection } from "./classroom-helpers";
 import { ConnectionLine } from "./connection-status";
 import { resetProgress } from "./reset-progress";
+import { StudentManualDialog } from "./student-manual-dialog";
 import { PLUGIN_DOWNLOAD, PLUGIN_FILENAME, usePrepareTools } from "./use-prepare-tools";
 
 const FIRST_LESSON = "#/unit/studio/learn";
@@ -30,6 +31,8 @@ export function PrepareTools({
     launchFromClassroom,
     chooseBlender,
   } = usePrepareTools(status, onStatus);
+  const [manualOpen, setManualOpen] = useState(false);
+  const manualButton = useRef<HTMLButtonElement>(null);
   const [confirmPair, setConfirmPair] = useState(false);
   const [resetStage, setResetStage] = useState<"idle" | "confirm" | "working" | "failed" | "done">(
     "idle",
@@ -99,8 +102,17 @@ export function PrepareTools({
 
   return (
     <>
-      <header className="game-page-heading">
+      <header className="game-page-heading game-prepare-heading">
         <h1>准备工具</h1>
+        <button
+          ref={manualButton}
+          type="button"
+          className="game-secondary"
+          aria-haspopup="dialog"
+          onClick={() => setManualOpen(true)}
+        >
+          学生自学手册
+        </button>
       </header>
       <div className="game-prepare">
         <div className="game-prepare-left">
@@ -394,6 +406,14 @@ export function PrepareTools({
           )}
         </section>
       </div>
+      {manualOpen && (
+        <StudentManualDialog
+          onClose={() => {
+            setManualOpen(false);
+            manualButton.current?.focus();
+          }}
+        />
+      )}
     </>
   );
 }
