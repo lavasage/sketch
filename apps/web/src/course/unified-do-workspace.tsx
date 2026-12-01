@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { findPlan } from "../exercises/plan";
 import { isGraduationWork } from "../exercises/creation";
 import { practiceSourceLabel } from "../exercises/practice-source";
@@ -19,7 +19,7 @@ import { evidenceFromHomework, previousCheck } from "./knowledge";
 import { findKnowledgePoint } from "./knowledge-tree";
 import { KnowledgeReceipt } from "./knowledge-receipt";
 import { placeFromHash, practiceHash, rememberReconnect } from "./resume-page";
-import { creationPoseKeys, unifiedDoSteps, type DoDiagram, type DoStep } from "./unified-do-steps";
+import { unifiedDoSteps, type DoStep } from "./unified-do-steps";
 import "./unified-do-workspace.css";
 
 const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
@@ -173,300 +173,9 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
 }
 
 type OverlapIntent = "apart" | "overlap";
-function StepDiagram({ kind, enlarged = false, overlapIntent = "overlap" }: {
-  kind: DoDiagram; enlarged?: boolean; overlapIntent?: OverlapIntent;
-}) {
-  const ink = "#24211e";
-  const paper = "#e8e1d4";
-  const well = "#d4cab8";
-  const white = "#f9f6f0";
-  const blue = "#2c5b82";
-  const red = "#c64528";
-  const text = (x: number, y: number, value: string, color = blue, size = 10) => (
-    <text x={x} y={y} fontSize={size} fill={color} fontWeight={700}>
-      {value}
-    </text>
-  );
-  const table = (
-    <>
-      <polygon points="16,84 144,84 154,64 6,64" fill={well} stroke="#837a6d" strokeWidth="1" />
-    </>
-  );
-  const cube = (x: number, y: number, w: number, h: number, front = white, side = "#dcd3c4") => (
-    <>
-      <rect x={x} y={y} width={w} height={h} fill={front} stroke={ink} strokeWidth="1.6" />
-      <polygon
-        points={`${x},${y} ${x + 14},${y - 12} ${x + w + 14},${y - 12} ${x + w},${y}`}
-        fill="#ffffff"
-        stroke={ink}
-        strokeWidth="1.3"
-      />
-      <polygon
-        points={`${x + w},${y} ${x + w + 14},${y - 12} ${x + w + 14},${y + h - 12} ${x + w},${y + h}`}
-        fill={side}
-        stroke={ink}
-        strokeWidth="1.3"
-      />
-    </>
-  );
-  const sphere = (cx: number, cy: number, r: number, fill = "#f2eee5") => (
-    <circle cx={cx} cy={cy} r={r} fill={fill} stroke={ink} strokeWidth="1.5" />
-  );
-  let body: ReactNode;
-  switch (kind) {
-    case "identify":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(30, 44, 28, 26)}
-          {sphere(88, 56, 16)}
-          <rect x="25" y="39" width="38" height="36" fill="none" stroke={blue} strokeWidth="1.4" strokeDasharray="3 2" />
-          <path d="M 96 26 L 62 40" stroke={red} strokeWidth="1.4" />
-          <circle cx="96" cy="26" r="3" fill={red} />
-          {text(6, 18, "点选物体看名字", blue)}
-        </>
-      );
-      break;
-    case "ortho-front":
-    case "ortho-side":
-    case "ortho-top":
-      body = <image href={`/blender-lessons/levels/studio-view-${kind.slice(6)}.jpg`} width="160" height="104" />;
-      break;
-    case "place":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(30, 46, 32, 28)}
-          {sphere(102, 58, 17)}
-          <line x1="66" y1="32" x2="82" y2="32" stroke={red} strokeWidth="1.4" />
-          <line x1="66" y1="28" x2="66" y2="36" stroke={red} strokeWidth="1.4" />
-          <line x1="82" y1="28" x2="82" y2="36" stroke={red} strokeWidth="1.4" />
-          {text(66, 24, "留空隙", red, 9)}
-        </>
-      );
-      break;
-    case "focal":
-    case "camera":
-      body = (
-        <image href={`/blender-lessons/levels/composition-${kind === "focal" ? "fit" : "position"}.jpg`}
-          width="160" height="104" preserveAspectRatio="xMidYMid meet" />
-      );
-      break;
-    case "box-add":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(52, 40, 46, 34)}
-          {text(8, 18, "24×16×14 厘米", red, 9)}
-        </>
-      );
-      break;
-    case "box-size":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          <line x1="12" y1="76" x2="150" y2="76" stroke={blue} strokeWidth="1.4" strokeDasharray="4 3" />
-          {cube(54, 44, 44, 32)}
-          <line x1="126" y1="32" x2="126" y2="76" stroke={red} strokeWidth="1.2" />
-          <circle cx="126" cy="76" r="2.6" fill={red} />
-          {text(100, 30, "Z = 0.07", red, 9)}
-          {text(14, 94, "盒底贴住静物台", blue, 9)}
-        </>
-      );
-      break;
-    case "creation-pose": {
-      const jar = (
-        <g stroke={ink} strokeWidth="1.5" fill={white}>
-          <path d="M -8 -32 Q -8 -27 -13 -21 Q -19 -10 -10 -1 Q 0 2 10 -1 Q 19 -10 13 -21 Q 8 -27 8 -32 Z" />
-          <ellipse cy="-32" rx="8" ry="2.5" />
-        </g>
-      );
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {text(6, 14, `① ${creationPoseKeys.lift.join(" → ")} · 抬高`, blue, 10)}
-          {text(6, 29, `② ${creationPoseKeys.tilt.join(" → ")} · 侧倾 15°`, red, 10)}
-          <path d="M 9 90 H 151" stroke={ink} />
-          <g transform="translate(44 77)">{jar}</g>
-          <path d="M 22 89 V 77 m -3 4 l 3 -4 3 4" fill="none" stroke={blue} strokeWidth="1.5" />
-          <g transform="translate(109 77) rotate(15)">{jar}</g>
-          <path d="M 109 77 V 39" stroke={blue} strokeDasharray="3 2" />
-          <path d="M 109 77 l 10 -37" stroke={red} strokeWidth="1.5" />
-        </>
-      );
-      break;
-    }
-    case "box-angle":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          <line x1="12" y1="26" x2="146" y2="26" stroke="#b8af9f" />
-          <polygon points="30,48 130,48 105,37 55,37" fill="#fff" stroke={ink} />
-          <rect x="30" y="48" width="100" height="38" fill="#efe8db" stroke={ink} />
-          <path d="M55 37 L80 26 L105 37" fill="none" stroke={blue} strokeDasharray="3 2" />
-          <circle cx="80" cy="26" r="2.5" fill={red} />
-          {text(66, 18, "消失点", red, 9)}
-        </>
-      );
-      break;
-    case "box-corner":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {/* 视平线（y=24）与左右消失点（14,24 / 146,24），t=1/2 与 t=1/3 严格整数共线，偏差 0 px */}
-          <line x1="6" y1="24" x2="154" y2="24" stroke="#575148" strokeWidth="1.1" />
-          <circle cx="14" cy="24" r="2.6" fill={red} />
-          <circle cx="146" cy="24" r="2.6" fill={red} />
-          <line x1="14" y1="24" x2="80" y2="48" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
-          <line x1="14" y1="24" x2="80" y2="82" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
-          <line x1="146" y1="24" x2="80" y2="48" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
-          <line x1="146" y1="24" x2="80" y2="82" stroke={blue} strokeWidth="0.9" strokeDasharray="3 2" />
-          <line x1="14" y1="24" x2="113" y2="36" stroke={blue} strokeWidth="0.7" strokeDasharray="2 2" opacity="0.65" />
-          <line x1="146" y1="24" x2="47" y2="36" stroke={blue} strokeWidth="0.7" strokeDasharray="2 2" opacity="0.65" />
-          {/* 成角立方体：全部顶点均为精确整数解 (80,48)-(80,82), (47,36)-(47,53), (113,36)-(113,53), (80,32) */}
-          <polygon points="80,48 47,36 80,32 113,36" fill="#ffffff" stroke={ink} strokeWidth="1.3" />
-          <polygon points="47,36 80,48 80,82 47,53" fill="#f7f3eb" stroke={ink} strokeWidth="1.5" />
-          <polygon points="80,48 113,36 113,53 80,82" fill="#dcd3c4" stroke={ink} strokeWidth="1.5" />
-          <path d="M49 40 L78 50.6 V55.5 L49 42.7 Z M49 46 L78 62 V67 L49 49 Z" fill="#a5b1b1" />
-          <path d="M82 50.6 L111 40 V42.7 L82 55.5 Z M82 62 L111 46 V49 L82 67 Z" fill="#89999a" />
-          {text(8, 16, "左消失点", red, 8)}
-          {text(114, 16, "右消失点", red, 8)}
-          {text(44, 96, "两组棱双向收敛", blue, 9)}
-        </>
-      );
-      break;
-    case "box-pitch":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          <polygon points="40,32 80,21 120,32 80,46" fill="#fff" stroke={ink} />
-          <polygon points="40,32 80,46 80,82 48,69" fill="#efe8db" stroke={ink} />
-          <polygon points="80,46 120,32 112,69 80,82" fill="#c7bdae" stroke={ink} />
-          <path d="M48 69 L54.5 99 M112 69 L105.5 99" fill="none" stroke={blue} strokeDasharray="3 2" />
-          <path d="M128 47 L120 84 M118 77 L120 84 L125 79" fill="none" stroke={red} strokeWidth="1.8" />
-          {text(8, 15, "竖棱向下会聚", red, 9)}
-        </>
-      );
-      break;
-    case "ortho-compare":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          <rect x="10" y="22" width="66" height="64" fill="#f5f1e9" stroke="#b8af9f" />
-          <line x1="20" y1="36" x2="56" y2="34" stroke={blue} strokeWidth="1.2" />
-          <line x1="20" y1="48" x2="56" y2="42" stroke={blue} strokeWidth="1.2" />
-          <line x1="20" y1="60" x2="56" y2="50" stroke={blue} strokeWidth="1.2" />
-          <rect x="84" y="22" width="66" height="64" fill="#f5f1e9" stroke="#b8af9f" />
-          <line x1="94" y1="36" x2="130" y2="36" stroke={ink} strokeWidth="1.2" />
-          <line x1="94" y1="48" x2="130" y2="48" stroke={ink} strokeWidth="1.2" />
-          <line x1="94" y1="60" x2="130" y2="60" stroke={ink} strokeWidth="1.2" />
-          {text(10, 18, "透视", blue, 9)}
-          {text(84, 18, "正交", ink, 9)}
-        </>
-      );
-      break;
-    case "lamp":
-    case "jar":
-    case "book":
-    case "primitives": {
-      const detail = kind === "primitives" ? "vase" : kind;
-      body = (
-        <>
-          <image href={`/blender-lessons/levels/structure-detail-${detail}.jpg`} width="160" height="104" />
-          {kind === "book" && enlarged && (
-            <g>
-              <path d="M106 85L96 65" fill="none" stroke="#fff" strokeWidth="1.2" />
-              <circle cx="95" cy="63" r="1.5" fill="#fff" />
-              <rect x="92" y="84" width="64" height="14" rx="2" fill="#283536" />
-              {text(97, 94, "沿 Y 的倒角窄面", "#fff", 7)}
-            </g>
-          )}
-        </>
-      );
-      break;
-    }
-    case "light-kind":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          <image href="/blender-lessons/levels/light-hard-shadow.jpg" x="0" y="12" width="79" height="76" preserveAspectRatio="xMidYMid slice" />
-          <image href="/blender-lessons/levels/light-soft-shadow.jpg" x="81" y="12" width="79" height="76" preserveAspectRatio="xMidYMid slice" />
-          {text(5, 100, "点光 · 影边清楚", blue, 9)}
-          {text(85, 100, "面光 · 影边渐淡", blue, 9)}
-        </>
-      );
-      break;
-    case "light-move":
-    case "light-planes":
-    case "light-preset": {
-      const image = {
-        "light-move": "light-01-shadow-tile-solved",
-        "light-planes": "light-three-planes",
-        "light-preset": "light-window",
-      }[kind];
-      body = (
-        <>
-          <image href={`/blender-lessons/levels/${image}.jpg`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />
-          {kind === "light-planes" && (
-            <>
-              {text(100, 58, "亮", ink, 8)}
-              {text(86, 34, "灰", ink, 8)}
-              {text(69, 51, "暗", white, 8)}
-              {text(34, 69, "投影", white, 8)}
-            </>
-          )}
-        </>
-      );
-      break;
-    }
-    case "light-contrast":
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          <polygon points="52,76 96,76 110,64 137,72 121,82 77,82" fill="#aa9f8f" />
-          {cube(52, 44, 44, 32)}
-          <circle cx="32" cy="29" r="7" fill="#f6e7b8" stroke={ink} strokeWidth="1.2" />
-          <line x1="37" y1="34" x2="52" y2="44" stroke="#d9a441" strokeWidth="1.2" />
-          {text(8, 14, "亮 · 灰 · 暗", blue, 9)}
-        </>
-      );
-      break;
-    case "value":
-    case "roughness":
-    case "metal":
-    case "assign":
-    case "glass": {
-      const image = kind === "glass" && !enlarged ? "glass-detail" : kind;
-      body = <image href={`/blender-lessons/levels/material-${image}.webp`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />;
-      break;
-    }
-    case "layer-front":
-    case "mark-layers":
-    case "overlap":
-    case "dof":
-    case "finish": {
-      const view = kind === "overlap" ? overlapIntent : kind === "dof" ? "focus" : "apart";
-      body = <image href={`/blender-lessons/levels/space-${view}.webp`} width="160" height="104" preserveAspectRatio="xMidYMid meet" />;
-      break;
-    }
-    default:
-      body = (
-        <>
-          <rect width="160" height="104" fill={paper} />
-          {table}
-          {cube(58, 44, 44, 32)}
-        </>
-      );
-  }
-  return (
-    <svg viewBox="0 0 160 104" role="img" aria-label="本步参考示范" preserveAspectRatio="xMidYMid meet">
-      {body}
-    </svg>
-  );
+function StepThumbnail({ step, overlapIntent }: { step: DoStep; overlapIntent: OverlapIntent }) {
+  const file = overlapIntent === "apart" && step.apartThumbnail ? step.apartThumbnail : step.thumbnail;
+  return <img src={`/blender-lessons/levels/practice/${file}`} alt={step.thumbTag} />;
 }
 
 /**
@@ -989,11 +698,11 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                 <button
                   type="button"
                   className="udo-step-thumb"
+                  title={step.thumbTag}
                   aria-label={`放大第 ${index + 1} 步参考示范图`}
                   onClick={(event) => openZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step }, event.currentTarget)}
                 >
-                  <StepDiagram kind={step.diagram} overlapIntent={overlapIntent} />
-                  <span className="udo-step-tag">{step.thumbTag}</span>
+                  <StepThumbnail step={step} overlapIntent={overlapIntent} />
                 </button>
               </div>
             );
@@ -1231,7 +940,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               </div>
             ) : zoom.step ? (
               <div className="udo-lightbox-diagram">
-                <StepDiagram kind={zoom.step.diagram} overlapIntent={overlapIntent} enlarged />
+                <StepThumbnail step={zoom.step} overlapIntent={overlapIntent} />
               </div>
             ) : null}
           </div>

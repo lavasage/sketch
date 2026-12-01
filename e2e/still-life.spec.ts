@@ -36,8 +36,8 @@ test("空间两张同机位示范中，书挡住罐腹并保留罐口", async ({
   for (const intent of ["apart", "overlap"]) {
     await choice.selectOption(intent);
     await thumbnail.click();
-    const image = page.getByRole("dialog").getByRole("img", { name: "本步参考示范" }).locator("image");
-    urls.push((await image.getAttribute("href"))!);
+    const image = page.getByRole("dialog").getByRole("img", { name: "遮挡示范" });
+    urls.push((await image.getAttribute("src"))!);
     await page.keyboard.press("Escape");
   }
   const counts = await page.evaluate(async paths => {

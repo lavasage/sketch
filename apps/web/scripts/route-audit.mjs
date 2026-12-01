@@ -223,6 +223,48 @@ async function checkFocus(page, trigger, dialogSelector) {
   await expect(trigger, "关闭后焦点回到放大按钮").toBeFocused();
 }
 
+// Sample the blue guides in the delivered JPEG, including both arrowheads.
+// Coordinates refer to the 960 × 720 Blender plates, independently of CSS zoom.
+async function inspectPerspective(image, pitch) {
+  const guides = await image.evaluate((img, isPitch) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 960;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, 0, 0, 960, 720);
+    function edges(y) {
+      const { data } = ctx.getImageData(0, y, 960, 1);
+      const left = [], right = [];
+      for (let x = 0; x < 960; x++) {
+        const [r, g, b] = data.subarray(x * 4, x * 4 + 3);
+        if (b - r > 45 && g - r > 24) (x < 480 ? left : right).push(x);
+      }
+      return [left, right].map(xs => ({ first: xs.at(0), last: xs.at(-1) }));
+    }
+    return (isPitch ? [275, 600, 635, 646] : [168, 180, 260]).map(edges);
+  }, pitch);
+  for (const row of guides) {
+    for (const side of row) assert(Number.isInteger(side.first), "缺少透视标注线");
+  }
+  const [top, middle, lower, tip] = guides;
+  if (pitch) {
+    assert(top[0].last < middle[0].first && top[1].first > middle[1].last, "俯拍竖棱须向下收拢");
+    for (const side of [0, 1]) {
+      assert(lower[side].first < tip[side].first && lower[side].last > tip[side].last,
+        "箭头两翼须在朝下的箭尖上方");
+    }
+  } else {
+    assert(top[0].first > 470 && top[1].last < 490, "一点透视须在中心标记消失点");
+    for (const side of [0, 1]) {
+      const center = edge => (edge.first + edge.last) / 2;
+      const a = center(middle[side]), b = center(lower[side]);
+      const atHorizon = a + (168 - 180) * (b - a) / (260 - 180);
+      assert(Math.abs(atHorizon - 480) < 8 && Math.abs(b - 480) > Math.abs(a - 480),
+        "屋顶两条退深边的延长线须收束于同一消失点");
+    }
+  }
+}
+
 async function inspectWorkspace(page, where, failures, screenshotPrefix) {
   const initial = await frames(page);
   const cards = page.locator(".udo-step-card");
@@ -231,24 +273,22 @@ async function inspectWorkspace(page, where, failures, screenshotPrefix) {
     await card.locator(".udo-step-copy").click();
     await settled(page);
     await inspect(page, `${where} 第 ${i + 1} 步`, failures);
+    const thumb = card.locator(".udo-step-thumb");
+    const image = thumb.getByRole("img");
+    const src = await image.getAttribute("src");
+    assert.match(src, /^\/blender-lessons\/levels\/practice\/0[1-8]-[1-6](-apart)?\.jpg$/);
+    await thumb.click();
+    const preview = page.getByRole("dialog").getByRole("img");
+    await expect(preview).toHaveAttribute("src", src);
+    await preview.evaluate(async (img) => {
+      await img.decode();
+      if (img.naturalWidth < 600) throw new Error("放大示范图分辨率不足");
+    });
     if (screenshotPrefix.endsWith("-perspective-practice") && (i === 2 || i === 4)) {
-      const converges = await card.locator("svg[aria-label='本步参考示范']").evaluate((svg, step) => {
-        const faces = svg.querySelectorAll("polygon");
-        if (step === 2) {
-          const roof = faces[0].points;
-          const point = svg.querySelector("circle");
-          const x = point.cx.baseVal.value, y = point.cy.baseVal.value;
-          return [[roof[0], roof[3]], [roof[1], roof[2]]].every(([front, back]) =>
-            back.y < front.y && back.y > y &&
-            Math.abs((x - front.x) * (back.y - front.y) - (y - front.y) * (back.x - front.x)) < 1
-          );
-        }
-        const left = faces[1].points, right = faces[2].points;
-        return left[3].y > left[0].y && right[2].y > right[1].y &&
-          left[3].x > left[0].x && right[2].x < right[1].x;
-      }, i);
-      assert(converges, `${where} 第 ${i + 1} 步的实际示范图须显示正确的棱线收敛方向`);
+      await inspectPerspective(preview, i === 4);
     }
+    await page.keyboard.press("Escape");
+    await expect(thumb).toBeFocused();
     if (evidence && i > 0) {
       await page.screenshot({ path: join(evidence, `${screenshotPrefix}-${i + 1}.png`) });
     }

@@ -92,12 +92,12 @@ test("创作首步的操作详解、缩略图和放大示范都教绕 Y 轴侧�
   const lift = ["G", "Z", "0.04", "回车"];
   const tilt = ["R", "Y", "15", "回车"];
   await expect(guide.locator("kbd")).toHaveText([...lift, ...tilt]);
-  const actions = [lift, tilt].map(keys => keys.join(" → "));
+  const pose = "/blender-lessons/levels/practice/08-1.jpg";
   const thumbnail = page.getByRole("button", { name: "放大第 1 步参考示范图" });
-  await expect(thumbnail.locator("svg text")).toContainText(actions);
+  await expect(thumbnail.getByRole("img", { name: "姿态对照" })).toHaveAttribute("src", pose);
   await thumbnail.click();
   const expanded = page.getByRole("dialog", { name: /第 1 步 · 给这组静物取个题目/ });
-  await expect(expanded.locator("svg text")).toContainText(actions);
+  await expect(expanded.getByRole("img", { name: "姿态对照" })).toHaveAttribute("src", pose);
   await expect(guide).toContainText("绕 Y 轴侧倾 15°");
 });
 
@@ -154,10 +154,10 @@ test("空间遮挡按学生选择的成图意图读场景，缩略图与放大�
   await expect(page.locator(".udo-layer-names")).toHaveText("大纲：前景「数学课本」 · 中景「手捏小罐」 · 后景「后景圆柱」");
   for (const intent of ["overlap", "apart"]) {
     await choice.selectOption(intent);
-    const path = `/blender-lessons/levels/space-${intent}.webp`;
-    await expect(thumbnail.locator("image")).toHaveAttribute("href", path);
+    const path = `/blender-lessons/levels/practice/07-2${intent === "apart" ? "-apart" : ""}.jpg`;
+    await expect(thumbnail.getByRole("img")).toHaveAttribute("src", path);
     await thumbnail.click();
-    await expect(page.getByRole("dialog").locator("image")).toHaveAttribute("href", path);
+    await expect(page.getByRole("dialog").getByRole("img")).toHaveAttribute("src", path);
     await page.keyboard.press("Escape");
     await submit.click();
     await expect.poll(() => intents.at(-1)).toBe(intent);

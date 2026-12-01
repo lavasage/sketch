@@ -69,7 +69,7 @@ describe("REQ-010 前端教学交互修复", () => {
   it("03 透视一点透视合并冗余步为单步", () => {
     const face = unifiedDoSteps("perspective").filter((step) => step.lessonId === "perspective-01-face");
     expect(face).toHaveLength(1);
-    expect(face[0]?.diagram).toBe("box-angle");
+    expect(face[0]?.thumbnail).toBe("03-3.jpg");
   });
 
   it("PQA 阻断 2：04 结构四关紧凑布局护栏与 route-audit 全关卡零裁切硬断言", () => {

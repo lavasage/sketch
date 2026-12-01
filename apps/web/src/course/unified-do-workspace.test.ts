@@ -24,15 +24,30 @@ const CHINESE = /[\u4e00-\u9fa5]/u;
 const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
 
 describe("REQ-012 每个单元只有一页「练」", () => {
-  it("04 开场四张局部参考图均可放大，未作答时也有真实图源", () => {
-    const unit = findUnit("structure")!;
-    const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep: 0 }));
-    ["lamp", "jar", "book", "vase"].forEach((detail, index) => {
-      const path = `/blender-lessons/levels/structure-detail-${detail}.jpg`;
-      expect(html).toContain(`aria-label="放大第 ${index + 1} 步参考示范图"`);
-      expect(html).toContain(`href="${path}"`);
-      expect(readFileSync(join(here, "../../public", path)).readUInt16BE(0)).toBe(0xffd8);
-    });
+  it("37 张操作卡逐步引用各自的真实 JPEG，保留分开和轻挡两种示范", () => {
+    const counts = [4, 3, 6, 4, 6, 5, 5, 4];
+    const checkJpeg = (file: string) => {
+      const bytes = readFileSync(join(here, "../../public/blender-lessons/levels/practice", file));
+      expect(bytes.readUInt16BE(0), file).toBe(0xffd8);
+      expect(bytes.readUInt16BE(bytes.length - 2), file).toBe(0xffd9);
+    };
+    expect(units).toHaveLength(counts.length);
+    for (const [u, unit] of units.entries()) {
+      const steps = unifiedDoSteps(unit.id);
+      expect(steps).toHaveLength(counts[u]!);
+      const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep: 0 }));
+      for (const [i, step] of steps.entries()) {
+        const file = `${String(u + 1).padStart(2, "0")}-${i + 1}.jpg`;
+        expect(step.thumbnail).toBe(file);
+        checkJpeg(file);
+        if (file === "07-2.jpg") {
+          expect(step.apartThumbnail).toBe("07-2-apart.jpg");
+          checkJpeg(step.apartThumbnail!);
+        }
+        expect(html).toContain(`aria-label="放大第 ${i + 1} 步参考示范图"`);
+        expect(html).toContain(`<img src="/blender-lessons/levels/practice/${step.apartThumbnail ?? file}"`);
+      }
+    }
   });
 
   it("八个开放单元都收敛为单页统一工作区，计划练习仍保留在课程清单里", () => {
@@ -75,7 +90,7 @@ describe("REQ-012 每一步都讲得清、看得见", () => {
         const keys = step.walkthrough.flatMap((action) => action.kbd ?? []);
         expect(keys.length, label).toBeGreaterThan(0);
         expect(step.thumbTag, label).toMatch(CHINESE);
-        expect(step.diagram, label).toBeTruthy();
+        expect(step.thumbnail, label).toBeTruthy();
       }
     }
   });
@@ -113,7 +128,7 @@ describe("REQ-012 每一步都讲得清、看得见", () => {
 
 describe("REQ-012 工作区与页面接线", () => {
   it("每个步骤卡右侧都渲染参考小图，点开有灯箱放大", () => {
-    expect(workspaceTsx).toContain("<StepDiagram kind={step.diagram} overlapIntent={overlapIntent} />");
+    expect(workspaceTsx).toContain("<StepThumbnail step={zoom.step} overlapIntent={overlapIntent} />");
     expect(workspaceTsx).toContain("udo-step-thumb");
     expect(workspaceTsx).toContain("udo-lightbox");
     expect(workspaceTsx).toContain("第 ${index + 1} 步 · ${step.title}");
