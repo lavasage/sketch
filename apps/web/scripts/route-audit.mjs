@@ -224,14 +224,14 @@ async function checkFocus(page, trigger, dialogSelector) {
 }
 
 // Sample the blue guides in the delivered JPEG, including both arrowheads.
-// Coordinates refer to the 960 × 720 Blender plates, independently of CSS zoom.
+// Coordinates refer to the original 960 × 720 render above the caption strip.
 async function inspectPerspective(image, pitch) {
   const guides = await image.evaluate((img, isPitch) => {
     const canvas = document.createElement("canvas");
     canvas.width = 960;
     canvas.height = 720;
     const ctx = canvas.getContext("2d");
-    ctx.drawImage(img, 0, 0, 960, 720);
+    ctx.drawImage(img, 0, 0);
     function edges(y) {
       const { data } = ctx.getImageData(0, y, 960, 1);
       const left = [], right = [];

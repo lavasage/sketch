@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from practice_caption import MARKS, captioned, mark
+
 ROOT = Path(__file__).resolve().parents[4]
 OUTPUT = ROOT / "apps/web/public/blender-lessons/levels/practice"
 SIZE = (960, 720)
@@ -20,7 +22,6 @@ def main():
     parser.add_argument("--font", type=Path, required=True)
     args = parser.parse_args()
     font = ImageFont.truetype(str(args.font), 34)
-    marker_font = ImageFont.truetype(str(args.font), 25)
     OUTPUT.mkdir(parents=True, exist_ok=True)
 
     def load(name):
@@ -72,15 +73,11 @@ def main():
     plate = load("07-4")
     draw = ImageDraw.Draw(plate)
     marks = json.loads((args.renders / "07-4-marks.json").read_text(encoding="utf-8"))
-    labels = (("1 前景", 155, 420), ("2 中景", 438, 168), ("3 后景", 740, 150))
-    for (x, y), (label, tx, ty) in zip(marks, labels):
-        line = [(tx, ty), (x, y)]
-        draw.line(line, fill="white", width=5)
-        draw.line(line, fill="#87423c", width=2)
-        draw.ellipse((x - 8, y - 8, x + 8, y + 8), fill="#9c423a", outline="white", width=3)
-        draw.rounded_rectangle((tx - 49, ty - 19, tx + 49, ty + 19), radius=6, fill=INK)
-        draw.text((tx, ty), label, fill="white", font=marker_font, anchor="mm")
-    save("07-4", plate)
+    shapes = MARKS[:3]
+    for position, shape in zip(marks, shapes, strict=True):
+        mark(draw, position, shape)
+    save("07-4", captioned(plate, ("前景 · 书", "中景 · 罐", "后景 · 瓶"), font,
+                           marks=shapes))
 
     # Preserve the actual 16:9 camera output inside the 4:3 plate.
     for name in ("07-5", "08-2", "08-4"):

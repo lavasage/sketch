@@ -2,7 +2,6 @@
 
 Writes raw renders and camera-projected landmarks. Finish with label_practice_studio.py.
 """
-from sketch_classroom import roles, student_objects
 import json
 import math
 import sys
@@ -15,6 +14,7 @@ from mathutils import Vector, geometry
 ROOT = Path(__file__).resolve().parents[4]
 LESSONS = ROOT / "apps/web/public/blender-lessons"
 sys.path.insert(0, str(ROOT / "extensions"))
+from sketch_classroom import roles, student_objects
 
 args = sys.argv[sys.argv.index("--") + 1:]
 scratch = Path(args[0])
@@ -92,8 +92,6 @@ def composition():
     student_objects.ensure_requested_subjects(scene, roles.COMPOSITION_SIZE)
     roles.activate_composition_lesson(roles.COMPOSITION_SIZE)
     camera = scene.camera
-    camera.data.lens = 42
-    shoot(scene, "02-2-wide")
     camera.data.lens = 75
     shoot(scene, "02-2")
     roles.activate_composition_lesson(roles.COMPOSITION_POSITION)

@@ -137,15 +137,16 @@ def write_markers(scene, key, work):
 
 def encode(work):
     from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from practice_caption import MARKS, captioned, mark
 
     out = ASSETS / "levels/practice"
     out.mkdir(parents=True, exist_ok=True)
     font_name = os.environ.get("SKETCH_LABEL_FONT", "msyhbd.ttc")
-    font = ImageFont.truetype(font_name, 29)
-    caption_font = ImageFont.truetype(font_name, 39)
+    font = ImageFont.truetype(font_name, 37)
 
     def source(name):
-        return Image.open(work / f"{name}.png").convert("RGB")
+        with Image.open(work / f"{name}.png") as image:
+            return image.convert("RGB")
 
     def gray(name):
         return ImageOps.grayscale(source(name)).convert("RGB")
@@ -153,29 +154,22 @@ def encode(work):
     captions = {
         "04-1": "灯杆从下方伸进灯罩 3 厘米",
         "04-2": "罐口向内压低，留出一圈厚边",
-        "04-3": "书脊沿 Y 方向留一道窄亮边",
+        "04-3": "书脊倒角 · 沿 Y 方向留一道窄亮边",
         "04-4": "左侧用球和柱概括右侧花瓶",
         "05-1": "方体投影盖住红格，影尖靠近黄线",
         "05-2": "看顶面与两侧的三个明度",
-        "05-3": "依次点亮面、灰面、暗面和投影",
+        "05-3": "按图例从左到右依次标注",
         "05-4": "同一机位与灯位，观察投影边缘",
-        "05-5": "迎窗一侧受光，背窗一侧变暗",
+        "05-5": "侧窗面光 40 W · 比较迎窗面与背窗面",
         "05-6": "主光固定 40 W，观察辅光抬亮暗面",
     }
 
-    def save(image, name):
-        plate = Image.new("RGB", (960, 720), "#242424")
-        plate.paste(image.resize((960, 624), Image.Resampling.LANCZOS), (0, 0))
-        ImageDraw.Draw(plate).text((480, 671), captions[name], font=caption_font, anchor="mm", fill="white")
+    def save(image, name, labels=(), marks=()):
+        frame = image.resize((960, 624), Image.Resampling.LANCZOS)
+        caption = captions[name]
+        plate = captioned(frame, labels or (caption,), font, height=96,
+                          note=caption if labels else None, marks=marks)
         plate.save(out / f"{name}.jpg", quality=90, optimize=True, subsampling=0)
-
-    def label(image, position, caption):
-        draw = ImageDraw.Draw(image)
-        x, y = position
-        box = draw.textbbox((x, y), caption, font=font, anchor="lt")
-        draw.rounded_rectangle((box[0]-8, box[1]-6, box[2]+8, box[3]+6),
-                               radius=4, fill="#282828")
-        draw.text((x,y), caption, font=font, anchor="lt", fill="white")
 
     for i in range(1, 5):
         plate = gray(f"04-{i}")
@@ -185,14 +179,11 @@ def encode(work):
             x, y = round(points[0][0]*WIDTH), round(points[0][1]*HEIGHT)
             if i == 1:
                 end = round(points[1][1]*HEIGHT)
-                draw.line((x+19,y,x+32,y,x+32,end,x+19,end), fill="#563e29", width=4)
-                label(plate, (x+48,(y+end)//2-11), "套接 3 cm")
+                bracket = [(x+19, y), (x+32, y), (x+32, end), (x+19, end)]
+                draw.line(bracket, fill="#262626", width=5)
+                draw.line(bracket, fill="white", width=2)
             else:
-                # Two-tone leader remains visible over both the table and the book.
-                line = [(x,y), (x+40,y+60), (x+110, HEIGHT-46)]
-                draw.line(line, fill="#262626", width=5)
-                draw.line(line, fill="white", width=2)
-                label(plate, (x+120,HEIGHT-54), "书脊倒角")
+                mark(draw, (x, y), "circle", radius=7)
         save(plate, f"04-{i}")
     tile = source("05-1")
     # Lift the two existing painted guides under the cast shadow to thumbnail contrast.
@@ -209,22 +200,21 @@ def encode(work):
     save(planes, "05-2")
     draw = ImageDraw.Draw(planes)
     markers = json.loads((work / "markers.json").read_text(encoding="utf-8"))
-    for (x, y), title in zip(markers, "亮灰暗影", strict=True):
-        x, y = round(x * WIDTH), round(y * HEIGHT)
-        draw.ellipse((x-7,y-7,x+7,y+7), fill="#ebdca8", outline="#171717", width=2)
-        label(planes, (x+12,y-13), title)
-    save(planes, "05-3")
+    for (x, y), shape in zip(markers, MARKS, strict=True):
+        mark(draw, (round(x * WIDTH), round(y * HEIGHT)), shape, radius=9)
+    save(planes, "05-3", ("亮面", "灰面", "暗面", "投影"), MARKS)
     save(gray("05-5"), "05-5")
-    for card, halves in (("05-4", (("hard","点光 · 硬影"), ("soft","面光 · 软影"))),
-                         ("05-6", (("fill-low","辅光 5 W"), ("fill-raised","辅光 20 W")))):
+    for card, names, labels in (
+        ("05-4", ("hard", "soft"), ("点光 · 硬影", "面光 · 软影")),
+        ("05-6", ("fill-low", "fill-raised"), ("辅光 5 W", "辅光 20 W")),
+    ):
         plate = Image.new("RGB", (WIDTH, HEIGHT))
-        for idx, (name, text) in enumerate(halves):
+        for idx, name in enumerate(names):
             x = idx * WIDTH // 2
             detail = gray(name).crop((55, 90, 391, 527))
             plate.paste(detail.resize((WIDTH // 2, HEIGHT), Image.Resampling.LANCZOS), (x, 0))
-            label(plate, (x+18, 18), text)
         ImageDraw.Draw(plate).line((WIDTH//2,0,WIDTH//2,HEIGHT), fill="#dddddd", width=2)
-        save(plate, card)
+        save(plate, card, labels)
 
 
 if __name__ == "__main__":
