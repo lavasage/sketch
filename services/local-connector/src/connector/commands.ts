@@ -157,6 +157,19 @@ export async function openExercise(ctx: ConnectorContext, attempt: AttemptRecord
   });
 }
 
+function readLightIntent(lesson: string | null | undefined, value: unknown): CommandRecord["lightIntent"] {
+  if (value === undefined) return undefined;
+  if (lesson === "light-06-real-source") {
+    if (value === "window" || value === "desk-lamp") return value;
+    fail(400, "invalid_request", "请选择侧窗冷光或台灯暖光。");
+  }
+  if (lesson === "light-07-contrast") {
+    if (value === "soft" || value === "strong") return value;
+    fail(400, "invalid_request", "请选择柔和反光或高反差戏剧。");
+  }
+  return undefined;
+}
+
 export async function enqueueCommand(
   ctx: ConnectorContext,
   attempt: AttemptRecord,
@@ -170,6 +183,7 @@ export async function enqueueCommand(
   }
 
   const composition = attempt.sharedComposition ? parseCompositionCommand(type, body) : undefined;
+  const lightIntent = type === "read_scene" ? readLightIntent(attempt.lessonId, body["intentId"]) : undefined;
   const overlapIntent = type === "read_scene" && attempt.lessonId === "space-02-overlap"
     ? body["intentId"] : undefined;
   if (overlapIntent !== undefined && overlapIntent !== "apart" && overlapIntent !== "overlap" && overlapIntent !== "touch") {
@@ -180,7 +194,7 @@ export async function enqueueCommand(
     : undefined;
   const duplicate = findDuplicateCommand(ctx, commandId, attempt.attemptId, type, null);
   if (duplicate) {
-    if (duplicate.stepId !== stepId || duplicate.overlapIntent !== overlapIntent ||
+    if (duplicate.stepId !== stepId || duplicate.lightIntent !== lightIntent || duplicate.overlapIntent !== overlapIntent ||
         JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
       fail(409, "request_conflict", "这次操作已经用于另一步。请重新操作。");
     }
@@ -238,6 +252,7 @@ export async function enqueueCommand(
     type,
     ...(composition ? { composition } : {}),
     ...(overlapIntent ? { overlapIntent } : {}),
+    ...(lightIntent ? { lightIntent } : {}),
     explanation: null,
     state: "queued",
     queuedAt: iso(now),

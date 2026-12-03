@@ -115,7 +115,7 @@ async function main(): Promise<void> {
     }
     throw error;
   }
-  console.log(`Sketch 本机课堂已启动：${connector.address}/blender`);
+  console.log(`3D 光影画室已启动：${connector.address}/blender`);
   console.log(`本机接口：${connector.address}/local-blender/v1`);
   console.log(`状态目录：${options.dataDir}`);
   console.log(

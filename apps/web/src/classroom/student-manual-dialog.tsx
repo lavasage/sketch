@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { MANUAL_FILENAME, MANUAL_URL, organizeStudentManual } from "./student-manual";
-import "./student-manual.css";
 
 const tabs = [
   { id: "prepare", label: "课前准备与界面" },

@@ -174,6 +174,7 @@ export interface CommandRecord {
   type: CommandType;
   composition?: CompositionCommand;
   overlapIntent?: "apart" | "overlap" | "touch";
+  lightIntent?: "window" | "desk-lamp" | "soft" | "strong";
   renderRequested?: true;
   /** 提交指令的解释文本；其余指令为 null。 */
   explanation: string | null;

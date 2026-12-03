@@ -165,6 +165,9 @@ it("从空档完成四步，按真实读数打分，关联两份终稿；缺文�
     const { save } = await check(step, snapshot);
     const reply = await save();
     expect(reply.body["passed"], JSON.stringify(reply.body)).toBe(true);
+    if (step === "theme" || step === "contrast") {
+      expect(reply.body["creation"]).toMatchObject({ reflection: "较低的辅光使苹果的暗面仍可辨认。" });
+    }
   }
   const { command, save } = await check("submit", snapshot);
   expect((await save()).status).toBe(422);

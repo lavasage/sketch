@@ -6,9 +6,9 @@ import { MANUAL_FILENAME, organizeStudentManual } from "./student-manual";
 const file = readFileSync(new URL(`../../public/downloads/${MANUAL_FILENAME}`, import.meta.url));
 const source = file.toString("utf8");
 
-it("保留 Sage 审阅的原文件字节，并将全文无损分成四个阅读分区", () => {
+it("校验本版离线手册的文件字节，并将全文无损分成四个阅读分区", () => {
   expect(createHash("sha256").update(file).digest("hex")).toBe(
-    "8d0bb834e4a425b7c3da882ff8832b1b65e2b45f5e94e33ae6884795279b4fac",
+    "ac3921cf1998ff508ea151b938e071bf05b66fde2c61f0da3b27363c11e6b94d",
   );
   const { prepare, shortcuts, units, album } = organizeStudentManual(source);
 

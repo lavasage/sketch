@@ -213,6 +213,9 @@ export async function checkCreationHomework(
     creation.theme = studentText(input["theme"], 120, "请填写本次静物的主题，限 120 字。");
   }
   const result = scoreCreation(snapshot, step);
+  if ((step === "theme" || step === "contrast") && input["reflection"]) {
+    creation.reflection = studentText(input["reflection"], 600, "创作手记限 600 字。");
+  }
   if (step === "submit") {
     const done = requireCreationSteps(ctx, command.attemptId);
     if (!done.some((item) => item.stepId === "theme" && item.creation?.theme === creation.theme)) {

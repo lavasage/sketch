@@ -19,8 +19,8 @@ import { evidenceFromHomework, previousCheck } from "./knowledge";
 import { findKnowledgePoint } from "./knowledge-tree";
 import { KnowledgeReceipt } from "./knowledge-receipt";
 import { placeFromHash, practiceHash, rememberReconnect } from "./resume-page";
+import { practiceStyleGroup, styleFromRecord, styledStep } from "./practice-styles";
 import { unifiedDoSteps, type DoStep } from "./unified-do-steps";
-import "./unified-do-workspace.css";
 
 const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
   { label: "亮面", kind: "point" },
@@ -28,14 +28,6 @@ const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
   { label: "暗面", kind: "point" },
   { label: "投影", kind: "rect" },
 ];
-
-/** 需要意图参数的关卡在统一实练工作区中的默认意图，严格对齐连接器与判分契约。 */
-const DEFAULT_INTENT: Record<string, string | string[]> = {
-  "composition-01-how-big": "balanced",
-  "composition-02-where": ["center", "even"],
-  "light-06-real-source": "window",
-  "light-07-contrast": "soft",
-};
 
 /** 标注点之间最小间距（按画幅归一化坐标计），防止把全部标点叠在同一个小区域里蒙混过关。 */
 const MIN_MARK_GAP = 0.03;
@@ -122,8 +114,8 @@ function writeMarks(unitId: string, step: DoStep, frameId: string, marks: ImageM
   }
 }
 
-function stepEntryOf(entries: readonly HomeworkEntry[] | undefined, step: DoStep) {
-  return entries?.find((entry) => entry.stepId === step.stepId);
+function belongsToStep(entry: HomeworkEntry, step: DoStep) {
+  return entry.stepId === step.stepId || (!entry.stepId && Boolean(practiceStyleGroup(step.lessonId)));
 }
 
 function realPhoto(entry: HomeworkEntry | undefined): string | undefined {
@@ -206,6 +198,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const [results, setResults] = useState<Record<string, CheckResult>>({});
   const [captures, setCaptures] = useState<Record<string, StepCapture>>({});
   const [draft, setDraft] = useState<{ frameId: string; marks: ImageMark[] }>();
+  const [styleChoices, setStyleChoices] = useState<Record<string, string>>({});
   const [chosenOverlap, setChosenOverlap] = useState<OverlapIntent>();
   const [activeMarkSlot, setActiveMarkSlot] = useState<number | null>(null);
   const [busy, setBusy] = useState<"open" | "retake" | "check">();
@@ -265,7 +258,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   }, [zoom]);
 
   // readCurrent validates the saved index. Every published unit has practice cards.
-  const current = steps[stepIndex]!;
+  const baseStep = steps[stepIndex]!;
+  const group = practiceStyleGroup(baseStep.lessonId);
+  const latestEntry = homework[baseStep.lessonId]?.find(row => belongsToStep(row, baseStep));
+  const selectedStyle = group?.options.find(option => option.id === styleChoices[baseStep.lessonId])
+    ?? styleFromRecord(baseStep.lessonId, latestEntry?.intentId) ?? group?.options[0];
+  const current = styledStep(baseStep, selectedStyle);
   const currentStepKey = stepKey(current);
   const latestStep = useRef(currentStepKey);
   latestStep.current = currentStepKey;
@@ -402,10 +400,15 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const practiceEntries = creating
     ? homework["creation-01"]?.filter((item) => item.attemptId === creationAttempt)
     : homework[current.lessonId];
-  const entry = stepEntryOf(practiceEntries, current);
+  function matchesStyle(row: HomeworkEntry) {
+    if (!selectedStyle) return true;
+    const style = row.intentId === undefined ? group?.options[0] : styleFromRecord(row.lessonId, row.intentId);
+    return style?.id === selectedStyle.id;
+  }
+  const entry = practiceEntries?.find(row => belongsToStep(row, current) && matchesStyle(row));
   const overlapIntent = chosenOverlap ?? (entry?.intentId === "overlap" ? "overlap" : "apart");
   const savedTheme = practiceEntries?.find((item) => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
-  const savedReflection = practiceEntries?.find((item) => item.stepId === "submit" && item.passed)?.creation?.reflection ?? "";
+  const savedReflection = practiceEntries?.find((item) => item.creation?.reflection)?.creation?.reflection ?? "";
   const sheet = useMemo(() => creationDraft && creationDraft.attemptId === creationAttempt
     ? creationDraft.value : restoreDraft(creationAttempt, savedTheme, savedReflection),
   [creationDraft, creationAttempt, savedTheme, savedReflection]);
@@ -426,11 +429,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       return Boolean(saved || (result?.score?.passed &&
         !practiceEntries?.some((item) => item.homeworkId === result.homeworkId)));
     }
-    return done.has(stepKey(step)) || Boolean(stepEntryOf(homework[step.lessonId], step)?.passed);
+    return done.has(stepKey(step)) || Boolean(homework[step.lessonId]?.some(row => row.passed && belongsToStep(row, step)));
   }
-  const exactEntries = practiceEntries?.filter((item) => item.stepId === current.stepId) ?? [];
-  const legacyEntry = practiceEntries?.find((item) => !item.stepId && realPhoto(item));
-  const lastCheckResult = results[currentStepKey];
+  const exactEntries = practiceEntries?.filter(item => belongsToStep(item, current)) ?? [];
+  const legacyEntry = practiceEntries?.find(item => !item.stepId && matchesStyle(item) && realPhoto(item));
+  const recentCheck = results[currentStepKey];
+  const lastCheckResult = recentCheck && matchesStyle(recentCheck.homework) ? recentCheck : undefined;
   const checkedHomework = lastCheckResult?.homework ?? entry;
   const earned = checkedHomework ? evidenceFromHomework([checkedHomework]).filter(item => item.passed) : [];
   const earlier = earned.length ? evidenceFromHomework(exactEntries) : [];
@@ -440,7 +444,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const latestGradeAt = lastCheckResult?.checkedAt ?? entry?.savedAt;
   const savedPhoto: AnswerPhoto = { url: lastCheckResult?.image.url, annotation: lastCheckResult?.annotation };
   const freshPhoto: AnswerPhoto = { url: liveCapture?.image.url, capture: liveCapture };
-  const archivedPhotos: AnswerPhoto[] = exactEntries.map((item) => ({
+  const archivedPhotos: AnswerPhoto[] = exactEntries.filter(matchesStyle).map((item) => ({
     url: realPhoto(item), annotation: item.annotation,
   }));
   const captureIsNewer = !liveCapture?.capturedAt || !latestGradeAt || liveCapture.capturedAt > latestGradeAt;
@@ -559,9 +563,9 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             return;
           }
         }
-        creation = { theme, ...(step.stepId === "submit" ? { reflection } : {}) };
+        creation = { theme, ...(reflection && step.stepId !== "compose" ? { reflection } : {}) };
       }
-      const intentId = step.lessonId === "space-02-overlap" ? overlapIntent : DEFAULT_INTENT[step.lessonId];
+      const intentId = step.lessonId === "space-02-overlap" ? overlapIntent : selectedStyle?.intent;
       const next = await backend.check({
         attemptId: attempt.attemptId,
         lessonId: step.lessonId,
@@ -662,7 +666,9 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                 : savedImage && shotUrl === savedImage
                   ? "成绩已保存，正在打开画面…"
                   : "成绩已保存。这次没取到画面，可以重新拍。"
-              : selectedScene?.ready ? "在 Blender 完成操作后，点「检查这一步」。" : ""));
+              : selectedStyle && latestEntry && !matchesStyle(latestEntry)
+                ? `已换为「${selectedStyle.label}」。照上方详解调整后检查，保留这一版原图。`
+                : selectedScene?.ready ? "在 Blender 完成操作后，点「检查这一步」。" : ""));
   const eyebrow = `${String(unit.index + 1).padStart(2, "0")} ${unit.title}`;
 
   return (
@@ -675,7 +681,8 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         </header>
 
         <section className="udo-steps" aria-label="分步操作与参考示范小图">
-          {steps.map((step, index) => {
+          {steps.map((base, index) => {
+            const step = index === stepIndex ? current : base;
             const doneHere = stepPassed(step);
             return (
               <div
@@ -767,8 +774,24 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             {(unit.id === "space" || creating) && roster?.length ? (
               <span className="udo-layer-names" title={roster.join(" · ")}>大纲：{roster.join(" · ")}</span>
             ) : null}
+            {group && selectedStyle && (
+              <label className="udo-style-choice">{group.prompt}
+                <select value={selectedStyle.id} disabled={Boolean(busy)}
+                  onChange={event => {
+                    setStyleChoices({ ...styleChoices, [current.lessonId]: event.target.value });
+                    setFeedback(undefined);
+                    setCaptures(previous => {
+                      const next = { ...previous };
+                      delete next[currentStepKey];
+                      return next;
+                    });
+                  }}>
+                  {group.options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </select>
+              </label>
+            )}
             {current.lessonId === "space-02-overlap" && (
-              <label className="udo-overlap-choice">我要保留的画面
+              <label className="udo-style-choice">我要保留的画面
                 <select value={overlapIntent} disabled={Boolean(busy)}
                   onChange={event => setChosenOverlap(event.target.value === "overlap" ? "overlap" : "apart")}>
                   <option value="apart">分开</option>
@@ -841,8 +864,8 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             )}
           </div>
           {creating && (
-            <CreationSheet step={current.stepId} draft={sheet} theme={savedTheme}
-              disabled={Boolean(busy) || !creationAttempt} onEdit={editSheet} />
+            <CreationSheet step={current.stepId} draft={sheet}
+              disabled={Boolean(busy)} onEdit={editSheet} />
           )}
           {current.annotate && (
             <div className="udo-marks-bar">

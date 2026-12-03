@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "素描场景课程清单",
+  "title": "3D 光影画室课程清单",
   "type": "object",
   "required": ["version", "title", "source", "stillLife", "drawingStages", "units"],
   "properties": {

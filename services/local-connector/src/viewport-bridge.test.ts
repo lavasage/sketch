@@ -379,7 +379,7 @@ describe("viewport session & SheenCity remote domain compatibility", () => {
       body: JSON.stringify({
         mode: "inline",
         rect: { x: 480, y: 120, width: 960, height: 540 },
-        hostTitleHint: "素描场景",
+        hostTitleHint: "3D 光影画室",
       }),
     });
     expect(postRes.status).toBe(200);

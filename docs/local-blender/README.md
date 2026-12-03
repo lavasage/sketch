@@ -29,7 +29,7 @@ v0.2 给课程「用一次记一次」的能力账本加了三条接口，让「
 # 课程页 + 本机接口，一个端口，断网可用
 node services/local-connector/src/main.ts
 
-# 打印：Sketch 本机课堂已启动：http://127.0.0.1:47821/blender
+# 打印：3D 光影画室已启动：http://127.0.0.1:47821/blender
 ```
 
 参数与环境变量：

@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
+import { courseTitle } from "./course/course-data";
 import type { Connection } from "./classroom/classroom-helpers";
 import { PrepareTools } from "./classroom/prepare-tools";
 import { CourseTopbarUnit } from "./course/topbar";
-import "./sketch-paper.css";
-import "./course/course-page.css";
-import "./blender-classroom.css";
 
 export function BlenderClassroom() {
   const [status, setStatus] = useState<Connection>();
 
   useEffect(() => {
-    document.title = "准备工具 · 素描场景";
+    document.title = `准备工具 · ${courseTitle}`;
   }, []);
 
   return (

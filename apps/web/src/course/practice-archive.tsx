@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listHomework, type HomeworkEntry } from "../blender-classroom-live";
 import { OriginalFrames } from "./original-frames";
 import { checkFrame, earlierFrame } from "./portfolio-records";
+import { styleFromRecord } from "./practice-styles";
 
 export function PracticeArchive({
   lessonId,
@@ -59,12 +60,14 @@ export function PracticeArchive({
         <label>
           检查记录{" "}
           <select value={current.homeworkId} onChange={(event) => setChosen(event.target.value)}>
-            {rows.map((row, i) => (
-              <option key={row.homeworkId} value={row.homeworkId}>
+            {rows.map((row, i) => {
+              const style = styleFromRecord(row.lessonId, row.intentId);
+              return <option key={row.homeworkId} value={row.homeworkId}>
                 第 {rows.length - i} 次 · {row.passed ? "通过" : "未达标"}
+                {style && ` · ${style.label}`}
                 {row.frameUrl && row.available !== false ? "" : " · 缺原图"}
-              </option>
-            ))}
+              </option>;
+            })}
           </select>
         </label>
       )}

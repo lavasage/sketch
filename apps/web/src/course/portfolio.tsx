@@ -8,7 +8,7 @@ import {
   type HomeworkEntry,
 } from "../blender-classroom-live";
 import { findPlan } from "../exercises/plan";
-import { findSkill, nextUnit, openDoLevels, units, type Unit } from "./course-data";
+import { courseTitle, findSkill, nextUnit, openDoLevels, units, type Unit } from "./course-data";
 import {
   evidenceFromAnswers,
   evidenceFromHomework,
@@ -34,7 +34,6 @@ import {
   workTitle,
 } from "./portfolio-records";
 import { CourseTopbarUnit } from "./topbar";
-import "./portfolio.css";
 
 type Album = {
   rows: HomeworkEntry[];
@@ -390,7 +389,7 @@ export function Portfolio() {
   useEffect(() => {
     let active = true;
     let retry: number | undefined;
-    document.title = "我的画册 · 素描场景";
+    document.title = `我的画册 · ${courseTitle}`;
     setBusy(true);
     async function read() {
       const result: Record<string, Album> = {};

@@ -1,4 +1,4 @@
-# Sketch 离线课堂 · 从第一步到我的作品集
+# 3D 光影画室 · 从第一步到我的作品集
 
 适用于 Windows x64。先把收到的课堂 ZIP **全部解压**到本机文件夹，再双击 **启动课堂.cmd**。保留启动器提示的服务窗口，课堂数据保存在当前 Windows 账户。下次上课仍用这个入口。
 
@@ -6,7 +6,7 @@
 
 1. 准备 **Blender 4.5 LTS（4.5.x）**。教室要断网时，请提前下载 Windows 安装包或便携版，安装或解压好。课堂包已带网页、插件和 Node，可离线上课。
 2. 任选一课，进入 **练**，选中想做的步骤，点 **连接本地 Blender**。课堂会记住这一步，并在准备工具页查找 Blender。若页面提示选择路径，点 **选择 Blender 路径**，找到已安装的 `blender.exe`。
-3. 打开 Blender，进 **编辑 → 偏好设置 → 获取扩展**，点右上角向下的小箭头，选 **从磁盘安装…**。英文界面为 **Edit → Preferences → Get Extensions → ▾ → Install from Disk…**。选择课堂包内 `extension` 文件夹里的 ZIP，保持压缩状态，安装并启用 Sketch 课堂插件。
+3. 打开 Blender，进 **编辑 → 偏好设置 → 获取扩展**，点右上角向下的小箭头，选 **从磁盘安装…**。英文界面为 **Edit → Preferences → Get Extensions → ▾ → Install from Disk…**。选择课堂包内 `extension` 文件夹里的 ZIP，保持压缩状态，安装并启用课堂插件。
 
    ![Blender 4.5 中文偏好设置，左侧选中「获取扩展」，扩展设置菜单底部为「从磁盘安装…」](install-menu.png)
 

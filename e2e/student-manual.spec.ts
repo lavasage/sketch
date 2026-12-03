@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const filename = "3D光影画室-学生自学使用手册.md";
+const filename = "3D 光影画室-学生自学使用手册.md";
 const manualUrl = `/downloads/${encodeURIComponent(filename)}`;
 const statuses = [
   { label: "未连接", state: "offline", selection: { state: "waiting" } },

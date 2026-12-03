@@ -5,6 +5,17 @@ import { localBlender } from "./vite-local-blender";
 export default defineConfig({
   plugins: [localBlender()],
   esbuild: { jsx: "automatic" },
+  build: {
+    // All routes share the fixed stage. Load its complete cascade before the first paint.
+    cssCodeSplit: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "react";
+        },
+      },
+    },
+  },
   preview: { host: "127.0.0.1" },
   server: {
     host: "127.0.0.1",

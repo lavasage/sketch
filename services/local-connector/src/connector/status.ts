@@ -338,9 +338,9 @@ export function commandView(ctx: ConnectorContext, command: CommandRecord): obje
     type: command.type,
     state: command.state,
     ...(command.composition ? { lessonId: command.composition.lessonId } : {}),
-    ...(command.composition?.intentId === undefined
+    ...((command.composition?.intentId ?? command.lightIntent) === undefined
       ? {}
-      : { intentId: command.composition.intentId }),
+      : { intentId: command.composition?.intentId ?? command.lightIntent }),
   };
   if (command.state === "succeeded") return { ...base, result: command.result ?? {} };
   if (command.state === "failed") {

@@ -7,7 +7,6 @@ import { lessonTitle, type KnowledgeEvidence } from "./knowledge";
 import { practiceIndexForPoint, type KnowledgePoint } from "./knowledge-tree";
 import { practiceIndex } from "./portfolio-records";
 import { practiceHash } from "./resume-page";
-import "./knowledge.css";
 
 export function KnowledgeReceipt({
   unitId,

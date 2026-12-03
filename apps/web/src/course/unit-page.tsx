@@ -4,7 +4,7 @@ import { ArtworkZoom } from "./artwork-dialog";
 import { recordAnswerEvidence } from "./knowledge";
 import { UnitGain } from "./unit-gain";
 import { isReferenceId, referenceCaption, referenceImage } from "./classroom-references";
-import { imageForCourseImage, type Unit } from "./course-data";
+import { courseTitle, imageForCourseImage, type Unit } from "./course-data";
 import { CourseFooter } from "./course-footer";
 import { UnifiedDoWorkspace } from "./unified-do-workspace";
 import { readPredict, savePredictFirst } from "./journal";
@@ -268,7 +268,7 @@ export function UnitPage({
   }, [unit.id, step, revision]);
 
   useEffect(() => {
-    document.title = `${unit.title} · 素描场景`;
+    document.title = `${unit.title} · ${courseTitle}`;
   }, [unit]);
 
   useEffect(() => {

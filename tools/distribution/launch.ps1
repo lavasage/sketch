@@ -62,7 +62,7 @@ try {
   # Windows PowerShell joins ArgumentList with spaces. Escape a trailing backslash before a closing quote.
   $quoted = $arguments | ForEach-Object { '"' + ($_ -replace '(\\+)$', '$1$1') + '"' }
   $service = Start-Process -FilePath $node -ArgumentList $quoted -WorkingDirectory $root -NoNewWindow -PassThru -RedirectStandardOutput "$logBase.log" -RedirectStandardError "$logBase.err"
-  Write-Host "正在启动课堂。服务日志在 $logs"
+  Write-Host "正在启动 3D 光影画室。服务日志在 $logs"
   $deadline = [DateTime]::UtcNow.AddSeconds(90)
   try {
     do {
@@ -73,7 +73,7 @@ try {
     } while ([DateTime]::UtcNow -lt $deadline)
     if ($probe -ne "classroom-ok") { throw "课堂在 90 秒内未就绪。请检查 $logBase.err 或重新解压。" }
     Show-Classroom $target
-    Write-Host "课堂已打开：$target"
+    Write-Host "3D 光影画室已打开：$target"
     Write-Host "请保留此窗口。关闭窗口或按 Ctrl+C 可结束课堂。"
     Write-Host "找不到 Blender 时，在网页「准备工具」里选择 Blender 4.5 的 blender.exe。"
     # Keep the launcher attached to the service console so the student can close both together.

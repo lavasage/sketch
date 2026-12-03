@@ -95,6 +95,8 @@ describe("作业归档 v0.2", () => {
       height?: number;
       stepId?: string;
       lightType?: "POINT" | "AREA";
+      intentId?: string;
+      cameraLens?: number;
       regions?: { columns: number; rows: number; tiles: string };
     },
   ): Promise<{ commandId: string; bytes: number }> {
@@ -102,7 +104,8 @@ describe("作业归档 v0.2", () => {
     const queued = await test.browser.call(
       "POST",
       `/local-blender/v1/attempts/${opened.attemptId}/commands`,
-      { commandId, type: "read_scene", ...(options?.stepId ? { stepId: options.stepId } : {}) },
+      { commandId, type: "read_scene", ...(options?.stepId ? { stepId: options.stepId } : {}),
+        ...(options?.intentId ? { intentId: options.intentId } : {}) },
     );
     expect(queued.status).toBe(202);
     const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
@@ -117,6 +120,9 @@ describe("作业归档 v0.2", () => {
     let result: Record<string, unknown> = {
       snapshot: {
         ...snapshotFor(opened.sessionId, opened.attemptId),
+        ...(options?.cameraLens ? {
+          viewport: "CAMERA", cameras: { "camera-main": { aspect: 1, lens: options.cameraLens, sensorWidth: 36 } },
+        } : {}),
         ...(options?.lightType ? { lights: { "key-light": {
           type: options.lightType, energy: 40, color: [1, 1, 1], size: options.lightType === "POINT" ? 0.005 : 0.35,
         } } } : {}),
@@ -134,6 +140,7 @@ describe("作业归档 v0.2", () => {
           height: options?.height ?? 900,
           bytes: png.length,
           captureMs: 180,
+          ...(options?.cameraLens ? { source: "viewport_area", status: "ok" } : {}),
           ...(options?.regions ? {
             source: "viewport_area", status: "ok", annotationRegions: options.regions,
           } : {}),
@@ -161,6 +168,39 @@ describe("作业归档 v0.2", () => {
   function archive(test: Harness, attemptId: string, body: Record<string, unknown>) {
     return test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, body);
   }
+
+  it.each([
+    ["light-06-real-source", "window", "desk-lamp"],
+    ["light-07-contrast", "soft", "strong"],
+  ] as const)("%s 将选中的风格与相机原图绑在同次检查，旧档仍可读取", async (lessonId, initial, other) => {
+    const test = await harness({ withRoomTemplates: true });
+    const opened = await openAnother(test, lessonId);
+    const root = `/local-blender/v1/attempts/${opened.attemptId}`;
+    const archiveStyle = async (intentId?: string, cameraLens = 45) => {
+      const { commandId } = await check(test, opened, { stepId: lessonId, cameraLens, ...(intentId && { intentId }) });
+      const saved = await archive(test, opened.attemptId, {
+        commandId, homeworkId: commandId, lessonId, stepId: lessonId, passed: true, score: 1, intentId: "untrusted",
+      });
+      expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+      expect(saved.body["intentId"]).toBe(intentId);
+      expect(saved.body["cameraView"]).toEqual(expect.any(String));
+      return { commandId, cameraView: saved.body["cameraView"] };
+    };
+    const legacy = await archiveStyle();
+    const first = await archiveStyle(initial);
+    const second = await archiveStyle(other);
+    expect(second.cameraView).toBe(first.cameraView);
+    expect(legacy.cameraView).toBe(first.cameraView);
+    expect((await archiveStyle(initial, 75)).cameraView).not.toBe(first.cameraView);
+    const enqueue = (commandId: string, intentId: string) => test.browser.call("POST", root + "/commands", {
+      commandId, type: "read_scene", stepId: lessonId, intentId,
+    });
+    expect((await enqueue(first.commandId, other)).status).toBe(409);
+    expect((await enqueue(nextId(), "unknown")).status).toBe(400);
+    const items = (await test.browser.call("GET", "/local-blender/v1/homework?lessonId=" + lessonId)).body["homework"] as Record<string, unknown>[];
+    expect(items.find(row => row["commandId"] === legacy.commandId)?.["intentId"]).toBeUndefined();
+    expect(items.find(row => row["commandId"] === second.commandId)?.["intentId"]).toBe(other);
+  });
 
   it("灯型对照只从本副本已检查的点光回执取证，跳过开练初值", async () => {
     const test = await harness({ withRoomTemplates: true });

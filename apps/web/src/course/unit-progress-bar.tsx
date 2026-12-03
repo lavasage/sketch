@@ -1,6 +1,5 @@
 import { openDoLevels, units, type Unit } from "./course-data";
 import type { Progress } from "./progress";
-import "./unit-progress-bar.css";
 
 export function UnitProgressBar({
   unit,

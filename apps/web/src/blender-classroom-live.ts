@@ -174,6 +174,7 @@ export type HomeworkEntry = {
   terms?: HomeworkTerm[] | null;
   /** 这次检查所选意图。一组是字符串，两组是左右、上下。旧作业没有。 */
   intentId?: string | string[];
+  cameraView?: string;
   /** P0-51 B：步骤卡的单步取证；连接器据此把它排除在「下一单元作品来源」之外。 */
   stepId?: string;
   creation?: { sourceHomeworkId?: string; theme?: string; reflection?: string; renderUrl?: string; projectUrl?: string };

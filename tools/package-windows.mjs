@@ -325,7 +325,7 @@ async function main() {
       extensionZip: "sketch_classroom.zip",
       downloads: addon,
     });
-    const archive = name + ".zip";
+    const archive = `3D 光影画室-${version}.zip`;
     run("tar.exe", ["-a", "--options", "zip:hdrcharset=UTF-8", "-cf", archive, name], staging);
     const checksum = await digest(join(staging, archive));
     await writeFile(join(staging, archive + ".sha256"), checksum + "  " + archive + "\n");

@@ -390,7 +390,7 @@ async function linksAndHistory(page, report) {
   await open(page, "#/unit/creation/gain");
   await page.locator(".course-footer").getByRole("link", { name: /打开我的/ }).click();
   await page.waitForURL(/#\/portfolio$/);
-  assert.equal(await page.locator(".album-index button").count(), 8);
+  await expect(page.locator(".album-index button")).toHaveCount(8);
   for (const chapter of await page.locator(".album-index button").all()) {
     await chapter.click();
     await settled(page);

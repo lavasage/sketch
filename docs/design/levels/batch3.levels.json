@@ -224,7 +224,16 @@
           "options": [
             { "id": "window", "overrides": {} },
             { "id": "overcast", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 8, "tol": 6 }, "warmth": { "target": 0, "tol": 0.15 }, "aim": { "max": 180 } } },
-            { "id": "desk-lamp", "overrides": { "type": { "target": 0 }, "direction": { "target": 35, "tol": 20 }, "energy": { "target": 80, "tol": 50 }, "warmth": { "target": 0.25, "tol": 0.25 }, "aim": { "max": 180 } } },
+            {
+              "id": "desk-lamp",
+              "overrides": {
+                "type": { "target": 0, "advice": { "high": "选中主光，在绿色灯泡「数据」里改为点光。" } },
+                "direction": { "target": 35, "tol": 12, "advice": { "low": "选主光，位置填 X=0.05、Y=-0.25、Z=0.47。", "high": "选主光，位置填 X=0.05、Y=-0.25、Z=0.47。" } },
+                "energy": { "target": 80, "tol": 15, "advice": { "low": "将主光的功率提高到 80 瓦。", "high": "将主光的功率降低到 80 瓦。" } },
+                "warmth": { "target": 0.35, "tol": 0.12, "advice": { "low": "灯色偏冷，在主光颜色的 RGB 中填 R=1.00、G=0.85、B=0.65。", "high": "灯色偏暖，在主光颜色的 RGB 中填 R=1.00、G=0.85、B=0.65。" } },
+                "aim": { "max": 180 }
+              }
+            },
             { "id": "candle", "overrides": { "type": { "target": 0 }, "direction": { "target": 12, "tol": 12 }, "energy": { "target": 5, "tol": 4 }, "warmth": { "target": 0.55, "tol": 0.25 }, "aim": { "max": 180 } } },
             { "id": "noon", "overrides": { "type": { "target": 1 }, "direction": { "target": 75, "tol": 15 }, "energy": { "target": 20, "tol": 15 }, "warmth": { "target": 0.05, "tol": 0.2 }, "aim": { "max": 180 } } },
             { "id": "dusk", "overrides": { "type": { "target": 1 }, "direction": { "target": 15, "tol": 12 }, "energy": { "target": 12, "tol": 8 }, "warmth": { "target": 0.45, "tol": 0.25 }, "aim": { "max": 180 } } },
@@ -263,7 +272,7 @@
             "zero": 30,
             "weight": 0.2,
             "hard": true,
-            "label": "面光照向静物",
+            "label": "灯光照射方向",
             "advice": {
               "high": "面光没有朝向静物。选中主光，在 N 侧栏把旋转设为 X=62°、Y=0°、Z=-24°。",
               "missing": "先确认主光照向静物，再点「检查这一步」重读灯光。"

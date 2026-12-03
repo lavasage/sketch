@@ -348,11 +348,11 @@
   overflow-wrap: anywhere;
 }
 
-.udo-overlap-choice {
+.udo-style-choice {
   flex-shrink: 0;
 }
 
-.udo-overlap-choice select {
+.udo-style-choice select {
   margin-left: 8px;
   padding: 3px 8px;
   font: inherit;
@@ -645,9 +645,9 @@
 .udo-creation-sheet label { font-weight: 600; }
 .udo-reflection,
 .udo-reflection input { flex: 1; }
-.udo-reflection > span {
-  max-width: 40%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.udo-reflection > span { white-space: nowrap; }
+.udo-note-prompt {
+  margin: 0;
+  color: var(--blue-pencil);
+  font: 500 16px / 22px var(--font-body);
 }

@@ -108,12 +108,12 @@ describe("过关句跟着所选意图", () => {
     );
   });
 
-  it("空旷过关不说约占一半，失败也不叫人调焦距", () => {
+  it("疏朗过关不说约占一半，失败也不叫人调焦距", () => {
     if (!howBig) throw new Error("缺少主体多大");
     expect(intentResultLine(howBig, true, ["open"])).toBe(
-      "按你选的「空旷」过了：主体小，四周大片留白。",
+      "按你选的「疏朗」过了：主体小，四周大片留白。",
     );
-    expect(intentResultLine(howBig, false, ["open"])).toContain("空旷");
+    expect(intentResultLine(howBig, false, ["open"])).toContain("疏朗");
     expect(intentResultLine(howBig, false, ["open"])).not.toContain("焦距");
     expect(intentTermLabel(howBig, "fill", ["open"])).toBe("主体小，四周大片留白");
   });

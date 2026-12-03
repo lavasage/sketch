@@ -1,13 +1,21 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { BlenderClassroom } from "./blender-classroom";
 import { subscribeToProgressReset } from "./classroom/reset-progress";
-import { Portfolio } from "./course/portfolio";
 import { CourseHome } from "./course/course-home";
 import { findUnit } from "./course/course-data";
 import { placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
 import { learnPages } from "./course/unit-sequence";
-import { UnitPage } from "./course/unit-page";
+// Keep the full classroom cascade in teaching order as route chunks load.
+import "./classroom/student-manual.css";
+import "./sketch-paper.css";
+import "./course/course-page.css";
+import "./blender-classroom.css";
+import "./course/portfolio.css";
+import "./course/knowledge.css";
+import "./course/course-footer.css";
+import "./course/unified-do-workspace.css";
+import "./blender-lessons.css";
+import "./course/unit-progress-bar.css";
 import "./slide-stage.css";
 
 /**
@@ -20,6 +28,16 @@ import "./slide-stage.css";
  * 路由是 React 状态：hash 变化必须触发重新渲染，否则链接看起来能点、
  * 地址栏也会变，但页面停在原地。
  */
+
+const loadClassroom = () =>
+  import("./blender-classroom").then(({ BlenderClassroom }) => ({ default: BlenderClassroom }));
+const BlenderClassroom = lazy(loadClassroom);
+const loadPortfolio = () =>
+  import("./course/portfolio").then(({ Portfolio }) => ({ default: Portfolio }));
+const Portfolio = lazy(loadPortfolio);
+const loadUnit = () =>
+  import("./course/unit-page").then(({ UnitPage }) => ({ default: UnitPage }));
+const UnitPage = lazy(loadUnit);
 
 type Route =
   | { kind: "home" }
@@ -100,14 +118,31 @@ function App() {
   const [resetRevision, setResetRevision] = useState(0);
 
   useEffect(() => {
-    const navigate = () => setRoute(readRoute());
+    let navigation = 0;
+    const navigate = async () => {
+      const ticket = ++navigation;
+      const next = readRoute();
+      if (next.kind === route.kind || next.kind === "home") {
+        setRoute(next);
+        return;
+      }
+      const address = window.location.href;
+      // Keep the current classroom visible until the destination is available offline.
+      if (next.kind === "portfolio") await loadPortfolio();
+      if (next.kind === "classroom") await loadClassroom();
+      if (next.kind === "unit") await loadUnit();
+      if (ticket === navigation && address === window.location.href) {
+        startTransition(() => setRoute(next));
+      }
+    };
     window.addEventListener("hashchange", navigate);
     window.addEventListener("popstate", navigate);
     return () => {
+      navigation++;
       window.removeEventListener("hashchange", navigate);
       window.removeEventListener("popstate", navigate);
     };
-  }, []);
+  }, [route.kind]);
 
   useLayoutEffect(
     () =>
@@ -131,11 +166,10 @@ function App() {
   }
 }
 
-document.title = "素描场景";
 const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <SlideStage>
-      <App />
+      <Suspense fallback={null}><App /></Suspense>
     </SlideStage>,
   );

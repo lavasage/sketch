@@ -381,18 +381,19 @@
         "options": [
           {
             "id": "open",
-            "label": "空旷",
+            "label": "疏朗",
             "description": "主体小，四周大片留白",
             "overrides": {
               "fill": {
                 "target": 0.12,
-                "tol": 0.04
+                "tol": 0.04,
+                "zero": 0.08
               }
             }
           },
           {
             "id": "balanced",
-            "label": "适中",
+            "label": "均衡",
             "description": "主体约占四成，四边都有余地",
             "overrides": {
               "fill": {
@@ -644,7 +645,8 @@
               "overrides": {
                 "balance": {
                   "target": -0.18,
-                  "tol": 0.06
+                  "tol": 0.06,
+                  "hard": true
                 }
               }
             },
@@ -655,7 +657,8 @@
               "overrides": {
                 "balance": {
                   "target": 0.18,
-                  "tol": 0.06
+                  "tol": 0.06,
+                  "hard": true
                 }
               }
             }

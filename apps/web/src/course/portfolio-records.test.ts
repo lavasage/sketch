@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HomeworkEntry } from "../blender-classroom-live";
+import { practiceStyleGroup, styleFromRecord } from "./practice-styles";
 import { findUnit } from "./course-data";
 import {
   checkFrame,
@@ -107,6 +108,35 @@ it("前后只取同一关同步骤的本人原图，优先同一工程的失败�
   expect(earlierFrame(current, [...wrong, row(4, true), earlier])).toBe(earlier);
   expect(earlierFrame(current, [row(4, true)])?.frameUrl).toBe("/photo/4");
   expect(earlierFrame(current, [row(5, true, { attemptId: "redone" })])?.frameUrl).toBe("/photo/5");
+});
+
+it.each([
+  ["composition-01-how-big", "balanced", ["open", "full"]],
+  ["composition-02-where", "center", ["left", "right"]],
+  ["light-06-real-source", "window", ["desk-lamp"]],
+  ["light-07-contrast", "soft", ["strong"]],
+] as const)("%s 只配对同作同机位下的两种风格，换回后仍可对照", (lessonId, initial, choices) => {
+  const group = practiceStyleGroup(lessonId)!;
+  expect(group.options[0]?.id).toBe(initial);
+  const record = (id: string, n: number, fields: Partial<HomeworkEntry> = {}) => checkFrame({
+    ...base, lessonId, stepId: lessonId, intentId: group.options.find(o => o.id === id)!.intent,
+    homeworkId: String(n), frameUrl: `/photo/${n}`, cameraView: "fixed", savedAt: new Date(n * 1000).toISOString(), ...fields,
+  });
+  for (const id of choices) {
+    const first = record(initial, 1);
+    const alternative = record(id, 5);
+    const again = record(initial, 10);
+    const mismatched = [record(id, 4, { cameraView: "moved" }), record(id, 3, { attemptId: "other" })];
+    expect(earlierFrame(alternative, mismatched)).toBeUndefined();
+    expect(earlierFrame(alternative, [first, ...mismatched])).toBe(first);
+    expect(earlierFrame(again, [alternative, record(initial, 9)])).toBe(alternative);
+    expect(styleFromRecord(lessonId, alternative.intentId)?.id).toBe(id);
+    const legacy = checkFrame({ ...base, lessonId, frameUrl: "/old-original.png" });
+    expect(legacy.frameUrl).toBe("/old-original.png");
+    expect(earlierFrame(alternative, [legacy])).toBeUndefined();
+  }
+  expect(styleFromRecord(lessonId, "unknown")).toBeUndefined();
+  expect(styleFromRecord(lessonId, undefined)).toBeUndefined();
 });
 
 it("结业来源仅认创建该副本时固定的空间收尾作业编号", () => {

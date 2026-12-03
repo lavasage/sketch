@@ -1,6 +1,6 @@
-# 素描场景知识树与统计接入
+# 3D 光影画室知识树与统计接入
 
-审阅稿 · 2026-11-18。[knowledge-tree.json](knowledge-tree.json) 是静态知识目录。根节点「素描场景」下设七个单元分支，分支下是学生可以表述、观察或练习的知识点。单元顺序来自[课程清单](course.manifest.json)，关联操作引用[能力表](skills.json)。
+审阅稿 · 2026-11-18。[knowledge-tree.json](knowledge-tree.json) 是静态知识目录。根节点「3D 光影画室」下设七个单元分支，分支下是学生可以表述、观察或练习的知识点。单元顺序来自[课程清单](course.manifest.json)，关联操作引用[能力表](skills.json)。
 
 ## 知识点与证据
 

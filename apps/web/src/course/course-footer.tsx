@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { units, type Unit } from "./course-data";
 import { resumeHash } from "./resume-page";
 import { adjacentPage, pagePosition, type StepId } from "./unit-sequence";
-import "./course-footer.css";
 
 export function CourseFooter({
   unit,

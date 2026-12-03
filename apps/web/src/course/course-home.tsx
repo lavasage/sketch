@@ -10,7 +10,6 @@ import { loadProgress, type Progress } from "./progress";
 import { readResume, resumeHash } from "./resume-page";
 import { StillLife } from "./still-life";
 import { CourseTopbarHome } from "./topbar";
-import "./course-page.css";
 
 export function CourseHome() {
   const [progress, setProgress] = useState<Progress | undefined>();

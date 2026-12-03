@@ -6,7 +6,7 @@ import { createReadStream, existsSync } from "node:fs";
 import { copyFile, mkdir, open, rm, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
-import { fail, parseFrameReport, parseFrameState, parseHomeworkBody } from "../protocol.ts";
+import { fail, parseFrameReport, parseFrameState, parseHomeworkBody, type Snapshot } from "../protocol.ts";
 import type { AttemptRecord, FrameRecord, HomeworkRecord } from "../store.ts";
 import { annotationLabels, missingLabels, validateMarkRegions } from "./annotation.ts";
 import { markAttemptProblem } from "./attempts.ts";
@@ -252,6 +252,27 @@ export function homeworkUsesOriginal(ctx: ConnectorContext, record: HomeworkReco
   return record.originalOnly === true || parseFrameState(receipt?.["frameState"]) !== null;
 }
 
+/** Two camera-view originals may differ in the one camera setting this composition card teaches. */
+function comparisonView(record: HomeworkRecord, snapshot?: Snapshot) {
+  const lesson = record.lessonId;
+  const size = lesson === "composition-01-how-big";
+  const position = lesson === "composition-02-where";
+  if (!size && !position && lesson !== "light-06-real-source" && lesson !== "light-07-contrast" &&
+      !(lesson === "creation-01" && record.stepId === "contrast")) return undefined;
+  if (snapshot?.viewport !== "CAMERA") return undefined;
+  const camera = snapshot.objects["camera-main"];
+  const lens = snapshot.cameras?.["camera-main"];
+  if (!camera || !lens) return undefined;
+  const [w, x, y, z] = camera.rotationQuaternion;
+  // In the position study the camera pans about world Z. Its pitch and roll must still match.
+  const orientation = position
+    ? [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]
+    : camera.rotationQuaternion;
+  const rounded = (values: number[]) => values.map(v => Number(v.toFixed(5)));
+  return JSON.stringify([rounded(camera.location), rounded(orientation), size ? null : lens.lens,
+    lens.sensorWidth, lens.aspect, lens.projection?.type, size ? null : lens.projection]);
+}
+
 /** 一条作业的对外视图。图在不在每次都看盘：学生手工清掉后要显示 `missing`，不能报 ready。 */
 export async function homeworkView(
   ctx: ConnectorContext,
@@ -266,12 +287,16 @@ export async function homeworkView(
     originalOnly ? undefined : record.render,
   );
   const imageUrl = `/local-blender/v1/homework/${record.homeworkId}/image.png`;
+  const cameraView = originalOnly && pic.path
+    ? comparisonView(record, ctx.store.read().commands[record.commandId]?.result?.["snapshot"] as Snapshot | undefined)
+    : undefined;
   return {
     ...(record.creation ? await creationView(ctx, record) : {}),
     homeworkId: record.homeworkId,
     attemptId: record.attemptId,
     lessonId: record.lessonId,
     ...(record.intentId === undefined ? {} : { intentId: record.intentId }),
+    ...(cameraView ? { cameraView } : {}),
     ...(record.stepId === undefined ? {} : { stepId: record.stepId }),
     ...(record.annotation ? { annotation: record.annotation } : {}),
     commandId: record.commandId,
@@ -373,7 +398,7 @@ export async function archiveHomework(
   if (request.stepId === lessonId && command.stepId !== lessonId) {
     fail(409, "receipt_conflict", "整张操作卡须使用本卡的检查回执。");
   }
-  const intentId = command.overlapIntent ?? command.composition?.intentId;
+  const intentId = command.lightIntent ?? command.overlapIntent ?? command.composition?.intentId;
   // REQ-014 P3：统一单页工作区检查构图大小/位置时若未选意图，允许照常归档实机截图，不再静默丢图。
 
   // 一次检查只归档一次：换一个 homeworkId 再来，就是重复归档。

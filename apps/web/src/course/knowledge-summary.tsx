@@ -21,7 +21,6 @@ import { lessonIdsForUnit, knowledgeUnitFor, practiceIndexForPoint } from "./kno
 import { KnowledgeReceipt } from "./knowledge-receipt";
 import { practiceHash, resumeHash } from "./resume-page";
 import { learnPages } from "./unit-sequence";
-import "./knowledge.css";
 
 type Source =
   | { status: "loading" }

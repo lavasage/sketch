@@ -173,7 +173,7 @@ function SetupLink() {
   );
 }
 
-/** 首页：左上角保留素描本炭黑气质，轻联名「光辉城市 ｜ 素描场景」，右侧放状态入口。 */
+/** 首页：左上角保留素描本炭黑气质，轻联名「光辉城市 ｜ 3D 光影画室」，右侧放状态入口。 */
 export function CourseTopbarHome() {
   return (
     <header className="course-header">

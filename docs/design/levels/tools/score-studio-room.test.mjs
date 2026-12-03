@@ -825,10 +825,17 @@ test("主光 40 瓦时 15～25 瓦含两端，过暗和过亮各有修正", () =
   fill.energy = 26;
   assert.equal(check().passed, false);
   assert.match(check().terms[0].advice, /太亮/);
-  fill.energy = 5;
-  assert.equal(check("strong").passed, true);
-  fill.energy = 20;
-  assert.equal(check().passed, true);
+  for (const watts of [4, 6, 8]) {
+    fill.energy = watts;
+    assert.equal(check("strong").score, 1);
+    assert.equal(check("soft").passed, false);
+  }
+  for (const watts of [3, 9, 20]) {
+    fill.energy = watts;
+    assert.equal(check("strong").passed, false);
+  }
+  assert.equal(check("soft").score, 1);
+  assert.equal(scoreLevel(level, current).score, 1);
 });
 
 test("配材质只接受三个指定角色及各自正确的质感", () => {
@@ -889,4 +896,48 @@ test("从位置卡折返大小卡，锁定相机使用本卡的起始姿态", ()
   assert.equal(checkAdjust(size, current, firstOpen).passed, true);
   current.objects = firstOpen.objects;
   assert.equal(checkAdjust(size, current, firstOpen).passed, false);
+});
+
+test("同一组陈列物切换构图风格，示例满分，其他风格不会继承成绩", () => {
+  const book = JSON.parse(readFileSync(new URL("../studio-frame.levels.json", import.meta.url)));
+  const [size, position] = book.levels.filter(level => level.id.startsWith("composition-"));
+  for (const [card, settings] of [
+    [size, [["balanced", 75], ["open", 42], ["full", 94]]],
+    [position, [[["center", "even"], 2.4], [["left", "even"], -6], [["right", "even"], 11]]],
+  ]) {
+    const initial = {
+      objects: { "camera-main": structuredClone(card.start["camera-main"]) },
+      cameras: structuredClone(card.start.cameras),
+      added: card.setup.objects,
+    };
+    const scene = structuredClone(initial);
+    for (const [intent, number] of [...settings, settings[0]]) {
+      if (card === size) scene.cameras["camera-main"].lens = number;
+      else scene.objects["camera-main"].rotationQuaternion = fromEulerDeg([75.5, 0, number]);
+      for (const [target] of settings) {
+        const result = scoreLevel(card, scene, { initialSnapshot: initial, intentId: target });
+        assert.equal(result.passed, intent === target, JSON.stringify([card.id, number, target, result]));
+        if (intent === target) assert.equal(result.score, 1);
+      }
+    }
+    assert.equal(scoreLevel(card, scene, { initialSnapshot: initial }).passed, true);
+  }
+});
+
+test("同台侧窗和台灯各有灯位、灯型及冷暖目标，切回默认及旧档仍可满分", () => {
+  const level = batch3.find(item => item.id === "light-06-real-source");
+  const current = snapshot();
+  current.added = [added("subject-cube", "cube", [-.30, .105, .12], [.24, .24, .24])];
+  const window = { type: "AREA", location: [-.55, -.45, .45], color: [.9, .95, 1], energy: 40, direction: [.36, .80, -.47] };
+  const desk = { type: "POINT", location: [.05, -.25, .47], color: [1, .85, .65], energy: 80, direction: [0, 0, -1] };
+  const grade = intentId => scoreLevel(level, current, { intentId });
+  for (const [intent, light, other] of [["window", window, "desk-lamp"], ["desk-lamp", desk, "window"], ["window", window, "desk-lamp"]]) {
+    current.lights = { "key-light": light };
+    assert.equal(grade(intent).score, 1);
+    assert.equal(grade(other).passed, false);
+  }
+  assert.equal(grade(undefined).score, 1);
+  current.lights["key-light"] = { ...desk, color: [1, 1, 1] };
+  assert.equal(grade("desk-lamp").passed, false);
+  assert.match(grade("desk-lamp").terms.find(term => term.id === "warmth").advice, /0.65/);
 });

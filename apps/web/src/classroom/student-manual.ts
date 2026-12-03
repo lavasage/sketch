@@ -1,4 +1,4 @@
-export const MANUAL_FILENAME = "3D光影画室-学生自学使用手册.md";
+export const MANUAL_FILENAME = "3D 光影画室-学生自学使用手册.md";
 export const MANUAL_URL = `/downloads/${encodeURIComponent(MANUAL_FILENAME)}`;
 
 export function organizeStudentManual(markdown: string) {

@@ -1,7 +1,7 @@
 {
   "$schema": "./course.schema.json",
   "version": 3,
-  "title": "素描场景",
+  "title": "3D 光影画室",
   "source": {
     "ppt": "素描.pptx",
     "slides": 21,

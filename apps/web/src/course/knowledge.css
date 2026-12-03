@@ -214,3 +214,9 @@
 }
 
 .receipt-sheet select { max-width: 100%; font: inherit; }
+.receipt-note {
+  max-width: 38ch;
+  padding: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}

@@ -4,6 +4,7 @@ import { findPlan } from "../exercises/plan";
 import { openDoLevels, type Unit } from "./course-data";
 import { lessonIdsForUnit } from "./knowledge-tree";
 import { unifiedDoSteps } from "./unified-do-steps";
+import { practiceStyleGroup, styleFromRecord } from "./practice-styles";
 
 export { graduation };
 
@@ -75,6 +76,9 @@ export function checkFrame(row: HomeworkEntry) {
     passed: row.passed,
     frameUrl: row.available === false ? undefined : (row.frameUrl ?? undefined),
     terms: row.terms ?? undefined,
+    intentId: row.intentId,
+    cameraView: row.cameraView,
+    reflection: row.creation?.reflection,
   };
 }
 
@@ -87,6 +91,9 @@ export type CheckFrame = {
   passed: boolean;
   frameUrl?: string | undefined;
   terms?: HomeworkEntry["terms"] | undefined;
+  intentId?: HomeworkEntry["intentId"] | undefined;
+  cameraView?: string | undefined;
+  reflection?: string | undefined;
 };
 
 /** The connector exposes one local student's archive. Two different exercises never form a pair. */
@@ -103,6 +110,17 @@ export function earlierFrame<T extends CheckFrame>(current: T, frames: readonly 
     )
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const sameAttempt = eligible.filter((row) => row.attemptId === current.attemptId);
+  const group = practiceStyleGroup(current.lessonId);
+  if (group || (current.lessonId === "creation-01" && current.stepId === "contrast")) {
+    // A missing camera reading in an old record can still be reviewed individually.
+    const sameView = sameAttempt.filter(row => current.cameraView && row.cameraView === current.cameraView);
+    const selected = styleFromRecord(current.lessonId, current.intentId);
+    const otherStyle = selected && sameView.find(row => {
+      const earlier = styleFromRecord(row.lessonId, row.intentId);
+      return row.passed && earlier && earlier.id !== selected.id;
+    });
+    return otherStyle || sameView[0];
+  }
   return (
     (current.passed && sameAttempt.find((row) => !row.passed)) || sameAttempt[0] || eligible[0]
   );

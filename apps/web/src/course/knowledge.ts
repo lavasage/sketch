@@ -17,6 +17,8 @@ export type KnowledgeEvidence = {
   lessonId?: string;
   stepId?: string;
   frameUrl?: string;
+  intentId?: string | string[];
+  cameraView?: string;
   attemptId?: string;
   commandId?: string;
   homeworkId?: string;
@@ -91,6 +93,8 @@ export type HomeworkEvidenceSource = {
   savedAt: string;
   stepId?: string;
   frameUrl?: string | null;
+  intentId?: string | string[];
+  cameraView?: string;
   available?: boolean;
   terms?: ReadonlyArray<CriterionEvidence> | null;
 };
@@ -116,6 +120,8 @@ export function evidenceFromHomework(records: ReadonlyArray<HomeworkEvidenceSour
         homeworkId: record.homeworkId,
         at: record.savedAt,
         ...(record.stepId && { stepId: record.stepId }),
+        ...(record.intentId && { intentId: record.intentId }),
+        ...(record.cameraView && { cameraView: record.cameraView }),
         ...(record.available !== false && record.frameUrl && { frameUrl: record.frameUrl }),
         terms: relevant,
         passed:
@@ -176,7 +182,8 @@ export function previousMiss(earned: KnowledgeEvidence, evidence: readonly Knowl
 
 export function previousCheck(earned: KnowledgeEvidence, records: readonly KnowledgeEvidence[]) {
   const samePoint = records.filter((entry) => entry.kind === "score" && entry.pointId === earned.pointId);
-  return earlierFrame(earned, samePoint) ?? previousMiss(earned, samePoint);
+  const before = earlierFrame(earned, samePoint);
+  return before ?? previousMiss(earned, samePoint.filter(row => !row.frameUrl));
 }
 
 /** 连接器里的一条作答记录（P0-25 接口，137b242 起）。 */

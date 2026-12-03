@@ -3,8 +3,6 @@ import { ChoiceResult } from "./choice-result";
 import { ArtworkZoom } from "./artwork-dialog";
 import { blenderLessons, type LessonId } from "../i18n/blender-zh-CN";
 import { sketchLecture } from "../i18n/sketch-lecture-zh-CN";
-import "../sketch-paper.css";
-import "../blender-lessons.css";
 
 /**
  * 观察题的题目标识沿用 `LessonId`，作答留在本机，切步骤、回首页再进、刷新后一致；
