@@ -440,7 +440,7 @@ const COPY: Record<string, Copy> = {
       { before: "用", kbd: ["鼠标左键"], after: "在新图上依次点可见的书封、罐腹、瓶肩。旧作点对应前、中、后景物体内部，避开桌面和后墙，再检查。" },
     ],
     thumbnail: "07-4.jpg",
-    demoCaption: "图例：● 前景·书 · ◆ 中景·罐 · △ 后景·瓶",
+    demoCaption: "图例：● 前景·书 · ◆ 中景·罐 · ■ 后景·瓶",
     thumbTag: "标出三层",
     scored: true,
     annotate: true,
