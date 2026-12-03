@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
 
 const cards = [
-  { unit: "composition", lesson: "composition-01-how-big", step: 1, initial: "balanced", choices: [["open", "42"], ["full", "94"]] },
-  { unit: "composition", lesson: "composition-02-where", step: 2, initial: "center", choices: [["left", "-6°"], ["right", "11°"]] },
-  { unit: "light", lesson: "light-06-real-source", step: 4, initial: "window", choices: [["desk-lamp", "80 瓦"]] },
-  { unit: "light", lesson: "light-07-contrast", step: 5, initial: "soft", choices: [["strong", "6 瓦"]] },
+  { unit: "composition", lesson: "composition-01-how-big", step: 1, initial: "balanced", caption: "均衡取景 · 75 mm", choices: [["open", "42", "疏朗取景 · 42 mm"], ["full", "94", "饱满取景 · 94 mm"]] },
+  { unit: "composition", lesson: "composition-02-where", step: 2, initial: "center", caption: null, choices: [["left", "-6°", "静物偏左 · 右侧留白"], ["right", "11°", "静物偏右 · 左侧留白"]] },
+  { unit: "light", lesson: "light-06-real-source", step: 4, initial: "window", caption: "侧窗面光 40 W", choices: [["desk-lamp", "80 瓦", "暖光台灯 · 点光 80 W"]] },
+  { unit: "light", lesson: "light-07-contrast", step: 5, initial: "soft", caption: "辅光 5 W / 20 W", choices: [["strong", "6 瓦", "主光 40 W · 辅光 6 W"]] },
 ] as const;
 
 function original(lessonId: string, n: number, fields: Partial<HomeworkEntry> = {}): HomeworkEntry {
@@ -29,10 +29,16 @@ async function archive(page: Page, rows: HomeworkEntry[]) {
 
 async function fits(page: Page) {
   const clipped = await page.locator(".udo-root").evaluate(root => {
-    const controls = root.querySelectorAll<HTMLElement>(".udo-guide-actions, .udo-answer-slot, .udo-actions, .udo-style-choice, .udo-notebook, .udo-note-prompt, select, input, button");
+    const controls = root.querySelectorAll<HTMLElement>(".udo-guide-actions, .udo-demo-caption, .udo-answer-slot, .udo-actions, .udo-style-choice, .udo-notebook, .udo-note-prompt, select, input, button");
     return [...controls].filter(el => {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1 || r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) return true;
+      if (el.matches(".udo-demo-caption")) {
+        const guide = el.closest(".udo-guide")!;
+        const bounds = guide.getBoundingClientRect();
+        const copy = guide.querySelector(".udo-guide-copy")!.getBoundingClientRect();
+        if (r.bottom > copy.top + 1 || r.top < bounds.top - 1 || r.right > bounds.right + 1) return true;
+      }
       if (!el.matches("select, input, button")) return el.scrollHeight > el.clientHeight + 2;
       return !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }).map(el => el.className || el.tagName);
@@ -51,9 +57,11 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
       await expect(page.locator(".udo-eval-title")).toContainText("已到位");
       const reference = page.locator(".udo-step-card.is-active img");
       const before = await reference.getAttribute("src");
-      for (const [choice, target] of card.choices) {
+      const caption = page.locator(".udo-demo-caption");
+      for (const [choice, target, variantCaption] of card.choices) {
         await select.selectOption(choice);
         await expect(page.locator(".udo-guide-actions")).toContainText(target);
+        await expect(caption).toContainText(variantCaption);
         await expect(reference).not.toHaveAttribute("src", before!);
         await expect.poll(() => reference.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
         await expect(page.locator(".udo-eval-title")).toContainText("待完成");
@@ -63,6 +71,8 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
       await select.selectOption(card.initial);
       await expect(page.locator(".udo-eval-title")).toContainText("已到位");
       await expect(reference).toHaveAttribute("src", before!);
+      if (card.caption) await expect(caption).toContainText(card.caption);
+      else await expect(caption).toHaveCount(0);
       await expect(page.locator(".udo-answer-slot img")).toBeVisible();
     }
     await page.goto("/blender#/unit/creation/practice?step=0");

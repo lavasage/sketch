@@ -736,8 +736,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
 
       <section className="udo-right">
         <div className="udo-guide">
-          <div className="udo-guide-copy">
+          <div className="udo-guide-heading">
             <p className="udo-guide-eyebrow">当前操作详解 · 第 {stepIndex + 1} 步</p>
+            {current.demoCaption && (
+              <p className="udo-demo-caption">
+                <span><strong>本步示范</strong> {current.demoCaption}</span>
+                <span className="udo-demo-zoom-hint">点左侧缩略图放大</span>
+              </p>
+            )}
+          </div>
+          <div className="udo-guide-copy">
             <div className="udo-guide-actions">
               {current.walkthrough.map((action, index) => (
                 <span key={`${action.before}-${index}`} className="udo-guide-action">

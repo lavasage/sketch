@@ -86,7 +86,7 @@ try {
   });
   let cookie = "";
   async function api(path, body) {
-    const response = await fetch(origin + "/local-blender/v1" + path, {
+    const response = await globalThis.fetch(origin + "/local-blender/v1" + path, {
       method: body === undefined ? "GET" : "POST",
       headers: { origin, cookie, "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),

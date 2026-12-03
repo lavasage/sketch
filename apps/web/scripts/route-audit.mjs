@@ -153,6 +153,13 @@ async function inspect(page, where, failures) {
       const guideCopy = stage.querySelector(".udo-guide-copy").getBoundingClientRect();
       if (slot.width < 480 || slot.height < 230) issues.push("作答框过小");
       if (!inside(guideCopy, guide)) issues.push("操作指导超出说明框");
+      const caption = stage.querySelector(".udo-demo-caption");
+      if (caption) {
+        const rect = caption.getBoundingClientRect();
+        const scale = bounds.width / stage.clientWidth;
+        if (!inside(rect, guide) || rect.bottom > guideCopy.top + 1) issues.push("示范图注超出说明框或遮挡操作指导");
+        if (parseFloat(getComputedStyle(caption).fontSize) * scale < 12) issues.push("示范图注显示字号不足 12px");
+      }
       for (const button of stage.querySelectorAll(".udo-actions button, .udo-guide button")) {
         const rect = button.getBoundingClientRect();
         if (rect.height < 32 || rect.width < 64) issues.push(`${button.textContent} 点击区过小`);

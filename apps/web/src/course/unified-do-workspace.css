@@ -246,10 +246,40 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  align-content: center;
+  gap: 6px 14px;
   padding: 10px 14px;
   border: 1.5px solid var(--pencil-2h);
   background: #fbf8f2;
+}
+
+.udo-guide-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.udo-demo-caption {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--pencil-2h);
+  color: var(--pencil-8b);
+  font: 400 18px / 25px var(--font-body);
+}
+
+.udo-demo-caption strong {
+  margin-right: 8px;
+}
+
+.udo-demo-zoom-hint {
+  color: var(--pencil-4b);
 }
 
 .udo-practice-launch {
@@ -261,7 +291,8 @@
 }
 
 .udo-guide-eyebrow {
-  margin: 0 0 4px;
+  flex: none;
+  margin: 0;
   color: var(--blue-pencil);
   font: 700 15px / 20px var(--font-body);
   letter-spacing: 0.05em;
