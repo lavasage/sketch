@@ -785,7 +785,7 @@ body {
   font-size: 19px;
 }
 .slide-stage .game-prepare {
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   align-items: stretch;
   gap: 32px;
   min-height: 0;
@@ -835,6 +835,9 @@ body {
 .slide-stage .game-preflight {
   box-sizing: border-box;
   padding: 36px 40px;
+}
+.slide-stage .game-prepare > .game-preflight {
+  padding-block: 28px;
 }
 
 /* Animated ink and paper states never change the stage or the text flow. */

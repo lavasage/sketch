@@ -41,8 +41,6 @@ type Album = {
   passedLessons: string[];
   answersOffline: boolean;
 };
-const chapters = [...units.slice(-1), ...units.slice(0, -1)];
-
 async function loadAlbum(unit: Unit): Promise<Album> {
   const levels = openDoLevels(unit);
   const [lists, answers] = await Promise.all([
@@ -382,7 +380,7 @@ function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: Ho
 }
 
 export function Portfolio() {
-  const [selected, setSelected] = useState(chapters[0]!.id);
+  const [selected, setSelected] = useState(units.at(-1)!.id);
   const [albums, setAlbums] = useState<Record<string, Album>>({});
   const [busy, setBusy] = useState(true);
   const [revision, setRevision] = useState(0);
@@ -450,7 +448,7 @@ export function Portfolio() {
           </button>
         </header>
         <nav className="album-index" aria-label="作品集单元">
-          {chapters.map((chapter) => {
+          {units.map((chapter) => {
             const record = albums[chapter.id];
             const total = openDoLevels(chapter).length;
             const status = !record

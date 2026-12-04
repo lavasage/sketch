@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { classroomStatus } from "../blender-classroom-live";
+import { windowSelected, type ConnectionStatus } from "../connection-diagnosis";
 import { isClassroomStatus, practiceWindow } from "../prepare-launch";
 import { courseTitle } from "./course-data";
 import { clearReconnect, rememberReconnect } from "./resume-page";
@@ -8,63 +9,48 @@ const topbarRoot = "/blender-lessons/topbar";
 
 export type TopbarConnectionState = "checking" | "connected" | "disconnected";
 
-type StatusPayload = {
-  connected?: boolean;
-  extension?: {
-    state?: string;
-    connected?: boolean;
-    target?: { online?: boolean } | null;
-    selection?: { state?: string } | null;
-  };
+/** The top bar, preparation page and practice workspace share one status response. */
+type ConnectionSnapshot = {
+  state: TopbarConnectionState;
+  status?: ConnectionStatus | undefined;
+  windowId?: string | undefined;
 };
-
-/** 和准备页「插件在线 / 正在使用」同一口径：有 selection 时严格按 selected_online 判，否则看旧字段。 */
-export function blenderConnected(data: StatusPayload | undefined): boolean {
-  const extension = data?.extension;
-  if (!extension) return Boolean(data?.connected);
-  if (extension.selection) return extension.selection.state === "selected_online";
-  if (extension.target) return Boolean(extension.target.online);
-  if (extension.state === "online") return true;
-  return Boolean(extension.connected);
-}
-
-/** 共享连接状态订阅源：顶栏与舞台头部读同一份 `/status`，绝不互相打架。 */
-type ConnectionSnapshot = { state: TopbarConnectionState; windowId?: string | undefined };
 const listeners = new Set<(state: ConnectionSnapshot) => void>();
 let currentConnState: ConnectionSnapshot = { state: "checking" };
-let probeSequence = 0;
-let probing = false;
+let pendingProbe: Promise<ConnectionSnapshot> | undefined;
 let probeTimer: number | undefined;
-let focusBound = false;
 
 function broadcastConnState(next: ConnectionSnapshot) {
   if (currentConnState.state === "connected" && next.state === "disconnected") {
     rememberReconnect(window.location.hash);
   }
-  if (currentConnState.state === next.state && currentConnState.windowId === next.windowId) return;
   currentConnState = next;
   for (const listener of listeners) listener(next);
 }
 
-async function probeBlenderConnection() {
-  if (probing) return;
-  probing = true;
-  const sequence = ++probeSequence;
-  try {
-    const data = await classroomStatus();
-    if (sequence === probeSequence) broadcastConnState({
-      state: blenderConnected(data) ? "connected" : "disconnected",
-      windowId: isClassroomStatus(data) ? practiceWindow(data) : undefined,
-    });
-  } catch {
-    if (sequence === probeSequence) broadcastConnState({ state: "disconnected" });
-  } finally {
-    if (sequence === probeSequence) probing = false;
+export function refreshBlenderConnection(readAfterPending = false): Promise<ConnectionSnapshot> {
+  if (pendingProbe) {
+    return readAfterPending ? pendingProbe.then(() => refreshBlenderConnection()) : pendingProbe;
   }
+  pendingProbe = classroomStatus()
+    .then((data) => isClassroomStatus(data) ? data : undefined, () => undefined)
+    .then((status) => {
+      const snapshot: ConnectionSnapshot = {
+        state: windowSelected(status) ? "connected" : "disconnected",
+        status,
+        windowId: practiceWindow(status),
+      };
+      broadcastConnState(snapshot);
+      return snapshot;
+    })
+    .finally(() => {
+      pendingProbe = undefined;
+    });
+  return pendingProbe;
 }
 
-function handleWindowFocus() {
-  void probeBlenderConnection();
+function pollVisibleConnection() {
+  if (document.visibilityState !== "hidden") void refreshBlenderConnection();
 }
 
 export function useBlenderConnection(): ConnectionSnapshot {
@@ -74,27 +60,18 @@ export function useBlenderConnection(): ConnectionSnapshot {
     listeners.add(setState);
     setState(currentConnState);
     if (probeTimer === undefined) {
-      void probeBlenderConnection();
-      probeTimer = window.setInterval(() => void probeBlenderConnection(), 3000);
-    }
-    if (!focusBound) {
-      focusBound = true;
-      window.addEventListener("focus", handleWindowFocus);
+      pollVisibleConnection();
+      probeTimer = window.setInterval(pollVisibleConnection, 2000);
+      window.addEventListener("focus", pollVisibleConnection);
+      document.addEventListener("visibilitychange", pollVisibleConnection);
     }
     return () => {
       listeners.delete(setState);
       if (listeners.size === 0) {
-        ++probeSequence;
-        probing = false;
-        currentConnState = { state: "checking" };
-        if (probeTimer !== undefined) {
-          window.clearInterval(probeTimer);
-          probeTimer = undefined;
-        }
-        if (focusBound) {
-          focusBound = false;
-          window.removeEventListener("focus", handleWindowFocus);
-        }
+        window.clearInterval(probeTimer);
+        probeTimer = undefined;
+        window.removeEventListener("focus", pollVisibleConnection);
+        document.removeEventListener("visibilitychange", pollVisibleConnection);
       }
     };
   }, []);
