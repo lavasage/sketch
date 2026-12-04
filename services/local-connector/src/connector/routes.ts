@@ -27,7 +27,6 @@ import {
   applyCorsHeaders,
   assertBrowserRequest,
   assertLocal,
-  isAllowedRemoteOrigin,
   readBody,
   requireSessionId,
   sendJson,
@@ -98,22 +97,35 @@ async function handleApi(
   const path = url.pathname.slice(API_PREFIX.length);
   const method = request.method ?? "GET";
   const progressRevision = ctx.progressRevision;
+  const origin = request.headers.origin;
+  const sameOrigin = origin === `http://${host}`;
+  const extensionRequest = path.startsWith("/extension/");
+  const remoteAllowed =
+    !extensionRequest && origin !== undefined &&
+    (ctx.options.allowedOrigins ?? []).includes(origin);
 
-  // 扩展接口自带 bearer，先于浏览器同源校验。
-  if (path.startsWith("/extension/")) {
+  if (
+    !remoteAllowed &&
+    (request.headers["sec-fetch-site"] === "cross-site" || (origin !== undefined && !sameOrigin))
+  ) {
+    fail(403, "origin_forbidden", "请从本机课程页面操作。");
+  }
+
+  // 原生扩展可不带 Origin，具体凭据由扩展路由校验。
+  if (extensionRequest) {
     return handleExtension(ctx, request, response, path, method);
   }
 
-  applyCorsHeaders(ctx, request, response);
+  if (remoteAllowed) applyCorsHeaders(response, origin);
   if (method === "OPTIONS") {
-    if (isAllowedRemoteOrigin(ctx, request.headers.origin)) {
+    if (sameOrigin || remoteAllowed) {
       response.writeHead(204).end();
       return;
     }
     fail(403, "origin_forbidden", "请从本机课程页面操作。");
   }
 
-  assertBrowserRequest(ctx, request, host);
+  assertBrowserRequest(request, sameOrigin || remoteAllowed);
 
   if (path === "/browser/session" && method === "POST") {
     await readBody(request);
@@ -123,11 +135,7 @@ async function handleApi(
     await ctx.store.mutate((state) => {
       state.sessions[sessionId] = { createdAt: iso(now), expiresAt };
     });
-    const isHttpsRemote = Boolean(
-      request.headers.origin?.startsWith("https://") &&
-        isAllowedRemoteOrigin(ctx, request.headers.origin),
-    );
-    const sameSite = isHttpsRemote ? "SameSite=None; Secure" : "SameSite=Strict";
+    const sameSite = remoteAllowed ? "SameSite=None; Secure" : "SameSite=Strict";
     response.setHeader(
       "Set-Cookie",
       `${COOKIE_NAME}=${sessionId}; HttpOnly; ${sameSite}; Path=${COOKIE_PATH}; Max-Age=${Math.floor(
@@ -137,17 +145,21 @@ async function handleApi(
     if (ctx.options.packageBuild) {
       response.setHeader("X-Sketch-Package-Build", ctx.options.packageBuild);
     }
-    sendJson(response, 200, { protocolVersion: PROTOCOL_VERSION, expiresAt });
+    sendJson(response, 200, {
+      protocolVersion: PROTOCOL_VERSION,
+      expiresAt,
+      ...(sameOrigin ? { dataDir: ctx.store.dir } : {}),
+    });
     return;
   }
 
   const sessionId = requireSessionId(ctx, request);
+  await touchSession(ctx, sessionId);
   await sweep(ctx);
 
   if (path === "/status" && method === "GET") {
     // 不带 `lessonId` 时只看默认模板槽，与 v0.1 一致；带上学区就按关卡找那一份。
     sendJson(response, 200, statusView(ctx, sessionId, url.searchParams.get("lessonId")));
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -202,7 +214,6 @@ async function handleApi(
       protocolVersion: PROTOCOL_VERSION,
       capabilities: summarizeCapabilities(Object.values(ctx.store.read().attempts)),
     });
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -212,7 +223,6 @@ async function handleApi(
     if (requestId !== undefined && !isUuid(requestId)) fail(400, "invalid_request", "重置请求无效。");
     const result = await resetStudentProgress(ctx, requestId);
     sendJson(response, 200, result);
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -229,12 +239,12 @@ async function handleApi(
   }
 
   if (segments[0] === "homework" && segments.length <= 3 && method === "GET") {
-    await handleHomeworkRoutes(ctx, response, url, sessionId, segments);
+    await handleHomeworkRoutes(ctx, response, url, segments);
     return;
   }
 
   if (segments[0] === "answers" && segments.length <= 2) {
-    await handleAnswerRoutes(ctx, request, response, url, sessionId, method, segments, progressRevision);
+    await handleAnswerRoutes(ctx, request, response, url, method, segments, progressRevision);
     return;
   }
 
@@ -330,7 +340,6 @@ async function handleAttemptRoutes(
       200,
       attemptView(ctx, attempt, sessionId, url.searchParams.get("lessonId")),
     );
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -343,7 +352,6 @@ async function handleAttemptRoutes(
 
   if (segments.length === 3 && segments[2] === "capabilities" && method === "GET") {
     sendJson(response, 200, viewAttemptCapabilities(attempt));
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -367,7 +375,6 @@ async function handleAttemptRoutes(
         matchingFrames.map((frame) => frameView(ctx, attempt.attemptId, frame)),
       ),
     });
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -408,7 +415,6 @@ async function handleAttemptRoutes(
         ),
       ),
     });
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -472,7 +478,6 @@ async function handleHomeworkRoutes(
   ctx: ConnectorContext,
   response: ServerResponse,
   url: URL,
-  sessionId: string,
   segments: string[],
 ): Promise<void> {
   if (segments.length === 1) {
@@ -493,7 +498,6 @@ async function handleHomeworkRoutes(
         ),
       ),
     });
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -504,7 +508,6 @@ async function handleHomeworkRoutes(
 
   if (segments.length === 2) {
     sendJson(response, 200, await homeworkView(ctx, homework));
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -526,7 +529,6 @@ async function handleAnswerRoutes(
   request: IncomingMessage,
   response: ServerResponse,
   url: URL,
-  sessionId: string,
   method: string,
   segments: string[],
   progressRevision: number,
@@ -559,7 +561,6 @@ async function handleAnswerRoutes(
       return current;
     }), progressRevision);
     sendJson(response, 200, answerView(record));
-    await touchSession(ctx, sessionId);
     return;
   }
 
@@ -579,7 +580,6 @@ async function handleAnswerRoutes(
           ? { answers: [...(state.reflectionHistory?.[questionId] ?? []), view] }
           : view,
       );
-      await touchSession(ctx, sessionId);
       return;
     }
     const answers = Object.values(state.answers).map((item) => answerView(item));
@@ -589,7 +589,6 @@ async function handleAnswerRoutes(
       ...(unitId === null ? {} : { unitId }),
       answers: filtered.sort((left, right) => right.answeredAt.localeCompare(left.answeredAt)),
     });
-    await touchSession(ctx, sessionId);
     return;
   }
 

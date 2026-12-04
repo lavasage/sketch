@@ -1,19 +1,19 @@
 param(
   [int]$Port = 47821,
-  [Parameter(Mandatory = $true)][ValidatePattern('^[a-f0-9]{64}$')][string]$PackageBuild
+  [Parameter(Mandatory = $true)][ValidatePattern('^[a-f0-9]{64}$')][string]$PackageBuild,
+  [Parameter(Mandatory = $true)][string]$DataDir
 )
 
 # Identity check before reusing a running classroom (P0-26).
 # "Port is listening" alone is not enough: if another program owns 47821, the launcher
-# would send the teacher to the wrong page. The browser session carries the package build ID.
-# Output is exactly one of: free / classroom-ok / old-classroom / other-service.
+# would send the teacher to the wrong page. Check both build ID and data directory.
+# Output: free / classroom-ok / old-classroom / other-data-dir / other-service.
 #
 # Keep this file ASCII-only: Windows PowerShell 5.1 reads BOM-less scripts as ANSI,
 # and a Chinese comment would break parsing on a GBK machine.
 
 $ErrorActionPreference = "Stop"
-# The launcher captures stdout with for /f: silence the progress bar, or the last
-# captured line would be "reading web response" instead of our answer.
+# Keep web request progress out of the probe result.
 $ProgressPreference = "SilentlyContinue"
 $base = "http://127.0.0.1:$Port"
 
@@ -61,7 +61,17 @@ try {
 if ($null -eq $hello.protocolVersion) { Finish "other-service" }
 
 # 3. Compare the packaged build, including the web, connector, templates, and extension.
-if ($hello.protocolVersion -eq "0.2" -and $session.Headers["X-Sketch-Package-Build"] -ceq $PackageBuild) {
-  Finish "classroom-ok"
+if ($hello.protocolVersion -ne "0.2" -or $session.Headers["X-Sketch-Package-Build"] -cne $PackageBuild) {
+  Finish "old-classroom"
 }
-Finish "old-classroom"
+
+try {
+  $running = [IO.Path]::GetFullPath($hello.dataDir).TrimEnd('\', '/')
+  $expected = [IO.Path]::GetFullPath($DataDir).TrimEnd('\', '/')
+  if ([string]::Equals($running, $expected, [StringComparison]::OrdinalIgnoreCase)) {
+    Finish "classroom-ok"
+  }
+} catch {
+  # A classroom without usable directory identity cannot be reused.
+}
+Finish "other-data-dir"

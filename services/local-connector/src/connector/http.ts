@@ -64,44 +64,33 @@ export function assertLocal(ctx: ConnectorContext, request: IncomingMessage): st
   return host;
 }
 
-export function isAllowedRemoteOrigin(
-  ctx: ConnectorContext,
-  origin: string | undefined,
-): boolean {
-  if (!origin) return false;
-  if (/^https:\/\/([a-z0-9-]+\.)?sheencity\.(com|cn)(:\d+)?$/i.test(origin)) return true;
-  return (ctx.options.allowedOrigins ?? []).includes(origin);
+export function parseRemoteOrigins(value: string): string[] {
+  const origins = new Set<string>();
+  for (const entry of value.split(",")) {
+    const origin = entry.trim();
+    if (!/^https:\/\/[^/?#@*%\\\s]+$/.test(origin) || origin.endsWith(":")) continue;
+    const url = URL.parse(origin);
+    if (url) origins.add(url.origin);
+  }
+  return [...origins];
 }
 
-export function applyCorsHeaders(
-  ctx: ConnectorContext,
-  request: IncomingMessage,
-  response: ServerResponse,
-): void {
-  const origin = request.headers.origin;
-  if (!origin || !isAllowedRemoteOrigin(ctx, origin)) return;
+export function applyCorsHeaders(response: ServerResponse, origin: string): void {
   response.setHeader("Access-Control-Allow-Origin", origin);
   response.setHeader("Access-Control-Allow-Credentials", "true");
   response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   response.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  response.setHeader("Access-Control-Allow-Private-Network", "true");
   response.setHeader("Vary", "Origin");
 }
 
-/** 浏览器写请求必须同源（或经授权的光辉城市域名）且是 JSON；扩展走 bearer，不受此限。 */
+/** 浏览器写请求须声明同源或白名单来源，并使用 JSON；扩展另走 bearer。 */
 export function assertBrowserRequest(
-  ctx: ConnectorContext,
   request: IncomingMessage,
-  host: string,
+  hasAllowedOrigin: boolean,
 ): void {
-  const origin = request.headers.origin;
-  const remoteAllowed = isAllowedRemoteOrigin(ctx, origin);
-  if (request.headers["sec-fetch-site"] === "cross-site" && !remoteAllowed) {
-    fail(403, "origin_forbidden", "请从本机课程页面操作。");
-  }
   const method = request.method ?? "GET";
   if (method === "POST") {
-    if (origin !== `http://${host}` && !remoteAllowed) {
+    if (!hasAllowedOrigin) {
       fail(403, "origin_forbidden", "请从本机课程页面操作。");
     }
     const contentType = request.headers["content-type"] ?? "";

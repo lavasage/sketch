@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Connector } from "./connector.ts";
+import { verificationPort } from "./connector.test-helpers.ts";
 import { ViewportBridge, deriveViewportState } from "./viewport-bridge.ts";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -33,7 +34,7 @@ async function openTestConnector() {
       pickBlender: async () => null,
     },
   });
-  const port = await connector.listen(0);
+  const port = await connector.listen(verificationPort);
   const baseUrl = `http://127.0.0.1:${port}`;
   cleanups.push(async () => {
     await connector.close();
@@ -288,8 +289,8 @@ describe("视窗唤起：插件实测窗口状态与网页请求对齐", () => {
   });
 });
 
-describe("viewport session & SheenCity remote domain compatibility", () => {
-  it("reports viewport state and allows SheenCity HTTPS origins while blocking untrusted origins", async () => {
+describe("viewport session & loopback access", () => {
+  it("reports viewport state with a same-origin browser session", async () => {
     const { baseUrl } = await openTestConnector();
 
     const sessionRes = await fetch(`${baseUrl}/local-blender/v1/browser/session`, {
@@ -311,50 +312,6 @@ describe("viewport session & SheenCity remote domain compatibility", () => {
     };
     expect(initial.state).toBe("disconnected");
     expect(initial.mode).toBe("detached");
-
-    const preflight = await fetch(`${baseUrl}/local-blender/v1/status`, {
-      method: "OPTIONS",
-      headers: {
-        Origin: "https://sketch.sheencity.com",
-        "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type",
-      },
-    });
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers.get("access-control-allow-origin")).toBe(
-      "https://sketch.sheencity.com",
-    );
-    expect(preflight.headers.get("access-control-allow-credentials")).toBe("true");
-    expect(preflight.headers.get("access-control-allow-private-network")).toBe("true");
-
-    const remoteSession = await fetch(`${baseUrl}/local-blender/v1/browser/session`, {
-      method: "POST",
-      headers: { Origin: "https://course.sheencity.cn", "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    expect(remoteSession.status).toBe(200);
-    const remoteCookie = remoteSession.headers.get("set-cookie") ?? "";
-    expect(remoteCookie).toContain("SameSite=None");
-    expect(remoteCookie).toContain("Secure");
-
-    const cnRes = await fetch(`${baseUrl}/local-blender/v1/status`, {
-      headers: {
-        Origin: "https://course.sheencity.cn",
-        Cookie: remoteCookie.split(";")[0] ?? "",
-      },
-    });
-    expect(cnRes.status).toBe(200);
-    expect(cnRes.headers.get("access-control-allow-origin")).toBe("https://course.sheencity.cn");
-    const statusJson = (await cnRes.json()) as { viewport?: { state: string } };
-    expect(statusJson.viewport?.state).toBe("disconnected");
-
-    const evilRes = await fetch(`${baseUrl}/local-blender/v1/browser/session`, {
-      method: "POST",
-      headers: { Origin: "https://evil.example.com", "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    expect(evilRes.status).toBe(403);
-    expect(evilRes.headers.get("access-control-allow-origin")).toBeNull();
   });
 
   it("handles POST /viewport mode transitions cleanly without spawning UI in test mode", async () => {

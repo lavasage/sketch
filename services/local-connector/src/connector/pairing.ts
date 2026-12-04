@@ -325,34 +325,30 @@ export async function pairExtension(
   // 第 8 节：兑换短码的这扇窗口成为配对的选定窗口；老插件不发会话，按单窗口解析。
   const identity = parseExtensionIdentity(body);
 
-  const now = ctx.hooks.now();
-  const state = ctx.store.read();
-  const pending = state.pendingPairing;
-  const launch = state.pendingLaunch;
-  const launchValid =
-    launch !== null && Date.parse(launch.expiresAt) > now.getTime() && launch.code === code;
-  // 显式启动的一次性码与手动短码是两条路：前者不撤销旧凭据，兑一次即废。
-  if (!launchValid) {
-    if (!pending || Date.parse(pending.expiresAt) <= now.getTime()) {
-      fail(403, "pairing_code_invalid", "配对短码已失效，请重新生成。");
-    }
-    if (pending.code !== code) {
-      const failed = pending.failedAttempts + 1;
-      if (failed >= PAIRING_CODE_MAX_FAILURES) {
-        await ctx.store.mutate((next) => {
-          next.pendingPairing = null;
-        });
-        fail(429, "rate_limited", "配对短码错误次数过多，请重新生成。");
-      }
-      await ctx.store.mutate((next) => {
-        if (next.pendingPairing) next.pendingPairing.failedAttempts = failed;
-      });
-      fail(403, "pairing_code_invalid", "配对短码不对，请核对 Blender 面板里的六位数字。");
-    }
-  }
-
   const token = randomBytes(32).toString("base64url");
-  await ctx.store.mutate((next) => {
+  const invalidCode = await ctx.store.mutate((next) => {
+    const now = ctx.hooks.now();
+    const launch = next.pendingLaunch;
+    const pending = next.pendingPairing;
+    const launchActive = launch !== null && Date.parse(launch.expiresAt) > now.getTime();
+    const manualActive = pending !== null && Date.parse(pending.expiresAt) > now.getTime();
+    const launchValid = launchActive && launch.code === code;
+    // 在同一次串行修改里校验并兑换，防止并发猜码丢计数或重复兑换。
+    if (!launchValid && !(manualActive && pending.code === code)) {
+      if (!launchActive && !manualActive) {
+        fail(403, "pairing_code_invalid", "配对短码已失效，请重新生成或从课堂重新启动 Blender。");
+      }
+      if (launchActive && ++launch.failedAttempts >= PAIRING_CODE_MAX_FAILURES) {
+        next.pendingLaunch = null;
+      }
+      if (manualActive && ++pending.failedAttempts >= PAIRING_CODE_MAX_FAILURES) {
+        next.pendingPairing = null;
+      }
+      if (launchActive && next.pendingLaunch === null) return "launch-limited";
+      if (manualActive && next.pendingPairing === null) return "manual-limited";
+      return "wrong-code";
+    }
+
     const previous = next.pairing;
     // 两条路分开：学生手动发码是一次完整重配（旧凭据一律失效）；课堂自己拉起的
     // 窗口兑换一次性码只是接管选定，原来那扇窗口照常轮询、只作候选。
@@ -377,7 +373,17 @@ export async function pairExtension(
     };
     next.pendingPairing = null;
     next.pendingLaunch = null;
+    return null;
   });
+  if (invalidCode === "launch-limited") {
+    fail(429, "rate_limited", "一次性启动码错误次数过多，已作废。请从课堂重新启动 Blender。");
+  }
+  if (invalidCode === "manual-limited") {
+    fail(429, "rate_limited", "配对短码错误次数过多，请重新生成。");
+  }
+  if (invalidCode === "wrong-code") {
+    fail(403, "pairing_code_invalid", "配对短码不对，请核对 Blender 面板里的六位数字。");
+  }
   ctx.extension.lastSeenAt = null;
   ctx.extension.document = null;
   ctx.extension.problem = null;

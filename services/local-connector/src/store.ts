@@ -1,7 +1,7 @@
 /**
  * 连接器的本机持久化。
  *
- * 一个 Windows 用户一份状态目录（默认 `%LOCALAPPDATA%\Sketch\BlenderClassroom`）。
+ * 一个 Windows 用户一份状态目录（默认 `%LOCALAPPDATA%\Sketch\课堂数据`）。
  * 写入串行、临时文件落盘后原子替换，替换后回读校验，避免崩溃留下半份状态。
  */
 
@@ -457,17 +457,27 @@ export class StateStore {
     return run;
   }
 
-  /** 不做修改地把当前状态写下去，用于定时维护（过期租约、失联降级）。 */
-  async flush(): Promise<void> {
-    const run = this.chain.then(() => this.persist(this.current));
-    this.chain = run.catch(() => undefined);
-    await run;
-  }
-
   private async persist(state: ConnectorState): Promise<void> {
     const temporary = `${this.file}.tmp`;
-    await writeFile(temporary, JSON.stringify(state, null, 2), "utf8");
+    const content = JSON.stringify(state, null, 2);
+    await writeFile(temporary, content, "utf8");
     await rename(temporary, this.file);
+    try {
+      const saved = await readFile(this.file, "utf8");
+      const parsed = JSON.parse(saved) as Record<string, unknown> | null;
+      if (
+        parsed?.["version"] !== 1 ||
+        !["sessions", "attempts", "commands", "submissions"].every((key) => {
+          const record = parsed[key];
+          return typeof record === "object" && record !== null && !Array.isArray(record);
+        }) ||
+        saved !== content
+      ) {
+        throw new Error("内容、版本或关键结构不一致。");
+      }
+    } catch (error) {
+      throw new Error(`状态文件回读校验失败：${this.file}`, { cause: error });
+    }
   }
 
   /** 释放锁文件；仅在本进程正常退出时调用。 */

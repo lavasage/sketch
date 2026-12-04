@@ -13,6 +13,7 @@ import {
   nextId,
   openConnectedExercise,
   snapshotFor,
+  verificationPort,
 } from "./connector.test-helpers.ts";
 
 describe("学生缓存隔离与清空进度（REQ-012）", () => {
@@ -327,7 +328,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
       templatesDir: test.templatesDir,
       viewportHostPath: null,
     });
-    const port = await reopened.listen(0);
+    const port = await reopened.listen(verificationPort);
     cleanups.push(() => reopened.close());
     const browser = new HttpClient(`http://127.0.0.1:${port}`);
     await browser.bootstrap();
@@ -503,7 +504,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
       templatesDir: test.templatesDir,
       viewportHostPath: null,
     });
-    const port = await reopened.listen(0);
+    const port = await reopened.listen(verificationPort);
     cleanups.push(async () => {
       await reopened.close();
     });
@@ -636,7 +637,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
       templatesDir: test.templatesDir,
       viewportHostPath: null,
     });
-    const port = await reopened.listen(0);
+    const port = await reopened.listen(verificationPort);
     cleanups.push(async () => {
       await reopened.close();
     });

@@ -15,7 +15,7 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import {
   isSupportedVersion,
   launchBlender as defaultLaunchBlender,
@@ -131,8 +131,9 @@ export class Connector {
           .update(await readFile(coursePath))
           .digest("hex")
       : null;
-    const store = await StateStore.open(options.dataDir);
-    const connector = new Connector(options, store, courseTemplateDigest, roomTemplates);
+    const dataDir = resolve(options.dataDir);
+    const store = await StateStore.open(dataDir);
+    const connector = new Connector({ ...options, dataDir }, store, courseTemplateDigest, roomTemplates);
     try {
       const configured = options.blenderPath ?? store.read().blenderPath;
       if (configured) await connector.configureBlender(configured, { silent: true });

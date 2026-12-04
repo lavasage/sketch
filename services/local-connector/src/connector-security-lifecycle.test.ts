@@ -2,6 +2,8 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
+import { PAIRING_CODE_MAX_FAILURES, SESSION_TTL_MS } from "./connector/types.ts";
+import type { ConnectorState } from "./store.ts";
 import { blankDocument, HttpClient, authHeaders, cleanups, courseTemplateBytes, harness, nextId, openConnectedExercise, requestWithHost, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
 describe("离线课堂的 Blender 路径", () => {
   it("重开优先使用有效配置；配置消失时只接纳实测的 4.5 安装", async () => {
@@ -49,6 +51,23 @@ describe("离线课堂的 Blender 路径", () => {
 });
 
 describe("请求来源校验", () => {
+  it("默认拒绝厂商子域的预检和带有效会话的读取，环回同源继续可用", async () => {
+    const test = await harness();
+    expect((await test.browser.bootstrap()).body["dataDir"]).toBe(test.dataDir);
+    const path = "/local-blender/v1/status";
+    expect((await test.browser.call("OPTIONS", path)).status).toBe(204);
+    expect((await test.browser.call("GET", path)).status).toBe(200);
+    for (const method of ["OPTIONS", "GET"]) {
+      const denied = await test.browser.call(method, path, undefined, {
+        origin: "https://evil.sheencity.com",
+        "access-control-request-private-network": "true",
+      });
+      expect(denied.status).toBe(403);
+      expect(denied.headers.has("access-control-allow-origin")).toBe(false);
+      expect(denied.headers.has("access-control-allow-private-network")).toBe(false);
+    }
+  });
+
   it("跨站请求被拒，且不留下会话与练习", async () => {
     const test = await harness();
     const crossOrigin = await test.browser.call(
@@ -98,18 +117,87 @@ describe("请求来源校验", () => {
   it("错误短码有次数上限", async () => {
     const test = await harness();
     await test.browser.bootstrap();
-    await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
+    const issued = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
     let last = 0;
     for (let index = 0; index < 5; index += 1) {
       const wrong = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
         protocolVersion: "0.1",
         instanceId: test.instanceId,
-        code: "000000",
+        code: issued.body["code"] === "000000" ? "000001" : "000000",
         blenderVersion: "4.5.16",
       });
       last = wrong.status;
     }
     expect(last).toBe(429);
+  });
+
+  it.each([false, true])("一次性启动码在限错内可兑换，超限后作废（超限=%s）", async (exhausted) => {
+    const test = await harness();
+    await test.browser.bootstrap();
+    const issued = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    expect(issued.status).toBe(200);
+    const code = issued.body["pairingCode"];
+    expect(code).toMatch(/^\d{6}$/);
+    const pair = (code: unknown) => test.extension.call("POST", "/local-blender/v1/extension/pair", {
+      protocolVersion: "0.2",
+      instanceId: test.instanceId,
+      code,
+      blenderVersion: "4.5.16",
+    });
+    const wrongCode = code === "000000" ? "000001" : "000000";
+    const failures = exhausted ? PAIRING_CODE_MAX_FAILURES : PAIRING_CODE_MAX_FAILURES - 1;
+    const replies = await Promise.all(Array.from({ length: failures }, () => pair(wrongCode)));
+    const saved = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as ConnectorState;
+    if (exhausted) {
+      const limited = replies.filter((reply) => reply.status === 429);
+      expect(limited).toHaveLength(1);
+      expect(limited[0]?.body["error"]).toMatchObject({ code: "rate_limited", message: expect.stringContaining("一次性启动码") });
+      expect(saved.pendingLaunch).toBeNull();
+      expect((await pair(code)).status).toBe(403);
+    } else {
+      expect(replies.every((reply) => reply.status === 403)).toBe(true);
+      expect(saved.pendingLaunch?.failedAttempts).toBe(failures);
+      expect((await pair(code)).status).toBe(200);
+      expect((await pair(code)).status).toBe(403);
+    }
+  });
+});
+
+describe("浏览器会话维护", () => {
+  it.each(["offline", "window", "queued"] as const)("回收过期会话并保留近期会话和正在使用的练习（%s）", async (activity) => {
+    const test = await harness();
+    const { attemptId, exercisePath, sessionId } = await openConnectedExercise(test);
+    const idle = new HttpClient(test.base);
+    await idle.bootstrap();
+    const idleId = idle.cookie?.split("=")[1] ?? "";
+    expect(idleId).not.toBe("");
+    const recent = new HttpClient(test.base);
+    await recent.bootstrap();
+    const recentId = recent.cookie?.split("=")[1] ?? "";
+
+    if (activity === "queued") {
+      const queued = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
+        commandId: nextId(), type: "read_scene",
+      });
+      expect(queued.status).toBe(202);
+    }
+    test.clock.advance(SESSION_TTL_MS * 0.75);
+    expect((await recent.call("GET", "/local-blender/v1/viewport")).status).toBe(200);
+    // 同一批创建的会话进入原有效期之外，只有近期访问过的会话已续期。
+    test.clock.advance(SESSION_TTL_MS * 0.25 + 1);
+    if (activity === "window") {
+      expect((await test.extension.call("POST", "/local-blender/v1/extension/poll", {
+        protocolVersion: "0.2", instanceId: test.instanceId,
+        document: { ...blankDocument, path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
+      })).status).toBe(200);
+    }
+    expect((await recent.call("GET", "/local-blender/v1/status")).status).toBe(200);
+    expect((await idle.call("GET", "/local-blender/v1/status")).status).toBe(401);
+    const saved = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as ConnectorState;
+    expect(saved.sessions[idleId]).toBeUndefined();
+    expect(saved.sessions[recentId]).toBeDefined();
+    expect(Object.hasOwn(saved.sessions, sessionId)).toBe(activity !== "offline");
+    expect(saved.attempts[attemptId]).toBeDefined();
   });
 });
 
