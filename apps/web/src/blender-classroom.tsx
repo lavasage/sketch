@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { courseTitle } from "./course/course-data";
-import type { Connection } from "./classroom/classroom-helpers";
 import { PrepareTools } from "./classroom/prepare-tools";
-import { CourseTopbarUnit } from "./course/topbar";
+import { CourseTopbarUnit, useBlenderConnection } from "./course/topbar";
 
 export function BlenderClassroom() {
-  const [status, setStatus] = useState<Connection>();
+  const connection = useBlenderConnection();
 
   useEffect(() => {
     document.title = `准备工具 · ${courseTitle}`;
@@ -15,7 +14,7 @@ export function BlenderClassroom() {
     <main className="blender-game blender-course">
       <CourseTopbarUnit />
       <div className="game-wrap game-main">
-        <PrepareTools status={status} onStatus={setStatus} />
+        <PrepareTools status={connection.status} checkingStatus={connection.state === "checking"} />
       </div>
     </main>
   );

@@ -1,4 +1,9 @@
-import { classroomPluginNeedsUpdate, windowSelected, type ConnectionStatus } from "./connection-diagnosis";
+import {
+  classroomPluginNeedsUpdate,
+  viewportConnected,
+  windowSelected,
+  type ConnectionStatus,
+} from "./connection-diagnosis";
 
 /**
  * `/setup/blender-launch` 的回执只有 blender 状态和这次的启动码，
@@ -16,9 +21,13 @@ export function isClassroomStatus(value: unknown): value is ConnectionStatus {
   );
 }
 
-/** 开始实练前同时确认可用程序、已接入窗口和插件版本。 */
+export function blenderLaunchReady(status: ConnectionStatus | undefined): boolean {
+  return ["ready", "starting", "running"].includes(status?.blender.state ?? "");
+}
+
+/** An attached viewport can be used even when no executable is configured for launching. */
 export function practiceWindow(status: ConnectionStatus | undefined): string | undefined {
-  if (!status || !["ready", "starting", "running"].includes(status.blender.state) ||
+  if (!status || (!blenderLaunchReady(status) && !viewportConnected(status)) ||
       !windowSelected(status) || classroomPluginNeedsUpdate(status)) return undefined;
   return status.extension.selection?.sessionId ?? status.extension.target?.sessionId ?? "online";
 }

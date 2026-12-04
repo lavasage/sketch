@@ -46,7 +46,8 @@
   background: var(--blue-pencil);
   border-radius: var(--radius-dot);
 }
-.game-connection[data-state="invalid"] strong {
+.game-connection[data-state="invalid"] strong,
+.game-connection-update {
   color: var(--vermilion);
   text-decoration: underline;
 }
@@ -173,8 +174,15 @@
   margin: 16px 0;
   overflow-wrap: anywhere;
 }
+.game-plugin-help {
+  margin-top: 16px;
+}
+.game-plugin-help h3 {
+  margin: 0 0 6px;
+  font: 700 16px / 24px var(--font-body);
+}
 .game-plugin-guide {
-  margin: 16px 0;
+  margin: 0;
   padding-inline-start: 24px;
   font: 400 16px / 1.55 var(--font-body);
 }
@@ -264,8 +272,8 @@
   color: var(--pencil-2b);
 }
 .game-repair {
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: 12px;
+  padding-top: 4px;
   border-top: var(--line) solid var(--pencil-2h);
 }
 .game-repair h3 {

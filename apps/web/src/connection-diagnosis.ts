@@ -37,7 +37,13 @@ export type SelectionCandidate = {
 export type ConnectionStatus = {
   protocolVersion: string;
   commands?: string[];
-  blender: { state: string; version?: string | null; problem?: unknown };
+  blender: {
+    state: string;
+    version?: string | null;
+    launchedByClassroom?: boolean | null;
+    problem?: unknown;
+  };
+  viewport?: { state: string };
   extension: {
     state: string;
     protectsPersonalWork?: boolean;
@@ -89,17 +95,41 @@ function versionAtLeast(version: string | null | undefined, min: [number, number
   return true;
 }
 
-export function windowSelected(status: ConnectionStatus): boolean {
-  const { selection, state } = status.extension;
-  return selection ? selection.state === "selected_online" : state === "online";
+type WindowStatus = {
+  connected?: boolean;
+  viewport?: { state?: string };
+  extension?: {
+    state?: string;
+    connected?: boolean;
+    target?: { online?: boolean } | null;
+    selection?: { state?: string } | null;
+  };
+};
+
+export function viewportConnected(status: WindowStatus | undefined): boolean {
+  return status?.extension?.state === "online" && status.viewport?.state === "connected";
+}
+
+export function windowSelected(status: WindowStatus | undefined): boolean {
+  const extension = status?.extension;
+  if (!extension) return status?.connected === true;
+  // The connector reports a connected viewport only for the active window.
+  if (viewportConnected(status)) return true;
+  if (extension.selection) return extension.selection.state === "selected_online";
+  if (extension.target) return extension.target.online === true;
+  return extension.state === "online" || extension.connected === true;
+}
+
+export function classroomAddonVersion(status: ConnectionStatus | undefined) {
+  return status?.extension.selection?.addonVersion ?? status?.extension.target?.addonVersion;
 }
 
 export function classroomPluginNeedsUpdate(status: ConnectionStatus | undefined): boolean {
   if (!status) return false;
   if (status.extension.state === "incompatible") return true;
   if (windowSelected(status) && status.extension.protectsPersonalWork !== true) return true;
-  const window = status.extension.selection ?? status.extension.target;
-  return Boolean(window?.addonVersion && !versionAtLeast(window.addonVersion, [0, 2, 43]));
+  const version = classroomAddonVersion(status);
+  return Boolean(version && !versionAtLeast(version, [0, 2, 43]));
 }
 
 const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
