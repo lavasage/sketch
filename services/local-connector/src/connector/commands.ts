@@ -21,7 +21,7 @@ import {
   parseStepId,
   supportsCaptureView,
 } from "../protocol.ts";
-import type { AttemptRecord, CommandRecord } from "../store.ts";
+import type { AttemptRecord, CommandRecord, ConnectorState } from "../store.ts";
 import { annotationLabels } from "./annotation.ts";
 import {
   attemptUnit,
@@ -40,6 +40,7 @@ import {
   targetAddonVersion,
 } from "./status.ts";
 import {
+  HEARTBEAT_TIMEOUT_MS,
   LEASE_MS,
   LIT_FRAME_LEASE_MS,
   type ConnectorContext,
@@ -507,23 +508,57 @@ export async function dispatch(
   return null;
 }
 
-/** 过期租约、过期会话与半份提交在每次读写前收敛一次，避免重启后留下幽灵状态。 */
+function expiredSessions(ctx: ConnectorContext, state: ConnectorState, now: number): string[] {
+  const expired = Object.entries(state.sessions)
+    .filter(([, session]) => Date.parse(session.expiresAt) <= now)
+    .map(([sessionId]) => sessionId);
+  if (expired.length === 0) return [];
+
+  const busyAttempts = new Set(
+    Object.values(state.commands)
+      .filter((command) => command.state === "queued" || command.state === "running")
+      .map(({ attemptId }) => attemptId),
+  );
+  const openDocuments = Object.values(ctx.extension.sessions)
+    .filter(({ lastSeenAt }) => now - Date.parse(lastSeenAt) <= HEARTBEAT_TIMEOUT_MS)
+    .map(({ document }) => document?.path)
+    .filter((path): path is string => Boolean(path));
+  const busySessions = new Set(
+    Object.values(state.attempts)
+      .filter((attempt) => busyAttempts.has(attempt.attemptId) ||
+        openDocuments.some((path) => samePath(path, attempt.exercisePath)))
+      .map(({ ownerSessionId }) => ownerSessionId),
+  );
+  return expired.filter((sessionId) => !busySessions.has(sessionId));
+}
+
+/** 收敛过期租约，回收超过会话有效期且关联练习已闲置的浏览器会话。 */
 export async function sweep(ctx: ConnectorContext): Promise<void> {
   const now = ctx.hooks.now().getTime();
   const state = ctx.store.read();
-  let dirty = false;
-  for (const command of Object.values(state.commands)) {
-    if (command.state !== "running" || !command.leaseExpiresAt) continue;
-    if (Date.parse(command.leaseExpiresAt) > now) continue;
-    if (ctx.extension.inFlight?.commandId === command.commandId) ctx.extension.inFlight = null;
-    const isWrite = command.type !== "read_scene";
-    await failCommand(ctx, command.commandId, {
-      code: "execution_unknown",
-      message: isWrite
-        ? "连接器没有收到回执，这条写指令不再自动重试，请重新读取当前状态。"
-        : "连接器没有收到回执，请再读取一次。",
-    });
-    dirty = true;
+  const expiredLease = (command: CommandRecord) =>
+    command.state === "running" &&
+    command.leaseExpiresAt !== null && Date.parse(command.leaseExpiresAt) <= now;
+  if (!Object.values(state.commands).some(expiredLease) && expiredSessions(ctx, state, now).length === 0) {
+    return;
   }
-  if (dirty) await ctx.store.flush();
+
+  const failedCommands = await ctx.store.mutate((next) => {
+    const failed = Object.values(next.commands).filter(expiredLease);
+    for (const command of failed) {
+      command.state = "failed";
+      command.error = {
+        code: "execution_unknown",
+        message: command.type === "read_scene"
+          ? "连接器没有收到回执，请再读取一次。"
+          : "连接器没有收到回执，这条写指令不再自动重试，请重新读取当前状态。",
+      };
+    }
+    for (const sessionId of expiredSessions(ctx, next, now)) delete next.sessions[sessionId];
+    return failed;
+  });
+  const inFlight = ctx.extension.inFlight;
+  if (inFlight && failedCommands.some((command) => command.leaseId === inFlight.leaseId)) {
+    ctx.extension.inFlight = null;
+  }
 }

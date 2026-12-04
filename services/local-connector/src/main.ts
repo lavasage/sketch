@@ -9,6 +9,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { windowsBlenderCandidates } from "./blender.ts";
 import { Connector } from "./connector.ts";
+import { parseRemoteOrigins } from "./connector/http.ts";
 import { BROWSER_COMMAND_TYPES } from "./protocol.ts";
 
 // 端口口径见 TEAM.md：连接器演示实例 47821，网页演示 5188 由 Dev-Web 负责。
@@ -40,7 +41,7 @@ function argument(name: string): string | null {
 function defaultDataDir(): string {
   const localAppData = process.env["LOCALAPPDATA"];
   return localAppData
-    ? join(localAppData, "Sketch", "BlenderClassroom")
+    ? join(localAppData, "Sketch", "课堂数据")
     : join(process.cwd(), ".sketch-blender-classroom");
 }
 
@@ -82,10 +83,7 @@ function readOptions(): LaunchOptions {
     registryDir: argument("registry") ?? process.env["SKETCH_REGISTRY_DIR"] ?? defaultRegistryDir(),
     updatesDir: argument("updates") ?? process.env["SKETCH_UPDATES_DIR"] ?? null,
     packageBuild,
-    allowedOrigins: (argument("allowed-origins") ?? process.env["SKETCH_ALLOWED_ORIGINS"] ?? "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0),
+    allowedOrigins: parseRemoteOrigins(process.env["SKETCH_ALLOWED_ORIGINS"] ?? ""),
   };
 }
 
