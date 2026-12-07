@@ -13,10 +13,11 @@ from gpu_extras.batch import batch_for_shader
 
 from . import roles
 
-PAPER = (.96, .94, .90, .97)
-EDGE = (.52, .48, .42, .85)
-INK = (.14, .13, .11, 1)
-GRAPHITE = (.33, .29, .25, 1)
+CHARCOAL = (.10, .10, .10, .94)
+EDGE = (.48, .48, .48, .9)
+TITLE = (1, 1, 1, 1)
+BODY = (.87, .87, .87, 1)
+GRAPHITE = (.70, .70, .70, 1)
 FOOTER = "按 N，在「课堂」折叠或隐藏此小窗"
 _TOKENS = re.compile(r"[A-Za-z0-9_./°=%-]+(?:\s*\+\s*[A-Za-z0-9_]+)*|\s+|.")
 _OPEN = "「『（【《〈〔［"
@@ -86,7 +87,7 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
     compact_height = round(36 * scale)
     if collapsed:
         return (x, top - compact_height, card_width, compact_height), [
-            (x + pad, top - round(23 * scale), meta_size, compact, INK),
+            (x + pad, top - round(23 * scale), meta_size, compact, TITLE),
         ]
 
     def wrap(value, size, limit=inner):
@@ -94,7 +95,7 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
 
     meta = _one_line(meta, inner, lambda value: measure(meta_size, value))
     rows = [(meta_size, meta, GRAPHITE, 25)]
-    rows.extend((title_size, line, INK, 24) for line in wrap(guide["title"], title_size))
+    rows.extend((title_size, line, TITLE, 24) for line in wrap(guide["title"], title_size))
     if style := guide.get("styleLabel"):
         rows.append((meta_size, _one_line(style, inner, lambda value: measure(meta_size, value)), GRAPHITE, 21))
     footer = wrap(FOOTER, meta_size)
@@ -112,7 +113,7 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
         visible = lines[:shown]
         if shown < len(lines):
             visible[-1] = _one_line(visible[-1] + "…", tip_width, lambda value: measure(body_size, value))
-        rows.extend((body_size, ("•  " if i == 0 else "    ") + line, INK, 18)
+        rows.extend((body_size, ("•  " if i == 0 else "    ") + line, BODY, 18)
                     for i, line in enumerate(visible))
         rows[-1] = (*rows[-1][:3], 22)
         line_budget -= shown
@@ -217,9 +218,13 @@ def _draw():
     gpu.state.blend_set("ALPHA")
     try:
         shader = gpu.shader.from_builtin("UNIFORM_COLOR")
-        _rectangle(shader, (x + 3, y - 3, w, h), (.14, .13, .11, .28))
-        _rectangle(shader, (x, y, w, h), EDGE)
-        _rectangle(shader, (x + 1, y + 1, w - 2, h - 2), PAPER)
+        _rectangle(shader, (x, y, w, h), CHARCOAL)
+        for border in ((x, y, w, 1), (x, y+h-1, w, 1), (x, y+1, 1, h-2),
+                       (x+w-1, y+1, 1, h-2)):
+            _rectangle(shader, border, EDGE)
+        # Small registration mark above the chapter line.
+        _rectangle(shader, (x+4, y+h-5, 14, 1), GRAPHITE)
+        _rectangle(shader, (x+4, y+h-11, 1, 6), GRAPHITE)
         font = _font_id()
         for tx, ty, size, line, color in rows:
             blf.size(font, size)

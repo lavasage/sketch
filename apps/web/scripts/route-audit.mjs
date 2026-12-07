@@ -479,7 +479,7 @@ async function verifyProgressAndPicture(page, report) {
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.47",
+              addonVersion: "0.2.48",
             },
           },
         },

@@ -98,6 +98,14 @@ class MaterialNodesTests(unittest.TestCase):
 
 
 class GuideHudTests(unittest.TestCase):
+    def test_monochrome_palette_preserves_text_hierarchy(self):
+        for color in (guide_hud.CHARCOAL, guide_hud.EDGE, guide_hud.TITLE,
+                      guide_hud.BODY, guide_hud.GRAPHITE):
+            self.assertEqual(color[:3], (color[0],) * 3)
+        self.assertGreater(guide_hud.TITLE[0], guide_hud.BODY[0])
+        self.assertGreater(guide_hud.BODY[0], guide_hud.GRAPHITE[0])
+        self.assertGreater(guide_hud.GRAPHITE[0] - guide_hud.CHARCOAL[0], .5)
+
     def test_wraps_chinese_without_orphaning_punctuation_or_shortcuts(self):
         self.assertEqual(guide_hud.wrap_text("选中物体，按 Shift + D。", 12, len),
                          ["选中物体，按", "Shift + D。"])

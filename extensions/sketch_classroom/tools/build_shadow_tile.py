@@ -12,6 +12,9 @@ import sys
 
 import bpy
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from sketch_classroom import classroom_view
+
 
 def marker_quads(item, scale=1.0):
     if item["kind"] == "rect":
@@ -85,6 +88,7 @@ def roles(scene):
 
 
 def setup_viewports(scene, key_light):
+    classroom_view.stamp(scene)
     for obj in bpy.context.selected_objects:
         obj.select_set(False)
     key_light.select_set(True)
@@ -95,9 +99,6 @@ def setup_viewports(scene, key_light):
                 space = area.spaces.active
                 space.camera = scene.camera
                 space.region_3d.view_perspective = "CAMERA"
-                space.shading.type = "MATERIAL"
-                space.shading.use_scene_lights = True
-                space.shading.use_scene_world = True
                 space.shading.color_type = "MATERIAL"
 
 

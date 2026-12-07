@@ -15,7 +15,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, goal_ghost, guide_hud, guides_overlay, roles, runner, still_life, updates
+from . import api, classroom_view, goal_ghost, guide_hud, guides_overlay, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -741,6 +741,12 @@ def _autoshow_classroom_panel():
     return None
 
 
+def _restore_classroom_view():
+    scene = bpy.context.scene
+    if scene and (scene.get(classroom_view.DEFAULT_VIEW) == "RENDERED" or roles.template_identity()):
+        classroom_view.show_rendered(scene)
+
+
 @persistent
 def _guard_after_load(_dummy):
     """每次加载文件后重挂关卡边界。
@@ -750,6 +756,7 @@ def _guard_after_load(_dummy):
     判分就失去了参照。handler 用 @persistent 才能在换文件后保留下来。
     """
     try:
+        _restore_classroom_view()
         goal_ghost.clear()
         guide_hud.refresh_font()
         guides_overlay.clear()
@@ -782,6 +789,7 @@ def register():
     bpy.types.VIEW3D_MT_editor_menus.append(_draw_classroom_menu)
     guide_hud.register()
     bpy.app.handlers.load_post.append(_guard_after_load)
+    bpy.app.timers.register(_restore_classroom_view, first_interval=0.0)
     if _clamp_camera not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_clamp_camera)
     # 课堂拉起的窗口带一次性码：进来先自己兑换，学生不用手抄短码（第 9.2 节）。
@@ -803,7 +811,7 @@ def unregister():
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:
         pass
-    for timer in (_autoshow_classroom_panel, _connect_from_classroom):
+    for timer in (_autoshow_classroom_panel, _connect_from_classroom, _restore_classroom_view):
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
     try:

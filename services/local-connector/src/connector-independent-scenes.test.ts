@@ -72,7 +72,7 @@ it("旧插件会看到更新提示，安装后重新接入同一练习可继续�
     expect(reply.status).toBe(409);
     expect(reply.body["error"]).toMatchObject({ code: "extension_outdated", message: expect.stringContaining("准备工具") });
   }
-  await connect("0.2.47");
+  await connect("0.2.48");
   for (const route of commands) {
     expect((await test.browser.call("POST", route, { type: "open_exercise", commandId: nextId() })).status).toBe(202);
   }

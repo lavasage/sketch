@@ -42,11 +42,15 @@
 import json
 import math
 import os
+from pathlib import Path
 import sys
 
 import bmesh
 import bpy
 from mathutils import Euler, Quaternion
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "extensions"))
+from sketch_classroom import classroom_view
 
 ROLE_ATTR = "sketch_role"
 TEMPLATE_ID_ATTR = "sketch_template_id"
@@ -722,6 +726,7 @@ def build_still_life(scene):
 
 
 def stamp(scene, template_id):
+    classroom_view.stamp(scene)
     scene[TEMPLATE_ID_ATTR] = template_id
     scene[TEMPLATE_VERSION_ATTR] = 1
 

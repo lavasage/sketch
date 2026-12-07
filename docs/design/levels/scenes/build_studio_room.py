@@ -269,6 +269,9 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
     if unit == "creation":
         default_pose = (CREATION_CAMERA_LOCATION, CREATION_CAMERA_TARGET, CREATION_CAMERA_LENS)
         scene.eevee.use_raytracing = True
+        scene.eevee.use_fast_gi = False
+        scene.view_settings.exposure = -.7
+        scene.view_settings.look = "AgX - Medium High Contrast"
     location, target, lens = default_pose
     if camera_pose is None:
         camera = add_camera(scene, "camera-main", "主相机", {"lens": lens, "sensor": 36},
@@ -356,8 +359,9 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
             space.region_3d.view_distance = (Vector(location) - Vector(target)).length
             space.region_3d.view_perspective = "PERSP"
             if unit == "creation":
-                overview = (0, -4.65, 1.7)
-                focus = (0, .72, -.16)
+                overview = (.35, -4.42, 1.12)
+                focus = (0, .57, .42)
+                space.lens = 36
                 space.overlay.show_cursor = False
                 space.region_3d.view_location = focus
                 space.region_3d.view_rotation = aim(overview, focus)

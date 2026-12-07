@@ -19,7 +19,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
         state: online ? "selected_online" : selected ? "selected_offline" : "waiting",
         sessionId: selected ? "window" : null,
-        addonVersion: online ? (protectsPersonalWork ? "0.2.47" : "0.2.36") : selected ? cachedAddonVersion : null,
+        addonVersion: online ? (protectsPersonalWork ? "0.2.48" : "0.2.36") : selected ? cachedAddonVersion : null,
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
@@ -256,7 +256,7 @@ for (const viewport of [
     await expect(guide).toHaveCount(0);
     expect(mock.opens).toEqual([]);
     await details.click();
-    await expect(detailsPanel.getByText("0.2.47", { exact: true })).toBeVisible();
+    await expect(detailsPanel.getByText("0.2.48", { exact: true })).toBeVisible();
     await card.getByRole("link", { name: "返回练习 · 第 2 步" }).click();
     await expect(page).toHaveURL(/\/perspective\/practice\?step=1$/);
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();

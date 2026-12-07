@@ -1,7 +1,11 @@
 """Run with Blender -b --factory-startup --python-exit-code 1 --python <this file>."""
 from pathlib import Path
+import sys
 
 import bpy
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from sketch_classroom import _guard_after_load, classroom_view
 
 
 def neutral(rgb, label):
@@ -9,9 +13,16 @@ def neutral(rgb, label):
     assert max(channels) - min(channels) < 0.0001, f"{label}: {channels}"
 
 
-def check_file(path):
+def check_file(path, classroom_template):
     bpy.ops.wm.open_mainfile(filepath=str(path), use_scripts=False)
     scene = bpy.context.scene
+    if classroom_template:
+        assert scene.get(classroom_view.DEFAULT_VIEW) == "RENDERED", path.name
+        assert scene.render.engine == "BLENDER_EEVEE_NEXT", path.name
+        views = [a.spaces.active.shading for screen in bpy.data.screens
+                 for a in screen.areas if a.type == "VIEW_3D"]
+        assert views and all(view.type == "RENDERED" and view.use_scene_lights_render
+                             and view.use_scene_world_render for view in views), path.name
     materials = {slot.material for obj in scene.objects for slot in obj.material_slots if slot.material}
     for material in materials:
         # The lesson explicitly asks students to find the red target and yellow boundary.
@@ -38,8 +49,10 @@ def check_file(path):
 
 
 repo = Path(__file__).resolve().parents[3]
-for folder in (repo / "apps/web/public/blender-lessons", repo / "extensions/sketch_classroom/still-life-assets"):
+lessons = repo / "apps/web/public/blender-lessons"
+bpy.app.handlers.load_post.append(_guard_after_load)
+for folder in (lessons, repo / "extensions/sketch_classroom/still-life-assets"):
     files = sorted(folder.glob("*.blend"))
     assert files, f"No classroom models found in {folder}"
     for path in files:
-        check_file(path)
+        check_file(path, folder == lessons)

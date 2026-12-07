@@ -9,7 +9,6 @@ import uuid
 from pathlib import Path
 
 import bpy
-from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -48,19 +47,41 @@ def sample(folder):
     ]
     scene = bpy.context.scene
     props = bpy.data.collections["静物柜道具"].objects
-    cabinets = bpy.data.collections["画室环境"].objects
-    assert len(props) == 12 and len(cabinets) == 2
-    assert all(obj.hide_select and all(obj.lock_location) for obj in cabinets)
+    environment = bpy.data.collections["画室环境"].objects
+    cabinets = {environment[name] for name in ("后墙连排静物柜", "左墙连排静物柜", "右墙连排静物柜")}
+    board = environment["静物台背板"]
+    assert len(props) == 24
+    assert all(obj.hide_select and all(obj.lock_location) for obj in environment)
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    occupied = {cabinet: set() for cabinet in cabinets}
     for obj in props:
         assert not obj.hide_select and not any((*obj.lock_location, *obj.lock_rotation, *obj.lock_scale))
-        assert abs(min(v.co.z for v in obj.data.vertices)) < 1e-5
-    for obj in (*props, *cabinets):
-        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-        projected_x = [world_to_camera_view(scene, scene.camera, corner).x for corner in corners]
-        assert min(projected_x) > 1 or max(projected_x) < 0, obj.name
-        # The lamps and the full work volume are in front of every cabinet part.
-        assert min(corner.y for corner in corners) > 1, obj.name
-    assert max(subjects[role].location.y for role in ("key-light", "fill-light")) < 0
+        bottom = min((obj.matrix_world @ v.co).z for v in obj.data.vertices)
+        assert abs(bottom - obj.location.z) < 1e-5, obj.name
+        # Cast against joinery alone; the underside of a vessel touches its shelf.
+        supports = []
+        for cabinet in cabinets:
+            origin = cabinet.matrix_world.inverted() @ (obj.location + Vector((0, 0, .005)))
+            hit, top, _, _ = cabinet.ray_cast(origin, Vector((0, 0, -1)), distance=.006, depsgraph=graph)
+            if hit and abs((cabinet.matrix_world @ top).z - bottom) < 1e-5:
+                supports.append(cabinet)
+        assert len(supports) == 1, obj.name
+        occupied[supports[0]].add(round(bottom, 2))
+    assert all(len(levels) == 3 for levels in occupied.values())
+    # Cast actual camera rays, including all edges. The student sees only the
+    # subjects, their cloth and the matte panel; its upper corners fill the frame.
+    camera = scene.camera
+    upper_right, lower_right, lower_left, upper_left = camera.data.view_frame(scene=scene)
+    allowed = {front, middle, back, board, subjects["drape"]}
+    for iy in range(11):
+        for ix in range(13):
+            local = lower_left.lerp(lower_right, ix / 12).lerp(upper_left.lerp(upper_right, ix / 12), iy / 10)
+            direction = camera.matrix_world.to_quaternion() @ local.normalized()
+            hit, _, _, _, obj, _ = scene.ray_cast(graph, camera.location, direction)
+            assert hit and obj in allowed, (ix, iy, obj and obj.name)
+            if iy == 10:
+                assert obj == board, (ix, obj.name)
     bowl = props["浅口瓷碗"]
     placed = bowl.copy()
     props.link(placed)

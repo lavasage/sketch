@@ -15,7 +15,7 @@ import uuid
 
 import bpy
 
-from . import api, creation, detect, frame, goal_ghost, guide_hud, guides_overlay, roles, window_control
+from . import api, classroom_view, creation, detect, frame, goal_ghost, guide_hud, guides_overlay, roles, window_control
 
 POLL_INTERVAL = 1.0
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
@@ -169,32 +169,6 @@ def _persist_classroom_file():
         traceback.print_exc()
 
 
-def _show_rendered_view():
-    """打开练习后视口用渲染着色，学生看到的就是要交的画面。没有界面时跳过。"""
-    context = bpy.context
-    windows = getattr(context.window_manager, "windows", None)
-    if not windows:
-        return
-    for window in windows:
-        screen = window.screen
-        if screen is None:
-            continue
-        for area in screen.areas:
-            if area.type != "VIEW_3D":
-                continue
-            space = area.spaces.active
-            shading = space.shading
-            try:
-                shading.type = "RENDERED"
-                shading.use_scene_lights = True
-                shading.use_scene_world = True
-                # 关掉虚线父子关系线，避免构图和建模时画面被多余辅助线遮挡。
-                if hasattr(space, "overlay"):
-                    space.overlay.show_relationship_lines = False
-            except Exception:
-                continue
-
-
 def _raise_host_window():
     """把正在执行指令的这扇 Blender 拉到前面。网页点「打开练习」时学生不用自己去找窗口。
 
@@ -303,9 +277,7 @@ def _open_exercise(command):
     goal_ghost.show_volume(bpy.context.scene)
     guides_overlay.activate(lesson_id, bpy.context.scene)
     _collapse_file_browser()
-    # 08 的布置步骤需要一眼看清两侧道具。之后保留学生自己选的着色模式。
-    if lesson_id != creation.LESSON:
-        _show_rendered_view()
+    classroom_view.show_rendered(bpy.context.scene)
     if roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
     snapshot = _as_snapshot(command)

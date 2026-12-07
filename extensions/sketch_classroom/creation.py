@@ -75,6 +75,11 @@ def prepare(command):
         obj.hide_select = False
         obj.lock_location = obj.lock_rotation = obj.lock_scale = (False,) * 3
         _material(obj, name + "材质")
+        if role in ("front", "middle"):
+            gray = .15 if role == "front" else .48
+            material = obj.active_material
+            surface = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+            material.diffuse_color = surface.inputs["Base Color"].default_value = (gray, gray, gray, 1)
     camera = roles.find_role("camera-main")
     camera.name = "主相机"
     key = roles.find_role("key-light")
@@ -82,12 +87,12 @@ def prepare(command):
     if fill is None:
         raise roles.RoleError("object_missing", "画室缺少辅光，请重新打开结业练习。")
     key.name, fill.name = "主光", "辅光"
-    for light in (key, fill):
-        light.data.energy = 60
+    key.data.energy, fill.data.energy = 60, 12
+    key.data.size = .48
     camera.location = CAMERA_LOCATION
     camera.data.lens = CAMERA_LENS
     _aim(camera, CAMERA_TARGET)
-    key.location = (-0.65, -0.65, 0.96)
+    key.location = (-.80, -.50, .72)
     fill.location = (0.62, -0.45, 0.81)
     for light in (key, fill):
         _aim(light, (0, 0, 0.08))
