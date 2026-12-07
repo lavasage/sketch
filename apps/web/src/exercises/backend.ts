@@ -10,7 +10,6 @@ import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
 import modeling from "../../../../docs/design/levels/modeling.levels.json";
 import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
 import { isGraduationWork } from "./creation";
-import { asPracticeSource } from "./practice-source";
 import { layerNames, recognizeSelection } from "./scene-names";
 import type {
   AttemptRef,
@@ -37,7 +36,7 @@ type CommandFrame = {
   annotationMissing?: string[];
 };
 
-type CommandResult = { snapshot?: unknown; practiceSource?: string; frame?: CommandFrame; pointShadowCommandId?: string };
+type CommandResult = { snapshot?: unknown; frame?: CommandFrame; pointShadowCommandId?: string };
 
 function toStepCapture(request: StepCaptureRequest, frame: CommandFrame | undefined): StepCapture | undefined {
   if (!frame?.available || !frame.frameUrl || !frame.commandId ||
@@ -181,7 +180,7 @@ function buildTermAdvice(
     case "material.roughness":
       return `当前糙度 ${num !== undefined ? num.toFixed(2) : "未达标"}，提交需要 ≥ ${spec.min ?? 0.6}（请设为 0.75 后检查）`;
     case "material.value":
-      return `当前基础色明度 ${num !== undefined ? num.toFixed(2) : "偏亮"}，需要 ≤ ${spec.max ?? 0.35}（请调深至深灰或深褐）`;
+      return `当前基础色明度 ${num !== undefined ? num.toFixed(2) : "偏亮"}，需要 ≤ ${spec.max ?? 0.35}（请调深至深灰）`;
     case "material.metallic":
       return `当前金属度 ${num !== undefined ? num.toFixed(2) : "偏低"}，需要 ≥ ${spec.min ?? 0.8}（请调到 0.9～1.0）`;
     case "material.transmission":
@@ -209,7 +208,6 @@ export function createLiveBackend(): ExerciseBackend {
       await requestLocal("/browser/session", {});
       const attempt = await requestLocal<{
         attemptId: string;
-        practiceSource?: string;
         initialSnapshot?: unknown;
       }>("/attempts", {
         requestId: crypto.randomUUID(),
@@ -225,11 +223,9 @@ export function createLiveBackend(): ExerciseBackend {
       const opened = await waitForCommand(attempt.attemptId, commandId);
       const seedSnapshot = attempt.initialSnapshot ?? opened.snapshot;
       if (seedSnapshot) initialSnapshots.set(attempt.attemptId, seedSnapshot);
-      const practiceSource = asPracticeSource(opened.practiceSource ?? attempt.practiceSource);
       return {
         attemptId: attempt.attemptId,
         lessonId,
-        ...(practiceSource ? { practiceSource } : {}),
         layerNames: layerNames(opened.snapshot ?? seedSnapshot),
       };
     },
@@ -253,6 +249,22 @@ export function createLiveBackend(): ExerciseBackend {
       if (request.annotation && (!frame?.available || frame.frameId !== request.annotation.frameId ||
           frame.lessonId !== request.lessonId || frame.stepId !== request.stepId)) {
         throw new Error("这张画面不属于当前练习，请重新读取本步画面。");
+      }
+      if (creation) {
+        if (!request.creation) throw new Error("请先为作品选一个主题。");
+        const saved = await archiveHomework(request.attemptId, {
+          homeworkId: commandId, commandId, lessonId: request.lessonId, stepId: request.stepId,
+          score: 1, stars: 0, passed: true, creation: request.creation,
+        });
+        if (finalRender && !isGraduationWork(saved)) {
+          throw new Error("成图或创作文件未保存完整，请回到这份作品重新提交。");
+        }
+        const image = originalShotOf(saved);
+        return {
+          homework: saved, homeworkId: saved.homeworkId, checkedAt: saved.savedAt,
+          score: { score: saved.score, stars: saved.stars, passed: saved.passed, terms: saved.terms ?? [] },
+          image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
+        };
       }
       const level = lessonLevel(request.lessonId);
       if (!level) throw new Error("暂时无法检查这一关，请把关卡名称告诉老师。");
@@ -368,7 +380,6 @@ export function createLiveBackend(): ExerciseBackend {
         terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
         stepId: request.stepId,
-        ...(creation && request.creation ? { creation: request.creation } : {}),
         ...(request.annotation ? {
           annotation: { frameId: request.annotation.frameId, marks: request.annotation.marks },
         } : {}),
@@ -380,19 +391,6 @@ export function createLiveBackend(): ExerciseBackend {
           ...enrichedTerms.find((item) => item.id === term.id), ...term,
         })),
       };
-      if (creation) {
-        if (finalRender && saved.passed && !isGraduationWork(saved)) {
-          throw new Error("成图或创作文件未保存完整，请回到这份静物重新渲染并提交。");
-        }
-        return {
-          homework: saved,
-          homeworkId: saved.homeworkId,
-          checkedAt: saved.savedAt,
-          score: archivedScore,
-          layerNames: layerNames(snapshot),
-          image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
-        };
-      }
       return {
         homework: saved,
         homeworkId: saved.homeworkId,

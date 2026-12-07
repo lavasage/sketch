@@ -76,9 +76,9 @@ it("拒绝截断、校验错误、跨尝试、错命令与画幅不符的结业�
   expect(validCreationProject(blend.subarray(0, -1), a, c)).toBe(false);
 });
 
-it("从空档完成四步，按真实读数打分，关联两份终稿；缺文件、重复提交和重置均可恢复", async () => {
+it("从空档完成四步，自主勾选无参数门槛，关联两份终稿；缺文件、重复提交和重置均可恢复", async () => {
   const test = await harness({ withStructureTemplates: true });
-  test.extension.identity!.addonVersion = "0.2.37";
+  test.extension.identity!.addonVersion = "0.2.45";
   const { attemptId, sessionId, exercisePath } = await openConnectedExercise(test, {
     lessonId: "creation-01",
   });
@@ -86,22 +86,9 @@ it("从空档完成四步，按真实读数打分，关联两份终稿；缺文�
   const root = api + "/attempts/" + attemptId;
   const document = exerciseDocument(exercisePath);
   const snapshot = snapshotFor(sessionId, attemptId);
-  const transform = { location: [0, 0, 2], rotationQuaternion: [1, 0, 0, 0], scale: [1, 1, 1] };
-  Object.assign(snapshot["objects"] as object, { "camera-main": transform });
-  const light = { type: "AREA", energy: 60, color: [1, 1, 1], size: 1 };
-  Object.assign(snapshot, {
-    cameras: { "camera-main": { aspect: 1, lens: 45, sensorWidth: 36 } },
-    lights: { "key-light": light, "fill-light": { ...light, energy: 30 } },
-    added: ["front", "middle", "back"].map((role, i) => ({
-      role,
-      name: role,
-      primitive: "cube",
-      dimensions: [0.1, 0.1, 0.1],
-      location: [i * 0.1, i * 0.1, 0],
-      rotationDeg: [0, 0, 0],
-      material: { value: 0.7, metallic: i === 0 ? 0.9 : 0, transmission: 0, roughness: 0.5 },
-    })),
-  });
+  delete (snapshot["objects"] as Record<string, unknown>)["key-light"];
+  // 学生可删去预设静物、改变用光；成绩来自自主勾选与提交的成图。
+  Object.assign(snapshot, { cameras: { "camera-main": { aspect: 1, lens: 28, sensorWidth: 36 } }, added: [] });
   async function enqueue(stepId: string, commandId: string) {
     return test.browser.call("POST", root + "/commands", { type: "read_scene", stepId, commandId });
   }
@@ -145,7 +132,12 @@ it("从空档完成四步，按真实读数打分，关联两份终稿；缺文�
         })
       ).status,
     ).toBe(200);
-    const save = () =>
+    const defaults = {
+      theme: "清晨",
+      reflection: "较低的辅光使苹果的暗面仍可辨认。",
+      selfAssessment: ["构图主次明确", "光影层次清楚"],
+    };
+    const save = (patch: Record<string, unknown> = {}) =>
       test.browser.call("POST", root + "/homework", {
         homeworkId: commandId,
         commandId,
@@ -154,22 +146,25 @@ it("从空档完成四步，按真实读数打分，关联两份终稿；缺文�
         score: 1,
         stars: 3,
         passed: true,
-        creation: { theme: "清晨", reflection: "较低的辅光使苹果的暗面仍可辨认。" },
+        creation: { ...defaults, ...patch },
       });
     return { command, save };
   }
   expect((await enqueue("submit", nextId())).status).toBe(409);
-  const wrong = await check("theme", { ...snapshot, added: [] });
-  expect((await wrong.save()).body["passed"]).toBe(false);
   for (const step of ["theme", "compose", "contrast"]) {
     const { save } = await check(step, snapshot);
     const reply = await save();
     expect(reply.body["passed"], JSON.stringify(reply.body)).toBe(true);
-    if (step === "theme" || step === "contrast") {
-      expect(reply.body["creation"]).toMatchObject({ reflection: "较低的辅光使苹果的暗面仍可辨认。" });
-    }
+    if (step === "theme") expect(reply.body["creation"]).toMatchObject({ theme: "清晨" });
   }
-  const { command, save } = await check("submit", snapshot);
+  const newTheme = await check("theme", snapshot);
+  expect((await newTheme.save({ theme: "午后" })).status).toBe(201);
+  const { command, save: submit } = await check("submit", snapshot);
+  expect((await submit({ theme: "清晨" })).status).toBe(409);
+  const save = (patch: Record<string, unknown> = {}) => submit({ theme: "午后", ...patch });
+  for (const invalid of [{ theme: "" }, { reflection: " " }, { selfAssessment: [] }, { selfAssessment: ["未知项"] }]) {
+    expect((await save(invalid)).status).toBe(400);
+  }
   expect((await save()).status).toBe(422);
   const image = render(attemptId, command.commandId!);
   await mkdir(dirname(command.creationRenderPath!), { recursive: true });
@@ -179,6 +174,8 @@ it("从空档完成四步，按真实读数打分，关联两份终稿；缺文�
   await writeFile(command.creationProjectPath!, project(attemptId, command.commandId!));
   const final = await save();
   expect(final.status, JSON.stringify(final.body)).toBe(201);
+  expect(final.body["creation"]).toMatchObject({ theme: "午后", reflection: "较低的辅光使苹果的暗面仍可辨认。", selfAssessment: ["构图主次明确", "光影层次清楚"] });
+  expect(final.body["terms"]).toEqual([{ id: "artist-statement", hit: 1 }]);
   const { renderUrl, projectUrl } = final.body["creation"] as Record<string, string>;
   const getFile = (url: string) =>
     fetch(test.base + url, { headers: { cookie: test.browser.cookie! } });
@@ -189,6 +186,12 @@ it("从空档完成四步，按真实读数打分，关联两份终稿；缺文�
   expect((await save()).body).toEqual(final.body);
   await writeFile(command.creationRenderPath!, render(attemptId, nextId()));
   expect((await getFile(projectUrl!)).status).toBe(404);
+  const archived = await test.browser.call("GET", api + "/homework?lessonId=creation-01");
+  expect(archived.body["homework"]).toEqual(expect.arrayContaining([
+    expect.objectContaining({ stepId: "submit", creation: expect.objectContaining({
+      theme: "午后", reflection: "较低的辅光使苹果的暗面仍可辨认。", selfAssessment: ["构图主次明确", "光影层次清楚"],
+    }) }),
+  ]));
   const reset = await test.browser.call("POST", api + "/progress/reset", { confirm: true });
   expect(reset.status).toBe(200);
   expect((await getFile(renderUrl!)).status).toBe(404);

@@ -364,7 +364,7 @@ def _spawn_subject(scene, name, role, mesh, location, material_kwargs=None):
     if existing is not None:
         existing.hide_set(False)
         existing.hide_render = False
-        # 承接来的默认名（如 Cylinder.001 / 圆柱）统一改成教材中文名，避免学生在大纲视图里找不到「陶罐」。
+        # 自动创建的默认名（如 Cylinder.001 / 圆柱）统一改成教材中文名，避免学生在大纲视图里找不到「陶罐」。
         if named_primitive(existing.name) is not None or primitive_from_name(existing.name) is not None:
             existing.name = name
         if material_kwargs is not None:
@@ -592,8 +592,8 @@ def added_objects(scene, included, excluded):
         if role in RESERVED_ROLES or role in by_role or not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", role):
             continue
         by_role[role] = requirement
-    # 先保留从上一关承接来的学生角色（不在本关 by_role 里的），防止跨关检查被清掉或被本关角色抢占。
-    carried_roles = set()
+    # 保留当前练习中已有的唯一角色，包括未列在 setup 里的自由创作静物。
+    existing_roles = set()
     for obj in list(remaining):
         existing = obj.get(ROLE_ATTR)
         if (
@@ -602,10 +602,10 @@ def added_objects(scene, included, excluded):
             and existing not in RESERVED_ROLES
             and existing not in FIXTURE_ROLES
             and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", existing)
-            and existing not in carried_roles
+            and existing not in existing_roles
         ):
             assigned[obj] = existing
-            carried_roles.add(existing)
+            existing_roles.add(existing)
             remaining.remove(obj)
 
     for role in by_role:

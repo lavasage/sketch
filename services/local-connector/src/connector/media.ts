@@ -101,7 +101,7 @@ export function resolveFrameLessonId(
   const fromCommand = cmd?.lessonId ?? cmd?.composition?.lessonId;
   if (fromCommand) return fromCommand;
   // 共用构图副本如果既无 frame.lessonId 也无指令归属，绝不能盲目归到首关。
-  return attempt.sharedComposition ? undefined : attempt.lessonId;
+  return attempt.sharedComposition || attempt.sharedSpace ? undefined : attempt.lessonId;
 }
 
 /** 一张画面的对外视图：只给回执 ID 与可取回的地址，不暴露本机落盘路径。 */
@@ -369,7 +369,8 @@ export async function archiveHomework(
     return { status: 201, view: await homeworkView(ctx, existing) };
   }
 
-  const fixedLessonId = attempt.sharedComposition
+  const shared = attempt.sharedComposition || attempt.sharedSpace;
+  const fixedLessonId = shared
     ? null
     : homeworkLesson(attempt, request.lessonId);
   const command = state.commands[request.commandId];
@@ -389,12 +390,12 @@ export async function archiveHomework(
   if (command.state !== "succeeded") {
     fail(409, "receipt_conflict", "这次检查还没有成功回执，等结果出来再存。");
   }
-  const lessonId = fixedLessonId ?? command.composition?.lessonId;
+  const lessonId = fixedLessonId ?? command.lessonId ?? command.composition?.lessonId;
   if (
     !lessonId ||
-    (attempt.sharedComposition && request.lessonId !== undefined && request.lessonId !== lessonId)
+    (shared && request.lessonId !== undefined && request.lessonId !== lessonId)
   ) {
-    fail(409, "receipt_conflict", "这条检查回执不属于指定的构图关卡。");
+    fail(409, "receipt_conflict", "这条检查回执不属于指定的操作卡。");
   }
   if (request.stepId === lessonId && command.stepId !== lessonId) {
     fail(409, "receipt_conflict", "整张操作卡须使用本卡的检查回执。");

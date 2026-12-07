@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { ConnectionStatus } from "../src/connection-diagnosis";
 import type { HomeworkEntry } from "../src/blender-classroom-live";
 
-const version = "0.2.44";
+const version = "0.2.45";
 const offline: ConnectionStatus = {
   protocolVersion: "0.2",
   blender: { state: "unconfigured" },
@@ -27,7 +27,7 @@ const outdated: ConnectionStatus = {
   blender: { state: "ready", version: "4.5.16" },
   extension: {
     state: "offline",
-    selection: { state: "selected_offline", sessionId: "classroom", addonVersion: "0.2.35" },
+    selection: { state: "selected_offline", sessionId: "classroom", addonVersion: "0.2.44" },
   },
 };
 const screens = [

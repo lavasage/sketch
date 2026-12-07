@@ -677,8 +677,16 @@
 .udo-reflection,
 .udo-reflection input { flex: 1; }
 .udo-reflection > span { white-space: nowrap; }
-.udo-note-prompt {
-  margin: 0;
-  color: var(--blue-pencil);
-  font: 500 16px / 22px var(--font-body);
+.udo-assessment {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font: 500 16px / 24px var(--font-body);
 }
+.udo-assessment label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.udo-assessment input { accent-color: var(--pencil-8b); }

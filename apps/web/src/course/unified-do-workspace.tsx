@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { findPlan } from "../exercises/plan";
 import { isGraduationWork } from "../exercises/creation";
-import { practiceSourceLabel } from "../exercises/practice-source";
 import { layerNames } from "../exercises/scene-names";
 import { createLiveBackend } from "../exercises/backend";
 import { listHomework, requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
@@ -13,7 +12,7 @@ import type { AttemptRef, CheckResult, ImageMark, StepCapture } from "../exercis
 import { imageStateOf, originalShotOf } from "../homework-image";
 import { useRenderWatch } from "../render-watch";
 import type { Unit } from "./course-data";
-import { CreationSheet, creationTheme, restoreDraft, type CreationDraft } from "./creation-sheet";
+import { CreationSheet, creationSubmission, restoreDraft, type CreationDraft } from "./creation-sheet";
 import { LocalImage } from "./local-image";
 import { evidenceFromHomework, previousCheck } from "./knowledge";
 import { findKnowledgePoint } from "./knowledge-tree";
@@ -191,7 +190,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const operationLesson = useRef<string | undefined>(undefined);
   const stepIndex = practiceStep ?? readCurrent(unit.id, steps.length);
   const connection = useBlenderConnection();
-  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; layerNames?: string[] | undefined; origin?: string; error?: string }>();
+  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; layerNames?: string[] | undefined; error?: string }>();
   const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
   const [creationAttempt, setCreationAttempt] = useState("");
@@ -318,13 +317,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         if (!practiceWindow(status)) throw new Error("请先连接本地 Blender，再继续练习。");
         const windowId = status.extension?.selection?.sessionId ?? status.extension?.target?.sessionId ?? null;
         const active = activeBlenderLesson.current;
-        const compositionSwitch = lessonId.startsWith("composition-") && active?.lessonId !== lessonId;
-        if (status.attempt?.state === "connected" && !compositionSwitch) {
+        const switchInSharedScene = /^(composition|space)-/.test(lessonId) && active?.lessonId !== lessonId;
+        if (status.attempt?.state === "connected" && !switchInSharedScene) {
           const attempt = attempts.current.get(lessonId) ?? {
             attemptId: status.attempt.attemptId,
             lessonId,
             layerNames: layerNames(status.attempt.initialSnapshot),
-            ...(status.attempt.practiceSource ? { practiceSource: status.attempt.practiceSource } : {}),
           };
           if (attempt.attemptId === status.attempt.attemptId) {
             activeBlenderLesson.current = { lessonId, windowId };
@@ -357,7 +355,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     void ensureOpened(current.lessonId).then(
       async (attempt) => {
         if (!live || !isCurrentSession()) return;
-        setScene({ step: currentStepKey, windowId, ready: true, layerNames: attempt.layerNames, origin: practiceSourceLabel(attempt.practiceSource) });
+        setScene({ step: currentStepKey, windowId, ready: true, layerNames: attempt.layerNames });
         const capture = await backend.restoreCapture({
           attemptId: attempt.attemptId, lessonId: current.lessonId,
           stepId: current.stepId, annotate: Boolean(current.annotate),
@@ -410,9 +408,10 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const overlapIntent = chosenOverlap ?? (entry?.intentId === "overlap" ? "overlap" : "apart");
   const savedTheme = practiceEntries?.find((item) => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
   const savedReflection = practiceEntries?.find((item) => item.creation?.reflection)?.creation?.reflection ?? "";
+  const savedAssessment = practiceEntries?.find(item => item.creation?.selfAssessment)?.creation?.selfAssessment;
   const sheet = useMemo(() => creationDraft && creationDraft.attemptId === creationAttempt
-    ? creationDraft.value : restoreDraft(creationAttempt, savedTheme, savedReflection),
-  [creationDraft, creationAttempt, savedTheme, savedReflection]);
+    ? creationDraft.value : restoreDraft(creationAttempt, savedTheme, savedReflection, savedAssessment),
+  [creationDraft, creationAttempt, savedTheme, savedReflection, savedAssessment]);
 
   function editSheet(value: CreationDraft) {
     setCreationDraft({ attemptId: creationAttempt, value });
@@ -514,7 +513,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       const attempt = await ensureOpened(step.lessonId, mode === "open");
       if (!isCurrentSession()) return;
       if (mode === "open") {
-        setScene({ step: key, windowId, ready: true, layerNames: attempt.layerNames, origin: practiceSourceLabel(attempt.practiceSource) });
+        setScene({ step: key, windowId, ready: true, layerNames: attempt.layerNames });
         const viewport = await requestLocal<ViewportStatus>("/viewport", { mode: "detached", focus: true });
         setStatus(
           viewport.desktopReady && viewport.desktop?.foreground === true
@@ -545,26 +544,10 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       let creation;
       if (creating) {
         if (creationAttempt !== attempt.attemptId) {
-          setStatus("已连接这份创作，请核对题目后再检查。");
+          setStatus("已连接这份创作，请核对主题后再打勾。");
           return;
         }
-        const theme = step.stepId === "theme" ? creationTheme(sheet) : savedTheme;
-        const reflection = sheet.reflection.trim();
-        if (!theme) {
-          setStatus("请先在第 1 步选好题目并点检查。", true);
-          return;
-        }
-        if (step.stepId === "submit") {
-          if (!steps.slice(0, -1).every(stepPassed)) {
-            setStatus("请先完成这份作品的前三步，再渲染提交。", true);
-            return;
-          }
-          if (!reflection) {
-            setStatus("请在创作手记里写下你的调整和看见的变化。", true);
-            return;
-          }
-        }
-        creation = { theme, ...(reflection && step.stepId !== "compose" ? { reflection } : {}) };
+        creation = creationSubmission(step.stepId, sheet, savedTheme, steps.slice(0, -1).every(stepPassed));
       }
       const intentId = step.lessonId === "space-02-overlap" ? overlapIntent : selectedStyle?.intent;
       const next = await backend.check({
@@ -648,28 +631,31 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     : !connection.windowId ? "等待连接"
     : preparing || (busy === "open" && !selectedScene?.ready) ? "正在准备本步场景…"
     : selectedScene?.ready ? "场景已就绪" : "场景暂未打开";
+  const actionLabel = creating ? (current.stepId === "submit" ? "提交结业作品" : "完成这一步（打勾）") : "检查这一步";
+  const readLabel = creating ? "读取当前画面" : "重新读取画面";
+  const savedLabel = creating ? "创作记录已保存" : "成绩已保存";
   const statusMessage = busy === "open" && preparing ? "" : selectedScene?.error ?? (busy === "retake"
     ? "正在读取 Blender 画面…"
     : busy === "check"
-      ? creating && current.stepId === "submit" ? "正在渲染并保存作品，请稍候…" : "正在检查这一步…"
+      ? creating && current.stepId === "submit" ? "正在渲染并保存作品，请稍候…" : creating ? "正在记录这一步…" : "正在检查这一步…"
       : status?.message ??
         (photoFailed && (!liveCapture?.image.url || shotUrl !== liveCapture.image.url)
-          ? `${hasGrade ? "成绩已保存。" : ""}本次画面打不开，请点「重新读取画面」。`
+          ? `${hasGrade ? savedLabel + "。" : ""}本次画面打不开，请点「${readLabel}」。`
           : currentPhoto?.finalRender
             ? "结业成图和创作文件已保存，可到我的画册下载。"
             : liveCapture && shotUrl === liveCapture.image.url
             ? displayedBox
-              ? hasGrade ? "成绩已保存。上方显示刚拍的画面。" : "已读取当前画面。"
+              ? hasGrade ? savedLabel + "。上方显示刚拍的画面。" : "已读取当前画面。"
               : "正在打开刚拍的画面…"
             : hasGrade
               ? savedImage && displayedBox && shotUrl === savedImage
-                ? "本步成绩和画面已保存。"
+                ? savedLabel + "，上方是本步画面。"
                 : savedImage && shotUrl === savedImage
-                  ? "成绩已保存，正在打开画面…"
-                  : "成绩已保存。这次没取到画面，可以重新拍。"
+                  ? savedLabel + "，正在打开画面…"
+                  : savedLabel + "。这次没取到画面，可以重新拍。"
               : selectedStyle && latestEntry && !matchesStyle(latestEntry)
                 ? `已换为「${selectedStyle.label}」。照上方详解调整后检查，保留这一版原图。`
-                : selectedScene?.ready ? "在 Blender 完成操作后，点「检查这一步」。" : ""));
+                : selectedScene?.ready ? "在 Blender 完成操作后，点「" + actionLabel + "」。" : ""));
   const eyebrow = `${String(unit.index + 1).padStart(2, "0")} ${unit.title}`;
 
   return (
@@ -738,7 +724,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       <section className="udo-right">
         <div className="udo-guide">
           <div className="udo-guide-heading">
-            <p className="udo-guide-eyebrow">当前操作详解 · 第 {stepIndex + 1} 步</p>
+            <p className="udo-guide-eyebrow">{creating ? "知识回顾" : "当前操作详解"} · 第 {stepIndex + 1} 步</p>
             {current.demoCaption && (
               <p className="udo-demo-caption">
                 <span><strong>本步示范</strong> {current.demoCaption}</span>
@@ -773,14 +759,14 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             >
               {connection.windowId ? "在 Blender 中练习" : "连接本地 Blender"}
             </button>
-            <span role="status">{sceneMessage}{selectedScene?.ready && selectedScene.origin && ` · ${selectedScene.origin}`}</span>
+            <span role="status">{sceneMessage}</span>
           </div>
         </div>
 
         <figure className="udo-answer">
           <div className="udo-answer-head">
             <strong>{currentPhoto?.finalRender ? "我的结业成图" : `第 ${stepIndex + 1} 步作答框`}</strong>
-            {(unit.id === "space" || creating) && roster?.length ? (
+            {unit.id === "space" && roster?.length ? (
               <span className="udo-layer-names" title={roster.join(" · ")}>大纲：{roster.join(" · ")}</span>
             ) : null}
             {group && selectedStyle && (
@@ -866,7 +852,8 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                   {current.annotate
                     ? "点「重新读取画面」拍下本步视图，再用鼠标左键点出图中的对应位置。"
                     : creating && current.stepId === "submit"
-                      ? "写下创作手记，再点「渲染并提交作品」。成图会出现在这里。"
+                      ? "勾选自评并写一句创作说明，再点「提交结业作品」。成图会出现在这里。"
+                      : creating ? "点「读取当前画面」拍下创作过程。满意后点击打勾。"
                       : "在 Blender 操作后，点「检查这一步」提交，或点「重新读取画面」先查看。"}
                 </p>
               </div>
@@ -931,7 +918,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               disabled={Boolean(busy) || !selectedScene?.ready}
               onClick={() => void runStepOperation("retake")}
             >
-              重新读取画面
+              {readLabel}
             </button>
             <button
               type="button"
@@ -939,7 +926,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               disabled={Boolean(busy) || !selectedScene?.ready || !annotateReady}
               onClick={() => void runStepOperation("check")}
             >
-              {creating && current.stepId === "submit" ? "渲染并提交作品" : "检查这一步"}
+              {actionLabel}
             </button>
           </div>
         </div>

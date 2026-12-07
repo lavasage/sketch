@@ -1,4 +1,4 @@
-"""Blender 4.5 后台运行此文件：真实模板、五张材质卡、素材和手作两条路径。需要 PATH 中的 Node。"""
+"""Blender 4.5 后台运行此文件：真实模板、五张材质卡、材质与空间间距。需要 PATH 中的 Node。"""
 
 import json
 from pathlib import Path
@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT / "extensions"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sketch_classroom import material_bench, roles, student_objects
-from build_structure_samples import JAR_PROFILE, lathe
 
 LESSONS = ["material-01-value", "material-02-roughness", "material-03-metal",
            material_bench.GLASS, material_bench.ASSIGN]
@@ -32,15 +31,10 @@ def open_room():
     return bpy.context.scene
 
 
-def check_path(handmade):
+def check_path():
     signatures = []
     for index, lesson in enumerate(LESSONS):
         scene = open_room()
-        if handmade:
-            hand = lathe("jar", "小原手作罐", JAR_PROFILE, 0.20, (0.24, -0.04, 0))
-            coords = [tuple(vertex.co) for vertex in hand.data.vertices]
-            hand_surface = student_objects._make_principled_material("手作罐釉", roughness=.42)
-            hand.data.materials.append(hand_surface)
         student_objects.ensure_requested_subjects(scene, lesson)
         start = state()
         CASES.append((lesson, False, start))
@@ -48,23 +42,16 @@ def check_path(handmade):
         jar = objects["jar"]
         assert len([obj for obj in scene.objects if obj.get("sketch_role") == "jar"]) == 1
         assert abs(student_objects.object_world_bounds(jar)["min"][2]) < 1e-6
-        if handmade:
-            assert jar == hand
-            assert not jar.get("sketch_material_sample")
-            assert tuple(round(n, 4) for n in jar.location) == (.24, -.04, 0.0)
-            assert coords == [tuple(vertex.co) for vertex in jar.data.vertices]
-            if index >= 3:
-                assert jar.active_material == hand_surface
-        else:
-            assert jar.get("sketch_asset_id") == "asset-pottery-jar" and len(jar.data.vertices) == JAR_VERTICES
-            assert jar.get("sketch_material_sample")
-            assert max(jar.scale) - min(jar.scale) < 1e-6 and abs(jar.dimensions.z - .20) < 1e-6
-            assert jar.active_material != jar["sketch_plaster"]
-        card = scene["sketch_studio_objects"][material_bench.CARD]
-        assert card.hide_select and not card.get("sketch_role")
-        assert not any(item["name"] == card.name for item in start["added"] + start.get("outside", []))
-        paper_values = [m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value[0] for m in card.data.materials]
-        assert [round(v, 3) for v in paper_values] == ([0.54, 0.32] if index < 3 else [0.84, 0.075])
+        assert jar.get("sketch_asset_id") == "asset-pottery-jar" and len(jar.data.vertices) == JAR_VERTICES
+        assert abs(jar.dimensions.z - .20) < 1e-6
+        assert all("纸卡" not in obj.name for obj in scene.objects)
+        members = scene["sketch_studio_objects"]
+        assert members["drape"].hide_render and members["backdrop"].location.y > 2
+        if index == 4:
+            jar_bounds, ball_bounds, cup_bounds = [student_objects.object_world_bounds(objects[role])
+                                                   for role in ("jar", "middle", "cup")]
+            assert ball_bounds["min"][0] - jar_bounds["max"][0] > .025
+            assert cup_bounds["min"][0] - ball_bounds["max"][0] > .025
         if index < 3:
             key = objects["key-light"]
             signatures.append((tuple(scene.camera.location), tuple(scene.camera.rotation_euler),
@@ -91,7 +78,6 @@ def check_path(handmade):
             for socket, value in settings.items():
                 shader.inputs[socket].default_value = value
         student_objects.ensure_requested_subjects(scene, lesson)
-        assert scene["sketch_studio_objects"][material_bench.CARD] == card
         assert next(obj for obj in scene.objects if obj.get("sketch_role") == "jar") == jar
         CASES.append((lesson, True, state()))
         if index == 4:
@@ -101,22 +87,7 @@ def check_path(handmade):
     assert signatures[0] == signatures[1] == signatures[2]
 
 
-def check_legacy():
-    scene = open_room()
-    mesh = student_objects._cylinder_mesh("陶罐网格", .08, .20)
-    jar = student_objects._spawn_subject(scene, "陶罐", "jar", mesh, (0, 0, .10), {"roughness": .75})
-    material = jar.active_material
-    scene["sketch_lesson_id"] = scene["sketch_material_preset"] = LESSONS[1]
-    bpy.context.view_layer.update()
-    student_objects.ensure_requested_subjects(scene, LESSONS[1])
-    assert len(jar.data.vertices) == JAR_VERTICES and jar.active_material == material and jar.get("sketch_material_sample")
-    assert abs(student_objects.object_world_bounds(jar)["min"][2]) < 1e-6
-    CASES.append((LESSONS[1], True, state()))
-
-
-check_path(False)
-check_path(True)
-check_legacy()
+check_path()
 subprocess.run(["node", "--input-type=module", "-e", """
     import fs from 'node:fs';
     import assert from 'node:assert/strict';
@@ -127,4 +98,4 @@ subprocess.run(["node", "--input-type=module", "-e", """
         assert.equal(score.passed, passed, JSON.stringify({id, passed, score}));
     }
 """], input=json.dumps(CASES), text=True, cwd=ROOT, check=True)
-print(f"MATERIAL BENCH PASS: {len(CASES)} scored snapshots, 2 sources x 5 lessons, legacy resumption")
+print(f"MATERIAL BENCH PASS: {len(CASES)} scored snapshots, five independent stages")

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { CLASSROOM_ADDON_VERSION } from "../../../../services/local-connector/src/protocol";
 import { classroomAddonVersion, classroomPluginNeedsUpdate, windowSelected } from "../connection-diagnosis";
 import { placeFromHash, readReconnect, readResume, resumeHash, takeReconnect } from "../course/resume-page";
 import { blenderLaunchReady } from "../prepare-launch";
@@ -158,7 +159,9 @@ export function PrepareTools({
             <li data-complete={canPractice}>
               <h2>安装课堂插件 {canPractice && <span className="game-mark">✓</span>}</h2>
               <p>
-                {connected && addonVersion
+                {pluginNeedsUpdate && addonVersion
+                  ? `当前插件 v${addonVersion}，请按右侧三步更新至 v${CLASSROOM_ADDON_VERSION} 或更高版本。`
+                  : connected && addonVersion
                   ? `已检测到课堂插件 v${addonVersion}。`
                   : canPractice
                     ? "课堂插件已就绪。"

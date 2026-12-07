@@ -372,7 +372,7 @@
           "referenceSlides": [13, 14, 15, 16, 17, 18],
           "relatedSkillIds": ["camera.view", "material.roughness", "render.image", "file.save"],
           "evidenceSources": [
-            { "kind": "exerciseCriterion", "levelId": "creation-01", "stepId": "submit", "criteria": ["subjects", "framing", "lighting", "materials"] }
+            { "kind": "exerciseCriterion", "levelId": "creation-01", "stepId": "submit", "criteria": ["artist-statement"] }
           ]
         }
       ]

@@ -79,18 +79,18 @@ def materials():
     s = room("material-04-glass")
     cup = subject(s, "cup")
     edit(cup, **{"Transmission Weight": 1})
-    # Frame the real thick wall and retain the slanted paper edge on both sides.
     bounds = student_objects.object_world_bounds(cup)
     center = Vector([(a + b) / 2 for a, b in zip(bounds["min"], bounds["max"])])
     cam = s.camera
-    cam.location = center + Vector((0, -.60, .14))
-    cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens = 90
+    cam.location = center + Vector((0, -.72, .14))
+    creation._aim(cam, center)
+    cam.data.lens = 94
     shoot(s, "06-4")
     s = room("material-05-assign")
     for role, rough, metal, trans in [("jar", .70, 0, 0), ("middle", .25, 1, 0), ("cup", .10, 0, 1)]:
         edit(subject(s, role), Roughness=rough, Metallic=metal, **{"Transmission Weight": trans})
     shoot(s, "06-5")
+    bpy.ops.wm.save_as_mainfile(filepath=str(SCRATCH / "material-study.blend"), copy=True)
 
 
 def mark_points(scene):
@@ -144,34 +144,30 @@ def graduation():
     s = room()
     creation.prepare({"attemptId": "practice-render"})
     front, jar, back = [subject(s, r) for r in ("front", "middle", "back")]
-    s.camera.data.lens = 69
-    shoot(s, "08-1-before")
-    jar.location.z += .04
-    jar.rotation_euler.y += math.radians(15)
-    shoot(s, "08-1-after")
-    jar.location.z -= .04
-    jar.rotation_euler.y -= math.radians(15)
-    front.location.y -= .12
-    back.location.y += .12
-    s.camera.data.lens = 65
-    shoot(s, "08-2", (960, 540))
-    subject(s, "key-light").data.energy = 60
-    subject(s, "fill-light").data.energy = 30
-    edit(front, Roughness=.20, **{"Base Color": (.18, .18, .18, 1)})
-    edit(jar, Roughness=.75)
-    # Keep the camera fixed for the two states in the material comparison.
-    shoot(s, "08-3-before")
-    edit(front, Roughness=.75)
-    edit(jar, Roughness=.20)
-    shoot(s, "08-3-after")
-    cam = s.camera
-    cam.location = (.12, -1.18, .43)
-    cam.rotation_euler = (Vector((0, 0, .10)) - cam.location).to_track_quat("-Z", "Y").to_euler()
-    cam.data.lens = 65
-    shoot(s, "08-4", (960, 540))
+    front.location = (-.12, -.075, 0)
+    back.location = (.15, .09, 0)
+    back.rotation_euler.z = math.radians(-24)
+    shoot(s, "08-1")
+    camera = s.camera
+    camera.location = (.23, -1.13, .39)
+    creation._aim(camera, (0, 0, .092))
+    camera.data.lens = 61
+    shoot(s, "08-2")
+    key = subject(s, "key-light")
+    key.location = (-.48, -.20, .58)
+    creation._aim(key, (0, 0, .08))
+    key.data.energy = 28
+    subject(s, "fill-light").data.energy = 8
+    edit(front, Roughness=.31, **{"Base Color": (.11, .11, .11, 1)})
+    edit(jar, Roughness=.78, **{"Base Color": (.58, .58, .58, 1)})
+    shoot(s, "08-3")
+    camera.location = (.16, -1.08, .34)
+    creation._aim(camera, (.018, 0, .088))
+    camera.data.lens = 62
+    shoot(s, "08-4")
 
 
 if __name__ == "__main__":
-    materials()
-    space()
-    graduation()
+    units = sys.argv[sys.argv.index("--") + 2:] or ["06", "07", "08"]
+    for unit in units:
+        {"06": materials, "07": space, "08": graduation}[unit]()

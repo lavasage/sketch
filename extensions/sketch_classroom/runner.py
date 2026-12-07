@@ -15,7 +15,7 @@ import uuid
 
 import bpy
 
-from . import api, composition_carry, creation, detect, frame, goal_ghost, guides_overlay, roles, window_control
+from . import api, creation, detect, frame, goal_ghost, guides_overlay, roles, window_control
 
 POLL_INTERVAL = 1.0
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
@@ -108,10 +108,14 @@ def run_command(command):
                     message="当前打开的不是这份练习，请切回课堂个人副本。",
                 )
             lesson = command.get("lessonId")
-            if (
-                lesson in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION)
-                and bpy.context.scene.get(roles.COMPOSITION_LESSON_ATTR) != lesson
-            ):
+            scene = bpy.context.scene
+            if lesson in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):
+                active = scene.get(roles.COMPOSITION_LESSON_ATTR)
+            elif isinstance(lesson, str) and lesson.startswith("space-"):
+                active = scene.get(guides_overlay.LESSON_ATTR)
+            else:
+                active = lesson
+            if active != lesson:
                 raise roles.RoleError("different_project", "请先在网页打开当前步骤的练习。")
         if kind == "read_scene":
             if lesson == creation.LESSON:
@@ -120,9 +124,6 @@ def run_command(command):
             result = {"snapshot": _as_snapshot(command)}
             if lesson == roles.COMPOSITION_PLACE:
                 goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
-            composition_carry.save_checkpoint(command.get("checkpointPath"), result["snapshot"])
-            composition_carry.save_space_checkpoint(command.get("spaceCheckpointPath"), result["snapshot"])
-            # 检查时写上的学生角色要先落盘，下一关复制的才是这份，而不是打开练习时的旧文件。
             _persist_classroom_file()
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             _add_image(result, command)
@@ -258,14 +259,10 @@ def _open_exercise(command):
     if not roles.same_path(current, target):
         if bpy.data.is_dirty:
             scene = bpy.context.scene
-            # 07-5 的「保存副本」不切走课堂原件。进入 08 时也只允许保存
-            # 这份当前受管的原件，另开或另存的个人文件仍受保护。
             can_save = (
                 roles.same_path(current, _last_exercise_path)
                 and roles.template_identity() is not None
                 and creation.SUBMISSION not in scene
-                and (command.get("lessonId") != creation.LESSON
-                     or scene.get(guides_overlay.LESSON_ATTR) == "space-05-finish")
             )
             saved = False
             if can_save:
@@ -280,7 +277,7 @@ def _open_exercise(command):
                     message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
                 )
         bpy.ops.wm.open_mainfile(filepath=target)
-    # 结构单元第 2、3 关从上关副本接续：角色表随练习附一份 setup.json，读到就换上。
+    # 切到当前步骤的角色表，保留同一份练习中学生已经摆好的静物。
     lesson_id = command.get("lessonId") or command.get("practiceLessonId")
     from .student_objects import apply_isolate, ensure_requested_subjects
 
@@ -301,15 +298,13 @@ def _open_exercise(command):
     goal_ghost.clear()
     if lesson_id in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):
         roles.activate_composition_lesson(lesson_id)
-    source = command.get("compositionSource")
-    carried = bool(source and composition_carry.apply_to_shadow(source))
     _ensure_guards()
     _apply_lesson_operability(lesson_id)
     goal_ghost.show_volume(bpy.context.scene)
     guides_overlay.activate(lesson_id, bpy.context.scene)
     _collapse_file_browser()
     _show_rendered_view()
-    if carried or roles.template_objects(bpy.context.scene) is None:
+    if roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
     snapshot = _as_snapshot(command)
     _last_exercise_path = target
@@ -318,11 +313,7 @@ def _open_exercise(command):
         bpy.ops.wm.save_mainfile()
     except RuntimeError:
         pass
-    result = {"snapshot": snapshot}
-    if lesson_id and lesson_id.startswith("material-"):
-        result["usesSampleJar"] = any(obj.get("sketch_material_sample") and obj.get("sketch_role") == "jar"
-                                      for obj in bpy.context.scene.objects)
-    return Outcome(True, result)
+    return Outcome(True, {"snapshot": snapshot})
 
 
 def _capture_view(command):

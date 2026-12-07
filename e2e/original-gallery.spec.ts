@@ -28,7 +28,7 @@ async function fits(dialog: Locator) {
 }
 
 for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const) {
-  test(`${width}×${height} 得页与画册切换本人原图，结业成图并看锁定的空间来源`, async ({ page }) => {
+  test(`${width}×${height} 得页与画册切换本人原图，回看独立创作过程`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const studio = "studio-02-identify";
     const space = "space-05-finish";
@@ -41,7 +41,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
       row(5, creation, "contrast"),
       row(6, creation, "submit", { frameUrl: null, creation: {
         theme: "午后", reflection: "我转动前景，让后面的瓶肩露出来。",
-        renderUrl: "/local-blender/v1/frames/10", projectUrl: "/project.blend", sourceHomeworkId: "hw-4",
+        renderUrl: "/local-blender/v1/frames/10", projectUrl: "/project.blend",
       } }),
       row(7, space, space),
     ];
@@ -75,10 +75,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
     await page.keyboard.press("Escape");
 
     await page.goto("/blender#/portfolio");
-    await page.getByRole("button", { name: "并看 07 来源作品与成图" }).click();
-    await expect.poll(widths).toEqual([404, 410]);
-    await fits(dialog);
-    await page.keyboard.press("Escape");
+    await expect(page.locator(".album-final")).toContainText("我转动前景，让后面的瓶肩露出来。");
     await page.getByRole("button", { name: "回看创作过程原图" }).click();
     await expect.poll(widths).toEqual([405]);
     await expect(dialog.getByRole("link", { name: "回练这一步补拍" })).toHaveAttribute("href", /step=2$/);

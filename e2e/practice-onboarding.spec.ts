@@ -19,7 +19,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
         state: online ? "selected_online" : selected ? "selected_offline" : "waiting",
         sessionId: selected ? "window" : null,
-        addonVersion: online ? (protectsPersonalWork ? "0.2.44" : "0.2.36") : selected ? cachedAddonVersion : null,
+        addonVersion: online ? (protectsPersonalWork ? "0.2.45" : "0.2.36") : selected ? cachedAddonVersion : null,
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
@@ -85,22 +85,6 @@ async function expectPrepareActionInView(action: Locator, card: Locator, scrollp
   return button;
 }
 
-test("创作首步的操作详解、缩略图和放大示范都教绕 Y 轴侧倾 15°", async ({ page }) => {
-  await classroom(page);
-  await page.goto("/blender#/unit/creation/practice");
-  const guide = page.locator(".udo-guide-actions");
-  const lift = ["G", "Z", "0.04", "回车"];
-  const tilt = ["R", "Y", "15", "回车"];
-  await expect(guide.locator("kbd")).toHaveText([...lift, ...tilt]);
-  const pose = "/blender-lessons/levels/practice/08-1.jpg";
-  const thumbnail = page.getByRole("button", { name: "放大第 1 步参考示范图" });
-  await expect(thumbnail.getByRole("img", { name: "姿态对照" })).toHaveAttribute("src", pose);
-  await thumbnail.click();
-  const expanded = page.getByRole("dialog", { name: /第 1 步 · 给这组静物取个题目/ });
-  await expect(expanded.getByRole("img", { name: "姿态对照" })).toHaveAttribute("src", pose);
-  await expect(guide).toContainText("绕 Y 轴侧倾 15°");
-});
-
 test("首次连接后回到原来的两点透视步骤，回执到达才显示场景就绪", async ({ page }) => {
   const mock = await classroom(page);
   await page.goto("/blender#/unit/perspective/practice");
@@ -129,16 +113,11 @@ test("首次连接后回到原来的两点透视步骤，回执到达才显示�
 test("空间遮挡按学生选择的成图意图读场景，缩略图与放大图同步", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.resumeLesson("space-02-overlap");
-  await page.route("**/status?lessonId=space-02-overlap", async route => {
-    await route.fulfill({ json: {
-      protocolVersion: "0.2", blender: { state: "ready" },
-      extension: { state: "online", protectsPersonalWork: true,
-        selection: { state: "selected_online", sessionId: "window", addonVersion: "0.2.44" } },
-      attempt: { state: "connected", attemptId: "space-02-overlap", initialSnapshot: { added: [
-        { role: "back", name: "后景圆柱" }, { role: "front", name: "数学课本" }, { role: "middle", name: "手捏小罐" },
-      ] } },
-    } });
-  });
+  await page.route("**/attempts/space-02-overlap/commands/*", route => route.fulfill({
+    json: { state: "succeeded", result: { snapshot: { added: [
+      { role: "back", name: "后景圆柱" }, { role: "front", name: "数学课本" }, { role: "middle", name: "手捏小罐" },
+    ] } } },
+  }));
   const intents: string[] = [];
   await page.route("**/commands", async route => {
     const request = route.request().postDataJSON();
@@ -150,6 +129,7 @@ test("空间遮挡按学生选择的成图意图读场景，缩略图与放大�
   const choice = page.getByRole("combobox", { name: "我要保留的画面" });
   const thumbnail = page.getByRole("button", { name: "放大第 2 步参考示范图" });
   const submit = page.getByRole("button", { name: "检查这一步" });
+  await expect.poll(() => mock.opens).toEqual(["space-02-overlap"]);
   await expect(choice).toHaveValue("apart");
   await expect(page.locator(".udo-layer-names")).toHaveText("大纲：前景「数学课本」 · 中景「手捏小罐」 · 后景「后景圆柱」");
   for (const intent of ["overlap", "apart"]) {
@@ -276,7 +256,7 @@ for (const viewport of [
     await expect(guide).toHaveCount(0);
     expect(mock.opens).toEqual([]);
     await details.click();
-    await expect(detailsPanel.getByText("0.2.44", { exact: true })).toBeVisible();
+    await expect(detailsPanel.getByText("0.2.45", { exact: true })).toBeVisible();
     await card.getByRole("link", { name: "返回练习 · 第 2 步" }).click();
     await expect(page).toHaveURL(/\/perspective\/practice\?step=1$/);
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();

@@ -148,14 +148,14 @@ async function main(): Promise<void> {
     }
   }
 
-  // Actual 4.5.16/0.2.37 traffic from a carried 07 scene. Only the workstation path was normalized.
+  // 校验结业归档协议的渲染文件与工程文件必须成对出现。
   const creation = JSON.parse(await readFile(join(docsDir, "creation-wire-v0.3.json"), "utf8")) as {
     command: { creationProjectPath?: string };
     receipt: { result: { creationDigests?: { render: string; project: string } } };
     homework: { creation: { renderUrl: string; projectUrl?: string } };
   };
-  function creationCase(definition: string, payload: unknown, expected = true) {
-    const validate = validator("0.3", definition);
+  function creationCase(definition: string, payload: unknown, expected = true, version: ProtocolDoc = "0.3") {
+    const validate = validator(version, definition);
     checked += 1;
     if (validate(payload) !== expected) {
       failures.push(`结业样本 ${definition} 应为 ${expected}：${JSON.stringify(validate.errors)}`);
@@ -164,6 +164,24 @@ async function main(): Promise<void> {
   creationCase("extensionCommand", creation.command);
   creationCase("creationFinalReceipt", creation.receipt);
   creationCase("homework", creation.homework);
+  const archive = {
+    homeworkId: "199662ee-65c3-432e-ace2-f77d06a53ed0",
+    commandId: "199662ee-65c3-432e-ace2-f77d06a53ed0",
+    lessonId: "creation-01", stepId: "submit", score: 1, passed: true,
+  };
+  const statement = { theme: "午后", reflection: "我用斜光留住桌角的长影。", selfAssessment: ["贴合所选主题"] };
+  const archiveCase = (data: Record<string, unknown>, expected: boolean) =>
+    creationCase("homeworkArchiveRequest", { ...archive, creation: data }, expected, "0.2");
+  archiveCase(statement, true);
+  creationCase("homeworkArchiveRequest", archive, false, "0.2");
+  for (const field of Object.keys(statement)) {
+    const partial: Record<string, unknown> = { ...statement };
+    delete partial[field];
+    archiveCase(partial, false);
+  }
+  for (const choices of [[], ["未知项"], ["贴合所选主题", "贴合所选主题"]]) {
+    archiveCase({ ...statement, selfAssessment: choices }, false);
+  }
   const partialCommand = structuredClone(creation.command);
   delete partialCommand.creationProjectPath;
   creationCase("extensionCommand", partialCommand, false);

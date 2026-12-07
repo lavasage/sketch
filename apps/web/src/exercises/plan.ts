@@ -220,12 +220,7 @@ export const exercisePlans: ExercisePlan[] = [
     unit: "creation",
     title: "静物创作结业实练",
     stepIds: ["theme", "compose", "contrast", "submit"],
-    terms: [
-      { id: "subjects", label: "三件可见静物" },
-      { id: "framing", label: "前后层次与画框留白" },
-      { id: "lighting", label: "主辅光的强弱关系" },
-      { id: "materials", label: "两种表面的质感对比" },
-    ],
+    terms: [{ id: "artist-statement", label: "完成自评与主题创作说明" }],
   },
 ];
 

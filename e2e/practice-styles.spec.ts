@@ -47,7 +47,7 @@ async function fits(page: Page) {
 }
 
 for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const) {
-  test(`${width}×${height} 旧作续练、六种风格切换回退与创作手记`, async ({ page }) => {
+  test(`${width}×${height} 旧作续练、六种风格切换回退`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await archive(page, cards.map((card, i) => original(card.lesson, i + 1)));
     for (const card of cards) {
@@ -75,24 +75,6 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
       else await expect(caption).toHaveCount(0);
       await expect(page.locator(".udo-answer-slot img")).toBeVisible();
     }
-    await page.goto("/blender#/unit/creation/practice?step=0");
-    await page.getByLabel("创作主题").selectOption("custom");
-    await page.getByLabel("作品题目").fill("窗边的静物");
-    await page.getByLabel("手记灵感").selectOption("构图重心");
-    await expect(page.locator(".udo-note-prompt")).toContainText("第一眼");
-    const note = "我把辅光调弱，方盒背光面暗下来。";
-    await page.getByLabel("观察手记（选填）").fill(note);
-    await fits(page);
-    await page.locator(".udo-step-copy").nth(2).click();
-    await expect(page.getByLabel("观察手记（选填）")).toHaveValue(note);
-    await page.getByLabel("手记灵感").selectOption("糙度对比");
-    await expect(page.locator(".udo-note-prompt")).toContainText("亮斑");
-    await fits(page);
-    await page.locator(".udo-step-copy").nth(3).click();
-    await expect(page.getByRole("textbox", { name: "创作手记" })).toHaveValue(note);
-    await page.getByLabel("手记灵感").selectOption("");
-    await expect(page.locator(".udo-note-prompt")).toHaveCount(0);
-    await fits(page);
   });
 }
 

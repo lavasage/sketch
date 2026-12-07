@@ -266,6 +266,7 @@
   "homework": {
     "creation": {
       "theme": "午后的灰蓝色",
+      "selfAssessment": ["贴合所选主题"],
       "reflection": "降低辅光并增加前后距离，让暗面的轮廓更清楚。",
       "renderUrl": "/local-blender/v1/homework/199662ee-65c3-432e-ace2-f77d06a53ed0/final.png",
       "projectUrl": "/local-blender/v1/homework/199662ee-65c3-432e-ace2-f77d06a53ed0/final.blend"
@@ -279,24 +280,7 @@
     "stars": 3,
     "passed": true,
     "savedAt": "2026-11-26T07:01:43.112Z",
-    "terms": [
-      {
-        "id": "subjects",
-        "hit": 1
-      },
-      {
-        "id": "framing",
-        "hit": 1
-      },
-      {
-        "id": "lighting",
-        "hit": 1
-      },
-      {
-        "id": "materials",
-        "hit": 1
-      }
-    ],
+    "terms": [{ "id": "artist-statement", "hit": 1 }],
     "imageState": "missing",
     "available": false,
     "image": null

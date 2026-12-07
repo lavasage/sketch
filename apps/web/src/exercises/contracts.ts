@@ -1,7 +1,6 @@
 /** 统一分步练习工作区使用的本机连接器数据。 */
 import type { HomeworkImageState } from "../homework-image";
 import type { IntentOption, ScoreReport, SetupReport } from "../course/practice-score";
-import type { PracticeSource } from "./practice-source";
 import type { HomeworkEntry } from "../blender-classroom-live";
 
 export type { HomeworkImageState, IntentOption, ScoreReport, SetupReport };
@@ -14,8 +13,6 @@ export type UnitId =
 export type AttemptRef = {
   attemptId: string;
   lessonId: string;
-  /** 连接器给出的起点。页面用它写「承接上一关／承接构图／预置示范」。 */
-  practiceSource?: PracticeSource;
   layerNames?: string[];
 };
 
@@ -26,7 +23,7 @@ export type CheckRequest = {
   /** 单组意图是字符串，两组意图按顺序给数组。 */
   intentId?: string | string[];
   stepId: string;
-  creation?: { theme: string; reflection?: string };
+  creation?: { theme: string; reflection?: string; selfAssessment?: string[] };
   annotation?: { commandId: string; frameId: string; marks: ImageMark[] };
 };
 

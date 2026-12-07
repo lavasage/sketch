@@ -1,13 +1,20 @@
-import { useState } from "react";
 import themes from "../../../../docs/design/course/style-themes.json";
 
-export type CreationDraft = { selection: string; custom: string; reflection: string };
+import { CREATION_ASSESSMENTS } from "../../../../services/local-connector/src/protocol";
+export type CreationDraft = { selection: string; custom: string; reflection: string; selfAssessment: string[] };
 
-export function creationTheme(draft: CreationDraft) {
-  return (draft.selection === "custom" ? draft.custom : draft.selection).trim();
+export function creationSubmission(step: string, draft: CreationDraft, savedTheme: string, earlierStepsDone: boolean) {
+  const theme = (step === "theme" ? (draft.selection === "custom" ? draft.custom : draft.selection) : savedTheme).trim();
+  if (!theme) throw new Error("请在第 1 步选择或自拟主题，再点「完成这一步（打勾）」。");
+  if (step !== "submit") return { theme };
+  if (!earlierStepsDone) throw new Error("请先完成这份作品的前三步，再提交结业作品。");
+  if (!draft.selfAssessment.length) throw new Error("请至少勾选一项素描自评。");
+  const reflection = draft.reflection.trim();
+  if (!reflection) throw new Error("请写一句话说明你做了什么，让画面更贴切你选择的主题。");
+  return { theme, reflection, selfAssessment: draft.selfAssessment };
 }
 
-export function restoreDraft(attemptId: string, theme = "", reflection = ""): CreationDraft {
+export function restoreDraft(attemptId: string, theme = "", reflection = "", selfAssessment: string[] = []): CreationDraft {
   try {
     const raw = localStorage.getItem(`sketch.do.creation.${attemptId}`);
     if (raw) {
@@ -17,21 +24,18 @@ export function restoreDraft(attemptId: string, theme = "", reflection = ""): Cr
         typeof draft.custom === "string" &&
         typeof draft.reflection === "string"
       )
-        return draft as CreationDraft;
+        return {
+          selection: draft.selection, custom: draft.custom, reflection: draft.reflection,
+          selfAssessment: Array.isArray(draft.selfAssessment)
+            ? CREATION_ASSESSMENTS.filter(label => draft.selfAssessment!.includes(label)) : selfAssessment,
+        };
     }
   } catch {
     // 仍可从本次作品上次保存的题目和落款继续。
   }
   const known = themes.themes.some((item) => item.name === theme);
-  return { selection: known || !theme ? theme : "custom", custom: known ? "" : theme, reflection };
+  return { selection: known || !theme ? theme : "custom", custom: known ? "" : theme, reflection, selfAssessment };
 }
-
-const prompts: Record<string, string> = {
-  构图重心: "第一眼落在哪里？哪一边的留白把视线引向那里？",
-  主辅光比: "辅光改变前后，背光面哪一处更容易辨认？",
-  糙度对比: "互换糙度前后，哪件静物的亮斑变宽了？",
-  前后虚实: "哪一层最清楚？另一层模糊后，主角有了什么变化？",
-};
 
 export function CreationSheet({
   step,
@@ -44,11 +48,10 @@ export function CreationSheet({
   disabled: boolean;
   onEdit: (draft: CreationDraft) => void;
 }) {
-  const [dimension, setDimension] = useState("");
-  if (step !== "theme" && step !== "contrast" && step !== "submit") return null;
+  if (step !== "theme" && step !== "submit") return null;
   const card = themes.themes.find(item => item.name === draft.selection);
   return (
-    <section className="udo-notebook" aria-label="我的创作手记">
+    <section aria-label="我的创作手记">
       {step === "theme" && (
         <div className="udo-creation-sheet">
           <label>
@@ -70,12 +73,12 @@ export function CreationSheet({
                     ))}
                 </optgroup>
               ))}
-              <option value="custom">自定义</option>
+              <option value="custom">自拟主题</option>
             </select>
           </label>
           {draft.selection === "custom" ? (
             <label>
-              作品题目
+              自拟主题
               <input
                 disabled={disabled}
                 maxLength={120}
@@ -89,26 +92,30 @@ export function CreationSheet({
           ) : null}
         </div>
       )}
-      <div className="udo-creation-sheet">
-        <label className="udo-reflection">
-          <span>{step === "submit" ? "创作手记" : "观察手记（选填）"}</span>
-          <input
-            disabled={disabled}
-            maxLength={600}
-            value={draft.reflection}
-            placeholder="我改了什么？前后两幅中，我更喜欢哪一处？"
-            onChange={event => onEdit({ ...draft, reflection: event.target.value })}
-          />
-        </label>
-        <label>
-          手记灵感
-          <select value={dimension} onChange={event => setDimension(event.target.value)}>
-            <option value="">自由书写</option>
-            {Object.keys(prompts).map(label => <option key={label}>{label}</option>)}
-          </select>
-        </label>
-      </div>
-      {dimension && <p className="udo-note-prompt">{prompts[dimension]}</p>}
+      {step === "submit" && (
+        <>
+          <div className="udo-assessment" role="group" aria-label="素描自评">
+            <strong>素描自评</strong>
+            {CREATION_ASSESSMENTS.map(label => (
+              <label key={label}>
+                <input type="checkbox" disabled={disabled} checked={draft.selfAssessment.includes(label)}
+                  onChange={event => onEdit({ ...draft, selfAssessment: event.target.checked
+                    ? [...draft.selfAssessment, label] : draft.selfAssessment.filter(item => item !== label) })} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="udo-creation-sheet">
+            <label className="udo-reflection">
+              <span>创作说明（必填）</span>
+              <input required disabled={disabled} maxLength={600} value={draft.reflection}
+                aria-label="写一句话说明你做了什么，让画面更贴切你选择的主题"
+                placeholder="写一句话说明你做了什么，让画面更贴切你选择的主题"
+                onChange={event => onEdit({ ...draft, reflection: event.target.value })} />
+            </label>
+          </div>
+        </>
+      )}
     </section>
   );
 }

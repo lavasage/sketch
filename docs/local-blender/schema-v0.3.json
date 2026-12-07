@@ -78,7 +78,7 @@
         "objects": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["key-light", "camera-main"],
+          "required": ["camera-main"],
           "properties": {
             "key-light": {
               "$ref": "urn:sketch:blender-local:0.2#/definitions/worldTransform"
@@ -105,12 +105,6 @@
           "items": {
             "$ref": "#/definitions/addedObject"
           }
-        },
-        "shadowOffset": {
-          "type": "array",
-          "minItems": 3,
-          "maxItems": 3,
-          "items": [{ "type": "number" }, { "type": "number" }, { "const": 0 }]
         },
         "tableOrigin": { "$ref": "urn:sketch:blender-local:0.2#/definitions/vec3" },
         "lights": {

@@ -4,11 +4,6 @@
   "status": "decided",
   "about": "结构三关的正式配置字段与配分建议，交 Leader 审定后进课程。判分项与容差已用 structure-samples-v0.3.json 的八条正反样例回归（verdict ok），尺寸取 structure-calibration.md 的起点。模板 id、角色命名与关卡入口由 Leader 定，这里只给可测数据与步骤口径。",
   "unit": "structure",
-  "upstream": {
-    "source": "最近一份通过并归档的构图作业，独立副本，保留原静物与原作业",
-    "carry": "从上一关已归档的结构状态接续；重做一关从该关起点建立副本",
-    "missing": "没有可用作品时提示先完成构图，或由教师启用明确标注的预置演练入口；预置不伪装成学生作品"
-  },
   "constraints": {
     "units": "场景长度用米，面向学生显示厘米",
     "frame": "台面内缩 0.02 m、台面高 0.8 m，新增件整物入框",
@@ -397,7 +392,7 @@
     "templateId": "structure",
     "templateVersion": 1,
     "source": "apps/web/public/blender-lessons/studio-room-structure.blend",
-    "note": "画室静物台；学生作品从构图承接到独立副本，结构三关共用这份副本"
+    "note": "结构单元从本关的画室静物台开始。"
   },
   "entry": {
     "mode": "lessonId",

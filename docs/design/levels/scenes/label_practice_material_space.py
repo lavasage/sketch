@@ -20,6 +20,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("renders", type=Path)
     parser.add_argument("--font", type=Path, required=True)
+    parser.add_argument("--units", nargs="+", default=["06", "07", "08"])
     args = parser.parse_args()
     font = ImageFont.truetype(str(args.font), 34)
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -45,29 +46,22 @@ def main():
         draw.line((480, 30, 480, 690), fill="#ababab", width=2)
         save(name, image)
 
-    compare("06-1", ("before", "after"), ("原色 0.76", "调深 0.30"), (206, 0, 754, 624))
-    compare("06-2", ("before", "after"), ("糙度 0.15", "糙度 0.75"), (206, 0, 754, 624))
-    compare("06-3", ("before", "after"), ("金属度 0", "金属度 1"), (206, 0, 754, 624))
-    compare("07-3", ("front", "middle"), ("F/2.8 · 对焦书", "F/2.8 · 对焦罐"), (213, 149, 610, 560))
-    # Two horizontal strips preserve all three silhouettes through the pose/material change.
-    for name, captions in (
-        ("08-1", (("原始姿态",), ("抬高 4 cm", "侧倾 15°"))),
-        ("08-3", (("苹果糙度 0.20", "陶罐糙度 0.75"), ("苹果糙度 0.75", "陶罐糙度 0.20"))),
-    ):
-        plate = Image.new("RGB", SIZE, PAPER)
-        draw = ImageDraw.Draw(plate)
-        for row, (state, lines) in enumerate(zip(("before", "after"), captions)):
-            photo = load(name + "-" + state).crop((30, 56, 930, 512))
-            photo = photo.resize((708, 358), Image.Resampling.LANCZOS)
-            top = 362 * row
-            plate.paste(photo, (0, top))
-            center = top + 179
-            for line_no, line in enumerate(lines):
-                y = center + (line_no - (len(lines) - 1) / 2) * 53
-                draw.text((832, y), line, fill=INK, font=font, anchor="mm")
-        save(name, plate)
+    if "06" in args.units:
+        compare("06-1", ("before", "after"), ("原色 0.76", "调深 0.30"), (206, 0, 754, 624))
+        compare("06-2", ("before", "after"), ("糙度 0.15", "糙度 0.75"), (206, 0, 754, 624))
+        compare("06-3", ("before", "after"), ("金属度 0", "金属度 1"), (206, 0, 754, 624))
+        for name, caption in (("06-4", "玻璃杯 · 对照杯内外的背景明暗"), ("06-5", "陶罐、金属球与玻璃杯")):
+            save(name, captioned(load(name), (caption,), font))
 
-    for name in ("06-4", "06-5", "07-1", "07-2", "07-2-apart"):
+    if "08" in args.units:
+        for step, caption in enumerate(("摆放静物 · 确定主次", "取景留白 · 组织空间",
+                                        "布光与材质 · 比较明暗", "结业习作 · 午后的静物"), 1):
+            name = f"08-{step}"
+            save(name, captioned(load(name), (caption,), font))
+    if "07" not in args.units:
+        return
+    compare("07-3", ("front", "middle"), ("F/2.8 · 对焦书", "F/2.8 · 对焦罐"), (213, 149, 610, 560))
+    for name in ("07-1", "07-2", "07-2-apart"):
         save(name, load(name))
 
     plate = load("07-4")
@@ -80,19 +74,7 @@ def main():
                            marks=shapes))
 
     # Preserve the actual 16:9 camera output inside the 4:3 plate.
-    for name in ("07-5", "08-2", "08-4"):
-        plate = Image.new("RGB", SIZE, PAPER)
-        photo = load(name)
-        top = (plate.height - photo.height) // 2
-        plate.paste(photo, (0, top))
-        legend = {"07-5": "横幅成图  ·  16:9", "08-2": "取景留白  ·  16:9", "08-4": "结业习作  ·  静物"}[name]
-        ImageDraw.Draw(plate).text((480, 674), legend, fill=INK, font=font, anchor="mm")
-        if name == "08-2":
-            draw = ImageDraw.Draw(plate)
-            for x, dx in ((29, 1), (930, -1)):
-                for y, dy in ((top + 18, 1), (top + photo.height - 18, -1)):
-                    draw.line(((x + dx * 28, y), (x, y), (x, y + dy * 28)), fill="white", width=4)
-        save(name, plate)
+    save("07-5", captioned(load("07-5"), ("横幅成图 · 16:9",), font))
 
 
 if __name__ == "__main__":

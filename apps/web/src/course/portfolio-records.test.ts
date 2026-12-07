@@ -5,7 +5,6 @@ import { findUnit } from "./course-data";
 import {
   checkFrame,
   earlierFrame,
-  graduationSource,
   coverOf,
   lessonPassed,
   nextPracticeStep,
@@ -137,36 +136,4 @@ it.each([
   }
   expect(styleFromRecord(lessonId, "unknown")).toBeUndefined();
   expect(styleFromRecord(lessonId, undefined)).toBeUndefined();
-});
-
-it("结业来源仅认创建该副本时固定的空间收尾作业编号", () => {
-  const source = {
-    ...base,
-    homeworkId: "older",
-    lessonId: "space-05-finish",
-    stepId: "space-05-finish",
-  };
-  const final = {
-    ...base,
-    lessonId: "creation-01",
-    stepId: "submit",
-    creation: {
-      sourceHomeworkId: source.homeworkId,
-      renderUrl: "/final.png",
-      projectUrl: "/final.blend",
-    },
-  };
-  expect(graduationSource(final, [{ ...source, homeworkId: "latest" }, source])).toBe(source);
-  expect(
-    graduationSource(final, [
-      { ...source, passed: false },
-      { ...source, stepId: "partial" },
-    ]),
-  ).toBeUndefined();
-  expect(
-    graduationSource(
-      { ...final, creation: { renderUrl: "/final.png", projectUrl: "/final.blend" } },
-      [source],
-    ),
-  ).toBeUndefined();
 });

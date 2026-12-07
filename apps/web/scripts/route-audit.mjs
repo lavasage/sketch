@@ -479,7 +479,7 @@ async function verifyProgressAndPicture(page, report) {
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.44",
+              addonVersion: "0.2.45",
             },
           },
         },
@@ -705,7 +705,10 @@ async function verifyAlbumFixtures(page, report, label) {
     const row = { lessonId, attemptId: "sample-" + unit.id, commandId: lessonId,
       homeworkId: lessonId, savedAt: "2001-01-01T10:00:00Z", score: 1, stars: 3, passed: true,
       terms: [...criteria].map((id) => ({ id, hit: 1 })), imageState: "ready", frameUrl: image,
-      ...(creation ? { stepId: "submit", creation: { theme: "画册校样", reflection: "自验样本",
+      ...(creation ? { stepId: "submit", creation: {
+        theme: "窗光下的午后静物".repeat(18).slice(0, 120),
+        reflection: "我把静物聚在窗光下面，让午后显得更安静。".repeat(30).slice(0, 600),
+        selfAssessment: ["构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题"],
         renderUrl: image, projectUrl: "/fixture.blend" } } : {}) };
     const missing = { ...row, homeworkId: lessonId + "-new", savedAt: "2001-01-02T10:00:00Z",
       imageState: "missing", frameUrl: null };

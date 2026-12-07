@@ -6,6 +6,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseCompositionCommand } from "../composition.ts";
 import {
+  CLASSROOM_ADDON_VERSION,
   type BrowserCommandType,
   type CommandType,
   type ExtensionCommandView,
@@ -26,9 +27,7 @@ import type { AttemptRecord, CommandRecord, ConnectorState } from "../store.ts";
 import { annotationLabels } from "./annotation.ts";
 import {
   attemptUnit,
-  compositionCheckpoint,
-  spaceCheckpoint,
-  spaceCheckpointLessons,
+  isSpaceLesson,
   studioRoomSample,
 } from "./lessons.ts";
 import { creationPaths, requireCreationSteps } from "./creation.ts";
@@ -185,8 +184,15 @@ export async function enqueueCommand(
   }
 
   const composition = attempt.sharedComposition ? parseCompositionCommand(type, body) : undefined;
+  const explicitLesson = body["lessonId"];
+  if (attempt.sharedSpace && explicitLesson !== undefined && !isSpaceLesson(explicitLesson)) {
+    fail(400, "invalid_request", "请从空间单元的操作卡打开或读取本步场景。");
+  }
+  const lessonId = composition?.lessonId ??
+    (attempt.sharedSpace && isSpaceLesson(explicitLesson) ? explicitLesson : attempt.lessonId) ??
+    (typeof explicitLesson === "string" ? explicitLesson : undefined);
   const lightIntent = type === "read_scene" ? readLightIntent(attempt.lessonId, body["intentId"]) : undefined;
-  const overlapIntent = type === "read_scene" && attempt.lessonId === "space-02-overlap"
+  const overlapIntent = type === "read_scene" && lessonId === "space-02-overlap"
     ? body["intentId"] : undefined;
   if (overlapIntent !== undefined && overlapIntent !== "apart" && overlapIntent !== "overlap" && overlapIntent !== "touch") {
     fail(400, "invalid_request", "请选择要保留的遮挡关系。");
@@ -196,7 +202,7 @@ export async function enqueueCommand(
     : undefined;
   const duplicate = findDuplicateCommand(ctx, commandId, attempt.attemptId, type, null);
   if (duplicate) {
-    if (duplicate.stepId !== stepId || duplicate.lightIntent !== lightIntent || duplicate.overlapIntent !== overlapIntent ||
+    if ((attempt.sharedSpace && duplicate.lessonId !== lessonId) || duplicate.stepId !== stepId || duplicate.lightIntent !== lightIntent || duplicate.overlapIntent !== overlapIntent ||
         JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
       fail(409, "request_conflict", "这次操作已经用于另一步。请重新操作。");
     }
@@ -207,32 +213,17 @@ export async function enqueueCommand(
   // 会把学生支到错的方向（练习其实已经开着，只是没选窗口）。
   // 开练也走这里：待选、掉线直接拒绝，不排队、不拉起另一扇窗口。
   assertDispatchTarget(ctx, type);
-  if (
-    attempt.lessonId === studioRoomSample ||
-    attempt.sharedComposition ||
-    attempt.compositionSource
-  ) {
-    const addonVersion = targetAddonVersion(ctx);
-    const required = attempt.compositionSource
-      ? "0.2.12"
-      : attempt.sharedComposition
-        ? "0.2.9"
-        : "0.2.8";
-    if (!isSemanticVersion(addonVersion) || compareVersions(addonVersion, required) < 0) {
-      fail(
-        409,
-        "extension_outdated",
-        `这份画室练习需要插件 ${required} 或更新版本。请升级后重新接入。`,
-      );
+  const currentStudio = lessonId === "creation-01" || lessonId?.startsWith("material-") || attempt.sharedSpace;
+  const requiredVersion = currentStudio ? CLASSROOM_ADDON_VERSION : attempt.sharedComposition ? "0.2.9"
+    : attempt.lessonId === studioRoomSample ? "0.2.8" : undefined;
+  if (requiredVersion) {
+    const version = targetAddonVersion(ctx);
+    if (!isSemanticVersion(version) || compareVersions(version, requiredVersion) < 0) {
+      fail(409, "extension_outdated", `请在准备工具页更新至课堂插件 ${requiredVersion} 或更高版本，再重新接入这份练习。`);
     }
   }
-
-  if (attempt.lessonId === "creation-01") {
-    const version = targetAddonVersion(ctx);
-    if (!isSemanticVersion(version) || compareVersions(version, "0.2.37") < 0) {
-      fail(409, "extension_outdated", "请到准备工具页更新课堂插件，再打开结业静物。");
-    }
-    if (type === "read_scene" && stepId === "submit") requireCreationSteps(ctx, attempt.attemptId);
+  if (lessonId === "creation-01" && type === "read_scene" && stepId === "submit") {
+    requireCreationSteps(ctx, attempt.attemptId);
   }
   const state = attemptState(ctx, attempt);
   if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
@@ -241,15 +232,10 @@ export async function enqueueCommand(
   }
 
   const now = ctx.hooks.now();
-  const explicitLessonId =
-    typeof body["lessonId"] === "string" && body["lessonId"].trim().length > 0
-      ? body["lessonId"].trim()
-      : undefined;
-  const resolvedLessonId = composition?.lessonId ?? attempt.lessonId ?? explicitLessonId;
   const command: CommandRecord = {
     commandId,
     attemptId: attempt.attemptId,
-    ...(resolvedLessonId ? { lessonId: resolvedLessonId } : {}),
+    ...(lessonId ? { lessonId } : {}),
     ...(stepId ? { stepId } : {}),
     type,
     ...(composition ? { composition } : {}),
@@ -285,8 +271,8 @@ export async function enqueueSubmission(
   attempt: AttemptRecord,
   body: Record<string, unknown>,
 ): Promise<CommandRecord> {
-  if (attempt.sharedComposition) {
-    fail(400, "invalid_request", "构图三关共用文件，请归档本关检查，不要结束整份练习。");
+  if (attempt.sharedComposition || attempt.sharedSpace) {
+    fail(400, "invalid_request", "本单元各步共用工程，请归档当前操作卡的检查。");
   }
   const commandId = body["commandId"];
   if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
@@ -471,39 +457,16 @@ async function dispatchNext(
       leaseExpiresAt,
       type: command.type,
       exercisePath: attempt.exercisePath,
-      ...(command.type === "open_exercise" && attempt.compositionSource
-        ? { compositionSource: attempt.compositionSource }
-        : {}),
-      ...(command.type === "open_exercise" && attempt.practiceSource
-        ? { practiceSource: attempt.practiceSource }
-        : {}),
       ...(command.type === "open_exercise" &&
-      (attempt.lessonId === "studio-02-identify" ||
-        attempt.lessonId === "studio-01-walk-around" ||
-        attempt.lessonId === "space-05-finish" || attempt.lessonId === "creation-01")
-        ? { practiceLessonId: attempt.lessonId }
-        : {}),
-      ...(command.type === "read_scene" &&
-      attempt.sharedComposition &&
-      isSemanticVersion(addonVersion) &&
-      compareVersions(addonVersion, "0.2.12") >= 0
-        ? { checkpointPath: compositionCheckpoint(attempt, command.commandId) }
-        : {}),
-      ...(command.type === "read_scene" &&
-      attempt.lessonId &&
-      spaceCheckpointLessons.has(attempt.lessonId) &&
-      isSemanticVersion(addonVersion) &&
-      compareVersions(addonVersion, "0.2.25") >= 0
-        ? { spaceCheckpointPath: spaceCheckpoint(attempt, command.commandId) }
+      (command.lessonId === "studio-02-identify" ||
+        command.lessonId === "studio-01-walk-around" ||
+        command.lessonId === "space-05-finish" || command.lessonId === "creation-01")
+        ? { practiceLessonId: command.lessonId }
         : {}),
       ...(attempt.lessonId === "creation-01" && command.stepId ? { stepId: command.stepId } : {}),
       ...(creationFinal ? creationPaths(ctx, attempt.attemptId, command.commandId) : {}),
       ...(artifactPath ? { artifactPath } : {}),
-      ...(command.composition
-        ? { lessonId: command.composition.lessonId }
-        : attempt.lessonId
-          ? { lessonId: attempt.lessonId }
-          : {}),
+      ...(command.lessonId ? { lessonId: command.lessonId } : {}),
       ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),
       ...(command.composition?.intentId === undefined
         ? {}

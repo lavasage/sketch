@@ -1,11 +1,10 @@
 """Run with Blender 4.5 in background. Exercise real meshes, camera rays and the shared Node scorer."""
 
-import hashlib
 import json
 import shutil
+import tempfile
 import subprocess
 import sys
-import tempfile
 import uuid
 from pathlib import Path
 
@@ -14,7 +13,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "extensions"))
-from sketch_classroom import annotation_regions, creation, roles, student_objects as students
+from sketch_classroom import annotation_regions, roles, runner, student_objects as students
 
 LAYERS = ("front", "middle", "back")
 ASSETS = ("asset-book", "asset-pottery-jar", "asset-vase")
@@ -63,21 +62,6 @@ def regions(scene):
 def mesh_signature(obj):
     return (obj.data.name, len(obj.data.vertices), tuple(obj.matrix_world.translation),
             tuple(obj.rotation_euler), tuple(obj.scale), tuple(p.material_index for p in obj.data.polygons))
-
-
-def verify_carry(scene, group):
-    names = [obj.name for obj in group]
-    signature = [mesh_signature(obj) for obj in group]
-    materials = [[slot.material.diffuse_color[:] for slot in obj.material_slots] for obj in group]
-    scene[students.SETUP_ATTR] = '{"objects":[]}'
-    creation.prepare({"attemptId": str(uuid.uuid4())})
-    assert [obj.name for obj in group] == names
-    assert [mesh_signature(obj) for obj in group] == signature
-    assert [obj.get("sketch_role") for obj in group] == list(LAYERS)
-    for obj, colors in zip(group, materials):
-        if colors:
-            assert [slot.material.diffuse_color[:] for slot in obj.material_slots] == colors
-            assert obj.active_material_index == students.primary_material_slot(obj)
 
 
 for i, lesson in enumerate(STEPS):
@@ -136,60 +120,6 @@ for i, lesson in enumerate(STEPS):
                 assert not blocked
             print("07-4 camera rays: X=%.2f, clickable=%s, obscured middle=%.2f%%" %
                   (x, counts, 100 * len(blocked) / baseline.count("2")))
-    if i == 4:
-        verify_carry(scene, (front, middle, back))
-
-# Retag only identifiable structure subjects; preserve their original topology and names.
-for include_book in (False, True):
-    scene = load()
-    jar = students._spawn_subject(scene, "我的罐", "jar", students._cylinder_mesh("手作罐", .085, .20),
-                                  (.24, -.04, .10))
-    book = None
-    if include_book:
-        book = students._spawn_subject(scene, "我的速写本", "book", students._box_mesh("手作书", (.12, .21, .03)),
-                                       (-.24, .04, .015))
-    bpy.context.view_layer.update()
-    group = start(scene, STEPS[0])
-    assert group[1] == jar and group[1].name == "我的罐"
-    if include_book:
-        assert group[0] == book and group[0].name == "我的速写本"
-    else:
-        assert group[0].get("sketch_asset_id") == ASSETS[0]
-    assert all(abs(students.object_world_bounds(obj)["min"][2]) < 1e-6 for obj in group)
-    assert {item["role"] for item in snapshot()["added"]} == set(LAYERS)
-    verify_carry(scene, group)
-
-# Two independently saved structure cards and a genuine composition seed. Only layers are visible.
-with tempfile.TemporaryDirectory() as temp:
-    folder = Path(temp)
-    scene = load()
-    jar = students._spawn_subject(scene, "我独立完成的罐", "jar", students._cylinder_mesh("我的泥胎", .085, .20),
-                                  (.24, -.04, .10), {"roughness": .37})
-    signature = (jar.data.name, len(jar.data.vertices), students.material_readback(jar))
-    upstream = folder / "04-2.blend"
-    bpy.ops.wm.save_as_mainfile(filepath=str(upstream))
-    original_digest = hashlib.sha256(upstream.read_bytes()).digest()
-    shutil.copyfile(upstream, folder / "space-jar-source.blend")
-    for source_name in (jar.name, None):
-        bpy.ops.wm.open_mainfile(filepath=str(ROOT / "apps/web/public/blender-lessons/studio-room-composition.blend"))
-        scene = bpy.context.scene
-        students.ensure_requested_subjects(scene, roles.COMPOSITION_SIZE)
-        sources = [obj for obj in scene.objects if obj.get("sketch_composition_preset")]
-        assert len(sources) == 2
-        book = students._spawn_subject(scene, "另外做的书", "book", students._box_mesh("书封", (.12, .21, .03)),
-                                       (-.24, .04, .015))
-        scene[students.SETUP_ATTR] = json.dumps({**SETUP, "jarSourceName": source_name})
-        bpy.ops.wm.save_as_mainfile(filepath=str(folder / "exercise.blend"))
-        group = start(scene, STEPS[0])
-        assert group[0] == book and group[1].name == "我独立完成的罐"
-        assert (group[1].data.name, len(group[1].data.vertices), students.material_readback(group[1])) == signature
-        assert all(obj.hide_get() and obj.hide_render for obj in sources)
-        assert set(obj for obj in scene.objects if obj.type == "MESH" and not obj.hide_render
-                   and obj not in students.template_objects(scene)) == set(group)
-        assert start(scene, STEPS[0]) == group
-        verify_carry(scene, group)
-    assert hashlib.sha256(upstream.read_bytes()).digest() == original_digest
-
 # A legacy checkpoint already has roles. Opening any later card must not replace these meshes or transforms.
 scene = load()
 legacy = (
@@ -202,7 +132,24 @@ original = [mesh_signature(obj) for obj in legacy]
 for lesson in STEPS:
     assert start(scene, lesson) == legacy and [mesh_signature(obj) for obj in legacy] == original
     assert {item["role"] for item in snapshot()["added"]} == set(LAYERS)
-verify_carry(scene, legacy)
+
+# Switching tabs in the same open study must keep a drag made since the last check.
+with tempfile.TemporaryDirectory() as temporary:
+    path = Path(temporary) / "same-study.blend"
+    shutil.copyfile(ROOT / "apps/web/public/blender-lessons/studio-room-structure.blend", path)
+    (path.parent / "setup.json").write_text(json.dumps(SETUP), encoding="utf-8")
+    bpy.ops.wm.open_mainfile(filepath=str(path))
+    command = dict(attemptId=str(uuid.uuid4()), sessionId=str(uuid.uuid4()), exercisePath=str(path))
+    def send(kind, lesson):
+        return runner.run_command(dict(command, type=kind, lessonId=lesson))
+    assert send("open_exercise", STEPS[0]).ok
+    book = next(o for o in bpy.context.scene.objects if o.get("sketch_role") == "front")
+    book.location.x = -.31
+    assert send("open_exercise", STEPS[1]).ok
+    assert abs(book.location.x + .31) < 1e-6
+    assert send("read_scene", STEPS[0]).code == "different_project"
+    assert send("read_scene", STEPS[1]).ok
+    bpy.ops.wm.read_factory_settings(use_empty=True)
 
 js = """
 import assert from 'node:assert/strict';
@@ -217,4 +164,4 @@ for (const c of JSON.parse(readFileSync(0, 'utf8'))) {
 }
 """
 subprocess.run(["node", "--input-type=module", "-e", js], input=json.dumps(CASES).encode(), cwd=ROOT, check=True)
-print("PASS: five fresh space cards, real occlusion masks, partial/full handmade and legacy carry, %d score cases" % len(CASES))
+print("PASS: five fresh space cards, real occlusion masks, same-unit mesh continuity, %d score cases" % len(CASES))

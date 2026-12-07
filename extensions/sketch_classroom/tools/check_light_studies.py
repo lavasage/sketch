@@ -68,20 +68,11 @@ def grade(lesson, snap, point=None):
     return json.loads(run.stdout)
 
 
-def exercise(tmp, lesson, carried, legacy=False):
+def exercise(tmp, lesson, legacy=False):
     path = tmp / "copy.blend"
-    source = "studio-room-composition.blend" if carried else "studio-room-shadow-tile.blend"
-    shutil.copyfile(ASSETS / source, path)
+    shutil.copyfile(ASSETS / "studio-room-shadow-tile.blend", path)
     bpy.ops.wm.open_mainfile(filepath=str(path))
     scene = bpy.context.scene
-    if carried:
-        bpy.ops.mesh.primitive_cube_add(size=0.25, location=(-0.1625, 0.0, 0.125))
-        obj = bpy.context.object
-        obj.name = "学生方盒"
-        obj["sketch_role"] = "subject-cube"
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.10, location=(0.0875, -0.0625, 0.10))
-        bpy.context.object["sketch_role"] = "subject-sphere"
-        bpy.ops.wm.save_as_mainfile(filepath=str(path))
     if legacy:
         original = scene["sketch_studio_objects"]["shape-cube"]
         duplicate = original.copy()
@@ -96,7 +87,6 @@ def exercise(tmp, lesson, carried, legacy=False):
     by_role = {o.get("sketch_role"): o for o in visible(scene)}
     cube, key = by_role["subject-cube"], by_role["key-light"]
     assert not {"shape-cube", "shape-sphere", "subject-sphere", "limit-line", "target-tile"}.intersection(by_role)
-    assert not carried or cube.name == "学生方盒"
     def check():
         return command("read_scene", path, lessonId=lesson)["snapshot"]
 
@@ -143,13 +133,12 @@ def exercise(tmp, lesson, carried, legacy=False):
 
 
 with tempfile.TemporaryDirectory(prefix="sketch-light-studies-") as folder:
-    for carried in (False, True):
-        for lesson in ("light-04-three-planes", "light-04-kinds", "light-06-real-source", "light-07-contrast"):
-            directory = Path(folder) / f"{lesson}-{carried}"
-            directory.mkdir()
-            exercise(directory, lesson, carried)
-            print("PASS", lesson, "composition" if carried else "preset", flush=True)
+    for lesson in ("light-04-three-planes", "light-04-kinds", "light-06-real-source", "light-07-contrast"):
+        directory = Path(folder) / lesson
+        directory.mkdir()
+        exercise(directory, lesson)
+        print("PASS", lesson, "preset", flush=True)
     legacy = Path(folder) / "legacy"
     legacy.mkdir()
-    exercise(legacy, "light-04-three-planes", False, legacy=True)
+    exercise(legacy, "light-04-three-planes", legacy=True)
     print("PASS legacy overlapping boxes retain the student's box and moved lamp", flush=True)

@@ -7,10 +7,10 @@
       "id": "creation-01",
       "title": "静物创作结业实练",
       "steps": [
-        { "id": "theme", "terms": ["subjects"] },
-        { "id": "compose", "terms": ["subjects", "framing"] },
-        { "id": "contrast", "terms": ["lighting", "materials"] },
-        { "id": "submit", "terms": ["subjects", "framing", "lighting", "materials"] }
+        { "id": "theme" },
+        { "id": "compose" },
+        { "id": "contrast" },
+        { "id": "submit", "terms": ["artist-statement"] }
       ],
       "scoring": { "passScore": 1, "terms": [], "stars": [{ "stars": 3, "minScore": 1, "title": "完成结业创作" }] }
     },
@@ -35,7 +35,7 @@
         "hardFloor": 1,
         "stars": [{ "stars": 1, "minScore": 1, "title": "三层摆开了" }]
       },
-      "note": "前、中、后景优先保留本人静物，空缺处从素材库补书、罐、瓶。"
+      "note": "独立静物台提供书、陶罐与瓶子。"
     },
     {
       "id": "space-02-overlap",

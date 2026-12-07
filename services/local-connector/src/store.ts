@@ -14,7 +14,6 @@ import {
   type AnnotationRegions,
   type FrameAnnotation,
   type AttemptState,
-  type CompositionSource,
   type CommandState,
   type CommandType,
   type HomeworkTerm,
@@ -39,11 +38,7 @@ export interface AttemptRecord {
   /** 课程关卡的内部标识，旧版记录可由当前练习槽与模板摘要确认。 */
   lessonId?: string;
   sharedComposition?: true;
-  /** 创作副本实际承接的空间作业，在创建时固定。 */
-  sourceHomeworkId?: string;
-  compositionSource?: CompositionSource;
-  /** 结构练习的起点：预置台面、构图作业，或上一关副本。预置不伪装成学生作品。 */
-  practiceSource?: "preset" | "composition" | "previous-lesson";
+  sharedSpace?: true;
   state: AttemptState;
   /** 个人副本的绝对路径，只在连接器与扩展之间流通。 */
   exercisePath: string;
@@ -132,6 +127,7 @@ export interface HomeworkRecord {
   creation?: {
     theme?: string;
     reflection?: string;
+    selfAssessment?: string[];
     files?: { render: string; project: string };
   };
   score: number;

@@ -13,9 +13,10 @@
  * 脚本本身跑在仓库里（它是开发工具），但被测的东西全部来自包内。
  */
 
+import { Buffer } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -198,19 +199,12 @@ async function main() {
     note(ready, `包内连接器在 ${port} 起来并返回 200`);
     if (!ready) throw new Error(`包内连接器没有起来。\n${log}`);
 
-    // This call must resolve the setup catalog using only files inside the release.
-    execFileSync(parts.node, ["--input-type=module", "--eval", `
-      import assert from "node:assert/strict";
-      import { compositionSnapshotReady } from "./app/connector/connector/lessons.ts";
-      const added = [
-        { role: "subject-cube", primitive: "cube", rotationDeg: [0,0,0], dimensions: [.25,.25,.25], location: [-.1625,0,.125] },
-        { role: "subject-sphere", primitive: "uv_sphere", rotationDeg: [0,0,0], dimensions: [.2,.2,.2], location: [.0875,-.0625,.1] },
-      ];
-      assert.equal(compositionSnapshotReady({ added }), true);
-      assert.equal(compositionSnapshotReady({ added: added.slice(0, 1) }), false);
-    `], { cwd: packageRoot, windowsHide: true });
-    note(true, "包内构图配置能判别合格双件和缺球作业");
-
+    const download = await fetch(`${base}/downloads/sketch_classroom.zip`);
+    const update = await fetch(`${base}/downloads/sketch_classroom-update.json`);
+    const remoteDigest = createHash("sha256").update(Buffer.from(await download.arrayBuffer())).digest("hex");
+    const manifest = await update.json();
+    note(download.ok && update.ok && remoteDigest === manifest.sha256,
+      `准备工具可下载插件，HTTP 响应与更新清单 SHA-256 一致（${manifest.version}）`);
     const session = await fetch(`${base}/local-blender/v1/browser/session`, {
       method: "POST",
       headers: { Origin: base, "Content-Type": "application/json" },
@@ -237,7 +231,7 @@ async function main() {
       });
       const body = await response.json().catch(() => ({}));
       const ok = response.status === 200 && Boolean(body.attemptId);
-      note(ok, `${lessonId}（${body.practiceSource ?? "default"}）`);
+      note(ok, lessonId);
       if (!ok) throw new Error(`${lessonId} 开练失败 ${response.status} ${JSON.stringify(body)}`);
       // 副本必须真的在包外的学生作业缓存目录里落盘，不能只在响应里说成功。
       const copy = join(
@@ -249,10 +243,11 @@ async function main() {
       );
       if (!(await exists(copy))) {
         note(false, `${lessonId} 的练习副本没有落盘 ${copy}`);
-      } else if (lessonId === "perspective-01-face") {
-        const template = join(parts.templates, "studio-room-perspective.blend");
-        note(body.practiceSource === "preset" && (await readFile(copy)).equals(await readFile(template)),
-          "03 首步使用独立透视模板，副本与模板逐字节一致");
+      } else if (["perspective-01-face", "material-01-value", "space-01-layers", "creation-01"].includes(lessonId)) {
+        const template = join(parts.templates, lessonId === "perspective-01-face"
+          ? "studio-room-perspective.blend" : "studio-room-structure.blend");
+        note((await readFile(copy)).equals(await readFile(template)),
+          `${lessonId} 首步副本与预设逐字节一致`);
       }
     }
 

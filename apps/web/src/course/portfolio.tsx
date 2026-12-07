@@ -22,7 +22,6 @@ import {
   checkFrame,
   coverOf,
   earlierFrame,
-  graduationSource,
   practiceIndex,
   processOf,
   graduation,
@@ -144,6 +143,9 @@ function WorkEvidence({
   const current = Math.min(page, pageCount - 1);
   return (
     <aside className="album-evidence">
+      {row?.creation?.selfAssessment?.length ? (
+        <><h3>我的素描自评</h3><p>{row.creation.selfAssessment.join(" · ")}</p></>
+      ) : null}
       <h3>素描心得</h3>
       {points.length ? (
         <ul>
@@ -205,33 +207,22 @@ function ArtistNote({ text }: { text: string }) {
   const pages = text.match(/[\s\S]{1,80}/gu) ?? [];
   return (
     <p>
-      <strong>创作手记</strong> · {pages[page]}{" "}
+      <strong>创作说明</strong> · {pages[page]}{" "}
       {pages.length > 1 && (
         <button onClick={() => setPage((page + 1) % pages.length)}>
-          翻阅手记 · {page + 1}/{pages.length}
+          翻阅说明 · {page + 1}/{pages.length}
         </button>
       )}
     </p>
   );
 }
 
-function SourcePlate({ label, src }: { label: string; src?: string | undefined }) {
-  const [failed, setFailed] = useState(false);
-  return <figure className="receipt-frame">
-    <figcaption><strong>{label}</strong></figcaption>
-    <div className="receipt-image">
-      {src && !failed ? <LocalImage src={src} alt={label} onFailed={() => setFailed(true)} /> :
-        <p>{src ? "这张图暂时无法读取。" : "这份来源作业未留存实机原图。"}</p>}
-    </div>
-  </figure>;
-}
-
-function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: HomeworkEntry[] }) {
+function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
   const { rows } = album;
   const [chosen, setChosen] = useState<string>();
   const [failed, setFailed] = useState(new Set<string>());
   const [loaded, setLoaded] = useState("");
-  const [compare, setCompare] = useState<"source" | "history" | null>(null);
+  const [compare, setCompare] = useState(false);
   const comparisonButton = useRef<HTMLButtonElement | null>(null);
   const [zoom, setZoom] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -240,10 +231,9 @@ function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: Ho
   const broken = Boolean(src && failed.has(src));
   function select(id: string) {
     setChosen(id);
-    setCompare(null);
+    setCompare(false);
   }
   const final = row && graduation(row) ? row.creation : undefined;
-  const source = row && graduationSource(row, space);
   const process = row && processOf(row, rows);
   const frame = process && checkFrame(process);
   const before = frame && earlierFrame(frame, rows.map(checkFrame));
@@ -298,8 +288,8 @@ function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: Ho
                 row.passed &&
                 !final && <p>这次提交的成图或作品文件已缺失，请回到实练重新提交。</p>}
               <p>
-                {row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分
-                {row.stars > 0 && (
+                {row.lessonId === "creation-01" ? (final ? "结业作品" : "创作过程") : <>{row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分</>}
+                {row.lessonId !== "creation-01" && row.stars > 0 && (
                   <span aria-label={`${row.stars} 星`}>{"\u3000"}{"★".repeat(Math.min(3, row.stars))}</span>
                 )}
               </p>
@@ -317,7 +307,7 @@ function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: Ho
               </label>
               <button type="button" aria-haspopup="dialog" onClick={(event) => {
                 comparisonButton.current = event.currentTarget;
-                setCompare("history");
+                setCompare(true);
               }}>{final ? "回看创作过程原图" : "回看前后原图"}</button>
               {older && (
                 <small>最近一次为 {workDate(latest.savedAt)}，此处展示较早的合格作品。</small>
@@ -329,10 +319,6 @@ function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: Ho
           <div className="album-final">
             {final.reflection && <ArtistNote key={row?.homeworkId} text={final.reflection} />}
             <div>
-              {source && <button type="button" aria-haspopup="dialog" onClick={(event) => {
-                comparisonButton.current = event.currentTarget;
-                setCompare("source");
-              }}>并看 07 来源作品与成图</button>}
               <Download url={final.renderUrl!} name="我的结业作品.png">
                 保存渲染 PNG
               </Download>
@@ -351,19 +337,13 @@ function AlbumPage({ unit, album, space }: { unit: Unit; album: Album; space: Ho
         select={select}
       />
       {compare && row && frame && process && (
-        <ArtworkDialog title={compare === "source" ? "07 来源作品与最终成图" : "本步前后原图"} onClose={() => {
-          setCompare(null);
+        <ArtworkDialog title="本步前后原图" onClose={() => {
+          setCompare(false);
           comparisonButton.current?.focus();
         }}>
           <section className="receipt-sheet">
-            <h2>{compare === "source" ? "07 来源作品与最终成图" : workTitle(process)}</h2>
-            {compare === "history" ? <OriginalFrames current={frame} before={before} href={retryProcess} /> :
-              source && final && (
-                <div className="receipt-frames">
-                  <SourcePlate label="07 来源作品 · 空间收尾原图" src={checkFrame(source).frameUrl} />
-                  <SourcePlate label="08 最终渲染 PNG" src={final.renderUrl} />
-                </div>
-              )}
+            <h2>{workTitle(process)}</h2>
+            <OriginalFrames current={frame} before={before} href={retryProcess} />
           </section>
         </ArtworkDialog>
       )}
@@ -476,7 +456,7 @@ export function Portfolio() {
           })}
         </nav>
         {album ? (
-          <AlbumPage key={`${selected}-${revision}`} unit={unit} album={album} space={albums.space?.rows ?? []} />
+          <AlbumPage key={`${selected}-${revision}`} unit={unit} album={album} />
         ) : (
           <p className="album-offline" role="status">
             {busy ? "正在读取本课作业…" : "暂时读不到本课作业。恢复连接后会自动翻开。"}

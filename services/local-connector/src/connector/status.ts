@@ -19,7 +19,7 @@ import {
   supportsCaptureView,
 } from "../protocol.ts";
 import type { AnswerRecord, AttemptRecord, CommandRecord } from "../store.ts";
-import { attemptForSlot, lessonTemplates, resolveLesson } from "./lessons.ts";
+import { attemptForSlot, isSpaceLesson, lessonTemplates, resolveLesson } from "./lessons.ts";
 import {
   HEARTBEAT_TIMEOUT_MS,
   LEGACY_SESSION_KEY,
@@ -143,7 +143,8 @@ export function attemptView(
   // 网页要知道这份实练开的是哪个单元的副本：三份副本的 `templateId` 都是 `light`
   // （扩展只认这一个身份），只靠模板 ID 分不出来。
   const lessonId =
-    attempt.sharedComposition && isCompositionLesson(requested) ? requested : attempt.lessonId;
+    (attempt.sharedComposition && isCompositionLesson(requested)) || (attempt.sharedSpace && isSpaceLesson(requested))
+      ? requested : attempt.lessonId;
   const lesson = lessonId === undefined ? null : (lessonTemplates[lessonId] ?? null);
   return {
     sessionId,
@@ -152,7 +153,6 @@ export function attemptView(
     templateVersion: attempt.templateVersion,
     ...(lessonId === undefined ? {} : { lessonId }),
     ...(lesson === null ? {} : { unit: lesson.unit }),
-    ...(attempt.practiceSource === undefined ? {} : { practiceSource: attempt.practiceSource }),
     state: attemptState(ctx, attempt),
     initialSnapshot: attempt.initialSnapshot,
     submissionId: attempt.submissionId,

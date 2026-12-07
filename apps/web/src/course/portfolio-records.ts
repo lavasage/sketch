@@ -111,7 +111,7 @@ export function earlierFrame<T extends CheckFrame>(current: T, frames: readonly 
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const sameAttempt = eligible.filter((row) => row.attemptId === current.attemptId);
   const group = practiceStyleGroup(current.lessonId);
-  if (group || (current.lessonId === "creation-01" && current.stepId === "contrast")) {
+  if (group) {
     // A missing camera reading in an old record can still be reviewed individually.
     const sameView = sameAttempt.filter(row => current.cameraView && row.cameraView === current.cameraView);
     const selected = styleFromRecord(current.lessonId, current.intentId);
@@ -139,18 +139,6 @@ export function processOf(row: HomeworkEntry, rows: readonly HomeworkEntry[]) {
           checkFrame(item).frameUrl,
       )
       .sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))[0] ?? row
-  );
-}
-
-export function graduationSource(row: HomeworkEntry, space: readonly HomeworkEntry[]) {
-  const id = row.creation?.sourceHomeworkId;
-  if (!id || !graduation(row)) return undefined;
-  return space.find(
-    (item) =>
-      item.homeworkId === id &&
-      item.lessonId === "space-05-finish" &&
-      (!item.stepId || item.stepId === item.lessonId) &&
-      item.passed,
   );
 }
 

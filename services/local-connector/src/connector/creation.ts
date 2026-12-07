@@ -4,13 +4,12 @@ import { readFile, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { crc32, inflateSync } from "node:zlib";
-// @ts-expect-error Shared browser and connector scorer has no declaration file.
-import { scoreCreation } from "../../../../docs/design/levels/tools/score.mjs";
-import { fail, type HomeworkBody, type Snapshot } from "../protocol.ts";
+import { CREATION_ASSESSMENTS, fail, type HomeworkBody, type Snapshot } from "../protocol.ts";
 import type { CommandRecord, HomeworkRecord } from "../store.ts";
 import { type ConnectorContext, studentCacheDir } from "./types.ts";
 
 type FinishFiles = { render: string; project: string };
+const assessmentOptions = new Set(CREATION_ASSESSMENTS);
 const creationSteps = ["theme", "compose", "contrast", "submit"];
 const prefix = "/local-blender/v1/homework/";
 
@@ -31,7 +30,7 @@ export function requireCreationSteps(ctx: ConnectorContext, attemptId: string) {
     fail(
       409,
       "creation_adjustment",
-      "请先依次完成这份作品的主题、构图和光材检查，再提交结业作品。",
+      "请先为布置静物、构图和光影材质三步打勾，再提交结业作品。",
     );
   }
   return done;
@@ -212,28 +211,33 @@ export async function checkCreationHomework(
   if (step === "theme" || step === "submit") {
     creation.theme = studentText(input["theme"], 120, "请填写本次静物的主题，限 120 字。");
   }
-  const result = scoreCreation(snapshot, step);
-  if ((step === "theme" || step === "contrast") && input["reflection"]) {
-    creation.reflection = studentText(input["reflection"], 600, "创作手记限 600 字。");
-  }
   if (step === "submit") {
     const done = requireCreationSteps(ctx, command.attemptId);
-    if (!done.some((item) => item.stepId === "theme" && item.creation?.theme === creation.theme)) {
+    // 作业在字典末尾追加，同一毫秒内再次打勾也以最后一次为准。
+    const latestTheme = done.reverse().find((item) => item.stepId === "theme")?.creation?.theme;
+    if (latestTheme !== creation.theme) {
       fail(409, "creation_adjustment", "主题已经改变，请先返回第一步确认新主题。");
     }
     creation.reflection = studentText(
       input["reflection"],
       600,
-      "请用一句话写下这次调整的依据，限 600 字。",
+      "请写一句话说明你做了什么，让画面更贴切你选择的主题，限 600 字。",
     );
-    if (result.passed) creation.files = await acceptFiles(ctx, command, snapshot);
+    const selected = input["selfAssessment"];
+    if (!Array.isArray(selected) || selected.length === 0 || selected.length > assessmentOptions.size ||
+        !selected.every((item): item is string => typeof item === "string" && assessmentOptions.has(item)) ||
+        new Set(selected).size !== selected.length) {
+      fail(400, "creation_adjustment", "请勾选至少一项素描自评。");
+    }
+    creation.selfAssessment = selected;
+    creation.files = await acceptFiles(ctx, command, snapshot);
   }
   return {
     creation,
-    score: result.score as number,
-    passed: result.passed as boolean,
-    stars: result.stars as number,
-    terms: result.terms.map(({ id, hit }: { id: string; hit: number }) => ({ id, hit })),
+    score: 1,
+    passed: true,
+    stars: step === "submit" ? 3 : 1,
+    terms: step === "submit" ? [{ id: "artist-statement", hit: 1 }] : null,
   };
 }
 
@@ -262,7 +266,6 @@ export async function creationView(ctx: ConnectorContext, record: HomeworkRecord
     record.attemptId,
     record.commandId,
   );
-  const sourceHomeworkId = ctx.store.read().attempts[record.attemptId]?.sourceHomeworkId;
   const files = data.files;
   const valid =
     files &&
@@ -274,7 +277,7 @@ export async function creationView(ctx: ConnectorContext, record: HomeworkRecord
     ).every(Boolean);
   return {
     creation: {
-      ...(sourceHomeworkId && { sourceHomeworkId }),
+      ...(data.selfAssessment && { selfAssessment: data.selfAssessment }),
       ...(data.theme ? { theme: data.theme } : {}),
       ...(data.reflection ? { reflection: data.reflection } : {}),
       ...(valid

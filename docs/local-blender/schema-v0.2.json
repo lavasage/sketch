@@ -154,6 +154,7 @@
       "additionalProperties": false,
       "required": ["protocolVersion", "expiresAt"],
       "properties": {
+        "dataDir": { "type": "string", "minLength": 1 },
         "protocolVersion": {
           "enum": ["0.1", "0.2"]
         },
@@ -235,7 +236,7 @@
           "type": "string",
           "minLength": 1
         },
-        "practiceSource": { "enum": ["preset", "composition", "previous-lesson"] },
+
         "unit": {
           "enum": ["light", "studio", "composition", "perspective", "material", "space", "creation"]
         },
@@ -1382,7 +1383,7 @@
             },
             "lessonId": { "type": "string", "minLength": 1 },
             "practiceLessonId": { "enum": ["creation-01", "space-05-finish", "studio-02-identify", "studio-01-walk-around"] },
-            "practiceSource": { "enum": ["previous-lesson", "preset", "composition"] },
+
             "exercisePath": {
               "$ref": "#/definitions/managedWindowsFilePath"
             }
@@ -2144,16 +2145,29 @@
         }
       }
     },
+    "selfAssessment": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题"] }
+    },
     "homeworkArchiveRequest": {
       "type": "object",
       "additionalProperties": false,
       "required": ["homeworkId", "commandId", "score", "passed"],
+      "if": {
+        "required": ["lessonId", "stepId"],
+        "properties": { "lessonId": { "const": "creation-01" }, "stepId": { "const": "submit" } }
+      },
+      "then": {
+        "required": ["creation"],
+        "properties": { "creation": { "type": "object", "required": ["theme", "reflection", "selfAssessment"] } }
+      },
       "properties": {
         "creation": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "theme": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "selfAssessment": { "$ref": "#/definitions/selfAssessment" },
             "reflection": { "type": "string", "minLength": 1, "maxLength": 600 }
           }
         },
@@ -2376,6 +2390,7 @@
           "additionalProperties": false,
           "properties": {
             "theme": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "selfAssessment": { "$ref": "#/definitions/selfAssessment" },
             "reflection": { "type": "string", "minLength": 1, "maxLength": 600 },
             "renderUrl": { "type": "string", "pattern": "^/local-blender/v1/homework/[0-9a-f-]{36}/final[.]png$" },
             "projectUrl": { "type": "string", "pattern": "^/local-blender/v1/homework/[0-9a-f-]{36}/final[.]blend$" }

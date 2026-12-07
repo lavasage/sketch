@@ -427,7 +427,7 @@ export async function receiveReceipt(
     return;
   }
 
-  const snapshot = parseSnapshot(resultRecord["snapshot"]);
+  const snapshot = parseSnapshot(resultRecord["snapshot"], attempt.lessonId);
   if (
     snapshot.attemptId !== attempt.attemptId ||
     snapshot.sessionId !== attempt.ownerSessionId ||
@@ -448,23 +448,16 @@ export async function receiveReceipt(
   }
 
   if (command.type === "open_exercise") {
-    let practiceSource = attempt.practiceSource;
-    if (attempt.lessonId === "light-01-shadow-tile") {
-      practiceSource = snapshot.shadowOffset ? "composition" : "preset";
-    } else if (attempt.lessonId?.startsWith("material-") && resultRecord["usesSampleJar"] === true) {
-      practiceSource = "preset";
-    }
     await ctx.store.mutate((next) => {
       const record = next.attempts[attempt.attemptId];
       if (!record) return;
-      if (practiceSource) record.practiceSource = practiceSource;
       record.initialSnapshot ??= snapshot;
       record.lastSnapshot = snapshot;
       record.problem = null;
       if (record.state !== "submitted") record.state = "created";
       record.updatedAt = iso(ctx.hooks.now());
     });
-    await finishCommand(ctx, commandId, { snapshot, ...(practiceSource ? { practiceSource } : {}) });
+    await finishCommand(ctx, commandId, { snapshot });
     return;
   }
 

@@ -4,7 +4,7 @@
  * 只依赖普通对象，便于单测；旧连接器缺字段时一律降级为「诊断信息有限」，不误判成故障。
  */
 
-import type { AttemptView } from "../../../services/local-connector/src/protocol";
+import { CLASSROOM_ADDON_VERSION, compareVersions, isSemanticVersion, type AttemptView } from "../../../services/local-connector/src/protocol";
 
 export type ExtensionTarget = {
   sessionId?: string;
@@ -83,16 +83,8 @@ export function commandSupported(status: ConnectionStatus | undefined, command: 
   return status.commands.includes(command);
 }
 
-function versionAtLeast(version: string | null | undefined, min: [number, number, number]) {
-  if (typeof version !== "string") return false;
-  const parts = version.split(".").map((part) => Number.parseInt(part, 10));
-  if (parts.length < 3 || parts.some((part) => Number.isNaN(part))) return false;
-  for (let index = 0; index < 3; index += 1) {
-    const actual = parts[index] ?? 0;
-    const required = min[index] ?? 0;
-    if (actual !== required) return actual > required;
-  }
-  return true;
+function versionAtLeast(version: string | null | undefined, minimum: string) {
+  return isSemanticVersion(version) && compareVersions(version, minimum) >= 0;
 }
 
 type WindowStatus = {
@@ -129,7 +121,7 @@ export function classroomPluginNeedsUpdate(status: ConnectionStatus | undefined)
   if (status.extension.state === "incompatible") return true;
   if (windowSelected(status) && status.extension.protectsPersonalWork !== true) return true;
   const version = classroomAddonVersion(status);
-  return Boolean(version && !versionAtLeast(version, [0, 2, 43]));
+  return Boolean(version && !versionAtLeast(version, CLASSROOM_ADDON_VERSION));
 }
 
 const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
@@ -204,7 +196,7 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
       const legacyTarget = extension.target;
       if (legacyTarget && legacyTarget.online !== false) {
         if (
-          !versionAtLeast(legacyTarget.addonVersion, [0, 2, 2]) ||
+          !versionAtLeast(legacyTarget.addonVersion, "0.2.2") ||
           legacyTarget.captureView === false
         )
           return templates.extension_outdated;
@@ -214,7 +206,7 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
     }
     if (selection.state === "waiting") return templates.unpaired;
     if (selection.state === "selected_offline") return templates.target_offline;
-    if (!versionAtLeast(selection.addonVersion, [0, 2, 2]) || selection.captureView === false)
+    if (!versionAtLeast(selection.addonVersion, "0.2.2") || selection.captureView === false)
       return templates.extension_outdated;
     return { kind: "healthy", title: "已选定窗口在线", detail: "", action: "none" };
   }
@@ -229,7 +221,7 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
   const target = extension.target;
   if (!extension.legacy && target) {
     if (target.online === false) return templates.target_offline;
-    if (!versionAtLeast(target.addonVersion, [0, 2, 2]) || target.captureView === false)
+    if (!versionAtLeast(target.addonVersion, "0.2.2") || target.captureView === false)
       return templates.extension_outdated;
   }
   if (extension.legacy || (extension.state === "online" && !target))

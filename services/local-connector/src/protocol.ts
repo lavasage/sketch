@@ -145,8 +145,8 @@ export interface Snapshot {
   templateId: typeof TEMPLATE_ID;
   templateVersion: typeof TEMPLATE_VERSION;
   capturedAt: string;
-  objects: Record<"key-light" | "camera-main", WorldTransform> &
-    Partial<Record<"shape-cube" | "shape-sphere", WorldTransform>>;
+  objects: Record<"camera-main", WorldTransform> &
+    Partial<Record<"key-light" | "shape-cube" | "shape-sphere", WorldTransform>>;
   /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
   cameras?: Record<string, CameraIntrinsics>;
   added?: AddedObject[];
@@ -158,7 +158,6 @@ export interface Snapshot {
     tableLocation?: Vec3;
     role?: string | null;
   }>;
-  shadowOffset?: Vec3;
   /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
   tableOrigin?: Vec3;
   /** 场景灯光参数（按角色或灯光名索引）。 */
@@ -215,7 +214,6 @@ export interface AttemptView {
   lessonId?: string;
   /** 这份副本属于哪个单元。三份老副本的 `templateId` 都是 `light`，靠它区分。 */
   unit?: "light" | "studio" | "composition" | "perspective" | "material" | "space" | "creation";
-  practiceSource?: "preset" | "composition" | "previous-lesson";
   state: AttemptState;
   initialSnapshot: Snapshot | null;
   submissionId: string | null;
@@ -302,16 +300,6 @@ export interface ExtensionCommandView {
   framePath?: string;
   annotationCapture?: true;
   renderPath?: string;
-  checkpointPath?: string;
-  spaceCheckpointPath?: string;
-  compositionSource?: CompositionSource;
-  practiceSource?: "preset" | "composition" | "previous-lesson";
-}
-
-export interface CompositionSource {
-  path: string;
-  objects: Array<Pick<AddedObject, "name" | "role" | "location" | "dimensions">>;
-  sourceId: string;
 }
 
 /** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
@@ -818,19 +806,16 @@ export function isWorldTransform(value: unknown): value is WorldTransform {
  * 校验扩展回传的快照：身份三元组必须与所在尝试一致，四个角色必须齐备。
  * 快照是课堂证据，宁可拒绝也不要接受缺角色的场景。
  */
-export function parseSnapshot(value: unknown): Snapshot {
+export function parseSnapshot(value: unknown, lessonId?: string): Snapshot {
   if (!isPlainObject(value)) fail(400, "invalid_request", "快照必须是对象。");
   const objects = value["objects"];
   if (!isPlainObject(objects)) fail(400, "invalid_request", "快照缺少 objects。");
   const added = parseAddedObjects(value["added"]);
   const outside = parseOutsideObjects(value["outside"]);
   const studioObservation = parseStudioObservation(value["studioObservation"]);
-  const shadowOffset = value["shadowOffset"];
-  if (shadowOffset !== undefined && (!isVec3(shadowOffset) || shadowOffset[2] !== 0)) {
-    fail(400, "invalid_request", "影子进格的标记只沿台面平移。");
-  }
   const captured: Partial<Record<RoleTag, WorldTransform>> = {};
   for (const role of roleTags) {
+    if (lessonId === "creation-01" && role === "key-light" && objects[role] === undefined) continue;
     if (
       added !== undefined &&
       (role === "shape-cube" || role === "shape-sphere") &&
@@ -890,7 +875,6 @@ export function parseSnapshot(value: unknown): Snapshot {
     ...(cameras === undefined ? {} : { cameras }),
     ...(added === undefined ? {} : { added }),
     ...(outside === undefined ? {} : { outside }),
-    ...(shadowOffset === undefined ? {} : { shadowOffset }),
     ...(tableOrigin === undefined ? {} : { tableOrigin }),
     ...(lights === undefined ? {} : { lights }),
     ...(viewport === undefined ? {} : { viewport: viewport as NonNullable<Snapshot["viewport"]> }),
@@ -1268,6 +1252,11 @@ export function isCapabilityId(value: unknown): value is string {
 
 // ----------------------------------------------------------------- 作业归档 v0.2 第 7 节
 
+export const CLASSROOM_ADDON_VERSION = "0.2.45";
+export const CREATION_ASSESSMENTS: readonly string[] = [
+  "构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题",
+];
+
 /**
  * 网页归档一条作业时报的字段（协议 v0.2 第 7 节）。
  *
@@ -1283,7 +1272,7 @@ export interface HomeworkBody {
   stars?: number;
   passed: boolean;
   terms?: HomeworkTerm[];
-  /** 单步检查的步骤。省略表示整关作业，才能成为下一单元的来源。 */
+  /** 单步检查的步骤。省略表示整关作业。 */
   stepId?: string;
   annotation?: FrameAnnotation;
 }

@@ -30,7 +30,6 @@ OBSERVE_LESSONS = ("studio-02-identify", "studio-01-walk-around")
 COMPOSITION_PLACE = "composition-00-place"
 COMPOSITION_SIZE = "composition-01-how-big"
 COMPOSITION_POSITION = "composition-02-where"
-SHADOW_OFFSET_ATTR = "sketch_shadow_offset"
 
 TEMPLATE_ID = "light"
 TEMPLATE_VERSION = 1
@@ -171,7 +170,7 @@ def _camera_intrinsics():
     width = max(1.0, render.resolution_x * scale)
     height = max(1.0, render.resolution_y * scale)
     role = camera.get(ROLE_ATTR)
-    key = role if isinstance(role, str) and role else camera.name
+    key = "camera-main" if scene.get(PRACTICE_LESSON_ATTR) == "creation-01" else role or camera.name
     data = camera.data
     projection = {}
     if data.type in ("PERSP", "ORTHO"):
@@ -218,12 +217,15 @@ def snapshot(session_id, attempt_id):
             if obj.type == "MESH" and obj.mode == "EDIT":
                 obj.update_from_editmode()
         bpy.context.view_layer.update()
+    free_creation = scene.get(PRACTICE_LESSON_ATTR) == "creation-01"
+    if free_creation and scene.camera is not None:
+        index["camera-main"] = scene.camera
     objects = {}
     for role in ROLE_KEYS:
         obj = index.get(role)
         if obj is not None:
             objects[role] = world_transform(obj)
-        elif members is None or role in ("key-light", "camera-main"):
+        elif members is None or role == "camera-main" or (role == "key-light" and not free_creation):
             raise RoleError("object_missing", "场景里找不到%s。" % _role_label(role))
     result = {
         "sessionId": str(uuid.UUID(session_id)),
@@ -234,8 +236,6 @@ def snapshot(session_id, attempt_id):
         "objects": objects,
         "cameras": _camera_intrinsics(),
     }
-    if SHADOW_OFFSET_ATTR in scene:
-        result["shadowOffset"] = _vec(scene[SHADOW_OFFSET_ATTR])
     if scene.get(PRACTICE_LESSON_ATTR) in OBSERVE_LESSONS:
         still_life = {
             obj[ROLE_ATTR]: obj for obj in members or ()
@@ -299,24 +299,9 @@ def snapshot(session_id, attempt_id):
                 if isinstance(role, str) or role is None:
                     item["role"] = role
                 result["outside"].append(item)
-    creation = scene.get(PRACTICE_LESSON_ATTR) == "creation-01"
-    renderable = None
-    if creation:
-        renderable = set()
-        def include(layer):
-            if layer.exclude or layer.collection.hide_render:
-                return
-            renderable.update(obj.name for obj in layer.collection.objects if not obj.hide_render)
-            for child in layer.children:
-                include(child)
-        include(bpy.context.view_layer.layer_collection)
-        for item in result.get("added", []):
-            item["renderVisible"] = item["name"] in renderable
     lights = {}
     for obj in scene.objects:
         if obj.type != "LIGHT" or obj.data is None:
-            continue
-        if creation and obj.name not in renderable:
             continue
         role = obj.get(ROLE_ATTR)
         key = role if isinstance(role, str) and role else obj.name
@@ -330,7 +315,7 @@ def snapshot(session_id, attempt_id):
             "location": _vec(obj.matrix_world.translation),
             "direction": _vec(obj.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))),
         }
-    if not creation and "key-light" in lights and "fill-light" not in lights:
+    if not free_creation and "key-light" in lights and "fill-light" not in lights:
         extras = [name for name in lights if name != "key-light"]
         if len(extras) == 1:
             lights["fill-light"] = dict(lights[extras[0]])
