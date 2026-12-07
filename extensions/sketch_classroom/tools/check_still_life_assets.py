@@ -26,7 +26,7 @@ def check():
         still_life.set_real_material(obj, True)
         assert all(value != plaster for value in obj.data.materials)
         for material in (*obj.data.materials, plaster):
-            surface = material.node_tree.nodes.get("Principled BSDF")
+            surface = next(node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
             for color in (material.diffuse_color, surface.inputs["Base Color"].default_value):
                 assert color[0] == color[1] == color[2], (asset, material.name, color[:])
         still_life.set_real_material(obj, False)

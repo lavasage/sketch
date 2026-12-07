@@ -50,7 +50,7 @@ def _paint_back_wall(wall):
         stop.position = position
         stop.color = (value, value, value, 1)
     links.new(wave.outputs["Fac"], tones.inputs["Fac"])
-    surface = nodes.get("Principled BSDF")
+    surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
     links.new(tones.outputs["Color"], surface.inputs["Base Color"])
     links.new(tones.outputs["Color"], surface.inputs["Emission Color"])
     surface.inputs["Emission Strength"].default_value = .55

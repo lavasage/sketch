@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sketch_classroom"
-version = "0.2.46"
+version = "0.2.47"
 name = "Sketch 课堂"
 tagline = "把 Blender 变成 Sketch 光影课的练习场"
 maintainer = "Sheencity"
@@ -14,8 +14,8 @@ blender_version_min = "4.5.0"
 
 tag = ["3D View"]
 
-# 只连本机连接器（127.0.0.1），不上外网。
-permissions = ["network"]
+[permissions]
+network = "通过 127.0.0.1 连接本机 Sketch 课堂"
 
 [build]
-paths_exclude_pattern = ["tools/**", "**/__pycache__/**", "**/*.pyc"]
+paths_exclude_pattern = [".gitignore", "dist/**", "tools/**", "tests/**", "**/__pycache__/**", "**/*.pyc"]

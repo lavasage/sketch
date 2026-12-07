@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
 
 
 def load_plugin_modules():
@@ -35,11 +35,66 @@ def load_plugin_modules():
     stubs[batch.__name__] = batch
     with patch.dict(sys.modules, stubs):
         modules = [import_module(f"{package.__name__}.{name}")
-                   for name in ("frame", "mesh_analysis", "detect", "roles", "student_objects", "guide_hud")]
+                   for name in ("frame", "mesh_analysis", "detect", "roles", "student_objects", "guide_hud",
+                                "material_bench")]
     return modules
 
 
-frame, mesh_analysis, detect, roles, student_objects, guide_hud = load_plugin_modules()
+frame, mesh_analysis, detect, roles, student_objects, guide_hud, material_bench = load_plugin_modules()
+
+
+class MaterialNodesTests(unittest.TestCase):
+    def test_paints_rear_wall_with_a_localized_principled_shader(self):
+        inputs = {name: SimpleNamespace(default_value=None) for name in
+                  ("Base Color", "Roughness", "Emission Color", "Emission Strength")}
+        surface = SimpleNamespace(name="原理化 BSDF", type="BSDF_PRINCIPLED", inputs=inputs)
+        output = SimpleNamespace(name="材质输出", type="OUTPUT_MATERIAL")
+        wave = SimpleNamespace(inputs={"Scale": SimpleNamespace(default_value=None)}, outputs={"Fac": object()})
+        stops = [SimpleNamespace(), SimpleNamespace()]
+        tones = SimpleNamespace(inputs={"Fac": object()}, outputs={"Color": object()},
+                                color_ramp=SimpleNamespace(elements=stops))
+        nodes = MagicMock()
+        nodes.__iter__.side_effect = lambda: iter([output, surface])
+        nodes.get.side_effect = {node.name: node for node in (output, surface)}.get
+        nodes.new.side_effect = {"ShaderNodeTexWave": wave, "ShaderNodeValToRGB": tones}.__getitem__
+        links = Mock()
+        paint = SimpleNamespace(node_tree=SimpleNamespace(nodes=nodes, links=links))
+        wall = SimpleNamespace(data=SimpleNamespace(materials=[object()]))
+        data = SimpleNamespace(materials=SimpleNamespace(new=Mock(return_value=paint)))
+
+        with patch.object(student_objects.bpy, "data", data, create=True):
+            material_bench._paint_back_wall(wall)
+
+        nodes.get.assert_not_called()
+        self.assertEqual(wall.data.materials, [paint])
+        self.assertEqual(inputs["Roughness"].default_value, .94)
+        self.assertEqual(inputs["Emission Strength"].default_value, .55)
+        self.assertEqual(wave.inputs["Scale"].default_value, 3.5)
+        self.assertEqual([stop.position for stop in stops], [.15, .85])
+        self.assertEqual(links.new.call_count, 3)
+        links.new.assert_any_call(wave.outputs["Fac"], tones.inputs["Fac"])
+        links.new.assert_any_call(tones.outputs["Color"], inputs["Base Color"])
+        links.new.assert_any_call(tones.outputs["Color"], inputs["Emission Color"])
+
+    def test_reads_material_through_the_active_localized_output(self):
+        inputs = {name: SimpleNamespace(default_value=value, is_linked=False) for name, value in
+                  (("Base Color", (.3, .3, .3, 1)), ("Roughness", .75),
+                   ("Metallic", .25), ("Transmission Weight", .5))}
+        shader = SimpleNamespace(name="原理化 BSDF", type="BSDF_PRINCIPLED", inputs=inputs)
+        inactive = SimpleNamespace(name="材质输出", type="OUTPUT_MATERIAL", is_active_output=False)
+        socket = SimpleNamespace(is_linked=True, links=[SimpleNamespace(from_node=shader)])
+        active = SimpleNamespace(name="材质输出.001", type="OUTPUT_MATERIAL", is_active_output=True,
+                                 inputs={"Surface": socket})
+        material = SimpleNamespace(use_nodes=True, node_tree=SimpleNamespace(nodes=[inactive, shader, active]))
+        obj = SimpleNamespace(data=SimpleNamespace(polygons=[SimpleNamespace(material_index=0)]),
+                              material_slots=[SimpleNamespace(material=material)])
+
+        result = student_objects.material_readback(obj)
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result["roughness"], .75)
+        self.assertEqual(result["metallic"], .25)
+        self.assertEqual(result["transmission"], .5)
 
 
 class GuideHudTests(unittest.TestCase):

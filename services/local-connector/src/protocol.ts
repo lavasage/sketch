@@ -1252,7 +1252,7 @@ export function isCapabilityId(value: unknown): value is string {
 
 // ----------------------------------------------------------------- 作业归档 v0.2 第 7 节
 
-export const CLASSROOM_ADDON_VERSION = "0.2.46";
+export const CLASSROOM_ADDON_VERSION = "0.2.47";
 export const CREATION_ASSESSMENTS: readonly string[] = [
   "构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题",
 ];

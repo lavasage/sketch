@@ -57,7 +57,7 @@ def ensure_light_and_world():
     world = scene.world or bpy.data.worlds.new("QA World")
     scene.world = world
     world.use_nodes = True
-    background = world.node_tree.nodes.get("Background")
+    background = next((node for node in world.node_tree.nodes if node.type == "BACKGROUND"), None)
     if background is not None:
         background.inputs[0].default_value = (0.05, 0.05, 0.06, 1.0)
         background.inputs[1].default_value = 1.0
