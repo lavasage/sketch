@@ -81,7 +81,7 @@ describe("P0-38 连接诊断", () => {
     expect(classroomPluginNeedsUpdate(s)).toBe(true);
     s.extension.selection.addonVersion = "0.2.44";
     expect(classroomPluginNeedsUpdate(s)).toBe(true);
-    s.extension.selection.addonVersion = "0.2.45";
+    s.extension.selection.addonVersion = "0.2.46";
     expect(classroomPluginNeedsUpdate(s)).toBe(false);
   });
 

@@ -26,7 +26,7 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
-from . import work_volume
+from . import guide_hud, work_volume
 from .perspective_model import MODEL_ROLE
 from .student_objects import ROLE_ATTR, is_room_fixture, primitive_from_name, primitive_type, template_objects
 
@@ -859,6 +859,7 @@ def activate(lesson_id, scene=None):
                 _handler_pixel = None
             if _handler_view is None:
                 _handler_view = bpy.types.SpaceView3D.draw_handler_add(_draw_view, (), "WINDOW", "POST_VIEW")
+        guide_hud.above_scene_overlays()
     _redraw()
     return mode
 

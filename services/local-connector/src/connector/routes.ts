@@ -19,6 +19,7 @@ import {
 import { serveStatic } from "../static.ts";
 import type { AnswerRecord, AttemptRecord } from "../store.ts";
 import type { ViewportMode, ViewportRect, ViewportSlot } from "../viewport-bridge.ts";
+import { setActiveGuide } from "./active-guide.ts";
 import { createOrReuseAttempt, recordOutcome } from "./attempts.ts";
 import { enqueueCommand, enqueueSubmission, sweep } from "./commands.ts";
 import { sendCreationFile } from "./creation.ts";
@@ -160,6 +161,13 @@ async function handleApi(
   if (path === "/status" && method === "GET") {
     // 不带 `lessonId` 时只看默认模板槽，与 v0.1 一致；带上学区就按关卡找那一份。
     sendJson(response, 200, statusView(ctx, sessionId, url.searchParams.get("lessonId")));
+    return;
+  }
+
+  if (path === "/active-guide" && method === "POST") {
+    const body = await readBody(request);
+    await queueProgressWrite(ctx, () => Promise.resolve(setActiveGuide(ctx, body)), progressRevision);
+    sendJson(response, 200, { accepted: true });
     return;
   }
 

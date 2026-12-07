@@ -15,7 +15,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, goal_ghost, guides_overlay, roles, runner, still_life, updates
+from . import api, goal_ghost, guide_hud, guides_overlay, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -556,14 +556,26 @@ class SKETCH_OT_still_life_material(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SKETCH_OT_toggle_guide(bpy.types.Operator):
+    bl_idname = "sketch.toggle_guide"
+    bl_label = "切换视口本步指导"
+
+    collapse: bpy.props.BoolProperty(default=False)
+
+    def execute(self, _context):
+        guide_hud.toggle(self.collapse)
+        return {"FINISHED"}
+
+
 class SKETCH_PT_classroom(bpy.types.Panel):
-    bl_label = "Sketch 课堂"
+    bl_label = "Sketch · 画室"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "课堂"
 
     def draw(self, context):
         layout = self.layout
+        guide_hud.draw_panel(layout, context)
         # 面板上直接写版本与会话：装上旧版时这里会显示旧号，一眼能看出没换成功；
         # 会话短号用来对照连接器 /status 里的目标窗口。
         layout.label(
@@ -695,6 +707,7 @@ CLASSES = (
     SKETCH_OT_locate_key,
     SKETCH_OT_add_still_life,
     SKETCH_OT_still_life_material,
+    SKETCH_OT_toggle_guide,
     SKETCH_PT_classroom,
     SKETCH_MT_classroom,
 )
@@ -738,6 +751,7 @@ def _guard_after_load(_dummy):
     """
     try:
         goal_ghost.clear()
+        guide_hud.refresh_font()
         guides_overlay.clear()
         if roles.template_identity():
             roles.ensure_level_guards()
@@ -766,6 +780,7 @@ def register():
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.VIEW3D_MT_editor_menus.append(_draw_classroom_menu)
+    guide_hud.register()
     bpy.app.handlers.load_post.append(_guard_after_load)
     if _clamp_camera not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_clamp_camera)
@@ -783,6 +798,7 @@ def unregister():
     _runner.stop()
     goal_ghost.clear()
     guides_overlay.clear()
+    guide_hud.unregister()
     try:
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:

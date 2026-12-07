@@ -43,6 +43,12 @@ const lessons = [
   "space-05-finish",
   "creation-01",
 ];
+const initialTemplates = new Map([
+  ["perspective-01-face", "studio-room-perspective.blend"],
+  ["material-01-value", "studio-room-structure.blend"],
+  ["space-01-layers", "studio-room-structure.blend"],
+  ["creation-01", "studio-room-creation.blend"],
+]);
 
 function argument(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -241,11 +247,11 @@ async function main() {
         String(body.attemptId),
         "exercise.blend",
       );
+      const templateName = initialTemplates.get(lessonId);
       if (!(await exists(copy))) {
         note(false, `${lessonId} 的练习副本没有落盘 ${copy}`);
-      } else if (["perspective-01-face", "material-01-value", "space-01-layers", "creation-01"].includes(lessonId)) {
-        const template = join(parts.templates, lessonId === "perspective-01-face"
-          ? "studio-room-perspective.blend" : "studio-room-structure.blend");
+      } else if (templateName) {
+        const template = join(parts.templates, templateName);
         note((await readFile(copy)).equals(await readFile(template)),
           `${lessonId} 首步副本与预设逐字节一致`);
       }

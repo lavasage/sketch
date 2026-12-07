@@ -82,6 +82,7 @@ async function executeReset(
 
   ctx.progressRevision += 1;
   ctx.extension.inFlight = null;
+  delete ctx.activeGuide;
 
   const dirsToRemove = [
     cacheDir,

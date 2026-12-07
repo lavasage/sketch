@@ -9,12 +9,14 @@ import uuid
 from pathlib import Path
 
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "extensions"))
 from sketch_classroom import creation, frame, roles, runner
 
-TEMPLATE = ROOT / "apps/web/public/blender-lessons/studio-room-structure.blend"
+TEMPLATE = ROOT / "apps/web/public/blender-lessons/studio-room-creation.blend"
 OUTPUT = Path(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv else Path(tempfile.mkdtemp())
 SESSION = str(uuid.uuid4())
 
@@ -44,6 +46,26 @@ def sample(folder):
     assert [obj.get("sketch_asset_id") for obj in (front, middle, back)] == [
         "asset-apple", "asset-pottery-jar", "asset-book",
     ]
+    scene = bpy.context.scene
+    props = bpy.data.collections["静物柜道具"].objects
+    cabinets = bpy.data.collections["画室环境"].objects
+    assert len(props) == 12 and len(cabinets) == 2
+    assert all(obj.hide_select and all(obj.lock_location) for obj in cabinets)
+    for obj in props:
+        assert not obj.hide_select and not any((*obj.lock_location, *obj.lock_rotation, *obj.lock_scale))
+        assert abs(min(v.co.z for v in obj.data.vertices)) < 1e-5
+    for obj in (*props, *cabinets):
+        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        projected_x = [world_to_camera_view(scene, scene.camera, corner).x for corner in corners]
+        assert min(projected_x) > 1 or max(projected_x) < 0, obj.name
+        # The lamps and the full work volume are in front of every cabinet part.
+        assert min(corner.y for corner in corners) > 1, obj.name
+    assert max(subjects[role].location.y for role in ("key-light", "fill-light")) < 0
+    bowl = props["浅口瓷碗"]
+    placed = bowl.copy()
+    props.link(placed)
+    placed.name = "我摆放的瓷碗"
+    placed.location = (.21, .12, 0)
     # Free creation permits removing a starter and replacing it with a different subject.
     bpy.data.objects.remove(front, do_unlink=True)
     bpy.ops.mesh.primitive_cone_add(radius1=.07, depth=.14, location=(-.14, -.03, .07))
@@ -67,6 +89,9 @@ def sample(folder):
     bpy.ops.wm.open_mainfile(filepath=str(working))
     run(opening)
     assert bpy.context.scene.objects.get("我的纸锥")
+    scene = bpy.context.scene
+    assert tuple(round(value, 2) for value in scene.objects["我摆放的瓷碗"].location) == (.21, .12, 0)
+    assert scene.objects["浅口瓷碗"].location.y > 1
     assert not any(obj.get("sketch_role") == "front" for obj in bpy.context.scene.objects)
     receipt = run(final)
     for kind, name in (("render", "final.png"), ("project", "final.blend")):

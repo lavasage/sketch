@@ -26,14 +26,53 @@ def load_plugin_modules():
         view.__name__: view,
         "mathutils": mathutils,
         "numpy": ModuleType("numpy"),
+        "blf": ModuleType("blf"),
+        "gpu": ModuleType("gpu"),
+        "gpu_extras": ModuleType("gpu_extras"),
     }
+    batch = ModuleType("gpu_extras.batch")
+    batch.batch_for_shader = None
+    stubs[batch.__name__] = batch
     with patch.dict(sys.modules, stubs):
         modules = [import_module(f"{package.__name__}.{name}")
-                   for name in ("frame", "mesh_analysis", "detect", "roles", "student_objects")]
+                   for name in ("frame", "mesh_analysis", "detect", "roles", "student_objects", "guide_hud")]
     return modules
 
 
-frame, mesh_analysis, detect, roles, student_objects = load_plugin_modules()
+frame, mesh_analysis, detect, roles, student_objects, guide_hud = load_plugin_modules()
+
+
+class GuideHudTests(unittest.TestCase):
+    def test_wraps_chinese_without_orphaning_punctuation_or_shortcuts(self):
+        self.assertEqual(guide_hud.wrap_text("选中物体，按 Shift + D。", 12, len),
+                         ["选中物体，按", "Shift + D。"])
+        self.assertEqual(guide_hud.wrap_text("选中「陶罐」。", 5, len), ["选中「陶", "罐」。"])
+
+    def test_wraps_a_long_unbroken_token(self):
+        self.assertEqual(guide_hud.wrap_text("123456789", 4, len), ["1234", "5678", "9"])
+
+    def test_places_expanded_and_collapsed_guide_away_from_gizmo_and_sidebar(self):
+        guide = {"unitTitle": "03 透视", "stepNumber": 2, "totalSteps": 4, "title": "转到两点透视",
+                 "tips": ["点选建筑方盒，按 N 修改旋转。", "观察窗带向两侧收拢。"]}
+        measure = lambda size, value: len(value) * size
+        (x, y, width, height), rows = guide_hud.hud_layout(guide, 1500, 900, 270, 1, measure)
+        self.assertGreaterEqual(x, 690)
+        self.assertEqual(x + width, 1166)
+        self.assertGreater(y, 450)
+        self.assertEqual(y + height, 852)
+        self.assertEqual(sum("•" in row[3] for row in rows), 2)
+        _, compact = guide_hud.hud_layout(guide, 1500, 900, 270, 1, measure, collapsed=True)
+        self.assertEqual(len(compact), 1)
+        self.assertIn("转到两点透视", compact[0][3])
+        self.assertIsNone(guide_hud.hud_layout(guide, 500, 350, 200, 1, measure))
+
+    def test_restores_guidance_even_when_a_native_capture_fails(self):
+        area = SimpleNamespace(tag_redraw=lambda: None)
+        with patch.object(guide_hud, "_guide", {"title": "临时隐藏"}):
+            with self.assertRaises(RuntimeError), guide_hud.without_guide(area):
+                self.assertTrue(guide_hud._suppressed)
+                raise RuntimeError("capture failed")
+            self.assertFalse(guide_hud._suppressed)
 
 
 class CropBoxTests(unittest.TestCase):

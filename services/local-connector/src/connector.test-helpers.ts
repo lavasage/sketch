@@ -160,6 +160,7 @@ export async function harness(options?: {
   }
   if (options?.withStructureTemplates === true) {
     await writeFile(join(templatesDir, "studio-room-structure.blend"), "预置结构台面", "utf8");
+    await writeFile(join(templatesDir, "studio-room-creation.blend"), "创作画室静物柜", "utf8");
   }
   if (options?.withRoomTemplates === true) {
     await writeFile(join(templatesDir, "studio-room-shadow-tile.blend"), "画室光影台", "utf8");

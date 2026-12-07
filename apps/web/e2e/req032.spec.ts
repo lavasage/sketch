@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { ConnectionStatus } from "../src/connection-diagnosis";
 import type { HomeworkEntry } from "../src/blender-classroom-live";
 
-const version = "0.2.45";
+const version = "0.2.46";
 const offline: ConnectionStatus = {
   protocolVersion: "0.2",
   blender: { state: "unconfigured" },

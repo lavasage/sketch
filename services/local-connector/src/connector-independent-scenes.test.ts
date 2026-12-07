@@ -22,7 +22,7 @@ it("八单元分别复制自己的预设，同单元连续步骤保留学生操�
     ["light-01-shadow-tile", "studio-room-shadow-tile"],
     ["material-01-value", "studio-room-structure"],
     ["space-01-layers", "studio-room-structure"],
-    ["creation-01", "studio-room-structure"],
+    ["creation-01", "studio-room-creation"],
   ] as const;
   for (const [lessonId, template] of starts) {
     const first = await start(lessonId);
@@ -60,7 +60,7 @@ it("旧插件会看到更新提示，安装后重新接入同一练习可继续�
       attachBody(test, DESKTOP_SESSION, blankDocument, { addonVersion: version }));
     expect(attached.status).toBe(200);
   }
-  await connect("0.2.44");
+  await connect("0.2.45");
   const commands: string[] = [];
   for (const lessonId of ["material-01-value", "space-01-layers", "creation-01"]) {
     const attempt = await test.browser.call("POST", "/local-blender/v1/attempts", {
@@ -72,7 +72,7 @@ it("旧插件会看到更新提示，安装后重新接入同一练习可继续�
     expect(reply.status).toBe(409);
     expect(reply.body["error"]).toMatchObject({ code: "extension_outdated", message: expect.stringContaining("准备工具") });
   }
-  await connect("0.2.45");
+  await connect("0.2.46");
   for (const route of commands) {
     expect((await test.browser.call("POST", route, { type: "open_exercise", commandId: nextId() })).status).toBe(202);
   }

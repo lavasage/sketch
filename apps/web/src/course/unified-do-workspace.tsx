@@ -20,6 +20,7 @@ import { KnowledgeReceipt } from "./knowledge-receipt";
 import { placeFromHash, practiceHash, rememberReconnect } from "./resume-page";
 import { practiceStyleGroup, styleFromRecord, styledStep } from "./practice-styles";
 import { unifiedDoSteps, type DoStep } from "./unified-do-steps";
+import { guideForStep, publishActiveGuide } from "./active-guide";
 
 const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
   { label: "亮面", kind: "point" },
@@ -263,7 +264,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const latestEntry = homework[baseStep.lessonId]?.find(row => belongsToStep(row, baseStep));
   const selectedStyle = group?.options.find(option => option.id === styleChoices[baseStep.lessonId])
     ?? styleFromRecord(baseStep.lessonId, latestEntry?.intentId) ?? group?.options[0];
-  const current = styledStep(baseStep, selectedStyle);
+  const current = useMemo(() => styledStep(baseStep, selectedStyle), [baseStep, selectedStyle]);
   const currentStepKey = stepKey(current);
   const latestStep = useRef(currentStepKey);
   latestStep.current = currentStepKey;
@@ -406,6 +407,19 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   }
   const entry = practiceEntries?.find(row => belongsToStep(row, current) && matchesStyle(row));
   const overlapIntent = chosenOverlap ?? (entry?.intentId === "overlap" ? "overlap" : "apart");
+  const guideStyle = current.lessonId === "space-02-overlap"
+    ? (overlapIntent === "apart" ? "分开" : "轻挡中景")
+    : selectedStyle?.label;
+  const guide = useMemo(() => guideForStep(unit, current, stepIndex, steps.length, guideStyle),
+    [unit, current, stepIndex, steps.length, guideStyle]);
+  const latestGuide = useRef(guide);
+  latestGuide.current = guide;
+  useEffect(() => {
+    if (!connection.windowId) return;
+    let live = true;
+    void publishActiveGuide(guide, () => live && isCurrentSession()).catch(() => undefined);
+    return () => { live = false; };
+  }, [guide, connection.windowId]);
   const savedTheme = practiceEntries?.find((item) => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
   const savedReflection = practiceEntries?.find((item) => item.creation?.reflection)?.creation?.reflection ?? "";
   const savedAssessment = practiceEntries?.find(item => item.creation?.selfAssessment)?.creation?.selfAssessment;
@@ -514,6 +528,9 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       if (!isCurrentSession()) return;
       if (mode === "open") {
         setScene({ step: key, windowId, ready: true, layerNames: attempt.layerNames });
+        await publishActiveGuide(guide, () => isCurrentSession() && latestGuide.current === guide)
+          .catch(() => undefined);
+        if (!isCurrentSession()) return;
         const viewport = await requestLocal<ViewportStatus>("/viewport", { mode: "detached", focus: true });
         setStatus(
           viewport.desktopReady && viewport.desktop?.foreground === true

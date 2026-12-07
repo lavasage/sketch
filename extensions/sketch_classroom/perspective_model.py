@@ -95,9 +95,11 @@ def prepare_exercise(scene, lesson):
     if previous is None and lesson in ("perspective-03-pitch", "perspective-04-ortho"):
         model.rotation_euler.z = math.radians(45)
     if lesson != "perspective-04-ortho":
-        for area in bpy.context.screen.areas:
-            if area.type == "VIEW_3D":
-                area.spaces.active.region_3d.view_perspective = "CAMERA"
+        for window in bpy.context.window_manager.windows:
+            if window.scene == scene and window.screen:
+                for area in window.screen.areas:
+                    if area.type == "VIEW_3D":
+                        area.spaces.active.region_3d.view_perspective = "CAMERA"
 
 
 def _maquette_mesh():

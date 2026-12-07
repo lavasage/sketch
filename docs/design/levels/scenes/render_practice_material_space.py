@@ -21,8 +21,8 @@ from sketch_classroom import creation, student_objects
 WIDTH, HEIGHT = 960, 720
 
 
-def room(lesson=None):
-    template = ROOT / "apps/web/public/blender-lessons/studio-room-structure.blend"
+def room(lesson=None, template_name="studio-room-structure.blend"):
+    template = ROOT / "apps/web/public/blender-lessons" / template_name
     bpy.ops.wm.open_mainfile(filepath=str(template), load_ui=False, use_scripts=False)
     scene = bpy.context.scene
     if lesson:
@@ -141,7 +141,7 @@ def space():
 
 
 def graduation():
-    s = room()
+    s = room(template_name="studio-room-creation.blend")
     creation.prepare({"attemptId": "practice-render"})
     front, jar, back = [subject(s, r) for r in ("front", "middle", "back")]
     front.location = (-.12, -.075, 0)

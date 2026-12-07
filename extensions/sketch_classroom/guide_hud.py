@@ -1,0 +1,296 @@
+"""The active classroom guide, shared by the viewport HUD and the N panel."""
+
+from contextlib import contextmanager
+from functools import lru_cache
+import os
+from pathlib import Path
+import re
+
+import blf
+import bpy
+import gpu
+from gpu_extras.batch import batch_for_shader
+
+from . import roles
+
+PAPER = (.96, .94, .90, .97)
+EDGE = (.52, .48, .42, .85)
+INK = (.14, .13, .11, 1)
+GRAPHITE = (.33, .29, .25, 1)
+FOOTER = "按 N，在「课堂」折叠或隐藏此小窗"
+_TOKENS = re.compile(r"[A-Za-z0-9_./°=%-]+(?:\s*\+\s*[A-Za-z0-9_]+)*|\s+|.")
+_OPEN = "「『（【《〈〔［"
+_CLOSE = "，。！？、：；」』）】》〉〕］"
+
+_guide = None
+_mode = "expanded"
+_suppressed = False
+_handler = None
+_font = None
+_font_path = None
+
+
+def wrap_text(text, width, measure):
+    """Wrap CJK between glyphs, preserving shortcuts and pairing punctuation when possible."""
+    tokens = []
+    for token in _TOKENS.findall(text.strip()):
+        if tokens and (token in _CLOSE or tokens[-1][-1] in _OPEN):
+            tokens[-1] += token
+        else:
+            tokens.append(token)
+    lines, line = [], ""
+    for token in tokens:
+        if measure((line + token).rstrip()) <= width:
+            line += token
+            continue
+        if line.strip():
+            lines.append(line.rstrip())
+        line = ""
+        for char in token.lstrip():
+            if line and measure(line + char) > width:
+                lines.append(line)
+                line = ""
+            line += char
+    if line.strip():
+        lines.append(line.rstrip())
+    return lines
+
+
+def _title(guide):
+    return f'{guide["unitTitle"]} · 第 {guide["stepNumber"]}/{guide["totalSteps"]} 步'
+
+
+def _one_line(text, limit, measure):
+    if measure(text) <= limit:
+        return text
+    while text and measure(text + "…") > limit:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
+    """Return a viewport-local rectangle and text rows, or nothing in a very small view."""
+    # The axis gizmo and its navigation buttons occupy the rightmost strip.
+    right = width - sidebar - round(64 * scale)
+    top = height - round(48 * scale)
+    # Leave the middle of the view free even when the sidebar takes up a lot of space.
+    card_width = min(round(360 * scale), right - round(width * .46))
+    if card_width < round(190 * scale) or top < height * .60 + 36 * scale:
+        return None
+    pad = round(14 * scale)
+    inner = card_width - 2 * pad
+    x = right - card_width
+    meta_size, title_size, body_size = (round(size * scale) for size in (13, 18, 14))
+    meta = _title(guide)
+    compact = _one_line(f'{meta}  {guide["title"]}', inner, lambda value: measure(meta_size, value))
+    compact_height = round(36 * scale)
+    if collapsed:
+        return (x, top - compact_height, card_width, compact_height), [
+            (x + pad, top - round(23 * scale), meta_size, compact, INK),
+        ]
+
+    def wrap(value, size, limit=inner):
+        return wrap_text(value, limit, lambda line: measure(size, line))
+
+    meta = _one_line(meta, inner, lambda value: measure(meta_size, value))
+    rows = [(meta_size, meta, GRAPHITE, 25)]
+    rows.extend((title_size, line, INK, 24) for line in wrap(guide["title"], title_size))
+    if style := guide.get("styleLabel"):
+        rows.append((meta_size, _one_line(style, inner, lambda value: measure(meta_size, value)), GRAPHITE, 21))
+    footer = wrap(FOOTER, meta_size)
+    max_height = top - height * .65
+    remaining = max_height / scale - sum(row[3] for row in rows) - 18 * len(footer) - 12
+    tip_width = inner - round(16 * scale)
+    tips = [wrap(tip, body_size, tip_width) for tip in guide["tips"][:3]]
+    if len(tips) == 3 and remaining < sum(18 * len(lines) + 4 for lines in tips):
+        tips.pop()
+    line_budget = int((remaining - 4 * len(tips)) // 18)
+    if line_budget < len(tips):
+        return hud_layout(guide, width, height, sidebar, scale, measure, collapsed=True)
+    for index, lines in enumerate(tips):
+        shown = min(len(lines), line_budget // (len(tips) - index))
+        visible = lines[:shown]
+        if shown < len(lines):
+            visible[-1] = _one_line(visible[-1] + "…", tip_width, lambda value: measure(body_size, value))
+        rows.extend((body_size, ("•  " if i == 0 else "    ") + line, INK, 18)
+                    for i, line in enumerate(visible))
+        rows[-1] = (*rows[-1][:3], 22)
+        line_budget -= shown
+    rows.extend((meta_size, line, GRAPHITE, 18) for line in footer)
+    y = top
+    positioned = []
+    for size, line, color, line_height in rows:
+        y -= round(line_height * scale)
+        positioned.append((x + pad, y, size, line, color))
+    bottom = y - round(12 * scale)
+    return (x, bottom, card_width, top - bottom), positioned
+
+
+def _font_id():
+    global _font, _font_path
+    if _font is None:
+        windows = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+        bundled = Path(bpy.utils.system_resource("DATAFILES")) / "fonts" / "Noto Sans CJK Regular.woff2"
+        for path in (windows / "msyh.ttc", windows / "simhei.ttf", windows / "simsun.ttc",
+                     bundled):
+            if path.is_file() and (font := blf.load(str(path))) >= 0:
+                _font, _font_path = font, str(path)
+                break
+        else:
+            _font = 0
+    return _font
+
+
+def refresh_font():
+    """Blender reloads its font IDs when a new .blend or UI configuration opens."""
+    global _font, _font_path
+    if _font_path is not None:
+        blf.unload(_font_path)
+    _font = _font_path = None
+    _layout.cache_clear()
+
+
+def _measure(size, line):
+    font = _font_id()
+    blf.size(font, size)
+    return blf.dimensions(font, line)[0]
+
+
+def _check_font():
+    if not _measure(16, "字"):
+        refresh_font()
+
+
+def _redraw():
+    wm = getattr(bpy.context, "window_manager", None)
+    if wm:
+        for window in wm.windows:
+            for area in window.screen.areas if window.screen else ():
+                if area.type == "VIEW_3D":
+                    area.tag_redraw()
+
+
+def set_guide(guide):
+    global _guide
+    if guide != _guide:
+        _guide = guide
+        _layout.cache_clear()
+        _redraw()
+
+
+def toggle(collapse):
+    global _mode
+    if collapse:
+        _mode = "expanded" if _mode == "collapsed" else "collapsed"
+    else:
+        _mode = "expanded" if _mode == "hidden" else "hidden"
+    _redraw()
+
+
+def _rectangle(shader, box, color):
+    x, y, w, h = box
+    shader.bind()
+    shader.uniform_float("color", color)
+    batch_for_shader(shader, "TRI_FAN", {"pos": ((x, y), (x+w, y), (x+w, y+h), (x, y+h))}).draw(shader)
+
+
+@lru_cache(maxsize=12)
+def _layout(width, height, sidebar, scale, collapsed):
+    return hud_layout(_guide, width, height, sidebar, scale, _measure, collapsed)
+
+
+def _draw():
+    context = bpy.context
+    if _suppressed or not _guide or _mode == "hidden" or not roles.template_identity():
+        return
+    region = context.region
+    sidebar = next((item for item in context.area.regions if item.type == "UI"), None)
+    overlap = max(0, region.x + region.width - sidebar.x) if (
+        sidebar and sidebar.width > 1 and context.space_data.show_region_ui
+    ) else 0
+    _check_font()
+    layout = _layout(region.width, region.height, overlap, context.preferences.system.ui_scale,
+                     _mode == "collapsed")
+    if layout is None:
+        return
+    (x, y, w, h), rows = layout
+    gpu.state.blend_set("ALPHA")
+    try:
+        shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+        _rectangle(shader, (x + 3, y - 3, w, h), (.14, .13, .11, .28))
+        _rectangle(shader, (x, y, w, h), EDGE)
+        _rectangle(shader, (x + 1, y + 1, w - 2, h - 2), PAPER)
+        font = _font_id()
+        for tx, ty, size, line, color in rows:
+            blf.size(font, size)
+            blf.color(font, *color)
+            blf.position(font, tx, ty, 0)
+            blf.draw(font, line)
+    finally:
+        gpu.state.blend_set("NONE")
+
+
+def draw_panel(layout, context):
+    if _suppressed:
+        return
+    card = layout.box()
+    card.label(text="本步指导", icon="BOOKMARKS")
+    if not _guide:
+        card.label(text="在网页打开练习后，这里会显示步骤。")
+        return
+    _check_font()
+    scale = context.preferences.system.ui_scale
+    size = round(13 * scale)
+    available = max(30, context.region.width - round(45 * scale))
+    for text in (_title(_guide), _guide["title"], _guide.get("styleLabel"), _guide["brief"],
+                 *(f"{index}  {tip}" for index, tip in enumerate(_guide["tips"], 1)),
+                 f'本步示范 · {_guide["demoCaption"]}' if _guide.get("demoCaption") else None):
+        if text:
+            column = card.column(align=True)
+            for line in wrap_text(text, available, lambda value: _measure(size, value)):
+                column.label(text=line, translate=False)
+    buttons = card.column(align=True)
+    if _mode != "hidden":
+        buttons.operator("sketch.toggle_guide", text="展开视口小窗" if _mode == "collapsed"
+                         else "折叠视口小窗").collapse = True
+    buttons.operator("sketch.toggle_guide", text="显示视口小窗" if _mode == "hidden"
+                     else "隐藏视口小窗").collapse = False
+
+
+@contextmanager
+def without_guide(area):
+    """Both screenshot operators redraw offscreen; suppress both guide surfaces during that draw."""
+    global _suppressed
+    if not _guide:
+        yield
+        return
+    previous = _suppressed
+    _suppressed = True
+    area.tag_redraw()
+    try:
+        yield
+    finally:
+        _suppressed = previous
+        area.tag_redraw()
+
+
+def register():
+    global _handler
+    if not bpy.app.background:
+        _handler = bpy.types.SpaceView3D.draw_handler_add(_draw, (), "WINDOW", "POST_PIXEL")
+
+
+def above_scene_overlays():
+    if _handler is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_handler, "WINDOW")
+        register()
+
+
+def unregister():
+    global _handler, _mode
+    if _handler is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_handler, "WINDOW")
+        _handler = None
+    refresh_font()
+    _mode = "expanded"
+    set_guide(None)

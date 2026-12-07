@@ -25,6 +25,8 @@ import traceback
 import bpy
 import numpy
 
+from . import guide_hud
+
 # 网页「比」这一步的并排图按 1200 宽排版。这里不再缩放：原图的真实像素最可信，
 # 排版交给网页 CSS。
 TARGET_WIDTH = 1200
@@ -234,11 +236,12 @@ def capture_viewport(path, annotation_lesson=None):
         return _unavailable("viewport_missing")
 
     start = time.perf_counter()
-    source = _shot_area(window, area, region, path)
-    if source is None:
-        source = _shot_window_crop(window, area, path)
-        if source is not None:
-            source = SOURCE_WINDOW
+    with guide_hud.without_guide(area):
+        source = _shot_area(window, area, region, path)
+        if source is None:
+            source = _shot_window_crop(window, area, path)
+            if source is not None:
+                source = SOURCE_WINDOW
     if source is None:
         return _unavailable("screenshot_failed")
 

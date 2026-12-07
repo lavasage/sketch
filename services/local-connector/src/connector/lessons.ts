@@ -253,7 +253,7 @@ export const lessonTemplates: Record<
     setup: { objects: SPACE_LAYER_ROLES },
   },
   "creation-01": {
-    template: structureRoomTemplate,
+    template: "studio-room-creation",
     unit: "creation",
     slot: "creation-01",
     setup: { objects: [] },

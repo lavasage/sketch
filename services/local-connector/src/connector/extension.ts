@@ -27,6 +27,7 @@ import {
   parseWindowReport,
 } from "../protocol.ts";
 import type { AttemptRecord, CommandRecord } from "../store.ts";
+import { guideDelta } from "./active-guide.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { dispatch, failCommand, finishCommand, latestPointShadowCommand, sweep } from "./commands.ts";
 import { readBody, requireExtensionToken, requireKnownInstance, sendJson } from "./http.ts";
@@ -113,17 +114,20 @@ export async function poll(
   // 谁在被使用只由显式启动（9.2）与「接入此窗口」（9.3）决定，报到顺序不算数。
   const pairing = ctx.store.read().pairing;
   const targetSession = pairing?.targetSession ?? null;
+  const guideRevision = body["activeGuideRevision"];
 
   // 不是选定窗口的会话：照常 200，但拿不到指令，也不刷选定窗口的心跳。
   if (targetSession !== null && identity.extensionSession !== targetSession) {
     await sweep(ctx);
-    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: true };
+    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: true,
+      ...guideDelta(undefined, guideRevision) };
   }
   if (targetSession === null && pairing !== null && pairing.selectionMode === "session") {
     // 插件会报会话但学生还没选窗口：谁都领不到指令，等面板或网页里选。
     // 这也**不是**「被别的窗口接管」，面板别弹错提示。
     await sweep(ctx);
-    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false };
+    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false,
+      ...guideDelta(undefined, guideRevision) };
   }
   if (
     targetSession === null &&
@@ -134,7 +138,8 @@ export async function poll(
     // 老配对（旧插件留下的凭据）遇到报会话的新窗口：不能按「旧单窗口」放它进来。
     // 否则升了级、没点「接入此窗口」的窗口仍会凭报到顺序拿到指令——第 9 节堵的就是这个。
     await sweep(ctx);
-    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false };
+    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false,
+      ...guideDelta(undefined, guideRevision) };
   }
 
   ctx.extension.lastSeenAt = now;
@@ -152,6 +157,7 @@ export async function poll(
     superseded: false,
     // 网页点「独立窗口」／「嵌回网页」时，插件按这条把窗口摆好。
     windowHint: ctx.viewport.pendingHint(),
+    ...guideDelta(targetSession === null ? undefined : ctx.activeGuide, guideRevision),
   };
 }
 

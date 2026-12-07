@@ -8,6 +8,7 @@ import type { ClassroomStartup, LaunchedProcess } from "../blender.ts";
 import type { BlenderState, ExtensionDocument, ProtocolErrorBody } from "../protocol.ts";
 import type { StateStore } from "../store.ts";
 import type { ViewportBridge } from "../viewport-bridge.ts";
+import type { ActiveGuideUpdate } from "./active-guide.ts";
 
 /** 心跳间隔 2 秒，超过 8 秒视为失联。 */
 export const HEARTBEAT_TIMEOUT_MS = 8_000;
@@ -119,6 +120,7 @@ export interface ConnectorContext {
   readonly courseTemplateDigest: string | null;
   readonly roomTemplates: ReadonlySet<string>;
   port: number;
+  activeGuide?: ActiveGuideUpdate;
   progressWriteQueue: Promise<unknown>;
   progressRevision: number;
   address(): string;

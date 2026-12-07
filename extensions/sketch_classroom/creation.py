@@ -16,6 +16,9 @@ from . import roles, still_life, student_objects
 LESSON = "creation-01"
 OWNER = "sketch_creation_attempt"
 SUBMISSION = "sketch_creation_submission"
+CAMERA_LOCATION = (0, -1.40, 0.53)
+CAMERA_TARGET = (0, 0, 0.105)
+CAMERA_LENS = 55
 SUBJECTS = (
     ("front", "前景静物", "asset-apple", -0.17),
     ("middle", "中景静物", "asset-pottery-jar", 0.00),
@@ -81,9 +84,9 @@ def prepare(command):
     key.name, fill.name = "主光", "辅光"
     for light in (key, fill):
         light.data.energy = 60
-    camera.location = (0, -1.40, 0.53)
-    camera.data.lens = 55
-    _aim(camera, (0, 0, 0.105))
+    camera.location = CAMERA_LOCATION
+    camera.data.lens = CAMERA_LENS
+    _aim(camera, CAMERA_TARGET)
     key.location = (-0.65, -0.65, 0.96)
     fill.location = (0.62, -0.45, 0.81)
     for light in (key, fill):

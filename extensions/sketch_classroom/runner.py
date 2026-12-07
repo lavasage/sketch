@@ -15,7 +15,7 @@ import uuid
 
 import bpy
 
-from . import api, creation, detect, frame, goal_ghost, guides_overlay, roles, window_control
+from . import api, creation, detect, frame, goal_ghost, guide_hud, guides_overlay, roles, window_control
 
 POLL_INTERVAL = 1.0
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
@@ -303,7 +303,9 @@ def _open_exercise(command):
     goal_ghost.show_volume(bpy.context.scene)
     guides_overlay.activate(lesson_id, bpy.context.scene)
     _collapse_file_browser()
-    _show_rendered_view()
+    # 08 的布置步骤需要一眼看清两侧道具。之后保留学生自己选的着色模式。
+    if lesson_id != creation.LESSON:
+        _show_rendered_view()
     if roles.template_objects(bpy.context.scene) is None:
         roles.present_key_light()
     snapshot = _as_snapshot(command)
@@ -374,6 +376,7 @@ class Runner(object):
         self._thread = None
         self._stop = threading.Event()
         self._generation = 0
+        self._guide_revision = "0"
         # 视窗：统一收口为独立窗口唤起与实测窗口状态上报。
         self.window_mode = None
         self.window_acted_mode = None
@@ -393,7 +396,10 @@ class Runner(object):
             self.instance_id = instance_id
             if changed:
                 self._generation += 1
-            return changed
+                self._guide_revision = "0"
+        if changed:
+            guide_hud.set_guide(None)
+        return changed
 
     def _set_document(self, document):
         snapshot = dict(document) if isinstance(document, dict) else {"path": None, "template": None}
@@ -414,6 +420,7 @@ class Runner(object):
                 self.instance_id,
                 dict(self.document),
                 dict(self.window_report) if isinstance(self.window_report, dict) else None,
+                self._guide_revision,
             )
 
     def start(self):
@@ -439,7 +446,7 @@ class Runner(object):
         """纯网络轮询线程：严禁触碰 bpy 或任何 Blender UI 对象。"""
         while not self._stop.is_set():
             try:
-                generation, base_url, token, instance_id, document, window_report = self._poll_snapshot()
+                generation, base_url, token, instance_id, document, window_report, guide_revision = self._poll_snapshot()
                 self._drain_outbox(base_url, token, instance_id)
                 if token and instance_id and base_url:
                     try:
@@ -449,9 +456,10 @@ class Runner(object):
                             instance_id,
                             document,
                             window_report,
+                            guide_revision,
                         )
                         if generation == self._generation:
-                            self.queue.put(("poll", response))
+                            self.queue.put(("poll", response, generation))
                     except api.ApiError as exc:
                         if generation == self._generation:
                             self.queue.put(("error", exc))
@@ -499,9 +507,11 @@ class Runner(object):
             executed = 0
             while True:
                 try:
-                    kind, payload = self.queue.get_nowait()
+                    kind, payload, *generation = self.queue.get_nowait()
                 except queue.Empty:
                     break
+                if generation and generation[0] != self._generation:
+                    continue
                 if kind == "error":
                     self.online = False
                     self.last_error = str(payload)
@@ -510,6 +520,10 @@ class Runner(object):
                 self.last_error = ""
                 self.last_poll_at = time.time()
                 self.superseded = bool(payload.get("superseded"))
+                if "activeGuide" in payload:
+                    with self._state_lock:
+                        self._guide_revision = payload["activeGuideRevision"]
+                    guide_hud.set_guide(payload["activeGuide"])
                 hint = payload.get("windowHint")
                 if isinstance(hint, dict):
                     self._apply_window_hint(hint)

@@ -15,6 +15,10 @@ sys.path.insert(0, str(HERE.parents[3] / "extensions"))
 
 from build_studio import PLASTER, gray
 from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
+from creation_shelves import add_shelves
+from sketch_classroom.creation import CAMERA_LOCATION as CREATION_CAMERA_LOCATION
+from sketch_classroom.creation import CAMERA_TARGET as CREATION_CAMERA_TARGET
+from sketch_classroom.creation import CAMERA_LENS as CREATION_CAMERA_LENS
 from sketch_classroom.perspective_model import prepare_table
 from sketch_classroom.student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
@@ -47,6 +51,7 @@ VARIANTS = {
     ),
     "studio-room-light.blend": ("light", [{"role": "key-light", "translate": True}], False, {}),
     "studio-room-structure.blend": ("structure", [], False, {}),
+    "studio-room-creation.blend": ("creation", [], False, {"objects": []}),
 }
 
 
@@ -261,6 +266,9 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         (STUDIO_CAMERA_LOCATION, STUDIO_CAMERA_TARGET, 41)
         if unit == "studio" else (CAMERA_LOCATION, CAMERA_TARGET, 35)
     )
+    if unit == "creation":
+        default_pose = (CREATION_CAMERA_LOCATION, CREATION_CAMERA_TARGET, CREATION_CAMERA_LENS)
+        scene.eevee.use_raytracing = True
     location, target, lens = default_pose
     if camera_pose is None:
         camera = add_camera(scene, "camera-main", "主相机", {"lens": lens, "sensor": 36},
@@ -303,7 +311,7 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         # 与衬布台面和作业世界原点一致。边界舍入误差由 work_volume.fits 容忍。
         "min": [round(-half_width, 6), round(-half_depth, 6), 0.0],
         "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
-        "showBounds": unit != "perspective",
+        "showBounds": unit not in ("perspective", "creation"),
     })
     if unit in ("composition", "structure", "material", "space"):
         scene.cursor.location.z = WORK_HEIGHT / 2
@@ -321,6 +329,8 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         obj.hide_select = not flags
         obj.select_set(False)
     bpy.context.view_layer.objects.active = None
+    if unit == "creation":
+        add_shelves(scene)
 
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -345,6 +355,13 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
             space.region_3d.view_rotation = camera.rotation_euler.to_quaternion()
             space.region_3d.view_distance = (Vector(location) - Vector(target)).length
             space.region_3d.view_perspective = "PERSP"
+            if unit == "creation":
+                overview = (0, -4.65, 1.7)
+                focus = (0, .72, -.16)
+                space.overlay.show_cursor = False
+                space.region_3d.view_location = focus
+                space.region_3d.view_rotation = aim(overview, focus)
+                space.region_3d.view_distance = (Vector(overview) - Vector(focus)).length
     if unit == "perspective":
         prepare_table(scene)
     bpy.context.preferences.filepaths.save_version = 0
@@ -355,14 +372,20 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--composition-levels", type=Path)
-    parser.add_argument("--perspective-only", action="store_true")
+    only = parser.add_mutually_exclusive_group()
+    only.add_argument("--perspective-only", action="store_true")
+    only.add_argument("--creation-only", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     options.out_dir.mkdir(parents=True, exist_ok=True)
-    build(options.out_dir.resolve() / "studio-room-perspective.blend", *PERSPECTIVE_VARIANT)
-    if not options.perspective_only:
+    if options.creation_only:
+        name = "studio-room-creation.blend"
+        build(options.out_dir.resolve() / name, *VARIANTS[name])
+    else:
+        build(options.out_dir.resolve() / "studio-room-perspective.blend", *PERSPECTIVE_VARIANT)
+    if not options.perspective_only and not options.creation_only:
         for name, variant in VARIANTS.items():
             build(options.out_dir.resolve() / name, *variant)
-    if options.composition_levels and not options.perspective_only:
+    if options.composition_levels and not options.perspective_only and not options.creation_only:
         doc = json.loads(options.composition_levels.read_text(encoding="utf-8"))
         level = next(level for level in doc["levels"] if level["id"] == "composition-00-place")
         frame_path = options.composition_levels.with_name("studio-frame.levels.json")
