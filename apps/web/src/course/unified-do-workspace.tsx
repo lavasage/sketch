@@ -154,7 +154,8 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
       desc:
         advices.length > 0
           ? advices.join("；")
-          : "还没有达到本步要求，请逐条核对上方「当前操作详解」的按键与数值后再点「检查这一步」。",
+          : result?.recognition?.message ??
+            "还没有达到本步要求，请逐条核对上方「当前操作详解」的按键与数值后再点「检查这一步」。",
     };
   }
   return {

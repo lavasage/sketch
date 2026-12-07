@@ -18,6 +18,7 @@ type Level = {
 };
 type Grade = Pick<HomeworkRecord, "score" | "passed" | "stars" | "terms">;
 type ReferenceGrade = { score: number; passed: boolean; stars: number; terms: HomeworkTerm[] };
+const unverifiedGrade: Grade = { score: 0, passed: false, stars: 0, terms: null };
 
 function lessonLevel(lessonId: string): Level | undefined {
   for (const catalog of [batch3, batch4, modeling, studioFrame, lightUnit]) {
@@ -54,6 +55,19 @@ function gradeSetup(level: Level, snapshot: Snapshot): ReferenceGrade {
   };
 }
 
+function gradeStudioSelection(snapshot: Snapshot | undefined): Grade {
+  const observation = snapshot?.studioObservation;
+  if (!Array.isArray(observation?.objects) ||
+      (observation.selectedRole !== null &&
+       (typeof observation.selectedRole !== "string" || !observation.selectedRole.trim()))) {
+    return unverifiedGrade;
+  }
+  const passed = observation.selectedRole !== null &&
+    observation.objects.some(({ role }) => role === observation.selectedRole);
+  const score = Number(passed);
+  return { score, passed, stars: 0, terms: [{ id: "names", hit: score }] };
+}
+
 export function reviewHomeworkScore(
   state: ConnectorState,
   attempt: AttemptRecord,
@@ -62,12 +76,17 @@ export function reviewHomeworkScore(
   request: HomeworkBody,
 ): Grade | undefined {
   const snapshot = command.result?.["snapshot"] as Snapshot | undefined;
-  if (!snapshot || (lessonId === "studio-02-identify" && command.stepId === "select")) return;
+  if (lessonId === "studio-02-identify" && command.stepId === "select") {
+    return gradeStudioSelection(snapshot);
+  }
   const level = lessonLevel(lessonId);
   if (!level) return;
 
-  const intentId = command.lightIntent ?? command.overlapIntent ?? command.composition?.intentId;
   const stepId = level.steps?.find(({ id }) => id === command.stepId)?.id;
+  // 认物的视角分项只属于指定步骤。没有步号的旧回执不能按整关空分项得满分。
+  if (!snapshot || (lessonId === "studio-02-identify" && !stepId)) return unverifiedGrade;
+
+  const intentId = command.lightIntent ?? command.overlapIntent ?? command.composition?.intentId;
   const shadowId = command.result?.["pointShadowCommandId"];
   const shadow = typeof shadowId === "string" ? state.commands[shadowId] : undefined;
   const pointShadow =
@@ -99,26 +118,33 @@ export function reviewHomeworkScore(
       // 旧插件可能缺少灯能量、相机参数，某些摆位也没有可读的投影。
       // 保留学生图片，缺证据的快照不授分；配置错误仍由调用方报告。
       if (!(error instanceof Error) || !/^(快照缺少|影子尖不存在)/.test(error.message)) throw error;
-      grade = { passed: false, score: 0, stars: 0, terms: [] };
+      return unverifiedGrade;
     }
   }
-  if (!Number.isFinite(grade.score)) grade = { passed: false, score: 0, stars: 0, terms: [] };
-  const overstatedTerm = request.terms?.some((term) =>
-    grade.terms.some(({ id, hit }) => id === term.id && term.hit > hit + 1e-6),
-  );
+  if (!Number.isFinite(grade.score)) return unverifiedGrade;
+
+  const passed = request.passed && grade.passed;
+  const stars = passed ? grade.stars : 0;
+  const termsDiffer = request.terms?.some((term) => {
+    const checked = grade.terms.find(({ id }) => id === term.id);
+    return !checked || term.hit > checked.hit + 1e-6;
+  });
+  const starsDiffer = request.stars !== undefined && request.stars !== stars;
   if (
-    !(request.passed && !grade.passed) &&
+    request.passed === passed &&
     request.score <= grade.score + 1e-6 &&
-    !overstatedTerm
+    !termsDiffer &&
+    !starsDiffer
   ) {
     return;
   }
 
   console.warn(`作业判分已按 Blender 回执复核：${command.commandId}（${lessonId}）`);
+  const checkedTerms = grade.terms.map(({ id, hit }) => ({ id, hit }));
   return {
-    passed: request.passed && grade.passed,
+    passed,
     score: Math.min(request.score, grade.score),
-    stars: request.passed && grade.passed ? grade.stars : 0,
-    terms: grade.terms.length ? grade.terms.map(({ id, hit }) => ({ id, hit })) : null,
+    stars,
+    terms: termsDiffer ? (checkedTerms.length ? checkedTerms : null) : (request.terms ?? null),
   };
 }

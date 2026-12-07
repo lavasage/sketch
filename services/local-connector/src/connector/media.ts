@@ -436,8 +436,12 @@ export async function archiveHomework(
   }
   const creationGrade = lessonId === "creation-01"
     ? await checkCreationHomework(ctx, command, request, body["creation"]) : undefined;
-  const reviewedGrade = lessonId === "creation-01"
-    ? undefined : reviewHomeworkScore(state, attempt, command, lessonId, request);
+  const grade = creationGrade ?? reviewHomeworkScore(state, attempt, command, lessonId, request) ?? {
+    score: request.score,
+    passed: request.passed,
+    stars: request.stars ?? null,
+    terms: request.terms ?? null,
+  };
   let imagePath: string | null = null;
   let image: { width: number; height: number; bytes: number } | null = null;
   if (frame) {
@@ -466,17 +470,12 @@ export async function archiveHomework(
     commandId: request.commandId,
     ...(request.stepId === undefined ? {} : { stepId: request.stepId }),
     ...(request.annotation ? { annotation: request.annotation } : {}),
-    score: request.score,
-    stars: request.stars ?? null,
-    passed: request.passed,
     savedAt: iso(ctx.hooks.now()),
-    terms: request.terms === undefined ? null : request.terms,
+    ...grade,
     imagePath,
     imageWidth: image?.width ?? null,
     imageHeight: image?.height ?? null,
     imageBytes: image?.bytes ?? null,
-    ...reviewedGrade,
-    ...creationGrade,
     ...(creationGrade || frame?.source || parseFrameState(command.result?.["frameState"])
       ? { originalOnly: true as const }
       : {}),

@@ -29,9 +29,9 @@ describe("objectNames", () => {
     ).toMatchObject({ selected: false, message: "还没有选中静物。可以点：方体、球体。" });
   });
 
-  it("旧快照没有选中记录时仍给出名字提示", () => {
+  it("旧快照只提示名字，缺少点选记录时不通过", () => {
     expect(recognizeSelection({ added: [{ name: "立方体" }] })).toMatchObject({
-      selected: true,
+      selected: false,
       names: ["立方体"],
     });
   });

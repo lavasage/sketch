@@ -261,27 +261,15 @@ export function createLiveBackend(): ExerciseBackend {
         request.stepId === "select"
       ) {
         const recognition = recognizeSelection(snapshot);
-        const score = {
-          score: recognition.selected ? 1 : 0,
-          passed: recognition.selected,
-          stars: 0,
-          terms: [
-            {
-              id: "names",
-              label: "当前选中",
-              hit: recognition.selected ? 1 : 0,
-              advice: recognition.message,
-            },
-          ],
-        };
+        const hit = Number(recognition.selected);
         const saved = await archiveHomework(request.attemptId, {
           homeworkId: commandId,
           commandId,
           lessonId: request.lessonId,
-          score: recognition.selected ? 1 : 0,
+          score: hit,
           stars: 0,
           passed: recognition.selected,
-          terms: [{ id: "names", hit: recognition.selected ? 1 : 0 }],
+          terms: [{ id: "names", hit }],
           stepId: "select",
         });
         const image = originalShotOf(saved);
@@ -289,7 +277,14 @@ export function createLiveBackend(): ExerciseBackend {
           homework: saved,
           homeworkId: saved.homeworkId,
           checkedAt: saved.savedAt,
-          score,
+          score: {
+            score: saved.score,
+            passed: saved.passed,
+            stars: saved.stars,
+            terms: (saved.terms ?? []).map((term) => ({
+              ...term, label: "当前选中", advice: recognition.message,
+            })),
+          },
           names: recognition.names,
           recognition,
           image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
@@ -389,6 +384,12 @@ export function createLiveBackend(): ExerciseBackend {
         } : {}),
       });
       const image = originalShotOf(saved);
+      const archivedScore = {
+        score: saved.score, stars: saved.stars, passed: saved.passed,
+        terms: (saved.terms ?? []).map((term) => ({
+          ...enrichedTerms.find((item) => item.id === term.id), ...term,
+        })),
+      };
       if (creation) {
         if (finalRender && saved.passed && !isGraduationWork(saved)) {
           throw new Error("成图或创作文件未保存完整，请回到这份静物重新渲染并提交。");
@@ -397,12 +398,7 @@ export function createLiveBackend(): ExerciseBackend {
           homework: saved,
           homeworkId: saved.homeworkId,
           checkedAt: saved.savedAt,
-          score: {
-            score: saved.score, stars: saved.stars, passed: saved.passed,
-            terms: (saved.terms ?? []).map((term) => ({
-              ...enrichedTerms.find((item) => item.id === term.id), ...term,
-            })),
-          },
+          score: archivedScore,
           layerNames: layerNames(snapshot),
           image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
         };
@@ -411,7 +407,7 @@ export function createLiveBackend(): ExerciseBackend {
         homework: saved,
         homeworkId: saved.homeworkId,
         checkedAt: saved.savedAt,
-        score,
+        score: archivedScore,
         ...(request.lessonId.startsWith("space-") ? { layerNames: layerNames(snapshot) } : {}),
         ...(saved.annotation ? { annotation: saved.annotation } : {}),
         image: {

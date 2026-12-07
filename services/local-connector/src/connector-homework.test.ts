@@ -1,8 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import lightUnit from "../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
 import { blankDocument, type Harness, courseTemplateBytes, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
+import type { ConnectorState } from "./store.ts";
 
 function solvedShadow(opened: { sessionId: string; attemptId: string }) {
   const level = lightUnit.levels[0]!;
@@ -184,6 +185,72 @@ describe("作业归档 v0.2", () => {
   function archive(test: Harness, attemptId: string, body: Record<string, unknown>) {
     return test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, body);
   }
+
+  it.each([
+    { name: "选中台面静物", selectedRole: "shape-cube", passed: true, submittedStars: 0 },
+    { name: "未选中", selectedRole: null, passed: false, submittedStars: 0 },
+    { name: "选中非台面物件", selectedRole: "wall-right", passed: false, submittedStars: 0 },
+    { name: "缺快照", selectedRole: null, missing: "snapshot", passed: false, submittedStars: 0 },
+    { name: "缺点选记录", selectedRole: null, missing: "observation", passed: false, submittedStars: 0 },
+    { name: "缺选中角色", selectedRole: null, missing: "selectedRole", passed: false, submittedStars: 0 },
+    { name: "缺台面静物清单", selectedRole: null, missing: "objects", passed: false, submittedStars: 0 },
+    { name: "只篡改星级", selectedRole: "shape-cube", passed: true, submittedStars: 5 },
+  ])("认一认归档并与画册及落盘成绩一致：$name", async ({ selectedRole, missing, passed, submittedStars }) => {
+    const test = await harness({ withRoomTemplates: true });
+    const lessonId = "studio-02-identify";
+    const stepId = "select";
+    const opened = await openAnother(test, lessonId);
+    const objects = [{ role: "shape-cube", name: "方体" }, { role: "shape-cone", name: "圆锥" }];
+    const snapshot = snapshotFor(opened.sessionId, opened.attemptId);
+    const { commandId } = await check(test, opened, {
+      stepId,
+      snapshot: missing === "observation" ? snapshot : {
+        ...snapshot,
+        studioObservation: { objects, selectedRole: selectedRole === "wall-right" ? null : selectedRole },
+      },
+    });
+
+    if (missing === "snapshot" || missing === "selectedRole" || missing === "objects" || selectedRole === "wall-right") {
+      // 当前插件用 null 表示非台面物件。旧存档可能保留原角色或缺字段，直接构造旧回执以测试归档复核。
+      await test.connector["ctx"].store.mutate((state) => {
+        const result = state.commands[commandId]!.result!;
+        if (missing === "snapshot") {
+          delete result["snapshot"];
+        } else {
+          result["snapshot"] = {
+            ...snapshot,
+            studioObservation: {
+              ...(missing === "objects" ? {} : { objects }),
+              ...(missing === "selectedRole" ? {} : { selectedRole }),
+            },
+          };
+        }
+      });
+    }
+
+    const request = {
+      homeworkId: commandId, commandId, lessonId, stepId,
+      score: 1, passed: true, stars: submittedStars, terms: [{ id: "names", hit: 1 }],
+    };
+    const expected = {
+      stepId, score: Number(passed), passed, stars: 0,
+      terms: missing ? null : [{ id: "names", hit: Number(passed) }],
+    };
+    const saved = await archive(test, opened.attemptId, request);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    expect(saved.body).toMatchObject({ ...expected, imageState: "ready" });
+    expect((await archive(test, opened.attemptId, request)).body).toEqual(saved.body);
+
+    await test.browser.bootstrap();
+    const portfolio = await test.browser.call("GET", `/local-blender/v1/homework?lessonId=${lessonId}`);
+    const detail = await test.browser.call("GET", `/local-blender/v1/homework/${commandId}`);
+    expect(portfolio.status).toBe(200);
+    expect(portfolio.body["homework"]).toEqual([saved.body]);
+    expect(detail.status).toBe(200);
+    expect(detail.body).toEqual(saved.body);
+    const state = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as ConnectorState;
+    expect(state.homework[commandId]).toMatchObject(expected);
+  });
 
   it.each([
     ["达标快照原样通过", true, 1, 3],
@@ -377,7 +444,7 @@ describe("作业归档 v0.2", () => {
     expect(archived.body["lessonId"]).toBe("light-01-shadow-tile");
     expect(archived.body["commandId"]).toBe(first.commandId);
     expect(archived.body["score"]).toBe(0.87);
-    expect(archived.body["stars"]).toBe(2);
+    expect(archived.body["stars"]).toBe(3);
     expect(archived.body["passed"]).toBe(true);
     expect(archived.body["imageState"]).toBe("ready");
     const image = archived.body["image"] as Record<string, unknown>;
