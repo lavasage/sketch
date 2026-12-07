@@ -19,7 +19,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
       extension: { protectsPersonalWork, state: online ? "online" : "offline", selection: {
         state: online ? "selected_online" : selected ? "selected_offline" : "waiting",
         sessionId: selected ? "window" : null,
-        addonVersion: online ? (protectsPersonalWork ? "0.2.43" : "0.2.36") : selected ? cachedAddonVersion : null,
+        addonVersion: online ? (protectsPersonalWork ? "0.2.44" : "0.2.36") : selected ? cachedAddonVersion : null,
       } },
       attempt: openLesson && openLesson === lesson ? { state: "connected", attemptId: openLesson } : null,
     });
@@ -133,7 +133,7 @@ test("空间遮挡按学生选择的成图意图读场景，缩略图与放大�
     await route.fulfill({ json: {
       protocolVersion: "0.2", blender: { state: "ready" },
       extension: { state: "online", protectsPersonalWork: true,
-        selection: { state: "selected_online", sessionId: "window", addonVersion: "0.2.43" } },
+        selection: { state: "selected_online", sessionId: "window", addonVersion: "0.2.44" } },
       attempt: { state: "connected", attemptId: "space-02-overlap", initialSnapshot: { added: [
         { role: "back", name: "后景圆柱" }, { role: "front", name: "数学课本" }, { role: "middle", name: "手捏小罐" },
       ] } },
@@ -173,7 +173,7 @@ for (const viewport of [
   test(`旧插件缓存且 Blender 已关闭时，从练习经准备页直接启动并连接 · ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport);
     const mock = await classroom(page, false, false, "0.2.35");
-    await page.goto("/blender#/unit/perspective/practice?step=3");
+    await page.goto("/blender#/unit/perspective/practice?step=1");
     await page.getByRole("button", { name: "连接本地 Blender", exact: true }).click();
     await expect(page).toHaveURL(/#prepare$/);
 
@@ -276,9 +276,9 @@ for (const viewport of [
     await expect(guide).toHaveCount(0);
     expect(mock.opens).toEqual([]);
     await details.click();
-    await expect(detailsPanel.getByText("0.2.43", { exact: true })).toBeVisible();
-    await card.getByRole("link", { name: "返回练习 · 第 4 步" }).click();
-    await expect(page).toHaveURL(/\/perspective\/practice\?step=3$/);
+    await expect(detailsPanel.getByText("0.2.44", { exact: true })).toBeVisible();
+    await card.getByRole("link", { name: "返回练习 · 第 2 步" }).click();
+    await expect(page).toHaveURL(/\/perspective\/practice\?step=1$/);
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
     expect(mock.opens).toEqual(["perspective-02-corner"]);
   });
@@ -312,7 +312,7 @@ test("首次手动安装在右卡沿用同一条 Blender 菜单路径", async ({
 test("设备在线且当前工程已经是本步时，直接续练并保持原场景", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.resumeLesson("perspective-02-corner");
-  await page.goto("/blender#/unit/perspective/practice?step=3");
+  await page.goto("/blender#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-title")).toHaveText("转到两点透视");
   await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "在 Blender 中练习", exact: true }).click();
@@ -323,7 +323,7 @@ test("设备在线且当前工程已经是本步时，直接续练并保持原�
 test("连接器直接拒绝未保存的个人工程也停留在本步", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.rejectRequest();
-  await page.goto("/blender#/unit/perspective/practice?step=3");
+  await page.goto("/blender#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-status")).toContainText(/保存.*放弃/);
   await expect(page.getByRole("button", { name: "检查这一步", exact: true })).toBeDisabled();
   expect(mock.focuses()).toBe(0);
@@ -333,7 +333,7 @@ test("连接器直接拒绝未保存的个人工程也停留在本步", async ({
 test("保存后重试立即清除红字，第二次开练回执挂起时只显示准备状态", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.block();
-  await page.goto("/blender#/unit/perspective/practice?step=3");
+  await page.goto("/blender#/unit/perspective/practice?step=1");
   const warning = page.locator('.udo-status[data-error="true"]');
   await expect(warning).toContainText(/保存.*放弃/);
 
@@ -355,7 +355,7 @@ test("保存后重试立即清除红字，第二次开练回执挂起时只显�
 test("在线个人工程拒绝切换时显示保存或放弃指引，仅在学生手动重试后打开", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.block();
-  await page.goto("/blender#/unit/perspective/practice?step=3");
+  await page.goto("/blender#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-status")).toContainText(/保存.*放弃/);
   await expect(page.getByText("场景已就绪", { exact: true })).toHaveCount(0);
   const target = page.getByRole("button", { name: "在 Blender 中练习", exact: true });

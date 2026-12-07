@@ -393,6 +393,7 @@ export function frameQuantity(name, term, ctx) {
 
 const ROLE_LABELS = {
   "subject-cube": "练习方盒",
+  "perspective-box": "建筑方盒",
   "subject-sphere": "球体",
   "lamp-base": "台灯底座",
   "lamp-rod": "台灯灯杆",
@@ -476,7 +477,9 @@ class MissingObject extends Error {
     super(
       role === "subject-cube"
         ? MISSING_SUBJECT_CUBE_GUIDANCE
-        : `场景里还没有${ROLE_LABELS[role] ?? role}，请先添加或打开本关练习。`,
+        : role === "perspective-box"
+          ? "画面里找不到建筑方盒。请在 Blender 按 Ctrl+Z 撤销删除，或点「重新开始这个练习」恢复方盒模型"
+          : `场景里还没有${ROLE_LABELS[role] ?? role}，请先添加或打开本关练习。`,
     );
     this.role = role;
   }
@@ -1096,10 +1099,11 @@ export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, inte
       metric = termDistance(term, ctx);
     } catch (error) {
       if (!(error instanceof MissingObject)) throw error;
-      const displayRole = error.role === "subject-cube" ? "练习方盒" : error.role;
+      const displayRole = ["subject-cube", "perspective-box"].includes(error.role)
+        ? ROLE_LABELS[error.role]
+        : error.role;
       if (!reasons.some((issue) => issue.role === displayRole)) {
-        const missingDetail =
-          error.role === "subject-cube" ? MISSING_SUBJECT_CUBE_GUIDANCE : error.message;
+        const missingDetail = error.message;
         reasons.push({
           role: displayRole,
           code: "object_missing",

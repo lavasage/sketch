@@ -27,6 +27,7 @@ from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
 from . import work_volume
+from .perspective_model import MODEL_ROLE
 from .student_objects import ROLE_ATTR, is_room_fixture, primitive_from_name, primitive_type, template_objects
 
 LESSON_ATTR = "sketch_lesson_id"
@@ -237,7 +238,7 @@ def compute_perspective_geometry(scene, cam_loc=None, cam_fwd=None, is_perspecti
     - farthest_corner: 距相机最远角点索引
     - cam_loc, cam_fwd: 本次判定使用的视点与视线方向
     """
-    box = _find_subject_box(scene)
+    box = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == MODEL_ROLE and _is_visible(obj)), None)
     if box is None:
         return None
     corners = [box.matrix_world @ Vector(corner) for corner in box.bound_box]

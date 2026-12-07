@@ -1,4 +1,4 @@
-"""后台核对 0.2.43：回图、窗口唤起、右墙显隐及课程网格。
+"""后台核对 0.2.44：回图、窗口唤起、右墙显隐及课程网格。
 
 后台没有窗口，所以这里验的是四件在无头环境里也应该成立的事：
 
@@ -189,7 +189,7 @@ def main():
     check("空句柄 ensure_frame_style 安全返回 False", window_control.ensure_frame_style(0) is False)
 
     # 7. REQ-012: guides_overlay 无头安全导入、注册/注销与古典素描透视几何 / 光影辅助线计算，以及 P3 自动补参考方盒。
-    check("插件版本已升至 0.2.43", api.ADDON_VERSION == "0.2.43", api.ADDON_VERSION)
+    check("插件版本已升至 0.2.44", api.ADDON_VERSION == "0.2.44", api.ADDON_VERSION)
     check(
         "guides_overlay 关卡模式路由正确",
         guides_overlay.mode_for_lesson("perspective-01-face") == guides_overlay.MODE_PERSPECTIVE
@@ -201,19 +201,14 @@ def main():
     for obj in list(scene.objects):
         if obj.type == "MESH":
             bpy.data.objects.remove(obj, do_unlink=True)
-    student_objects.ensure_requested_subjects(scene, "perspective-00-box")
-    check(
-        "perspective-00-box 不自动生成参考方盒",
-        not any(obj.get(student_objects.ROLE_ATTR) == "subject-cube" for obj in scene.objects),
-    )
     student_objects.ensure_requested_subjects(scene, "perspective-01-face")
     auto_box = next(
-        (obj for obj in scene.objects if obj.get(student_objects.ROLE_ATTR) == "subject-cube"),
+        (obj for obj in scene.objects if obj.get(student_objects.ROLE_ATTR) == "perspective-box"),
         None,
     )
     bpy.context.view_layer.update()
     check(
-        "perspective-01-face 缺方盒时自动补 0.24×0.16×0.14 位置 (0,0,0.07) 的 subject-cube",
+        "perspective-01-face 缺方盒时自动补 0.24×0.16×0.14 位置 (0,0,0.07) 的建筑方盒",
         auto_box is not None
         and all(abs(a - b) < 1e-4 for a, b in zip(auto_box.dimensions, (0.24, 0.16, 0.14)))
         and all(abs(a - b) < 1e-4 for a, b in zip(auto_box.location, (0.0, 0.0, 0.07))),
@@ -398,7 +393,7 @@ def main():
     if failed:
         print("failed: " + "; ".join(failed))
         raise SystemExit(1)
-    print("viewport capture 0.2.43 headless checks passed")
+    print("viewport capture 0.2.44 headless checks passed")
 
 
 main()

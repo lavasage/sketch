@@ -4,7 +4,7 @@ import { MANUAL_FILENAME, MANUAL_URL, organizeStudentManual } from "./student-ma
 const tabs = [
   { id: "prepare", label: "课前准备与界面" },
   { id: "shortcuts", label: "必背快捷键" },
-  { id: "units", label: "八单元 37 步指南" },
+  { id: "units", label: "八单元 35 步指南" },
   { id: "album", label: "画册与常见问题" },
 ] as const;
 

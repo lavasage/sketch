@@ -291,8 +291,8 @@ async function inspectWorkspace(page, where, failures, screenshotPrefix) {
       await img.decode();
       if (img.naturalWidth < 600) throw new Error("放大示范图分辨率不足");
     });
-    if (screenshotPrefix.endsWith("-perspective-practice") && (i === 2 || i === 4)) {
-      await inspectPerspective(preview, i === 4);
+    if (screenshotPrefix.endsWith("-perspective-practice") && (i === 0 || i === 2)) {
+      await inspectPerspective(preview, i === 2);
     }
     await page.keyboard.press("Escape");
     await expect(thumb).toBeFocused();
@@ -479,7 +479,7 @@ async function verifyProgressAndPicture(page, report) {
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.43",
+              addonVersion: "0.2.44",
             },
           },
         },
@@ -658,7 +658,7 @@ async function auditViewport(browser, viewport) {
         }
       }
     }
-    assert.equal(practiceSteps, 37, "八单元必须巡检全部 37 张实练卡");
+    assert.equal(practiceSteps, 35, "八单元必须巡检全部 35 张实练卡");
     await linksAndHistory(page, report);
     await verifyProgressAndPicture(page, async (state) => {
       await report(state);

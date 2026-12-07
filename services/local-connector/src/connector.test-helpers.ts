@@ -156,6 +156,7 @@ export async function harness(options?: {
   }
   if (options?.withCompositionTemplate === true) {
     await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
+    await writeFile(join(templatesDir, "studio-room-perspective.blend"), "独立透视画室", "utf8");
   }
   if (options?.withStructureTemplates === true) {
     await writeFile(join(templatesDir, "studio-room-structure.blend"), "预置结构台面", "utf8");

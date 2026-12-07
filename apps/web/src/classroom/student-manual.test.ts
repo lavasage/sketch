@@ -8,7 +8,7 @@ const source = file.toString("utf8");
 
 it("校验本版离线手册的文件字节，并将全文无损分成四个阅读分区", () => {
   expect(createHash("sha256").update(file).digest("hex")).toBe(
-    "ac3921cf1998ff508ea151b938e071bf05b66fde2c61f0da3b27363c11e6b94d",
+    "f2a936f404c91fe063cfca55ec505da5a11c8e626374f2f9f7c93ea49d068dea",
   );
   const { prepare, shortcuts, units, album } = organizeStudentManual(source);
 
@@ -28,7 +28,7 @@ it("校验本版离线手册的文件字节，并将全文无损分成四个阅�
   ).toBe(source);
 });
 
-it("八单元按原顺序索引，合计 37 个编号实操步骤", () => {
+it("八单元按原顺序索引，合计 35 个编号实操步骤", () => {
   const { chapters } = organizeStudentManual(source).units;
   expect(chapters.map(({ label }) => label)).toEqual([
     "单元 01｜走进画室",
@@ -41,7 +41,7 @@ it("八单元按原顺序索引，合计 37 个编号实操步骤", () => {
     "单元 08｜赏析与创作",
   ]);
   expect(chapters.map(({ markdown }) => markdown.match(/^ {2}\d+\. \*\*/gm)?.length)).toEqual([
-    4, 3, 6, 4, 6, 5, 5, 4,
+    4, 3, 4, 4, 6, 5, 5, 4,
   ]);
 });
 

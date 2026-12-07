@@ -17,7 +17,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
       selection: {
         state: "selected_online",
         sessionId: "window-1",
-        addonVersion: "0.2.43",
+        addonVersion: "0.2.44",
         captureView: true,
       },
     },
@@ -64,7 +64,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
       const angle = rows.length === 0 ? 0 : Math.PI / 4;
       const objects = {
         "camera-main": { location: [0, -2, 1] },
-        "subject-cube": {
+        "perspective-box": {
           location: [0, 0, 0],
           rotationQuaternion: [Math.cos(angle / 2), 0, 0, Math.sin(angle / 2)],
         },

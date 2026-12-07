@@ -233,7 +233,7 @@ test("只完成透视与结业创作时，画册逐课呈现真实进度并可�
   await page.goto("/blender#/portfolio");
   await expect(page.getByText("已完成 2 / 8 个单元")).toBeVisible();
   const index = page.getByRole("navigation", { name: "作品集单元" });
-  await expect(index.getByRole("button", { name: /03.*透视/ })).toContainText("5 / 5");
+  await expect(index.getByRole("button", { name: /03.*透视/ })).toContainText("4 / 4");
   await expect(index.getByRole("button", { name: /08.*创作/ })).toContainText("1 / 1");
   await expect(index.getByRole("button").filter({ hasText: /0 \/ [1-9]/ })).toHaveCount(6);
   await expect(index.getByRole("button", { name: /待练习/ })).toHaveCount(6);

@@ -15,12 +15,12 @@ from bpy_extras.object_utils import world_to_camera_view
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "extensions"))
 from sketch_classroom import guides_overlay, roles, student_objects as students, work_volume
+from sketch_classroom.perspective_model import MODEL_ROLE
 
 TEMPLATES = ROOT / "apps/web/public/blender-lessons"
 CASES = []
 SESSION = str(uuid.uuid4())
 ATTEMPT = str(uuid.uuid4())
-BOX = "perspective-00-box"
 FACE, CORNER, PITCH, ORTHO = (
     "perspective-01-face", "perspective-02-corner", "perspective-03-pitch", "perspective-04-ortho"
 )
@@ -36,9 +36,6 @@ def snap():
 
 
 def start(scene, lesson):
-    if lesson.startswith("perspective-"):
-        objects = [{"role": "subject-cube", "primitive": "cube", "location": [0, 0, 0.07]}] if lesson == BOX else []
-        scene[students.SETUP_ATTR] = json.dumps({"objects": objects})
     students.ensure_requested_subjects(scene, lesson)
     scene[guides_overlay.LESSON_ATTR] = lesson
     if lesson.startswith("composition-"):
@@ -110,44 +107,15 @@ for lesson in (roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION, roles.COMPOSI
     start(scene, lesson)
     assert cube.get(students.ROLE_ATTR) == "subject-cube" and sphere.get(students.ROLE_ATTR) == "subject-sphere"
     assert len(snap()["added"]) == 2 and not len(cube.data.materials) and not len(sphere.data.materials)
-record(BOX, False, start(scene, BOX))  # carried student's 25 cm cube is not a completed architectural model.
-bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 0.07))
-new_box = bpy.context.object
-new_box.dimensions = (0.24, 0.16, 0.14)
-record(BOX, True, snap())
-assert new_box.get(students.ROLE_ATTR) == "subject-cube" and cube.hide_render and sphere.hide_render
-start(scene, CORNER)
-assert guides_overlay._find_subject_box(scene) == new_box
-bpy.data.objects.remove(new_box, do_unlink=True)
-record(CORNER, False, snap())
-assert not snap()["added"] and cube.hide_render
+# Independent perspective template contains its model before the plugin opens the exercise.
+scene = load("perspective")
+cube = next(obj for obj in scene.objects if obj.get(students.ROLE_ATTR) == MODEL_ROLE)
+assert set(scene.objects) - students.template_objects(scene) == {cube}
+assert not any(role.startswith("display-") for role in scene[students.ROOM_OBJECTS_ATTR])
+assert tuple(round(x, 4) for x in cube.location) == (0, 0, .07)
+assert abs(cube.rotation_euler.z) < 1e-6
 
-# Without a completed 03-1, the connector can fork 02 straight into 03-3.
-scene = load("composition")
-start(scene, roles.COMPOSITION_SIZE)
-carried = {o.name: (o, o.matrix_world.copy(), o.data) for o in scene.objects
-           if o.get(students.ROLE_ATTR) in ("subject-cube", "subject-sphere")}
-assert len(carried) == 2
-start(scene, FACE)
-box = guides_overlay._find_subject_box(scene)
-assert all(obj.hide_render and obj.data == mesh and obj.matrix_world == transform
-           for obj, transform, mesh in carried.values())
-assert tuple(round(d, 4) for d in box.dimensions) == (0.24, 0.16, 0.14) and on_table(box)
-assert len(snap()["added"]) == 1
-record(FACE, True, snap())
-bpy.data.objects.remove(box, do_unlink=True)
-record(FACE, False, snap())
-assert not snap()["added"] and guides_overlay._find_subject_box(scene) is None
 
-scene = load("composition")
-record(BOX, False, start(scene, BOX))
-assert not snap()["added"] and guides_overlay._find_subject_box(scene) is None
-assert member(scene, "model-scale-board") in students.template_objects(scene)
-bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 0.07))
-cube = bpy.context.object
-cube.dimensions = (0.24, 0.16, 0.14)
-record(BOX, True, snap())
-assert on_table(cube) and len(cube.data.vertices) == 8 and len(cube.data.polygons) == 6
 def assert_maquette(obj):
     bpy.context.view_layer.update()
     assert obj.modifiers.get("建筑工作模型") and len(obj.data.vertices) == 8
@@ -204,10 +172,11 @@ for lesson in (FACE, CORNER):
     record(lesson, False, snap())
     cube.rotation_euler.z = math.radians(0 if lesson == FACE else 45)
     record(lesson, True, snap())
-    assert guides_overlay._find_subject_box(scene) == cube
     geom = guides_overlay.compute_perspective_geometry(scene)
     assert len(geom["corners"]) == 8 and len(geom["diagonals"]) == 4
     check_projection(scene, cube, False)
+    assert any(area.spaces.active.region_3d.view_perspective == "CAMERA"
+               for area in bpy.context.screen.areas if area.type == "VIEW_3D")
 start(scene, PITCH)
 record(PITCH, False, snap())
 scene.camera.rotation_euler.x = math.radians(65)
@@ -220,9 +189,9 @@ for mode in ("CAMERA", "PERSP", "ORTHO"):
     record(ORTHO, mode == "ORTHO", snap())
 
 for lesson in (FACE, CORNER, PITCH, ORTHO):
-    scene = load("composition")
+    scene = load("perspective")
     start(scene, lesson)
-    box = guides_overlay._find_subject_box(scene)
+    box = next(obj for obj in scene.objects if obj.get(students.ROLE_ATTR) == MODEL_ROLE)
     assert_maquette(box)
     assert abs(math.degrees(box.rotation_euler.z) - (45 if lesson in (PITCH, ORTHO) else 0)) < 1e-4
     if lesson in (FACE, CORNER):
@@ -244,13 +213,13 @@ for lesson in (FACE, CORNER, PITCH, ORTHO):
 
 # Saving and reopening must retain the modifier's non-scene source and student geometry.
 with tempfile.TemporaryDirectory() as folder:
-    scene = load("composition")
+    scene = load("perspective")
     start(scene, CORNER)
     path = str(Path(folder) / "model.blend")
     bpy.ops.wm.save_as_mainfile(filepath=path)
     bpy.ops.wm.open_mainfile(filepath=path)
     scene = bpy.context.scene
-    box = guides_overlay._find_subject_box(scene)
+    box = next(obj for obj in scene.objects if obj.get(students.ROLE_ATTR) == MODEL_ROLE)
     assert_maquette(box)
     for vertex in box.data.vertices:
         vertex.co.x *= 0.5

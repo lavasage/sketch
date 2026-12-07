@@ -14,7 +14,7 @@ const statuses = [
   {
     label: "已连接",
     state: "online",
-    selection: { state: "selected_online", sessionId: "classroom", addonVersion: "0.2.43" },
+    selection: { state: "selected_online", sessionId: "classroom", addonVersion: "0.2.44" },
   },
 ];
 
@@ -155,7 +155,7 @@ test("离线阅读四区、定位八单元、下载原文并关闭回焦", async
   ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("manual-1366-shortcuts.png") });
 
-  await dialog.getByRole("tab", { name: "八单元 37 步指南" }).click();
+  await dialog.getByRole("tab", { name: "八单元 35 步指南" }).click();
   const contents = panel.getByRole("navigation", { name: "八单元目录" });
   await expect(contents.getByRole("button")).toHaveCount(8);
   await contents.getByRole("button", { name: "单元 08｜赏析与创作" }).click();

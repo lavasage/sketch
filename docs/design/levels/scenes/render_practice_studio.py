@@ -109,9 +109,8 @@ def composition():
 
 
 def building():
-    scene = load("composition")
-    student_objects.ensure_requested_subjects(scene, "perspective-01-face")
-    box = role(scene, "subject-cube")
+    scene = load("perspective")
+    box = role(scene, "perspective-box")
     camera = scene.camera
     camera.data.driver_remove("shift_y")
     camera.data.shift_y = 0
@@ -123,23 +122,19 @@ def building():
                 for end, y in (("f", -.08), ("b", .08))
                 for level, z in (("t", .07), ("g", -.07))}
 
-    aim(camera, (.32, -.52, .32), (0, 0, .065), 50)
-    shoot(scene, "03-1", **corners())
-    aim(camera, (.13, -.44, .115), (0, 0, .06), 40)
-    shoot(scene, "03-2", **corners())
     aim(camera, (0, -.48, .19), (0, 0, .19), 35)
     camera.data.shift_y = -.20
-    shoot(scene, "03-3", **corners())
+    shoot(scene, "03-1", **corners())
     box.rotation_euler.z = math.radians(45)
     aim(camera, (0, -.32, .163), (0, 0, .163), 17)
     camera.data.shift_y = -.14
-    shoot(scene, "03-4", **corners())
+    shoot(scene, "03-2", **corners())
     camera.data.shift_y = 0
     eye = (0, -.44, .07 + .44*math.tan(math.radians(25)))
     aim(camera, eye, (0, 0, .07), 36)
-    shoot(scene, "03-5", **corners())
+    shoot(scene, "03-3", **corners())
     aim(camera, eye, (0, 0, .07), ortho=.43)
-    shoot(scene, "03-6", **corners())
+    shoot(scene, "03-4", **corners())
 
 
 for unit, draw in (("01", studio), ("02", composition), ("03", building)):

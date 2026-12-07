@@ -96,19 +96,8 @@ export function reviewHomeworkScore(
     if (!level.setup?.objects?.length) return;
     grade = gradeSetup(level, snapshot);
   } else {
-    // 透视第一步只验添加方盒的尺寸，下一步才查位置。
-    const effectiveLevel =
-      lessonId === "perspective-00-box" && command.stepId === "add"
-        ? {
-            ...level,
-            scoring: {
-              ...level.scoring,
-              terms: level.scoring.terms.filter(({ id }) => id === "size"),
-            },
-          }
-        : level;
     try {
-      grade = scoreLevel(effectiveLevel, snapshot, {
+      grade = scoreLevel(level, snapshot, {
         ...(attempt.initialSnapshot ? { initialSnapshot: attempt.initialSnapshot } : {}),
         ...(pointShadow ? { pointShadow } : {}),
         ...(intentId ? { intentId } : {}),

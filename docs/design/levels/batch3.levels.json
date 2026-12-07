@@ -5,14 +5,14 @@
   "levels": [
     {
       "id": "perspective-01-face",
-      "title": "一点透视",
+      "title": "确认一点透视正对相机",
       "scoring": {
         "terms": [
           {
             "id": "face",
             "kind": "atLeast",
             "quantity": "view.faceAngle",
-            "object": "subject-cube",
+            "object": "perspective-box",
             "camera": "camera-main",
             "max": 5,
             "zero": 45,
@@ -27,14 +27,14 @@
     },
     {
       "id": "perspective-02-corner",
-      "title": "两点透视",
+      "title": "转到两点透视",
       "scoring": {
         "terms": [
           {
             "id": "corner",
             "kind": "band",
             "quantity": "view.faceAngle",
-            "object": "subject-cube",
+            "object": "perspective-box",
             "camera": "camera-main",
             "target": 45,
             "tol": 15,
@@ -50,14 +50,14 @@
     },
     {
       "id": "perspective-03-pitch",
-      "title": "三点透视",
+      "title": "抬高或压低视线",
       "scoring": {
         "terms": [
           {
             "id": "pitch",
             "kind": "atLeast",
             "quantity": "camera.pitch",
-            "object": "subject-cube",
+            "object": "perspective-box",
             "camera": "camera-main",
             "min": 15,
             "zero": 15,
@@ -72,14 +72,14 @@
     },
     {
       "id": "perspective-04-ortho",
-      "title": "正交对照",
+      "title": "切到正交视图对照",
       "scoring": {
         "terms": [
           {
             "id": "ortho",
             "kind": "atLeast",
             "quantity": "view.orthographic",
-            "object": "subject-cube",
+            "object": "perspective-box",
             "min": 1,
             "zero": 1,
             "weight": 1,
@@ -134,41 +134,6 @@
         "stars": [{ "stars": 1, "minScore": 1, "title": "调深了" }]
       },
       "note": "明度 V 取原理化材质线性 RGB 的最大分量。材质课在独立副本上练习；有手作罐时沿用原网格，没有时装入素材库陶罐。前三关只显示陶罐与纸卡。"
-    },
-    {
-      "id": "perspective-00-box",
-      "title": "摆一个方盒",
-      "scoring": {
-        "terms": [
-          {
-            "id": "size",
-            "kind": "atLeast",
-            "quantity": "mesh.dimensions",
-            "object": "subject-cube",
-            "dimensions": [0.24, 0.16, 0.14],
-            "max": 0.02,
-            "zero": 0.08,
-            "weight": 0.5,
-            "hard": true,
-            "label": "木箱约 24×16×14 厘米"
-          },
-          {
-            "id": "location",
-            "kind": "atLeast",
-            "quantity": "object.location",
-            "object": "subject-cube",
-            "location": [0, 0, 0.07],
-            "max": 0.02,
-            "zero": 0.12,
-            "weight": 0.5,
-            "hard": true,
-            "label": "放在台面中央（X=0、Y=0、Z=0.07）"
-          }
-        ],
-        "passScore": 1,
-        "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "方盒摆好了" }]
-      }
     },
     {
       "id": "light-04-three-planes",

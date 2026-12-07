@@ -351,10 +351,6 @@
         "practice": [
           {
             "levels": "../levels/batch3.levels.json",
-            "level": "perspective-00-box"
-          },
-          {
-            "levels": "../levels/batch3.levels.json",
             "level": "perspective-01-face"
           },
           {
@@ -371,7 +367,7 @@
           }
         ],
         "gain": {
-          "takeaway": "沿方盒的退深边延长，现实中平行的边在透视图里向消失点收拢。转动方盒或改变俯仰，会改变哪些边产生汇聚。",
+          "takeaway": "沿建筑方盒的退深棱延长，现实中平行的边在透视图里向消失点收拢。转动方盒模型或改变俯仰，会改变哪些棱边汇聚。",
           "skills": ["transform.rotate", "view.perspective"],
           "optionalSkills": ["transform.move.axisY"]
         }

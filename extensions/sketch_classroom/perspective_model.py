@@ -4,7 +4,14 @@ import math
 
 import bpy
 
-from .student_objects import ROOM_OBJECTS_ATTR, _make_principled_material
+from .student_objects import (
+    ROLE_ATTR, ROOM_OBJECTS_ATTR, _box_mesh, _make_principled_material, _spawn_subject,
+)
+
+MODEL_ROLE = "perspective-box"
+MODEL_NAME = "建筑方盒"
+MODEL_SIZE = (0.24, 0.16, 0.14)
+MODEL_CENTER = (0, 0, 0.07)
 
 
 def _scale_board(scene):
@@ -40,36 +47,16 @@ def _scale_board(scene):
     scene[ROOM_OBJECTS_ATTR] = members
 
 
-def prepare_table(scene, lesson):
-    members = scene.get(ROOM_OBJECTS_ATTR)
-    if members is None:
-        return
-    if members.get("model-scale-board") is None:
-        _scale_board(scene)
-        # A composition fork retains both original meshes. Only the modelling lesson
-        # should let its cube stand in for a box the student reshapes themselves.
-        members = dict(scene[ROOM_OBJECTS_ATTR].items())
-        for obj in scene.objects:
-            role = obj.get("sketch_role")
-            if role == "subject-cube" and lesson == "perspective-00-box":
-                scene["sketch_model_source_cube"] = obj
-            elif role in ("subject-cube", "subject-sphere"):
-                members["composition-" + role] = obj
-                del obj["sketch_role"]
-                obj.hide_set(True)
-                obj.hide_render = True
-        scene[ROOM_OBJECTS_ATTR] = members
-    if scene.get("sketch_maquette_camera"):
-        _show_model_view(lesson)
-        return
+def prepare_table(scene):
+    """Build the dedicated perspective template with a level, centered camera."""
+    _scale_board(scene)
+    add_model(scene)
     camera = scene.camera
-    if camera is None:
-        return
     # The camera and orbit start face the model's front; leave changes alone on reopen.
-    camera.location = (0, -0.58, 0.235)
+    camera.location = (0, -0.56, 0.19)
     camera.rotation_mode = "XYZ"
     camera.rotation_euler = (math.pi / 2, 0, 0)
-    camera.data.lens = 42
+    camera.data.lens = 36
     # Vertical lens shift keeps the centre of the maquette framed as the student tilts
     # the camera. The image plane remains vertical until the student changes rotation X.
     driver = camera.data.driver_add("shift_y").driver
@@ -78,8 +65,7 @@ def prepare_table(scene, lesson):
     angle.type = "SINGLE_PROP"
     angle.targets[0].id = camera
     angle.targets[0].data_path = "rotation_euler[0]"
-    driver.expression = f"{camera.data.lens / camera.data.sensor_width} * tan({math.atan2(0.58, 0.165)} - pitch)"
-    scene["sketch_maquette_camera"] = True
+    driver.expression = f"{camera.data.lens / camera.data.sensor_width} * tan({math.atan2(0.56, 0.12)} - pitch)"
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == "VIEW_3D":
@@ -87,15 +73,31 @@ def prepare_table(scene, lesson):
                 region.view_location = (0, 0, 0.07)
                 region.view_rotation = camera.rotation_euler.to_quaternion()
                 region.view_distance = 0.62
-    _show_model_view(lesson)
+
+                region.view_perspective = "CAMERA"
+                region.view_camera_zoom = 0
+                region.view_camera_offset = (0, 0)
 
 
-def _show_model_view(lesson):
-    if lesson not in ("perspective-01-face", "perspective-02-corner"):
-        return
-    for area in bpy.context.screen.areas:
-        if area.type == "VIEW_3D":
-            area.spaces.active.region_3d.view_perspective = "CAMERA"
+def add_model(scene):
+    model = _spawn_subject(
+        scene, MODEL_NAME, MODEL_ROLE, lambda: _box_mesh(MODEL_NAME, MODEL_SIZE), MODEL_CENTER
+    )
+    dress_box(model)
+    return model
+
+
+def prepare_exercise(scene, lesson):
+    model = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == MODEL_ROLE), None)
+    if model is None:
+        model = add_model(scene)
+    previous = scene.get("sketch_lesson_id")
+    if previous is None and lesson in ("perspective-03-pitch", "perspective-04-ortho"):
+        model.rotation_euler.z = math.radians(45)
+    if lesson != "perspective-04-ortho":
+        for area in bpy.context.screen.areas:
+            if area.type == "VIEW_3D":
+                area.spaces.active.region_3d.view_perspective = "CAMERA"
 
 
 def _maquette_mesh():

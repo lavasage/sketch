@@ -5,10 +5,9 @@
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import batch3 from "../../../../docs/design/levels/batch3.levels.json" with { type: "json" };
 // 承接复用课程判分规则。
 // @ts-expect-error 该模块没有声明文件，由 Node 直接加载。
-import { checkSetup, scoreLevel } from "../../../../docs/design/levels/tools/score.mjs";
+import { checkSetup } from "../../../../docs/design/levels/tools/score.mjs";
 import { COMPOSITION_ROOM, PLACE, isCompositionLesson } from "../composition.ts";
 import { type CompositionSource, type Snapshot, fail } from "../protocol.ts";
 import type { AttemptRecord, HomeworkRecord } from "../store.ts";
@@ -27,14 +26,12 @@ const structureChain: Record<string, string> = {
   "structure-03-book": "structure-02-jar",
   "structure-04-bull": "structure-03-book",
 };
-const perspectiveBoxId = "perspective-00-box";
+const perspectiveRoomTemplate = "studio-room-perspective";
 const perspectiveChain: Record<string, string> = {
-  "perspective-01-face": perspectiveBoxId,
   "perspective-02-corner": "perspective-01-face",
   "perspective-03-pitch": "perspective-02-corner",
   "perspective-04-ortho": "perspective-03-pitch",
 };
-const perspectiveBoxLevel = batch3.levels.find((level) => level.id === perspectiveBoxId);
 
 export const lessonCarry: Record<string, string> = {
   ...structureChain,
@@ -55,8 +52,6 @@ export const lessonCarry: Record<string, string> = {
 /** 没有上一关副本时，从构图作业另存一份，不写回构图原件。 */
 export const forksComposition = new Set([
   "structure-01-lamp-frame",
-  "perspective-00-box",
-  "perspective-01-face",
   "light-04-three-planes",
   "light-04-kinds",
   "light-06-real-source",
@@ -169,36 +164,29 @@ export const lessonTemplates: Record<
     slot: "structure-04-bull",
     setup: { objects: [] },
   },
-  "perspective-00-box": {
-    template: "studio-room-composition",
-    unit: "perspective",
-    slot: "perspective-00-box",
-    setup: {
-      objects: [{ role: "subject-cube", primitive: "cube", location: [0, 0, 0.07] }],
-    },
-  },
+  // 新静物台使用自己的练习槽，旧场景留在原作业中供回看。
   "perspective-01-face": {
-    template: "studio-room-composition",
+    template: perspectiveRoomTemplate,
     unit: "perspective",
-    slot: "perspective-01-face",
+    slot: "studio-room-perspective-01-face",
     setup: { objects: [] },
   },
   "perspective-02-corner": {
-    template: "studio-room-composition",
+    template: perspectiveRoomTemplate,
     unit: "perspective",
-    slot: "perspective-02-corner",
+    slot: "studio-room-perspective-02-corner",
     setup: { objects: [] },
   },
   "perspective-03-pitch": {
-    template: "studio-room-composition",
+    template: perspectiveRoomTemplate,
     unit: "perspective",
-    slot: "perspective-03-pitch",
+    slot: "studio-room-perspective-03-pitch",
     setup: { objects: [] },
   },
   "perspective-04-ortho": {
-    template: "studio-room-composition",
+    template: perspectiveRoomTemplate,
     unit: "perspective",
-    slot: "perspective-04-ortho",
+    slot: "studio-room-perspective-04-ortho",
     setup: { objects: [] },
   },
   "light-04-three-planes": {
@@ -493,18 +481,12 @@ export async function upstreamCarry(ctx: ConnectorContext, lessonId: string | nu
     }
     return structureStillLife(ctx);
   }
-  const carryAttempt = attemptForSlot(ctx, carryLesson);
+  const carryAttempt = attemptForSlot(ctx, lessonTemplates[carryLesson]?.slot ?? carryLesson);
   if (carryAttempt) {
     if (spaceCheckpointLessons.has(carryLesson)) {
       const checked = spaceCheckpointFor(ctx, carryAttempt, carryLesson);
       if (checked) return checked;
     } else {
-      if (carryLesson === perspectiveBoxId) {
-        // 03-1 一打开就有副本，里面可能还只有 02 的构图方体。必须同时通过尺寸和位置检查。
-        const snapshot = carryAttempt.lastSnapshot;
-        if (!perspectiveBoxLevel) throw new Error("透视摆方盒关卡缺少判分规则。");
-        if (!snapshot || !scoreLevel(perspectiveBoxLevel, snapshot).passed) return null;
-      }
       if (usableFile(carryAttempt.exercisePath)) return { path: carryAttempt.exercisePath };
     }
   }

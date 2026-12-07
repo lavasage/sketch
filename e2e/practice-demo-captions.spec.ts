@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const cards = [
-  { file: "03-4", unit: "perspective", step: 3, caption: "转角 45°" },
+  { file: "03-2", unit: "perspective", step: 1, caption: "建筑方盒转 45° · 两组水平棱分向左右" },
   { file: "05-3", unit: "light", step: 2, caption: "图例：● 亮面 · ◆ 灰面 · □ 暗面 · △ 投影" },
 ] as const;
 

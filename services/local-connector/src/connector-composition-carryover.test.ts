@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { DESKTOP_SESSION as DESKTOP, HttpClient, attachBody, blankDocument, exerciseDocument, grayPng, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("构图共享副本与承接检查 v0.2", () => {
-  it.each(["仅打开", "只改尺寸", "尺寸与位置均合格"])("构图过关后，03-1 %s时选择正确的观察起点", async (progress) => {
+  it("构图过关后，03 从独立静物台开练", async () => {
     const test = await harness({ withCompositionTemplate: true });
     await test.browser.bootstrap();
     const desktop = windowClient(test, DESKTOP, "0.2.12");
@@ -73,23 +73,13 @@ describe("构图共享副本与承接检查 v0.2", () => {
       homeworkId: nextId(), commandId, lessonId: place, stepId: place, score: 1, passed: true,
     })).status).toBe(201);
 
-    const box = "perspective-00-box";
-    const draft = await start(box);
-    expect(draft.source).toBe("composition");
-    await run(draft, box, "open_exercise", [cube]);
-    const ready = progress === "尺寸与位置均合格";
-    if (progress !== "仅打开") {
-      await writeFile(draft.path, "学生自建长方盒");
-      await run(draft, box, "read_scene", [{
-        ...cube, name: "学生自建长方盒", dimensions: [0.24, 0.16, 0.14],
-        location: ready ? [0, 0, 0.07] : cube.location,
-      }], ready ? "size" : "add");
-    }
+    const lesson = "perspective-01-face";
+    const observation = await start(lesson);
+    expect(observation.source).toBe("preset");
+    expect(await readFile(observation.path, "utf8")).toBe("独立透视画室");
 
-    const observation = await start("perspective-01-face");
-    expect(observation.source).toBe(ready ? "previous-lesson" : "composition");
-    expect(await readFile(observation.path, "utf8")).toBe(ready ? "学生自建长方盒" : "合格构图检查点");
-    expect(await readFile(draft.path, "utf8")).toBe(progress === "仅打开" ? "合格构图检查点" : "学生自建长方盒");
+    const checkPath = join(dirname(composition.path), "composition-checks", commandId + ".blend");
+    expect(await readFile(checkPath, "utf8")).toBe("合格构图检查点");
   });
 
   it("构图共享副本，意图和成图能归档，光影沿用过关作品", async () => {
@@ -486,7 +476,7 @@ describe("构图共享副本与承接检查 v0.2", () => {
     await check(-0.1625, null);
     await check(-0.1625, "");
 
-    for (const lessonId of ["perspective-00-box", "structure-01-lamp-frame", "light-04-three-planes"]) {
+    for (const lessonId of ["structure-01-lamp-frame", "light-04-three-planes"]) {
       const opened = await test.browser.call("POST", "/local-blender/v1/attempts", {
         requestId: nextId(), templateId: "light", lessonId,
       });

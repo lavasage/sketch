@@ -175,9 +175,9 @@ function buildTermAdvice(
       return "当前视口仍为透视视图，请将鼠标移入 3D 视口按小键盘 5 切为「用户正交」";
     case "view.faceAngle":
       if (spec.target !== undefined) {
-        return `当前夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏差较大"}，需要约 ${spec.target}°±${spec.tol ?? 15}°（请在 N 侧栏把立方体「旋转 Z」设为 45°）`;
+        return `当前夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏差较大"}，需要约 ${spec.target}°±${spec.tol ?? 15}°（请在 N 侧栏把建筑方盒「旋转 Z」设为 45°）`;
       }
-      return `当前正面夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，需要 ≤ ${spec.max ?? 5}°（请把立方体「旋转 Z」改为 0°）`;
+      return `当前正面夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，需要 ≤ ${spec.max ?? 5}°（请把建筑方盒「旋转 Z」改为 0°）`;
     case "material.roughness":
       return `当前糙度 ${num !== undefined ? num.toFixed(2) : "未达标"}，提交需要 ≥ ${spec.min ?? 0.6}（请设为 0.75 后检查）`;
     case "material.value":
@@ -293,18 +293,8 @@ export function createLiveBackend(): ExerciseBackend {
       // 摆静物（composition-00-place）走 setup 参数摆放核对，不再误报缺判分配置。
       const isSetupOnly =
         Boolean(level.setup?.objects?.length) && (level.scoring?.terms?.length ?? 0) === 0;
-      const effectiveLevel: ScorableLevel =
-        request.lessonId === "perspective-00-box" && request.stepId === "add" && level.scoring?.terms
-          ? {
-              ...level,
-              scoring: {
-                ...level.scoring,
-                terms: level.scoring.terms.filter((term) => term.id === "size"),
-              },
-            }
-          : level;
       const stepId =
-        request.stepId && effectiveLevel.steps?.some((step) => step.id === request.stepId)
+        request.stepId && level.steps?.some((step) => step.id === request.stepId)
           ? request.stepId
           : undefined;
       let initialSnapshot = initialSnapshots.get(request.attemptId);
@@ -337,13 +327,13 @@ export function createLiveBackend(): ExerciseBackend {
                   : [{ id: "setup", label: "静物尺寸与位置", hit: 1 }],
             };
           })()
-        : scoreLevel(effectiveLevel, snapshot, {
+        : scoreLevel(level, snapshot, {
             ...(pointShadow ? { pointShadow } : {}),
             ...(initialSnapshot ? { initialSnapshot } : {}),
             ...(request.intentId ? { intentId: request.intentId } : {}),
             ...(stepId ? { stepId } : {}),
           });
-      const specById = new Map((effectiveLevel.scoring?.terms ?? []).map((spec) => [spec.id, spec]));
+      const specById = new Map((level.scoring?.terms ?? []).map((spec) => [spec.id, spec]));
       const enrichedTerms = rawScore.terms.map((term) => {
         const spec = specById.get(term.id);
         const advice = buildTermAdvice(

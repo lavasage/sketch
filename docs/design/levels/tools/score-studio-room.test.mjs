@@ -532,101 +532,26 @@ const modelingLevels = JSON.parse(
 const batch3 = JSON.parse(readFileSync(new URL("../batch3.levels.json", import.meta.url), "utf8")).levels;
 const batch4 = JSON.parse(readFileSync(new URL("../batch4.levels.json", import.meta.url), "utf8")).levels;
 
-test("P1/P2: perspective-00-box 回退匹配中文立方体与英文 Cube，严格校尺寸与位置", () => {
-  const level = batch3Levels.find((item) => item.id === "perspective-00-box");
-  assert.ok(level);
-
-  const makeSnap = (name, dimensions, location) => ({
-    objects: { "camera-main": structuredClone(camera) },
-    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
-    added: [
-      {
-        name,
-        role: null,
-        primitive: "cube",
-        location,
-        tableLocation: location,
-        dimensions,
-        rotationDeg: [0, 0, 0],
-      },
-    ],
-  });
-
-  // 正例：中文「立方体」，尺寸 0.24×0.16×0.14 + 位置 (0,0,0.07) -> 100% 通过
-  const cnPass = scoreLevel(level, makeSnap("立方体", [0.24, 0.16, 0.14], [0, 0, 0.07]));
-  assert.equal(cnPass.passed, true);
-  assert.equal(cnPass.score, 1);
-
-  // 正例：英文「Cube.001」，尺寸与位置均正确 -> 100% 通过
-  const enPass = scoreLevel(level, makeSnap("Cube.001", [0.24, 0.16, 0.14], [0, 0, 0.07]));
-  assert.equal(enPass.passed, true);
-  assert.equal(enPass.score, 1);
-
-  // 反例：尺寸不对 -> 不通过
-  const wrongSize = scoreLevel(level, makeSnap("立方体", [0.24, 0.24, 0.24], [0, 0, 0.07]));
-  assert.equal(wrongSize.passed, false);
-  assert.ok(wrongSize.terms.find((t) => t.id === "size").hit < 1);
-
-  // 反例：尺寸对但位置悬空 -> 不通过且报位置偏差
-  const wrongLoc = scoreLevel(level, makeSnap("立方体", [0.24, 0.16, 0.14], [0, 0, 0.25]));
-  assert.equal(wrongLoc.passed, false);
-  const locTerm = wrongLoc.terms.find((t) => t.id === "location");
-  assert.ok(locTerm.hit < 1);
-  assert.ok(locTerm.deltaCm > 10);
-});
-
-test("P3: perspective-01-face 兼容学生新建方盒，空场景也不抛英文 subject-cube 异常", () => {
+test("03 正对的建筑方盒得满分，普通方体不能替代建筑方盒", () => {
   const level = batch3Levels.find((item) => item.id === "perspective-01-face");
-  assert.ok(level);
+  const current = snapshot();
+  const location = [0, 0, 0.07];
+  current.added = [{
+    name: "建筑方盒", role: "perspective-box", primitive: "cube",
+    location, dimensions: [0.24, 0.16, 0.14], rotationDeg: [0, 0, 0],
+  }];
+  const correct = scoreLevel(level, current);
+  assert.equal(correct.score, 1);
+  assert.equal(correct.passed, true);
 
-  const withStudentBox = {
-    objects: { "camera-main": structuredClone(camera) },
-    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
-    added: [
-      {
-        name: "立方体",
-        role: null,
-        primitive: "cube",
-        location: [0, 0, 0.07],
-        tableLocation: [0, 0, 0.07],
-        dimensions: [0.24, 0.16, 0.14],
-        rotationDeg: [0, 0, 0],
-      },
-    ],
-  };
-  const pass = scoreLevel(level, withStudentBox);
-  assert.equal(pass.passed, true);
-  assert.equal(pass.score, 1);
-
-  const empty = {
-    objects: { "camera-main": structuredClone(camera) },
-    cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 1 } },
-    added: [],
-  };
-  const expectedGuidance =
-    "画面里找不到练习方盒了，请在 Blender 按 Ctrl+Z 撤销删除，或点『重新开始这个练习』恢复方盒";
-  const missing = scoreLevel(level, empty);
+  current.added[0].role = "subject-cube";
+  const missing = scoreLevel(level, current);
+  assert.equal(missing.score, 0);
   assert.equal(missing.passed, false);
-  assert.equal(missing.terms[0].reasons[0].code, "object_missing");
-  assert.equal(missing.terms[0].reasons[0].reason, expectedGuidance);
-  assert.equal(missing.terms[0].reasons[0].detail, expectedGuidance);
-  assert.equal(missing.terms[0].reason, expectedGuidance);
-  assert.equal(missing.terms[0].detail, expectedGuidance);
-  assert.equal(missing.terms[0].advice, expectedGuidance);
-  assert.ok(!missing.terms[0].reason.includes("subject-cube"));
-  assert.ok(!missing.terms[0].detail.includes("subject-cube"));
-
-  const boxLevel = batch3Levels.find((item) => item.id === "perspective-00-box");
-  assert.ok(boxLevel);
-  const missingBox = scoreLevel(boxLevel, empty);
-  assert.equal(missingBox.passed, false);
-  for (const term of missingBox.terms) {
-    assert.equal(term.reasons[0].code, "object_missing");
-    assert.equal(term.reason, expectedGuidance);
-    assert.equal(term.detail, expectedGuidance);
-    assert.equal(term.advice, expectedGuidance);
-    assert.ok(!term.detail.includes("subject-cube"));
-  }
+  const term = missing.terms[0];
+  assert.equal(term.reasons[0].code, "object_missing");
+  assert.match(term.advice, /找不到建筑方盒/);
+  assert.match(term.advice, /Ctrl\+Z.*重新开始/);
 });
 
 test("03 模型被删除后，俯拍和用户正交均不能给空台得分", () => {

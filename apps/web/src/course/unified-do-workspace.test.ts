@@ -24,8 +24,8 @@ const CHINESE = /[\u4e00-\u9fa5]/u;
 const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
 
 describe("REQ-012 每个单元只有一页「练」", () => {
-  it("37 张操作卡逐步引用各自的真实 JPEG，保留分开和轻挡两种示范", () => {
-    const counts = [4, 3, 6, 4, 6, 5, 5, 4];
+  it("35 张操作卡逐步引用各自的真实 JPEG，保留分开和轻挡两种示范", () => {
+    const counts = [4, 3, 4, 4, 6, 5, 5, 4];
     const checkJpeg = (file: string) => {
       const bytes = readFileSync(join(here, "../../public/blender-lessons/levels/practice", file));
       expect(bytes.readUInt16BE(0), file).toBe(0xffd8);

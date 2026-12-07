@@ -146,7 +146,7 @@ for (const unit of manifest.units) {
 }
 const writtenUnits = manifest.units.filter((u) => u.steps);
 const exercises = writtenUnits.reduce((n, u) => n + (u.steps.practice?.length ?? 0), 0);
-if (exercises !== 29 || skills.size !== 32) problems.push("课程须保留 29 项实练与 32 项能力");
+if (exercises !== 28 || skills.size !== 32) problems.push("课程须保留 28 项实练与 32 项能力");
 const knowledgeCount = knowledgeUnits.reduce((n, unit) => n + unit.points.length, 0);
 console.log(
   `课程清单：${manifest.units.length} 个单元，已编写 ${writtenUnits.length} 个、实练 ${exercises} 个；能力 ${skills.size} 项，知识点 ${knowledgeCount} 项`,

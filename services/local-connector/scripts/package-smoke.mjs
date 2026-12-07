@@ -27,9 +27,10 @@ const { fetch } = globalThis;
 const lessons = [
   "studio-01-walk-around",
   "composition-00-place",
-  "perspective-00-box",
   "perspective-01-face",
   "perspective-02-corner",
+  "perspective-03-pitch",
+  "perspective-04-ortho",
   "structure-01-lamp-frame",
   "structure-02-jar",
   "structure-03-book",
@@ -248,6 +249,10 @@ async function main() {
       );
       if (!(await exists(copy))) {
         note(false, `${lessonId} 的练习副本没有落盘 ${copy}`);
+      } else if (lessonId === "perspective-01-face") {
+        const template = join(parts.templates, "studio-room-perspective.blend");
+        note(body.practiceSource === "preset" && (await readFile(copy)).equals(await readFile(template)),
+          "03 首步使用独立透视模板，副本与模板逐字节一致");
       }
     }
 

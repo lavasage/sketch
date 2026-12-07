@@ -449,7 +449,7 @@ def _composition_pair(scene):
 
 
 def ensure_requested_subjects(scene, lesson_id=None):
-    """缺承接静物时自动补齐可判分的练习物体。学生自建关（perspective-00-box / composition-00-place）不预填。"""
+    """为预置静物练习准备当前关卡的可操作对象。"""
     if lesson_id == "composition-00-place":
         for obj in list(scene.objects):
             if obj.get("sketch_composition_preset"):
@@ -496,23 +496,10 @@ def ensure_requested_subjects(scene, lesson_id=None):
         vase.location = position
         return
 
-    # 透视观察关（perspective-01-face 等）：既无承接方盒也无学生新建方盒时，自动在台面中央补一个 0.24×0.16×0.14 参考方盒。
     if isinstance(lesson_id, str) and lesson_id.startswith("perspective-"):
-        from .perspective_model import dress_box, prepare_table
+        from .perspective_model import prepare_exercise
 
-        prepare_table(scene, lesson_id)
-        if lesson_id == "perspective-00-box":
-            return
-        subject = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == "subject-cube"), None)
-        if subject is None:
-            subject = _find_student_primitive(scene, "cube")
-        if subject is None:
-            subject = _spawn_subject(scene, "练习方盒", "subject-cube",
-                                     lambda: _box_mesh("练习方盒", (0.24, 0.16, 0.14)), (0, 0, 0.07))
-            if lesson_id in ("perspective-03-pitch", "perspective-04-ortho"):
-                subject.rotation_euler.z = math.radians(45)
-        subject[ROLE_ATTR] = "subject-cube"
-        dress_box(subject)
+        prepare_exercise(scene, lesson_id)
         return
 
     if isinstance(lesson_id, str) and lesson_id.startswith("material-"):
@@ -596,21 +583,6 @@ def added_objects(scene, included, excluded):
     candidates = {
         obj: primitive_type(obj) for obj in included if not is_room_fixture(obj)
     }
-    model_lesson = str(scene.get("sketch_lesson_id", "")).startswith("perspective-")
-    source_cube = scene.get("sketch_model_source_cube")
-    if model_lesson and source_cube in candidates:
-        another_box = any(obj != source_cube and kind == "cube" for obj, kind in candidates.items())
-        if another_box or (source_cube.hide_render and scene.get("sketch_lesson_id") != "perspective-00-box"):
-            # Later perspective cards never promote the parked original if the student deletes their model.
-            candidates.pop(source_cube)
-            if source_cube.get(ROLE_ATTR) == "subject-cube":
-                del source_cube[ROLE_ATTR]
-            if not source_cube.hide_render:
-                source_cube.hide_set(True)
-                source_cube.hide_render = True
-        elif source_cube.hide_render:
-            source_cube.hide_set(False)
-            source_cube.hide_render = False
     bindings = scene.get(BINDINGS_ATTR, {})
     remaining = set(candidates)
     assigned = {}
@@ -680,9 +652,6 @@ def added_objects(scene, included, excluded):
 
     for obj in candidates:
         role = assigned.get(obj)
-        if role == "subject-cube" and model_lesson:
-            from .perspective_model import dress_box
-            dress_box(obj)
         if role is not None and obj.get(ROLE_ATTR) != role:
             obj[ROLE_ATTR] = role
         elif role is None and obj.get(ROLE_ATTR) in by_role:

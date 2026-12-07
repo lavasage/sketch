@@ -38,18 +38,9 @@ export const exercisePlans: ExercisePlan[] = [
     title: "放在哪里",
   },
   {
-    lessonId: "perspective-00-box",
-    unit: "perspective",
-    title: "把方盒摆上台",
-    stepIds: ["add", "size"],
-    terms: [
-      { id: "size", label: "木箱约 24×16×14 厘米" },
-    ],
-  },
-  {
     lessonId: "perspective-01-face",
     unit: "perspective",
-    title: "一点透视",
+    title: "确认一点透视正对相机",
     terms: [
       { id: "face", label: "正面与相机的夹角小于 5°" },
     ],
@@ -57,7 +48,7 @@ export const exercisePlans: ExercisePlan[] = [
   {
     lessonId: "perspective-02-corner",
     unit: "perspective",
-    title: "两点透视",
+    title: "转到两点透视",
     terms: [
       { id: "corner", label: "正面与相机的夹角在 30°～60°" },
     ],
@@ -65,7 +56,7 @@ export const exercisePlans: ExercisePlan[] = [
   {
     lessonId: "perspective-03-pitch",
     unit: "perspective",
-    title: "三点透视",
+    title: "抬高或压低视线",
     terms: [
       { id: "pitch", label: "相机俯仰大于 15°" },
     ],
@@ -73,7 +64,7 @@ export const exercisePlans: ExercisePlan[] = [
   {
     lessonId: "perspective-04-ortho",
     unit: "perspective",
-    title: "正交对照",
+    title: "切到正交视图对照",
   },
   {
     lessonId: "structure-01-lamp-frame",

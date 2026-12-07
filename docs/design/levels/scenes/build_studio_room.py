@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parents[3] / "extensions"))
 
 from build_studio import PLASTER, gray
 from build_studio import add_camera, add_light, link, mesh_box, mesh_cone, mesh_cylinder, principled, reset_scene, stamp, world_background
+from sketch_classroom.perspective_model import prepare_table
 from sketch_classroom.student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
 TABLE_WIDTH = 1.65
@@ -47,6 +48,9 @@ VARIANTS = {
     "studio-room-light.blend": ("light", [{"role": "key-light", "translate": True}], False, {}),
     "studio-room-structure.blend": ("structure", [], False, {}),
 }
+
+
+PERSPECTIVE_VARIANT = ("perspective", [], False, {"objects": []})
 
 
 def box(scene, role, name, size, center, material):
@@ -249,6 +253,10 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
             "energy": energy, "size": size,
         })
         light.data.color = color
+        if unit == "perspective":
+            # Soft tabletop shadows keep the dark windows distinct from the cast shadow.
+            light.data.size = 1.25 if role == "key-light" else size
+            light.data.energy = 90 if role == "fill-light" else energy
     default_pose = (
         (STUDIO_CAMERA_LOCATION, STUDIO_CAMERA_TARGET, 41)
         if unit == "studio" else (CAMERA_LOCATION, CAMERA_TARGET, 35)
@@ -295,7 +303,7 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
         # 与衬布台面和作业世界原点一致。边界舍入误差由 work_volume.fits 容忍。
         "min": [round(-half_width, 6), round(-half_depth, 6), 0.0],
         "max": [round(half_width, 6), round(half_depth, 6), WORK_HEIGHT],
-        "showBounds": True,
+        "showBounds": unit != "perspective",
     })
     if unit in ("composition", "structure", "material", "space"):
         scene.cursor.location.z = WORK_HEIGHT / 2
@@ -329,12 +337,16 @@ def build(out, unit, operable, preplaced, setup, camera_pose=None):
             space.shading.cavity_type = "BOTH"
             space.overlay.show_extras = bool(operable)
             space.overlay.show_floor = False
+            if unit == "perspective":
+                space.overlay.show_cursor = False
             space.overlay.show_axis_x = False
             space.overlay.show_axis_y = False
             space.region_3d.view_location = target
             space.region_3d.view_rotation = camera.rotation_euler.to_quaternion()
             space.region_3d.view_distance = (Vector(location) - Vector(target)).length
             space.region_3d.view_perspective = "PERSP"
+    if unit == "perspective":
+        prepare_table(scene)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(out), compress=True)
 
@@ -343,11 +355,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out-dir", type=Path, required=True)
     parser.add_argument("--composition-levels", type=Path)
+    parser.add_argument("--perspective-only", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
     options.out_dir.mkdir(parents=True, exist_ok=True)
-    for name, variant in VARIANTS.items():
-        build(options.out_dir.resolve() / name, *variant)
-    if options.composition_levels:
+    build(options.out_dir.resolve() / "studio-room-perspective.blend", *PERSPECTIVE_VARIANT)
+    if not options.perspective_only:
+        for name, variant in VARIANTS.items():
+            build(options.out_dir.resolve() / name, *variant)
+    if options.composition_levels and not options.perspective_only:
         doc = json.loads(options.composition_levels.read_text(encoding="utf-8"))
         level = next(level for level in doc["levels"] if level["id"] == "composition-00-place")
         frame_path = options.composition_levels.with_name("studio-frame.levels.json")

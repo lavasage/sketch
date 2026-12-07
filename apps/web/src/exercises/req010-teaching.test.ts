@@ -66,10 +66,15 @@ describe("REQ-010 前端教学交互修复", () => {
     expect(backendSource).not.toContain("sampleOverlay");
   });
 
-  it("03 透视一点透视合并冗余步为单步", () => {
-    const face = unifiedDoSteps("perspective").filter((step) => step.lessonId === "perspective-01-face");
+  it("03 透视从建筑方盒的一点透视开练，共四步", () => {
+    const steps = unifiedDoSteps("perspective");
+    expect(steps.map((step) => step.lessonId)).toEqual([
+      "perspective-01-face", "perspective-02-corner", "perspective-03-pitch", "perspective-04-ortho",
+    ]);
+    expect(JSON.stringify(steps)).not.toMatch(/立方体|承接了自己的构图|Shift\s*\+\s*A/);
+    const face = steps.slice(0, 1);
     expect(face).toHaveLength(1);
-    expect(face[0]?.thumbnail).toBe("03-3.jpg");
+    expect(face[0]?.thumbnail).toBe("03-1.jpg");
   });
 
   it("PQA 阻断 2：04 结构四关紧凑布局护栏与 route-audit 全关卡零裁切硬断言", () => {
