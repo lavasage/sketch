@@ -16,6 +16,7 @@ const viewports = [
 const units = ["studio", "composition", "perspective", "structure", "light", "material", "space", "creation"];
 const sections = ["learn", "practice", "gain"];
 const manifest = JSON.parse(readFileSync(new URL("../../../docs/design/course/course.manifest.json", import.meta.url)));
+const addonUpdate = JSON.parse(readFileSync(new URL("../public/downloads/sketch_classroom-update.json", import.meta.url)));
 const leaked =
   /\b(?:subject-cube|subject-sphere|wall-right|lamp-base|lamp-rod|lamp-shade|stepId|groundPlaneZ|viewportCardinal|selected_online|window_focus_failed)\b|场景快照|回执|MCP/;
 const stageFrames = [".udo-left", ".udo-guide", ".udo-answer", ".udo-actions"];
@@ -479,7 +480,7 @@ async function verifyProgressAndPicture(page, report) {
             selection: {
               state: "selected_online",
               sessionId: "layout-audit",
-              addonVersion: "0.2.48",
+              addonVersion: addonUpdate.version,
             },
           },
         },

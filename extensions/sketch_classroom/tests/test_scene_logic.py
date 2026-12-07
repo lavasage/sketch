@@ -98,6 +98,37 @@ class MaterialNodesTests(unittest.TestCase):
 
 
 class GuideHudTests(unittest.TestCase):
+    material_guide = {
+        "unitTitle": "06 材质", "stepNumber": 5, "totalSteps": 5, "title": "给三件静物分别配材质",
+        "tips": [
+            "用 鼠标左键 选「陶罐」，在材质属性设糙度 0.70、金属度 0、透射权重 0。",
+            "选「金属球」，打开红色棋盘球「材质 → 表面」，填金属度 1、糙度 0.25、透射权重 0。",
+            "另选「玻璃杯」，在它的材质填金属度 0、糙度 0.10，在「透射」里填权重 1。看三种质感后检查。",
+        ],
+    }
+    structure_guide = {
+        "unitTitle": "04 结构", "stepNumber": 1, "totalSteps": 4, "title": "搭出完整台灯",
+        "tips": [
+            "鼠标移回三维视口，按 Shift + A 选网格中的立方体作底座。按 N 展开侧栏，尺寸填 0.14/0.14/0.03，位置填 0/-0.12/0.015（三栏依次为 X/Y/Z）。",
+            "移回视口，同法加柱体作灯杆：尺寸 0.03/0.03/0.20，位置 0/-0.12/0.13。再加锥体作灯罩：尺寸 0.16/0.16/0.10，位置 0/-0.12/0.25。",
+            "在视口先点灯杆，按住 Shift 加选灯罩、底座。最后点底座，让它成为活动物体。",
+            "按 Ctrl + P 选「物体 (保持变换)」。按 G 移动底座，确认三件一起动，按 Esc 归位后检查。",
+        ],
+    }
+
+    @staticmethod
+    def measure(size, value):
+        return size * sum(.6 if char.isascii() else 1 for char in value)
+
+    def assert_complete_tips(self, rows, expected):
+        tips = []
+        for _, _, _, text, color in rows:
+            if color == guide_hud.BODY:
+                if text.startswith("•  "):
+                    tips.append("")
+                tips[-1] += "".join(text.lstrip("• ").split())
+        self.assertEqual(tips, ["".join(tip.split()) for tip in expected])
+
     def test_monochrome_palette_preserves_text_hierarchy(self):
         for color in (guide_hud.CHARCOAL, guide_hud.EDGE, guide_hud.TITLE,
                       guide_hud.BODY, guide_hud.GRAPHITE):
@@ -127,7 +158,42 @@ class GuideHudTests(unittest.TestCase):
         _, compact = guide_hud.hud_layout(guide, 1500, 900, 270, 1, measure, collapsed=True)
         self.assertEqual(len(compact), 1)
         self.assertIn("转到两点透视", compact[0][3])
-        self.assertIsNone(guide_hud.hud_layout(guide, 500, 350, 200, 1, measure))
+        self.assertIsNone(guide_hud.hud_layout(guide, 30, 20, 0, 1, measure))
+
+    def test_required_material_and_structure_tips_fit_in_typical_viewports(self):
+        for guide in (self.material_guide, self.structure_guide):
+            for width, height, scale in ((1280, 720, 1), (1366, 768, 1), (1440, 900, 1),
+                                         (1920, 1080, 1), (1000, 540, 1), (1086, 590, 1.25)):
+                for sidebar in (0, 270):
+                    with self.subTest(unit=guide["unitTitle"], width=width, height=height, sidebar=sidebar):
+                        (x, y, w, h), rows = guide_hud.hud_layout(guide, width, height, sidebar, scale, self.measure)
+                        self.assert_complete_tips(rows, guide["tips"])
+                        self.assertGreaterEqual(y, height * .28)
+                        self.assertLess(x + w, width - sidebar)
+                        self.assertLess(y + h, height)
+                        self.assertFalse(any("还有" in row[3] for row in rows))
+
+    def test_short_viewport_counts_omitted_tips_and_never_draws_partial_tips(self):
+        for guide in (self.material_guide, self.structure_guide):
+            for height in (100, 300):
+                with self.subTest(unit=guide["unitTitle"], height=height):
+                    (x, y, w, h), rows = guide_hud.hud_layout(guide, 1366, height, 0, 1, self.measure)
+                    shown = sum(row[3].startswith("•  ") for row in rows)
+                    self.assertLess(shown, len(guide["tips"]))
+                    self.assert_complete_tips(rows, guide["tips"][:shown])
+                    text = "".join(row[3] for row in rows)
+                    self.assertIn(f"还有 {len(guide['tips']) - shown} 条必做项", text)
+                    self.assertIn("请按 N 在右侧『课堂』查看全部", text)
+                    self.assertGreaterEqual(y, 0)
+                    self.assertLess(y + h, height)
+
+    def test_narrow_viewport_wraps_a_short_notice_with_count_and_shortcut(self):
+        (_, y, _, h), rows = guide_hud.hud_layout(self.structure_guide, 100, 72, 0, 1, self.measure)
+        self.assert_complete_tips(rows, [])
+        self.assertGreater(len(rows), 1)
+        self.assertEqual("".join("".join(row[3].split()) for row in rows), "还有4条必做，按N查看")
+        self.assertGreaterEqual(y, 0)
+        self.assertLess(y + h, 72)
 
     def test_restores_guidance_even_when_a_native_capture_fails(self):
         area = SimpleNamespace(tag_redraw=lambda: None)

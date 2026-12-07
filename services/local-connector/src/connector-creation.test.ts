@@ -11,6 +11,7 @@ import {
   snapshotFor,
 } from "./connector.test-helpers.ts";
 import { validCreationPng, validCreationProject } from "./connector/creation.ts";
+import { CLASSROOM_ADDON_VERSION } from "./protocol.ts";
 
 function pngChunk(name: string, data: Buffer) {
   const body = Buffer.concat([Buffer.from(name), data]);
@@ -78,7 +79,7 @@ it("拒绝截断、校验错误、跨尝试、错命令与画幅不符的结业�
 
 it("从空档完成四步，自主勾选无参数门槛，关联两份终稿；缺文件、重复提交和重置均可恢复", async () => {
   const test = await harness({ withStructureTemplates: true });
-  test.extension.identity!.addonVersion = "0.2.48";
+  test.extension.identity!.addonVersion = CLASSROOM_ADDON_VERSION;
   const { attemptId, sessionId, exercisePath } = await openConnectedExercise(test, {
     lessonId: "creation-01",
   });

@@ -70,22 +70,28 @@ def _one_line(text, limit, measure):
 
 
 def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
-    """Return a viewport-local rectangle and text rows, or nothing in a very small view."""
+    """Lay out complete tips, with a counted notice when the viewport runs out of room."""
     # The axis gizmo and its navigation buttons occupy the rightmost strip.
     right = width - sidebar - round(64 * scale)
     top = height - round(48 * scale)
-    # Leave the middle of the view free even when the sidebar takes up a lot of space.
-    card_width = min(round(360 * scale), right - round(width * .46))
-    if card_width < round(190 * scale) or top < height * .60 + 36 * scale:
-        return None
     pad = round(14 * scale)
+    preferred_width = round(420 * scale)
+    card_width = min(preferred_width, right - pad)
+    if card_width < round(190 * scale):
+        pad = round(6 * scale)
+        right = width - sidebar - pad
+        card_width = min(preferred_width, right - pad)
     inner = card_width - 2 * pad
+    if inner <= 0:
+        return None
     x = right - card_width
     meta_size, title_size, body_size = (round(size * scale) for size in (13, 18, 14))
     meta = _title(guide)
-    compact = _one_line(f'{meta}  {guide["title"]}', inner, lambda value: measure(meta_size, value))
-    compact_height = round(36 * scale)
     if collapsed:
+        compact_height = round(36 * scale)
+        if top < compact_height:
+            return None
+        compact = _one_line(f'{meta}  {guide["title"]}', inner, lambda value: measure(meta_size, value))
         return (x, top - compact_height, card_width, compact_height), [
             (x + pad, top - round(23 * scale), meta_size, compact, TITLE),
         ]
@@ -93,37 +99,60 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
     def wrap(value, size, limit=inner):
         return wrap_text(value, limit, lambda line: measure(size, line))
 
-    meta = _one_line(meta, inner, lambda value: measure(meta_size, value))
-    rows = [(meta_size, meta, GRAPHITE, 25)]
-    rows.extend((title_size, line, TITLE, 24) for line in wrap(guide["title"], title_size))
+    def height_for(rows):
+        return sum(round(line_height * scale) for _, _, _, line_height in rows)
+
+    header = [(meta_size, _one_line(meta, inner, lambda value: measure(meta_size, value)), GRAPHITE, 25)]
+    header.extend((title_size, line, TITLE, 24) for line in wrap(guide["title"], title_size))
     if style := guide.get("styleLabel"):
-        rows.append((meta_size, _one_line(style, inner, lambda value: measure(meta_size, value)), GRAPHITE, 21))
-    footer = wrap(FOOTER, meta_size)
-    max_height = top - height * .65
-    remaining = max_height / scale - sum(row[3] for row in rows) - 18 * len(footer) - 12
-    tip_width = inner - round(16 * scale)
-    tips = [wrap(tip, body_size, tip_width) for tip in guide["tips"][:3]]
-    if len(tips) == 3 and remaining < sum(18 * len(lines) + 4 for lines in tips):
-        tips.pop()
-    line_budget = int((remaining - 4 * len(tips)) // 18)
-    if line_budget < len(tips):
-        return hud_layout(guide, width, height, sidebar, scale, measure, collapsed=True)
-    for index, lines in enumerate(tips):
-        shown = min(len(lines), line_budget // (len(tips) - index))
-        visible = lines[:shown]
-        if shown < len(lines):
-            visible[-1] = _one_line(visible[-1] + "…", tip_width, lambda value: measure(body_size, value))
-        rows.extend((body_size, ("•  " if i == 0 else "    ") + line, BODY, 18)
-                    for i, line in enumerate(visible))
-        rows[-1] = (*rows[-1][:3], 22)
-        line_budget -= shown
-    rows.extend((meta_size, line, GRAPHITE, 18) for line in footer)
+        header.append((meta_size, _one_line(style, inner, lambda value: measure(meta_size, value)), GRAPHITE, 21))
+
+    bottom_pad = round(12 * scale)
+    max_height = top - height * .28 - bottom_pad
+    indent = max(measure(body_size, prefix) for prefix in ("•  ", "    "))
+    tips = []
+    for tip in guide["tips"]:
+        lines = wrap(tip, body_size, inner - indent)
+        tips.append([
+            (body_size, ("•  " if i == 0 else "    ") + line, BODY, 22 if i == len(lines) - 1 else 18)
+            for i, line in enumerate(lines)
+        ])
+
+    def notice(omitted, short=False):
+        message = (f"还有 {omitted} 条必做，按 N 查看" if short else
+                   f"还有 {omitted} 条必做项，请按 N 在右侧『课堂』查看全部")
+        return [(meta_size, line, TITLE, 18) for line in wrap(message, meta_size)]
+
+    rows = header + [row for tip in tips for row in tip]
+    if inner - indent >= body_size and height_for(rows) <= max_height:
+        footer = [(meta_size, line, GRAPHITE, 18) for line in wrap(FOOTER, meta_size)]
+        if height_for(rows + footer) <= max_height:
+            rows += footer
+    else:
+        # Reserve room for the notice before showing any complete operation.
+        for shown in range(len(tips) - 1, -1, -1):
+            rows = header + [row for tip in tips[:shown] for row in tip] + notice(len(tips) - shown)
+            if inner - indent >= body_size and height_for(rows) <= max_height:
+                break
+        else:
+            # An unusually small viewport may only have room for the notice itself.
+            bottom_pad = round(4 * scale)
+            top = height - bottom_pad
+            for short in (False, True):
+                rows = notice(len(tips), short)
+                if height_for(rows) + 2 * bottom_pad <= height and all(
+                    measure(size, line) <= inner for size, line, _, _ in rows
+                ):
+                    break
+            else:
+                return None
+
     y = top
     positioned = []
     for size, line, color, line_height in rows:
         y -= round(line_height * scale)
         positioned.append((x + pad, y, size, line, color))
-    bottom = y - round(12 * scale)
+    bottom = y - bottom_pad
     return (x, bottom, card_width, top - bottom), positioned
 
 

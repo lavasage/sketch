@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { DESKTOP_SESSION, attachBody, blankDocument, harness, nextId, windowClient } from "./connector.test-helpers.ts";
+import { CLASSROOM_ADDON_VERSION } from "./protocol.ts";
 
 it("八单元分别复制自己的预设，同单元连续步骤保留学生操作，重新开练可取回干净模板", async () => {
   const test = await harness({ withRoomTemplates: true, withCompositionTemplate: true, withStructureTemplates: true });
@@ -60,7 +61,7 @@ it("旧插件会看到更新提示，安装后重新接入同一练习可继续�
       attachBody(test, DESKTOP_SESSION, blankDocument, { addonVersion: version }));
     expect(attached.status).toBe(200);
   }
-  await connect("0.2.46");
+  await connect("0.2.48");
   const commands: string[] = [];
   for (const lessonId of ["material-01-value", "space-01-layers", "creation-01"]) {
     const attempt = await test.browser.call("POST", "/local-blender/v1/attempts", {
@@ -72,7 +73,7 @@ it("旧插件会看到更新提示，安装后重新接入同一练习可继续�
     expect(reply.status).toBe(409);
     expect(reply.body["error"]).toMatchObject({ code: "extension_outdated", message: expect.stringContaining("准备工具") });
   }
-  await connect("0.2.48");
+  await connect(CLASSROOM_ADDON_VERSION);
   for (const route of commands) {
     expect((await test.browser.call("POST", route, { type: "open_exercise", commandId: nextId() })).status).toBe(202);
   }

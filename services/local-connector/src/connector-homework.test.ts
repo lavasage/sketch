@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import lightUnit from "../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
 import { blankDocument, type Harness, courseTemplateBytes, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
 import type { ConnectorState } from "./store.ts";
+import { CLASSROOM_ADDON_VERSION } from "./protocol.ts";
 
 function solvedShadow(opened: { sessionId: string; attemptId: string }) {
   const level = lightUnit.levels[0]!;
@@ -327,7 +328,7 @@ describe("作业归档 v0.2", () => {
     { lessonId: "space-04-mark-layers", stepId: "space-04-mark-layers", labels: ["前景", "中景", "后景"] },
   ])("$lessonId 按所见区域和原图存档，拒绝错区、叠点与已换的画面", async ({ lessonId, stepId, labels }) => {
     const test = await harness({ withRoomTemplates: true, withStructureTemplates: true });
-    if (test.extension.identity) test.extension.identity.addonVersion = "0.2.48";
+    if (test.extension.identity) test.extension.identity.addonVersion = CLASSROOM_ADDON_VERSION;
     const connected = await openConnectedExercise(test, { lessonId });
     const opened = {
       ...connected, document: { path: connected.exercisePath, template: { templateId: "light", templateVersion: 1 } },
@@ -373,7 +374,7 @@ describe("作业归档 v0.2", () => {
 
   it("构图非标注步重拍两次，返回新的当前步骤画面，成绩和旧观察次数维持原样", async () => {
     const test = await harness({ withCompositionTemplate: true });
-    if (test.extension.identity) test.extension.identity.addonVersion = "0.2.48";
+    if (test.extension.identity) test.extension.identity.addonVersion = CLASSROOM_ADDON_VERSION;
     const lessonId = "composition-01-how-big";
     const { attemptId, sessionId, exercisePath } = await openAnother(test, lessonId);
     const attempt = `/local-blender/v1/attempts/${attemptId}`;

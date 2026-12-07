@@ -17,7 +17,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
       selection: {
         state: "selected_online",
         sessionId: "window-1",
-        addonVersion: "0.2.48",
+        addonVersion: "0.2.49",
         captureView: true,
       },
     },
