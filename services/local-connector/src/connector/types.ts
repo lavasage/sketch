@@ -84,6 +84,7 @@ export interface ExtensionRuntime {
   problem: ProtocolErrorBody | null;
   /** 最近一次派发后等待回执，避免同一实例并发执行两条指令。 */
   inFlight: { commandId: string; leaseId: string; leaseExpiresAt: string } | null;
+  dispatching: boolean;
   /**
    * 这次运行里见过的扩展会话（第 8、9 节）：`lastSeenAt` 只说「还活着」，
    * 归属另看 `pairing.targetSession`。带上的文档只用来在状态里显示文件名。

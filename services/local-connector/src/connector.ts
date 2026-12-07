@@ -84,6 +84,7 @@ export class Connector {
       document: null,
       problem: null,
       inFlight: null,
+      dispatching: false,
       sessions: {},
     };
     const viewport = new ViewportBridge();

@@ -152,9 +152,12 @@ async function copyConnector(root) {
   for (const name of ["score.mjs", "score-mesh.mjs", "score-placement.mjs"]) {
     await copy(join(repoRoot, "docs/design/levels/tools", name), join(scoring, name));
   }
-  for (const name of ["modeling.levels.json", "batch3.levels.json"]) {
-    await copy(join(repoRoot, "docs/design/levels", name), join(scoring, name));
+  const catalogs = ["modeling", "batch3", "batch4", "light-unit", "studio-frame"];
+  for (const name of catalogs) {
+    const file = `${name}.levels.json`;
+    await copy(join(repoRoot, "docs/design/levels", file), join(scoring, file));
   }
+  const catalogImport = new RegExp(`(?:\\.\\.\\/)+docs/design/levels/(${catalogs.join("|")})\\.levels\\.json`, "g");
   // 发布目录独立于仓库，需要将判分脚本导入指向随包副本。
   for await (const file of files(source)) {
     if (
@@ -173,7 +176,7 @@ async function copyConnector(root) {
         /["'](?:\.\.\/)+docs\/design\/levels\/tools\/score\.mjs["']/g,
         JSON.stringify(specifier),
       ).replace(
-        /(?:\.\.\/)+docs\/design\/levels\/(modeling|batch3)\.levels\.json/g,
+        catalogImport,
         (_match, level) => specifier.replace("score.mjs", `${level}.levels.json`),
       ),
     );

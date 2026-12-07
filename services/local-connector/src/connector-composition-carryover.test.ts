@@ -168,9 +168,25 @@ describe("构图共享副本与承接检查 v0.2", () => {
       expect(command["lessonId"]).toBe(lessonId);
       if (options["goalGhost"]) expect(command["goalGhost"]).toEqual(options["goalGhost"]);
       document = exerciseDocument(String(command["exercisePath"]));
-      const result: Record<string, unknown> = { snapshot: snapshotFor(sessionId, attemptId) };
+      const initial = snapshotFor(sessionId, attemptId);
+      const result: Record<string, unknown> = { snapshot: initial };
       if (type === "read_scene") {
-        result["snapshot"] = { ...snapshotFor(sessionId, attemptId), added: stillLife };
+        result["snapshot"] = {
+          ...initial,
+          added: stillLife,
+          ...(lessonId === "composition-02-where" ? {
+            objects: {
+              ...(initial["objects"] as Record<string, unknown>),
+              "camera-main": {
+                location: [0.03, -1.55, 0.51],
+                // Euler X = 79°, Z = -6° gives left alignment with generous top space.
+                rotationQuaternion: [0.7705671, 0.6352065, -0.0332898, -0.0403837],
+                scale: [1, 1, 1],
+              },
+            },
+            cameras: { "camera-main": { lens: 46, sensorWidth: 36, aspect: 4 / 3 } },
+          } : {}),
+        };
         const checkpointPath = String(command["checkpointPath"]);
         await mkdir(join(test.dataDir, "student-cache", "attempts", attemptId, "composition-checks"), {
           recursive: true,

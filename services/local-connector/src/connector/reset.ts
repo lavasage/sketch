@@ -77,7 +77,7 @@ async function executeReset(
       if (requestId) (state.completedProgressResets ??= {})[requestId] = counts;
       return counts;
     },
-    { publishAfterWrite: true },
+    { publishAfterWrite: true, verify: "full" },
   );
 
   ctx.progressRevision += 1;

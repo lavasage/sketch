@@ -5,7 +5,7 @@
  * 写入串行、临时文件落盘后原子替换，替换后回读校验，避免崩溃留下半份状态。
  */
 
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import type { CompositionCommand, IntentId } from "./composition.ts";
@@ -331,6 +331,8 @@ export function emptyState(): ConnectorState {
 
 const stateFileName = "state.json";
 const lockFileName = "connector.lock";
+const stateHeader = Buffer.from('{\n  "version": 1,');
+type VerifyLevel = "full" | "fast";
 
 function isAlive(pid: number): boolean {
   try {
@@ -438,14 +440,14 @@ export class StateStore {
   /** 串行修改并落盘。重置先在副本里写入成功，再让并行读请求看见新状态。 */
   async mutate<T>(
     change: (state: ConnectorState) => T,
-    options: { publishAfterWrite?: boolean } = {},
+    options: { publishAfterWrite?: boolean; verify?: VerifyLevel } = {},
   ): Promise<T> {
     const run = this.chain.then(async () => {
-      const before = structuredClone(this.current);
-      const target = options.publishAfterWrite ? before : this.current;
+      const before = options.publishAfterWrite ? this.current : structuredClone(this.current);
+      const target = options.publishAfterWrite ? structuredClone(before) : this.current;
       try {
         const result = change(target);
-        await this.persist(target);
+        await this.persist(target, before, options.verify ?? "fast");
         if (options.publishAfterWrite) this.current = target;
         return result;
       } catch (error) {
@@ -457,26 +459,56 @@ export class StateStore {
     return run;
   }
 
-  private async persist(state: ConnectorState): Promise<void> {
+  private async replace(content: string): Promise<void> {
     const temporary = `${this.file}.tmp`;
-    const content = JSON.stringify(state, null, 2);
     await writeFile(temporary, content, "utf8");
     await rename(temporary, this.file);
+  }
+
+  private async persist(state: ConnectorState, before: ConnectorState, verify: VerifyLevel): Promise<void> {
+    // 旧档的键顺序可能不同。写出固定的版本头供快速回读。
+    const content = JSON.stringify(Object.assign({ version: 1 }, state), null, 2);
+    await this.replace(content);
     try {
-      const saved = await readFile(this.file, "utf8");
-      const parsed = JSON.parse(saved) as Record<string, unknown> | null;
-      if (
-        parsed?.["version"] !== 1 ||
-        !["sessions", "attempts", "commands", "submissions"].every((key) => {
-          const record = parsed[key];
-          return typeof record === "object" && record !== null && !Array.isArray(record);
-        }) ||
-        saved !== content
-      ) {
-        throw new Error("内容、版本或关键结构不一致。");
+      if (verify === "full") {
+        const saved = await readFile(this.file, "utf8");
+        const parsed = JSON.parse(saved) as Record<string, unknown> | null;
+        if (
+          parsed?.["version"] !== 1 ||
+          !["sessions", "attempts", "commands", "submissions", "homework", "attemptBySlot", "requestIds", "answers"].every((key) => {
+            const record = parsed[key];
+            return typeof record === "object" && record !== null && !Array.isArray(record);
+          }) ||
+          !Array.isArray(parsed["quarantined"]) ||
+          saved !== content
+        ) {
+          throw new Error("内容、版本或关键结构不一致。");
+        }
+      } else {
+        const file = await open(this.file, "r");
+        try {
+          const info = await file.stat();
+          const head = Buffer.alloc(stateHeader.length);
+          if (
+            !info.isFile() ||
+            info.size !== Buffer.byteLength(content) ||
+            (await file.read(head, 0, head.length, 0)).bytesRead !== head.length ||
+            !head.equals(stateHeader)
+          ) {
+            throw new Error("文件长度或版本头不一致。");
+          }
+        } finally {
+          await file.close();
+        }
       }
     } catch (error) {
-      throw new Error(`状态文件回读校验失败：${this.file}`, { cause: error });
+      let cause = error;
+      try {
+        await this.replace(JSON.stringify(before, null, 2));
+      } catch (restoreError) {
+        cause = new AggregateError([error, restoreError], "状态文件恢复失败。");
+      }
+      throw new Error(`状态文件回读校验失败：${this.file}`, { cause });
     }
   }
 

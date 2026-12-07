@@ -11,6 +11,7 @@ import type { AttemptRecord, FrameRecord, HomeworkRecord } from "../store.ts";
 import { annotationLabels, missingLabels, validateMarkRegions } from "./annotation.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { checkCreationHomework, creationView } from "./creation.ts";
+import { reviewHomeworkScore } from "./homework-score.ts";
 import { homeworkLesson } from "./lessons.ts";
 import {
   MAX_FRAMES,
@@ -435,6 +436,8 @@ export async function archiveHomework(
   }
   const creationGrade = lessonId === "creation-01"
     ? await checkCreationHomework(ctx, command, request, body["creation"]) : undefined;
+  const reviewedGrade = lessonId === "creation-01"
+    ? undefined : reviewHomeworkScore(state, attempt, command, lessonId, request);
   let imagePath: string | null = null;
   let image: { width: number; height: number; bytes: number } | null = null;
   if (frame) {
@@ -472,6 +475,7 @@ export async function archiveHomework(
     imageWidth: image?.width ?? null,
     imageHeight: image?.height ?? null,
     imageBytes: image?.bytes ?? null,
+    ...reviewedGrade,
     ...creationGrade,
     ...(creationGrade || frame?.source || parseFrameState(command.result?.["frameState"])
       ? { originalOnly: true as const }
@@ -480,7 +484,7 @@ export async function archiveHomework(
   };
   await ctx.store.mutate((next) => {
     next.homework[record.homeworkId] = record;
-  });
+  }, { verify: "full" });
   return { status: 201, view: await homeworkView(ctx, record) };
 }
 

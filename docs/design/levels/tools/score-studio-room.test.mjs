@@ -264,6 +264,14 @@ test("网格判分保留陶罐差异位置，尺寸、顶点数和倒角各自�
   assert.equal(worst.heightFraction, 0.5);
   near(worst.delta, 0.03);
   assert.equal(evidence.passed, false);
+  mesh.mesh.profile[8] = 0.07;
+  const inset = scoreLevel(level, current);
+  near(inset.terms[0].profile.delta, -0.03);
+  assert.equal(inset.passed, false);
+  mesh.mesh.profile[8] = 0.1;
+  assert.equal(scoreLevel(level, current).passed, true);
+  mesh.mesh.profile.pop();
+  assert.equal(scoreLevel(level, current).passed, false);
 });
 
 test("灯杆必须是底座的子级，合并不算通过", () => {

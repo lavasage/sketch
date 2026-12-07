@@ -374,7 +374,7 @@ export async function pairExtension(
     next.pendingPairing = null;
     next.pendingLaunch = null;
     return null;
-  });
+  }, { verify: "full" });
   if (invalidCode === "launch-limited") {
     fail(429, "rate_limited", "一次性启动码错误次数过多，已作废。请从课堂重新启动 Blender。");
   }
@@ -455,7 +455,7 @@ export async function attachWindow(
     // 这次接入本身就是一次授权：还没兑的短码都过期作废，免得再来一扇窗口抢归属。
     state.pendingPairing = null;
     state.pendingLaunch = null;
-  });
+  }, { verify: "full" });
 
   ctx.extension.sessions[request.extensionSession] = {
     lastSeenAt: iso(now),

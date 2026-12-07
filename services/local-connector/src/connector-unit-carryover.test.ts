@@ -316,6 +316,23 @@ describe("结构、透视与空间单元跨关承接", () => {
     await writeFile(exercisePath, "旧版空间成图工程", "utf8");
     if (!missing) await writeFile(checkpointPath, "上游空间", "utf8");
     const needsMarks = lesson === "space-04-mark-layers";
+    const baseline = snapshotFor(sessionId, upstreamId);
+    const angle = Math.SQRT1_2;
+    const snapshot = {
+      ...baseline,
+      objects: {
+        ...(baseline["objects"] as Record<string, unknown>),
+        "camera-main": { location: [0, -1.4, 0.2], rotationQuaternion: [angle, angle, 0, 0], scale: [1, 1, 1] },
+      },
+      cameras: { "camera-main": { lens: 35, sensorWidth: 36, aspect: 16 / 9,
+        dof: { enabled: true, focus: "middle", aperture: 2.8 } } },
+      cameraAlignDeg: 0,
+      added: ["front", "middle", "back"].map((role, index) => ({
+        role, name: role, primitive: "cube",
+        location: [[-0.04, 0, 0.17][index], index * 0.24, [0.07, 0.21, 0.27][index]],
+        dimensions: [0.2, 0.2, 0.2], rotationDeg: [0, 0, 0],
+      })),
+    };
     const png = grayPng(1200, 900);
     if (needsMarks) {
       await mkdir(join(test.dataDir, "student-cache", "frames", upstreamId), { recursive: true });
@@ -336,13 +353,7 @@ describe("结构、透视与空间单元跨关承接", () => {
       result: { ...(needsMarks ? { frame: {
         path: command["framePath"], width: 1200, height: 900, bytes: png.length, captureMs: 12,
         source: "viewport_area", status: "ok", annotationRegions: { columns: 3, rows: 1, tiles: "123" },
-      } } : {}), snapshot: {
-        ...snapshotFor(sessionId, upstreamId),
-        added: ["front", "middle", "back"].map((role, index) => ({
-          role, name: role, primitive: "cube", location: [0, index * 0.2, 0.1],
-          dimensions: [0.2, 0.2, 0.2], rotationDeg: [0, 0, 0],
-        })),
-      } },
+      } } : {}), snapshot },
     });
     expect(receipt.status).toBe(200);
     const checked = await test.browser.call("GET", `/local-blender/v1/attempts/${upstreamId}/commands/${command["commandId"]}`);
@@ -358,6 +369,7 @@ describe("结构、透视与空间单元跨关承接", () => {
       })) } } : {}),
     });
     expect(saved.status).toBe(201);
+    expect(saved.body["passed"]).toBe(!failed);
     if (lesson === "space-02-overlap") expect(saved.body["intentId"]).toBe("overlap");
 
     const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {

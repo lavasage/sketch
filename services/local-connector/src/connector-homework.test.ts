@@ -1,7 +1,22 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import lightUnit from "../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
 import { blankDocument, type Harness, courseTemplateBytes, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
+
+function solvedShadow(opened: { sessionId: string; attemptId: string }) {
+  const level = lightUnit.levels[0]!;
+  const initial = snapshotFor(opened.sessionId, opened.attemptId);
+  const originalObjects = initial["objects"] as Record<string, object>;
+  const objects = Object.fromEntries(["key-light", "camera-main", "shape-cube", "shape-sphere"].map((role) => [
+    role, { ...originalObjects[role], ...Object.entries(level.scene.overrides).find(([id]) => id === role)?.[1] },
+  ]));
+  return {
+    ...initial,
+    objects: { ...objects, "key-light": { ...objects["key-light"], ...level.solution["key-light"] } },
+  };
+}
+
 describe("作业归档 v0.2", () => {
   interface Opened {
     sessionId: string;
@@ -97,6 +112,7 @@ describe("作业归档 v0.2", () => {
       lightType?: "POINT" | "AREA";
       intentId?: string;
       cameraLens?: number;
+      snapshot?: Record<string, unknown>;
       regions?: { columns: number; rows: number; tiles: string };
     },
   ): Promise<{ commandId: string; bytes: number }> {
@@ -119,7 +135,7 @@ describe("作业归档 v0.2", () => {
     const png = grayPng(1200, options?.height ?? 900);
     let result: Record<string, unknown> = {
       snapshot: {
-        ...snapshotFor(opened.sessionId, opened.attemptId),
+        ...(options?.snapshot ?? snapshotFor(opened.sessionId, opened.attemptId)),
         ...(options?.cameraLens ? {
           viewport: "CAMERA", cameras: { "camera-main": { aspect: 1, lens: options.cameraLens, sensorWidth: 36 } },
         } : {}),
@@ -168,6 +184,28 @@ describe("作业归档 v0.2", () => {
   function archive(test: Harness, attemptId: string, body: Record<string, unknown>) {
     return test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, body);
   }
+
+  it.each([
+    ["达标快照原样通过", true, 1, 3],
+    ["未达标快照无法归档伪造满分", false, 0, 0],
+  ] as const)("%s", async (_name, passed, score, stars) => {
+    const test = await harness({ withCourseTemplate: true });
+    const opened = await openAnother(test, "light-01-shadow-tile");
+    const { commandId } = await check(test, opened, {
+      ...(passed ? { snapshot: solvedShadow(opened) } : {}),
+    });
+    const fullMarks = [{ id: "cover", hit: 1 }, { id: "tip-band", hit: 1 }];
+    const saved = await archive(test, opened.attemptId, {
+      homeworkId: commandId, commandId, score: 1, stars: 3, passed: true, terms: fullMarks,
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    expect(saved.body).toMatchObject({
+      passed, score, stars, imageState: "ready",
+      terms: passed ? fullMarks : fullMarks.map(({ id }) => ({ id, hit: 0 })),
+    });
+    const reread = await test.browser.call("GET", `/local-blender/v1/homework/${commandId}`);
+    expect(reread.body).toMatchObject({ passed, score, stars, terms: saved.body["terms"] });
+  });
 
   it.each([
     ["light-06-real-source", "window", "desk-lamp"],
@@ -324,7 +362,7 @@ describe("作业归档 v0.2", () => {
   it("检查拿到分数就存成一条作业，图另存一份并能取回", async () => {
     const test = await harness({ withCourseTemplate: true });
     const opened = await openAnother(test, "light-01-shadow-tile");
-    const first = await check(test, opened);
+    const first = await check(test, opened, { snapshot: solvedShadow(opened) });
 
     const archived = await archive(test, opened.attemptId, {
       homeworkId: nextId(),
@@ -414,7 +452,7 @@ describe("作业归档 v0.2", () => {
   it("合法缺图仍保留成绩并标 missing，旧提交不并入我的作业", async () => {
     const test = await harness({ withCourseTemplate: true });
     const opened = await openAnother(test, "light-01-shadow-tile");
-    const noImage = await check(test, opened, { withFrame: false });
+    const noImage = await check(test, opened, { withFrame: false, snapshot: solvedShadow(opened) });
 
     const archived = await archive(test, opened.attemptId, {
       homeworkId: nextId(),
@@ -615,7 +653,8 @@ describe("作业归档 v0.2", () => {
   it("判分项明细落库并原样读回，旧作业读 null", async () => {
     const test = await harness({ withCourseTemplate: true });
     const opened = await openAnother(test, "light-01-shadow-tile");
-    const first = await check(test, opened);
+    const snapshot = solvedShadow(opened);
+    const first = await check(test, opened, { snapshot });
 
     const withTerms = await archive(test, opened.attemptId, {
       homeworkId: nextId(),
@@ -637,7 +676,7 @@ describe("作业归档 v0.2", () => {
 
     // weight 是可选展示信息：只给 id 与 hit 也要能存。
     test.clock.advance(1_000);
-    const second = await check(test, opened);
+    const second = await check(test, opened, { snapshot });
     const withoutWeight = await archive(test, opened.attemptId, {
       homeworkId: nextId(),
       commandId: second.commandId,
@@ -651,7 +690,7 @@ describe("作业归档 v0.2", () => {
 
     // 旧作业口径：省略 terms 就读回 null，不补写、不推测。
     test.clock.advance(1_000);
-    const third = await check(test, opened);
+    const third = await check(test, opened, { snapshot });
     const legacy = await archive(test, opened.attemptId, {
       homeworkId: nextId(),
       commandId: third.commandId,
@@ -755,7 +794,7 @@ describe("作业归档 v0.2", () => {
   it("同一 homeworkId 重试时明细不重复追加，明细缺失不覆盖已有值", async () => {
     const test = await harness({ withCourseTemplate: true });
     const opened = await openAnother(test, "light-01-shadow-tile");
-    const first = await check(test, opened);
+    const first = await check(test, opened, { snapshot: solvedShadow(opened) });
     const homeworkId = nextId();
     const terms = [
       { id: "cover", hit: 1, weight: 0.6 },

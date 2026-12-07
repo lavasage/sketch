@@ -28,7 +28,7 @@ import {
 } from "../protocol.ts";
 import type { AttemptRecord, CommandRecord } from "../store.ts";
 import { markAttemptProblem } from "./attempts.ts";
-import { dispatch, failCommand, finishCommand, sweep } from "./commands.ts";
+import { dispatch, failCommand, finishCommand, latestPointShadowCommand, sweep } from "./commands.ts";
 import { readBody, requireExtensionToken, requireKnownInstance, sendJson } from "./http.ts";
 import { frameView, recordFrame } from "./media.ts";
 import { attachWindow, pairExtension } from "./pairing.ts";
@@ -281,7 +281,7 @@ export async function saveSubmission(
     }
     const stored = state.commands[command.commandId];
     if (stored) stored.submissionId = submissionId;
-  });
+  }, { verify: "full" });
   await finishCommand(ctx, command.commandId, { submissionId, snapshot });
 }
 
@@ -499,23 +499,9 @@ export async function receiveReceipt(
       });
     }
     // Only a student's earlier check in this copy can supply the hard-edge observation.
-    let pointShadowCommandId: string | undefined;
-    if (attempt.lessonId === "light-04-kinds") {
-      if (snapshot.lights?.["key-light"]?.type === "POINT") {
-        pointShadowCommandId = commandId;
-      } else {
-        const commands = ctx.store.read().commands;
-        for (const id of attempt.commands.slice().reverse()) {
-          const prior = commands[id];
-          if (prior?.attemptId !== attempt.attemptId || prior.state !== "succeeded" || prior.type !== "read_scene") continue;
-          const measured = prior.result?.["snapshot"] as Snapshot | undefined;
-          if (measured?.lights?.["key-light"]?.type === "POINT") {
-            pointShadowCommandId = id;
-            break;
-          }
-        }
-      }
-    }
+    const pointShadowCommandId = attempt.lessonId !== "light-04-kinds" ? undefined
+      : snapshot.lights?.["key-light"]?.type === "POINT" ? commandId
+      : latestPointShadowCommand(ctx.store.read(), attempt);
     await finishCommand(ctx, commandId, {
       snapshot,
       ...(pointShadowCommandId ? { pointShadowCommandId } : {}),

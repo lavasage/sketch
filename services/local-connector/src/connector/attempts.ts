@@ -86,7 +86,7 @@ export async function createOrReuseAttempt(
         attemptId: existing.attemptId,
         ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
       };
-    });
+    }, { verify: "full" });
     return attemptView(ctx, existing, sessionId, lesson.lessonId);
   }
 
@@ -181,7 +181,7 @@ export async function createOrReuseAttempt(
       ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
       ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
     };
-  });
+  }, { verify: "full" });
   return attemptView(ctx, record, sessionId, lesson.lessonId);
 }
 
