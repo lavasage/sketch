@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
 import { PAIRING_CODE_MAX_FAILURES, SESSION_TTL_MS } from "./connector/types.ts";
 import type { ConnectorState } from "./store.ts";
-import { expectStatus, createAttempt, getStatus, pairExtension, pollExtension, postReceipt, queueCommand, blankDocument, HttpClient, authHeaders, cleanups, courseTemplateBytes, harness, nextId, openConnectedExercise, requestWithHost, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
+import { reopenBrowser, expectStatus, createAttempt, getStatus, pairExtension, pollExtension, postReceipt, queueCommand, blankDocument, HttpClient, authHeaders, courseTemplateBytes, harness, nextId, openConnectedExercise, requestWithHost, settle, snapshotFor, templateBytes, verificationPort } from "./connector.test-helpers.ts";
 describe("离线课堂的 Blender 路径", () => {
   it("重开优先使用有效配置；配置消失时只接纳实测的 4.5 安装", async () => {
     const test = await harness();
@@ -444,18 +444,7 @@ describe("提交与重启恢复", () => {
     // 重启连接器：同一数据目录，新会话仍能读到提交与练习副本。
     const base = test.base;
     await test.connector.close();
-    const reopened = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: test.webRoot,
-      templatesDir: join(test.dataDir, "..", "templates"),
-      hooks: { now: test.clock.now, newId: nextId },
-    });
-    cleanups.push(async () => {
-      await reopened.close();
-    });
-    const port = await reopened.listen(verificationPort);
-    const client = new HttpClient(`http://127.0.0.1:${port}`);
-    await client.bootstrap();
+    const client = await reopenBrowser(test, { hooks: { now: test.clock.now, newId: nextId } });
     const restored = await expectStatus(client.call("GET", `/local-blender/v1/submissions/${submissionId}`), 200);
     expect(restored.body["explanation"]).toBe("主光移到右侧，投影向左侧延伸。");
     expect((await stat(join(test.dataDir, "student-cache", "attempts", attemptId, "exercise.blend"))).isFile()).toBe(

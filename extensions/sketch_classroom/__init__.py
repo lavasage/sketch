@@ -356,6 +356,11 @@ class SKETCH_OT_install_update(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _report_result(operator, ok, message):
+    operator.report({"INFO"} if ok else {"ERROR"}, message)
+    return {"FINISHED"} if ok else {"CANCELLED"}
+
+
 class SKETCH_OT_attach_window(bpy.types.Operator):
     """把当前这扇 Blender 接入课堂。
 
@@ -405,8 +410,7 @@ class SKETCH_OT_attach_window(bpy.types.Operator):
             self.report({"ERROR"}, "读不到扩展偏好设置。")
             return {"CANCELLED"}
         ok, message, _ = _attach_window(prefs, confirm=True)
-        self.report({"INFO"} if ok else {"ERROR"}, message)
-        return {"FINISHED"} if ok else {"CANCELLED"}
+        return _report_result(self, ok, message)
 
 
 class SKETCH_OT_pair(bpy.types.Operator):
@@ -420,8 +424,7 @@ class SKETCH_OT_pair(bpy.types.Operator):
             self.report({"ERROR"}, "读不到扩展偏好设置。")
             return {"CANCELLED"}
         ok, message = _pair_with(prefs, prefs.base_url, prefs.pairing_code)
-        self.report({"INFO"} if ok else {"ERROR"}, message)
-        return {"FINISHED"} if ok else {"CANCELLED"}
+        return _report_result(self, ok, message)
 
 
 class SKETCH_OT_pair_dialog(bpy.types.Operator):
@@ -461,8 +464,7 @@ class SKETCH_OT_pair_dialog(bpy.types.Operator):
             self.report({"ERROR"}, "读不到扩展偏好设置。")
             return {"CANCELLED"}
         ok, message = _pair_with(prefs, self.base_url, self.pairing_code)
-        self.report({"INFO"} if ok else {"ERROR"}, message)
-        return {"FINISHED"} if ok else {"CANCELLED"}
+        return _report_result(self, ok, message)
 
 
 class SKETCH_OT_unpair(bpy.types.Operator):

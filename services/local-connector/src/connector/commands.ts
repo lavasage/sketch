@@ -65,18 +65,8 @@ function findDuplicateCommand(
   return existing;
 }
 
-/**
- * 开练只在「已经有明确目标」时排队。
- *
- * 新插件：没选定回 `selection_required`，选定掉线回 `target_offline`。
- * 两条都不写队列，避免另一扇窗口稍后轮询把这条指令领走，也不拉起新进程。
- * 拉起 Blender 只留在准备页的显式启动。旧插件单窗口没有选定，这里放行，
- * 仍按第 1–8 节在离线时拉起。
- */
-function assertOpenExerciseTarget(ctx: ConnectorContext): void {
-  const pairing = ctx.store.read().pairing;
-  if (pairing?.selectionMode === "legacy" && !legacyWithModernWindow(ctx)) return;
-  if (!pairing || pairing.targetSession === null) {
+function assertSelectedOnline(ctx: ConnectorContext, targetSession: string | null): void {
+  if (targetSession === null) {
     fail(
       409,
       "selection_required",
@@ -97,11 +87,11 @@ function assertOpenExerciseTarget(ctx: ConnectorContext): void {
  * 老插件单窗口没有「选定」这个概念，仍按第 1–8 节继续，只是不认拍摄。
  */
 function assertDispatchTarget(ctx: ConnectorContext, type: BrowserCommandType): void {
-  if (type === "open_exercise") {
-    assertOpenExerciseTarget(ctx);
-    return;
-  }
   const pairing = ctx.store.read().pairing;
+  if (type === "open_exercise") {
+    if (pairing?.selectionMode === "legacy" && !legacyWithModernWindow(ctx)) return;
+    return assertSelectedOnline(ctx, pairing?.targetSession ?? null);
+  }
   if (!pairing) fail(409, "extension_unpaired", "请先在 Blender 里配对。");
   if (pairing.selectionMode === "legacy") {
     if (legacyWithModernWindow(ctx)) {
@@ -121,16 +111,7 @@ function assertDispatchTarget(ctx: ConnectorContext, type: BrowserCommandType): 
     }
     return;
   }
-  if (pairing.targetSession === null) {
-    fail(
-      409,
-      "selection_required",
-      "还没有选定 Blender 窗口。请先在准备工具里「启动并连接」，或在 Blender 面板点「接入此窗口」。",
-    );
-  }
-  if (!isExtensionOnline(ctx)) {
-    fail(409, "target_offline", "选定的 Blender 窗口不在线。请回到那扇窗口，或重新选定窗口。");
-  }
+  assertSelectedOnline(ctx, pairing.targetSession);
   const addonVersion = targetAddonVersion(ctx);
   if (type === "capture_view" && !supportsCaptureView(addonVersion)) {
     fail(

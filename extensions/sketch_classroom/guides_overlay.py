@@ -93,11 +93,9 @@ _EDGE_ADJACENT_FACES = {
     (7, 6): (1, 3),
 }
 
-_handler_view = None
-_handler_pixel = None
+_handler = None
 _scene_ptr = None
 _mode = None
-_lesson_id = None
 
 
 def mode_for_lesson(lesson_id, scene=None):
@@ -479,7 +477,7 @@ def _dash_segment_2d(p0, p1, dash_len=7.0, gap_len=5.0):
     return coords
 
 
-def _draw_lines_2d(shader, color, width, coords):
+def _draw_lines(shader, color, width, coords):
     if not coords:
         return
     gpu.state.line_width_set(float(width))
@@ -498,24 +496,16 @@ def _draw_vp_marker_2d(shader, pt, radius=4.5, with_crosshair=True):
             (cx - arm, cy), (cx + arm, cy),
             (cx, cy - arm), (cx, cy + arm),
         ]
-        _draw_lines_2d(shader, COLOR_VP_CROSS, 1.1, cross_coords)
+        _draw_lines(shader, COLOR_VP_CROSS, 1.1, cross_coords)
 
-    # 纸白外环
-    halo_r = radius + 1.4
-    halo_fan = [(cx, cy)]
-    for i in range(segments + 1):
-        ang = math.tau * i / segments
-        halo_fan.append((cx + math.cos(ang) * halo_r, cy + math.sin(ang) * halo_r))
-    shader.uniform_float("color", COLOR_VP_HALO)
-    batch_for_shader(shader, "TRI_FAN", {"pos": halo_fan}).draw(shader)
-
-    # 朱红实心圆点
-    fill_fan = [(cx, cy)]
-    for i in range(segments + 1):
-        ang = math.tau * i / segments
-        fill_fan.append((cx + math.cos(ang) * radius, cy + math.sin(ang) * radius))
-    shader.uniform_float("color", COLOR_VP_MARKER)
-    batch_for_shader(shader, "TRI_FAN", {"pos": fill_fan}).draw(shader)
+    # 先画纸白外环，再画朱红填色。
+    for ring, color in ((radius + 1.4, COLOR_VP_HALO), (radius, COLOR_VP_MARKER)):
+        fan = [(cx, cy)]
+        for i in range(segments + 1):
+            ang = math.tau * i / segments
+            fan.append((cx + math.cos(ang) * ring, cy + math.sin(ang) * ring))
+        shader.uniform_float("color", color)
+        batch_for_shader(shader, "TRI_FAN", {"pos": fan}).draw(shader)
 
 
 def _draw_label_pill_2d(shader, text, x, y, width, height, font_size=12, align="left"):
@@ -557,7 +547,7 @@ def _draw_label_pill_2d(shader, text, x, y, width, height, font_size=12, align="
         (bx + box_w, by + box_h), (bx, by + box_h),
         (bx, by + box_h), (bx, by),
     ]
-    _draw_lines_2d(shader, COLOR_LABEL_BORDER, 1.0, border_lines)
+    _draw_lines(shader, COLOR_LABEL_BORDER, 1.0, border_lines)
 
     # blf 文字（blf 内部会切换 shader，绘制完后调用方如需继续用 shader 会重新 bind）
     blf.color(font_id, *COLOR_LABEL_TEXT)
@@ -580,11 +570,7 @@ def _draw_view():
             shader = gpu.shader.from_builtin("UNIFORM_COLOR")
             shader.bind()
             for color, width, coords in batches:
-                if not coords:
-                    continue
-                gpu.state.line_width_set(float(width))
-                shader.uniform_float("color", color)
-                batch_for_shader(shader, "LINES", {"pos": coords}).draw(shader)
+                _draw_lines(shader, color, width, coords)
         finally:
             gpu.state.line_width_set(1.0)
             gpu.state.depth_test_set("NONE")
@@ -698,8 +684,7 @@ def _draw_pixel():
                         continue
                     clipped = _clip_segment_2d(start_pt, vp_2d, width, height)
                     if clipped is not None:
-                        converging_coords.append(clipped[0])
-                        converging_coords.append(clipped[1])
+                        converging_coords.extend(clipped)
 
                 if on_screen:
                     vp_markers.append((vp_2d, True, "V.P. 消失点", "center"))
@@ -723,36 +708,27 @@ def _draw_pixel():
                         else:
                             vp_markers.append(((ex, ey), False, "V.P. 消失点 →", "right"))
 
-        # 3. 内部透明结构：蓝铅虚线（顶/底面对角线 + 竖直中轴）
-        blue_dash_coords = []
-        for a_3d, b_3d in list(geom["diagonals"]) + [geom["center_axis"]]:
-            pa = _project_point_2d(region, rv3d, a_3d, cam_loc, cam_fwd, is_persp)
-            pb = _project_point_2d(region, rv3d, b_3d, cam_loc, cam_fwd, is_persp)
-            if pa is None or pb is None:
-                continue
-            clipped = _clip_segment_2d(pa, pb, width, height)
-            if clipped is not None:
-                blue_dash_coords.extend(_dash_segment_2d(clipped[0], clipped[1], 6.0, 4.5))
+        def edge_coords(pairs, dashed=False):
+            coords = []
+            for first, second in pairs:
+                if first is None or second is None:
+                    continue
+                clipped = _clip_segment_2d(first, second, width, height)
+                if clipped is not None:
+                    coords.extend(_dash_segment_2d(*clipped, 6.0, 4.5) if dashed else clipped)
+            return coords
 
-        # 4. 方盒背面透明棱（细灰虚线）与可见主棱（2B 炭笔粗线）
-        hidden_dash_coords = []
-        for i, j in geom["hidden_edges"]:
-            pi, pj = corners_2d[i], corners_2d[j]
-            if pi is None or pj is None:
-                continue
-            clipped = _clip_segment_2d(pi, pj, width, height)
-            if clipped is not None:
-                hidden_dash_coords.extend(_dash_segment_2d(clipped[0], clipped[1], 6.0, 4.5))
-
-        visible_solid_coords = []
-        for i, j in geom["visible_edges"]:
-            pi, pj = corners_2d[i], corners_2d[j]
-            if pi is None or pj is None:
-                continue
-            clipped = _clip_segment_2d(pi, pj, width, height)
-            if clipped is not None:
-                visible_solid_coords.append(clipped[0])
-                visible_solid_coords.append(clipped[1])
+        # 内部结构与背面棱为虚线，可见主棱为实线。
+        internal = (*geom["diagonals"], geom["center_axis"])
+        blue_dash_coords = edge_coords((
+            (_project_point_2d(region, rv3d, a, cam_loc, cam_fwd, is_persp),
+             _project_point_2d(region, rv3d, b, cam_loc, cam_fwd, is_persp))
+            for a, b in internal
+        ), dashed=True)
+        hidden_dash_coords = edge_coords(
+            ((corners_2d[i], corners_2d[j]) for i, j in geom["hidden_edges"]), dashed=True)
+        visible_solid_coords = edge_coords(
+            (corners_2d[i], corners_2d[j]) for i, j in geom["visible_edges"])
 
         # 5. 按层级绘制（底层辅助线 → 内部结构 → 可见轮廓 → 消失点标记 → 文字标签）
         gpu.state.blend_set("ALPHA")
@@ -762,13 +738,13 @@ def _draw_pixel():
             shader.bind()
 
             if horizon_seg is not None:
-                _draw_lines_2d(shader, COLOR_HORIZON, 1.5, [horizon_seg[0], horizon_seg[1]])
+                _draw_lines(shader, COLOR_HORIZON, 1.5, [horizon_seg[0], horizon_seg[1]])
 
-            _draw_lines_2d(shader, COLOR_CONVERGING, 1.1, converging_coords)
-            _draw_lines_2d(shader, COLOR_PARALLEL_TICK, 1.0, parallel_tick_coords)
-            _draw_lines_2d(shader, COLOR_BLUE_PENCIL, 1.2, blue_dash_coords)
-            _draw_lines_2d(shader, COLOR_HIDDEN_EDGE, 1.2, hidden_dash_coords)
-            _draw_lines_2d(shader, COLOR_VISIBLE_EDGE, 2.2, visible_solid_coords)
+            _draw_lines(shader, COLOR_CONVERGING, 1.1, converging_coords)
+            _draw_lines(shader, COLOR_PARALLEL_TICK, 1.0, parallel_tick_coords)
+            _draw_lines(shader, COLOR_BLUE_PENCIL, 1.2, blue_dash_coords)
+            _draw_lines(shader, COLOR_HIDDEN_EDGE, 1.2, hidden_dash_coords)
+            _draw_lines(shader, COLOR_VISIBLE_EDGE, 2.2, visible_solid_coords)
 
             for pt, on_screen, _, _ in vp_markers:
                 _draw_vp_marker_2d(shader, pt, radius=4.5 if on_screen else 3.8, with_crosshair=on_screen)
@@ -816,15 +792,10 @@ def _remove_handler(handle):
 
 
 def clear():
-    """安全注销所有旧 handler（POST_VIEW 与 POST_PIXEL）并清空状态；多次调用幂等无副作用。"""
-    global _handler_view, _handler_pixel, _scene_ptr, _mode, _lesson_id
-    _remove_handler(_handler_view)
-    _remove_handler(_handler_pixel)
-    _handler_view = None
-    _handler_pixel = None
-    _scene_ptr = None
-    _mode = None
-    _lesson_id = None
+    """注销旧 handler 并清空状态，可重复调用。"""
+    global _handler, _scene_ptr, _mode
+    _remove_handler(_handler)
+    _handler = _scene_ptr = _mode = None
     _redraw()
 
 
@@ -834,39 +805,23 @@ unregister = clear
 
 def activate(lesson_id, scene=None):
     """按关卡 ID 开启对应 3D 教学辅助线；无关卡或无头模式安全跳过。"""
-    global _handler_view, _handler_pixel, _scene_ptr, _mode, _lesson_id
+    global _handler, _scene_ptr, _mode
     scene = scene or getattr(bpy.context, "scene", None)
     mode = mode_for_lesson(lesson_id, scene)
     if mode is None or scene is None:
         clear()
         return None
-    if _scene_ptr is not None and _scene_ptr != scene.as_pointer():
+    pointer = scene.as_pointer()
+    if _scene_ptr is not None and _scene_ptr != pointer:
         clear()
-    _scene_ptr = scene.as_pointer()
-    _mode = mode
-    _lesson_id = lesson_id
-
+    if not getattr(bpy.app, "background", False) and _mode != mode:
+        _remove_handler(_handler)
+        _handler = None
+    _scene_ptr, _mode = pointer, mode
     if not getattr(bpy.app, "background", False):
-        if mode == MODE_PERSPECTIVE:
-            if _handler_view is not None:
-                _remove_handler(_handler_view)
-                _handler_view = None
-            if _handler_pixel is None:
-                _handler_pixel = bpy.types.SpaceView3D.draw_handler_add(_draw_pixel, (), "WINDOW", "POST_PIXEL")
-        elif mode == MODE_LIGHT:
-            if _handler_pixel is not None:
-                _remove_handler(_handler_pixel)
-                _handler_pixel = None
-            if _handler_view is None:
-                _handler_view = bpy.types.SpaceView3D.draw_handler_add(_draw_view, (), "WINDOW", "POST_VIEW")
+        if _handler is None:
+            draw, phase = (_draw_pixel, "POST_PIXEL") if mode == MODE_PERSPECTIVE else (_draw_view, "POST_VIEW")
+            _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", phase)
         guide_hud.above_scene_overlays()
     _redraw()
     return mode
-
-
-def current_mode():
-    return _mode
-
-
-def is_active():
-    return _mode is not None

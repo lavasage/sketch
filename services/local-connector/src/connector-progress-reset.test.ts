@@ -3,20 +3,44 @@ import { request as httpRequest } from "node:http";
 import { mkdir, readdir, readFile, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Connector } from "./connector.ts";
-import { expectStatus, getStatus, pollExtension, postReceipt, queueCommand,
-  cleanups,
+import { reopenBrowser, expectStatus, getStatus, pollExtension, postReceipt, queueCommand,
   exerciseDocument,
   grayPng,
   harness,
-  HttpClient,
   nextId,
   openConnectedExercise,
   snapshotFor,
-  verificationPort,
 } from "./connector.test-helpers.ts";
 
 describe("学生缓存隔离与清空进度（REQ-012）", () => {
+  async function checkFrame(
+    test: Awaited<ReturnType<typeof harness>>,
+    opened: Awaited<ReturnType<typeof openConnectedExercise>>,
+    captureMs: number,
+    verifyPaths?: (commandId: string, framePath: string, renderPath: string) => void,
+  ) {
+    const commandId = nextId();
+    const queued = await queueCommand(test.browser, opened.attemptId, commandId, "read_scene");
+    if (verifyPaths) expect(queued.status).toBe(202);
+    const document = exerciseDocument(opened.exercisePath);
+    const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
+    if (verifyPaths) expect(polled.status).toBe(200);
+    const command = polled.body["command"] as Record<string, unknown>;
+    const frameFile = String(command["framePath"]);
+    verifyPaths?.(commandId, frameFile, String(command["renderPath"]));
+    const png = grayPng(640, 360);
+    await mkdir(dirname(frameFile), { recursive: true });
+    await writeFile(frameFile, png);
+    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, opened.sessionId, opened.attemptId, {
+      commandId, leaseId: String(command["leaseId"]), type: "read_scene", document, outcome: "succeeded",
+      result: {
+        snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5),
+        frame: { path: frameFile, width: 640, height: 360, bytes: png.length, captureMs },
+      },
+    }), 200);
+    return commandId;
+  }
+
   it("练习副本、检查画面、作业图与提交文件都落在 student-cache/ 下", async () => {
     const test = await harness({ withCourseTemplate: true });
     test.extension.identity = {
@@ -32,31 +56,10 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     );
     expect((await stat(opened.exercisePath)).isFile()).toBe(true);
 
-    // 发起检查，拿到 framePath 与 renderPath
-    const checkId = nextId();
-    await expectStatus(queueCommand(test.browser, opened.attemptId, checkId, "read_scene"), 202);
-
-    const polled = await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, exerciseDocument(opened.exercisePath)), 200);
-    const command = polled.body["command"] as Record<string, unknown>;
-    const frameFile = String(command["framePath"]);
-    const renderFile = String(command["renderPath"]);
-    expect(frameFile).toBe(join(cacheRoot, "frames", opened.attemptId, `${checkId}.png`));
-    expect(renderFile).toBe(join(cacheRoot, "renders", opened.attemptId, `${checkId}.png`));
-
-    const png = grayPng(640, 360);
-    await mkdir(dirname(frameFile), { recursive: true });
-    await writeFile(frameFile, png);
-    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, opened.sessionId, opened.attemptId, {
-      commandId: checkId,
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document: exerciseDocument(opened.exercisePath),
-      outcome: "succeeded",
-      result: {
-        snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5),
-        frame: { path: frameFile, width: 640, height: 360, bytes: png.length, captureMs: 42 },
-      },
-    }), 200);
+    const checkId = await checkFrame(test, opened, 42, (id, frame, render) => {
+      expect(frame).toBe(join(cacheRoot, "frames", opened.attemptId, `${id}.png`));
+      expect(render).toBe(join(cacheRoot, "renders", opened.attemptId, `${id}.png`));
+    });
 
     // 归档作业，验证作业图落在 student-cache/homework/
     const homeworkId = nextId();
@@ -109,26 +112,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     const opened = await openConnectedExercise(test, { lessonId: "light-01-shadow-tile" });
     const cacheRoot = join(test.dataDir, "student-cache");
 
-    // 1. 检查 + 落盘视口图
-    const checkId = nextId();
-    await queueCommand(test.browser, opened.attemptId, checkId, "read_scene");
-    const polled = await pollExtension(test.extension, "0.2", test.instanceId, exerciseDocument(opened.exercisePath));
-    const command = polled.body["command"] as Record<string, unknown>;
-    const frameFile = String(command["framePath"]);
-    const png = grayPng(640, 360);
-    await mkdir(dirname(frameFile), { recursive: true });
-    await writeFile(frameFile, png);
-    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, opened.sessionId, opened.attemptId, {
-      commandId: checkId,
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document: exerciseDocument(opened.exercisePath),
-      outcome: "succeeded",
-      result: {
-        snapshot: snapshotFor(opened.sessionId, opened.attemptId, -2.5),
-        frame: { path: frameFile, width: 640, height: 360, bytes: png.length, captureMs: 30 },
-      },
-    }), 200);
+    const checkId = await checkFrame(test, opened, 30);
 
     // 2. 归档作业
     const homeworkId = nextId();
@@ -251,16 +235,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     expect(original.body["cleared"]).toMatchObject({ answers: 1 });
     await test.connector.close();
 
-    const reopened = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: test.webRoot,
-      templatesDir: test.templatesDir,
-      viewportHostPath: null,
-    });
-    const port = await reopened.listen(verificationPort);
-    cleanups.push(() => reopened.close());
-    const browser = new HttpClient(`http://127.0.0.1:${port}`);
-    await browser.bootstrap();
+    const browser = await reopenBrowser(test, { viewportHostPath: null });
     await expectStatus(browser.call("POST", "/local-blender/v1/answers", {
           questionId: "light:look",
           choice: 2,
@@ -416,24 +391,12 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     };
     await writeFile(statePath, JSON.stringify(existingState, null, 2), "utf8");
 
-    const reopened = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: test.webRoot,
-      templatesDir: test.templatesDir,
-      viewportHostPath: null,
-    });
-    const port = await reopened.listen(verificationPort);
-    cleanups.push(async () => {
-      await reopened.close();
-    });
-
-    const browser = new HttpClient(`http://127.0.0.1:${port}`);
-    await browser.bootstrap();
+    const browser = await reopenBrowser(test, { viewportHostPath: null });
     const hw = await expectStatus(browser.call("GET", `/local-blender/v1/homework/${legacyHwId}`), 200);
     expect(hw.body["imageState"]).toBe("ready");
 
     const imgResponse = await expectStatus(fetch(
-      `http://127.0.0.1:${port}/local-blender/v1/homework/${legacyHwId}/image.png`,
+      `${browser.base}/local-blender/v1/homework/${legacyHwId}/image.png`,
       { headers: { origin: browser.base, cookie: browser.cookie ?? "" } },
     ), 200);
     expect(imgResponse.headers.get("content-type")).toBe("image/png");
@@ -547,19 +510,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     };
     await writeFile(statePath, JSON.stringify(existingState, null, 2), "utf8");
 
-    const reopened = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: test.webRoot,
-      templatesDir: test.templatesDir,
-      viewportHostPath: null,
-    });
-    const port = await reopened.listen(verificationPort);
-    cleanups.push(async () => {
-      await reopened.close();
-    });
-
-    const browser = new HttpClient(`http://127.0.0.1:${port}`);
-    await browser.bootstrap();
+    const browser = await reopenBrowser(test, { viewportHostPath: null });
 
     const firstRes = await expectStatus(browser.call(
       "GET",

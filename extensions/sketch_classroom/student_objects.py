@@ -232,26 +232,6 @@ def _cube_mesh(name, size):
     return _box_mesh(name, (size, size, size))
 
 
-def _cylinder_mesh(name, radius, height, segments=24):
-    import bmesh
-
-    mesh = bpy.data.meshes.new(name)
-    bm = bmesh.new()
-    bmesh.ops.create_cone(
-        bm,
-        cap_ends=True,
-        cap_tris=False,
-        segments=segments,
-        radius1=float(radius),
-        radius2=float(radius),
-        depth=float(height),
-    )
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.update()
-    return mesh
-
-
 def _lathe_subject_mesh(name, profile, origin_z):
     vertices, faces, smooth = lathe_geometry((height - origin_z, radius) for height, radius in profile)
     mesh = bpy.data.meshes.new(name)

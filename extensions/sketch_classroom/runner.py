@@ -60,11 +60,10 @@ def _ensure_guards():
         _apply_lesson_operability(bpy.context.scene.get(guides_overlay.LESSON_ATTR))
 
 
-def _add_image(result, command, view=None):
+def _add_image(result, command):
     """检查／拍一张都要留一张「当时那块视窗的实机画面」。
 
-    `view` 只用于「拍一张」判观察角度，图本身一律取当前视窗原图：
-    学生看到什么，回执里就是什么。取不到就只回状态码，绝不拿渲染图冒充。
+    只取当前视窗原图。取不到时回报状态。
     """
     frame_path = command.get("framePath")
     if not isinstance(frame_path, str) or not frame_path:
@@ -169,19 +168,10 @@ def _persist_classroom_file():
         traceback.print_exc()
 
 
-def _raise_host_window():
-    """把正在执行指令的这扇 Blender 拉到前面。网页点「打开练习」时学生不用自己去找窗口。
-
-    窗口操作整体交给 `window_control`：本进程自己的主窗口，还原显示、恢复标题栏、
-    置顶抢前台，并把实测结果留给心跳上报。
-    """
-    return _reveal_window(focus=True, restore_frame=True)
-
-
-def _reveal_window(focus, restore_frame):
+def _reveal_window(focus):
     """做窗口动作并把实测状态记到最近的 Runner 上，下一条心跳带出去。"""
     try:
-        report = window_control.reveal(focus=focus, restore_frame=restore_frame)
+        report = window_control.reveal(focus=focus, restore_frame=True)
     except Exception:
         traceback.print_exc()
         return None
@@ -225,7 +215,7 @@ def _apply_lesson_operability(lesson_id):
 
 def _open_exercise(command):
     global _last_exercise_path
-    _raise_host_window()
+    _reveal_window(focus=True)
     target = command.get("exercisePath")
     if not isinstance(target, str) or not target:
         return Outcome(False, code="invalid_request", message="打开指令缺少练习路径。")
@@ -299,7 +289,7 @@ def _capture_view(command):
     """
     state = roles.capture_view_state()
     result = {"view": state["view"]}
-    _add_image(result, command, state)
+    _add_image(result, command)
     return Outcome(True, result)
 
 
@@ -332,9 +322,7 @@ class Runner(object):
         self.token = ""
         self.instance_id = ""
         self.last_command = None
-        self.last_command_payload = None
         self.last_error = ""
-        self.last_poll_at = 0.0
         self.online = False
         # 连接器认定本窗口不是配对的目标（另一个窗口在用它）：此时收不到指令。
         self.superseded = False
@@ -492,7 +480,6 @@ class Runner(object):
                     continue
                 self.online = True
                 self.last_error = ""
-                self.last_poll_at = time.time()
                 self.superseded = bool(payload.get("superseded"))
                 if "activeGuide" in payload:
                     with self._state_lock:
@@ -529,7 +516,7 @@ class Runner(object):
         if not focus and mode == self.window_acted_mode and not self._window_unusable():
             return
         self.window_acted_mode = mode
-        report = _reveal_window(focus=focus, restore_frame=True)
+        report = _reveal_window(focus=focus)
         if report is not None:
             self._set_window_report({**report, "revision": revision})
 
@@ -571,7 +558,6 @@ class Runner(object):
 
     def _handle_command(self, command):
         self.last_command = command.get("type")
-        self.last_command_payload = command
         # 打开新练习会把文件换掉，旧练习的尾巴要在换之前排出去，
         # 否则连接器已经看到新文档，会以 attempt_not_connected 拒收。
         if command.get("type") == "open_exercise":

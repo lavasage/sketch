@@ -74,43 +74,32 @@ function readCurrent(unitId: string, count: number): number {
   }
 }
 
+function readPracticeRecord<T>(key: string): T | undefined {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writePracticeRecord(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // 本机存储不可用时，保留页面中的进度、标记和自评。
+  }
+}
+
 function readDone(unitId: string): Set<string> {
-  try {
-    const raw = window.localStorage.getItem(doneKey(unitId));
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw) as unknown;
-    return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
-  } catch {
-    return new Set();
-  }
+  const parsed = readPracticeRecord<unknown>(doneKey(unitId));
+  return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
 }
 
-function writeDone(unitId: string, done: Set<string>) {
-  try {
-    window.localStorage.setItem(doneKey(unitId), JSON.stringify([...done]));
-  } catch {
-    // 本机存储不可用时，本次页面内的勾选仍然有效。
-  }
-}
-
-function readMarks(unitId: string, step: DoStep, frameId?: string): ImageMark[] {
+function readMarks(unitId: string, step: DoStep, frameId: string): ImageMark[] {
   if (!frameId) return [];
-  try {
-    const raw = window.localStorage.getItem(marksKey(unitId, step));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as { frameId?: unknown; marks?: unknown };
-    return parsed?.frameId === frameId && Array.isArray(parsed.marks) ? parsed.marks as ImageMark[] : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeMarks(unitId: string, step: DoStep, frameId: string, marks: ImageMark[]) {
-  try {
-    window.localStorage.setItem(marksKey(unitId, step), JSON.stringify({ frameId, marks }));
-  } catch {
-    // 同上，标记只保留在页面里。
-  }
+  const parsed = readPracticeRecord<{ frameId?: unknown; marks?: unknown }>(marksKey(unitId, step));
+  return parsed?.frameId === frameId && Array.isArray(parsed.marks) ? parsed.marks as ImageMark[] : [];
 }
 
 function belongsToStep(entry: HomeworkEntry, step: DoStep) {
@@ -230,9 +219,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     setZoom(next);
   }
 
-  function closeZoom() {
-    setZoom(undefined);
-  }
+  const closeZoom = () => setZoom(undefined);
 
   useEffect(() => {
     const dialog = lightboxRef.current;
@@ -255,12 +242,9 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       const first = focusables[0]!;
       const last = focusables[focusables.length - 1]!;
       const inside = dialog.contains(document.activeElement);
-      if (event.shiftKey && (!inside || document.activeElement === first)) {
+      if (!inside || document.activeElement === (event.shiftKey ? first : last)) {
         event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
-        event.preventDefault();
-        first.focus();
+        (event.shiftKey ? last : first).focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -442,10 +426,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
 
   function editSheet(value: CreationDraft) {
     setCreationDraft({ attemptId: creationAttempt, value });
-    if (creationAttempt) {
-      try { localStorage.setItem(`sketch.do.creation.${creationAttempt}`, JSON.stringify(value)); }
-      catch { /* 本次界面内仍可继续填写。 */ }
-    }
+    if (creationAttempt) writePracticeRecord(`sketch.do.creation.${creationAttempt}`, value);
   }
 
   function stepPassed(step: DoStep) {
@@ -498,7 +479,8 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     setActiveMarkSlot(null);
   }, [unit.id, currentStepKey, frameForMarks]);
 
-  const progress = Math.round((steps.filter(stepPassed).length / steps.length) * 100);
+  const completed = steps.filter(stepPassed).length;
+  const progress = Math.round(completed / steps.length * 100);
   const evaluation = evalCopy(current, stepIndex, entry, lastCheckResult);
   const placedLabels = new Set(marks.map((item) => item.label));
   const nextUnplacedIndex = currentMarkSpecs.findIndex((spec) => !placedLabels.has(spec.label));
@@ -515,10 +497,10 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   function markDone(step: DoStep) {
     if (!isCurrentSession()) return;
     setDone((previous) => {
-      if (previous.has(stepKey(step))) return previous;
-      const next = new Set(previous);
-      next.add(stepKey(step));
-      writeDone(unit.id, next);
+      const key = stepKey(step);
+      if (previous.has(key)) return previous;
+      const next = new Set(previous).add(key);
+      writePracticeRecord(doneKey(unit.id), [...next]);
       return next;
     });
   }
@@ -527,7 +509,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     const windowId = connection.windowId;
     if (!windowId || pending.current || !isCurrentSession()) return;
     const step = current;
-    const key = stepKey(step);
+    const key = currentStepKey;
     const setStatus = (message: string, error = false) => {
       if (isCurrentSession() && latestStep.current === key) setFeedback({ step: key, message, error });
     };
@@ -642,7 +624,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     if (!frameForMarks || !isCurrentSession()) return;
     setDraft({ frameId: frameForMarks, marks: next });
     setActiveMarkSlot(null);
-    writeMarks(unit.id, current, frameForMarks, next);
+    writePracticeRecord(marksKey(unit.id, current), { frameId: frameForMarks, marks: next });
     setFeedback(undefined);
   }
 
@@ -735,7 +717,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
 
         <section className="udo-progress" aria-label="进度与评价">
           <div className="udo-progress-row">
-            <strong>本单元进度：已完成 {steps.filter(stepPassed).length} / {steps.length} 步</strong>
+            <strong>本单元进度：已完成 {completed} / {steps.length} 步</strong>
             <span>完成度：{progress}%</span>
           </div>
           <div className="udo-progress-track" aria-hidden="true">
@@ -938,12 +920,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                   );
                 })}
               </div>
-              <button type="button" className="udo-link" onClick={() => updateMarks(marks.slice(0, -1))} disabled={!marks.length || Boolean(busy)}>
-                撤销上一点
-              </button>
-              <button type="button" className="udo-link" onClick={() => updateMarks([])} disabled={!marks.length || Boolean(busy)}>
-                清空重标
-              </button>
+              {([["撤销上一点", marks.slice(0, -1)], ["清空重标", []]] as const).map(([label, next]) => (
+                <button key={label} type="button" className="udo-link"
+                  onClick={() => updateMarks([...next])} disabled={!marks.length || Boolean(busy)}>
+                  {label}
+                </button>
+              ))}
             </div>
           )}
         </figure>
@@ -953,22 +935,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             {statusMessage}
           </div>
           <div className="udo-action-buttons">
-            <button
-              type="button"
-              className="udo-secondary"
-              disabled={Boolean(busy) || !selectedScene?.ready}
-              onClick={() => void runStepOperation("retake")}
-            >
-              {readLabel}
-            </button>
-            <button
-              type="button"
-              className="udo-primary"
-              disabled={Boolean(busy) || !selectedScene?.ready || !annotateReady}
-              onClick={() => void runStepOperation("check")}
-            >
-              {actionLabel}
-            </button>
+            {([
+              { mode: "retake", className: "udo-secondary", label: readLabel, enabled: true },
+              { mode: "check", className: "udo-primary", label: actionLabel, enabled: annotateReady },
+            ] as const).map(({ mode, className, label, enabled }) => (
+              <button key={mode} type="button" className={className}
+                disabled={Boolean(busy) || !selectedScene?.ready || !enabled}
+                onClick={() => void runStepOperation(mode)}>
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </section>
@@ -994,15 +970,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                 收起
               </button>
             </div>
-            {zoom.image ? (
-              <div className="udo-lightbox-image">
-                <LocalImage src={zoom.image} alt={zoom.title} />
+            {(zoom.image || zoom.step) && (
+              <div className={zoom.image ? "udo-lightbox-image" : "udo-lightbox-diagram"}>
+                {zoom.image ? <LocalImage src={zoom.image} alt={zoom.title} />
+                  : zoom.step && <StepThumbnail step={zoom.step} overlapIntent={overlapIntent} />}
               </div>
-            ) : zoom.step ? (
-              <div className="udo-lightbox-diagram">
-                <StepThumbnail step={zoom.step} overlapIntent={overlapIntent} />
-              </div>
-            ) : null}
+            )}
           </div>
         </div>
       )}

@@ -87,68 +87,36 @@ class MONITORINFO(ctypes.Structure):
 def _user32():
     user32 = ctypes.windll.user32
     if not getattr(_user32, "_ready", False):
-        user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
-        user32.GetWindowRect.restype = wintypes.BOOL
-        user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
-        user32.GetClientRect.restype = wintypes.BOOL
-        user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
-        user32.ClientToScreen.restype = wintypes.BOOL
-        user32.IsWindow.argtypes = [wintypes.HWND]
-        user32.IsWindow.restype = wintypes.BOOL
-        user32.IsWindowVisible.argtypes = [wintypes.HWND]
-        user32.IsWindowVisible.restype = wintypes.BOOL
-        user32.IsIconic.argtypes = [wintypes.HWND]
-        user32.IsIconic.restype = wintypes.BOOL
-        user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-        user32.ShowWindow.restype = wintypes.BOOL
-        user32.GetForegroundWindow.argtypes = []
-        user32.GetForegroundWindow.restype = wintypes.HWND
-        user32.EnumWindows.argtypes = [_WNDENUMPROC, wintypes.LPARAM]
-        user32.EnumWindows.restype = wintypes.BOOL
-        user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
-        user32.GetWindow.restype = wintypes.HWND
-        user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
-        user32.GetWindowTextLengthW.restype = ctypes.c_int
-        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-        user32.GetWindowTextW.restype = ctypes.c_int
-        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-        user32.GetClassNameW.restype = ctypes.c_int
-        user32.GetWindowThreadProcessId.argtypes = [
-            wintypes.HWND,
-            ctypes.POINTER(wintypes.DWORD),
-        ]
-        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
-        user32.MonitorFromWindow.restype = wintypes.HMONITOR
-        user32.GetMonitorInfoW.argtypes = [
-            wintypes.HMONITOR,
-            ctypes.POINTER(MONITORINFO),
-        ]
-        user32.GetMonitorInfoW.restype = wintypes.BOOL
-        user32.SetWindowPos.argtypes = [
-            wintypes.HWND,
-            wintypes.HWND,
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_int,
-            wintypes.UINT,
-        ]
-        user32.SetWindowPos.restype = wintypes.BOOL
-        user32.BringWindowToTop.argtypes = [wintypes.HWND]
-        user32.BringWindowToTop.restype = wintypes.BOOL
-        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-        user32.SetForegroundWindow.restype = wintypes.BOOL
-        user32.AttachThreadInput.argtypes = [
-            wintypes.DWORD,
-            wintypes.DWORD,
-            wintypes.BOOL,
-        ]
-        user32.AttachThreadInput.restype = wintypes.BOOL
-        user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
-        user32.GetWindowLongPtrW.restype = ctypes.c_void_p
-        user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_void_p]
-        user32.SetWindowLongPtrW.restype = ctypes.c_void_p
+        hwnd, boolean = wintypes.HWND, wintypes.BOOL
+        integer, uint, dword = ctypes.c_int, wintypes.UINT, wintypes.DWORD
+        pointer = ctypes.POINTER
+        signatures = {
+            "GetWindowRect": (boolean, hwnd, pointer(RECT)),
+            "GetClientRect": (boolean, hwnd, pointer(RECT)),
+            "ClientToScreen": (boolean, hwnd, pointer(wintypes.POINT)),
+            "IsWindow": (boolean, hwnd),
+            "IsWindowVisible": (boolean, hwnd),
+            "IsIconic": (boolean, hwnd),
+            "ShowWindow": (boolean, hwnd, integer),
+            "GetForegroundWindow": (hwnd,),
+            "EnumWindows": (boolean, _WNDENUMPROC, wintypes.LPARAM),
+            "GetWindow": (hwnd, hwnd, uint),
+            "GetWindowTextLengthW": (integer, hwnd),
+            "GetWindowTextW": (integer, hwnd, wintypes.LPWSTR, integer),
+            "GetClassNameW": (integer, hwnd, wintypes.LPWSTR, integer),
+            "GetWindowThreadProcessId": (dword, hwnd, pointer(dword)),
+            "MonitorFromWindow": (wintypes.HMONITOR, hwnd, dword),
+            "GetMonitorInfoW": (boolean, wintypes.HMONITOR, pointer(MONITORINFO)),
+            "SetWindowPos": (boolean, hwnd, hwnd, integer, integer, integer, integer, uint),
+            "BringWindowToTop": (boolean, hwnd),
+            "SetForegroundWindow": (boolean, hwnd),
+            "AttachThreadInput": (boolean, dword, dword, boolean),
+            "GetWindowLongPtrW": (ctypes.c_void_p, hwnd, integer),
+            "SetWindowLongPtrW": (ctypes.c_void_p, hwnd, integer, ctypes.c_void_p),
+        }
+        for name, (result, *arguments) in signatures.items():
+            function = getattr(user32, name)
+            function.restype, function.argtypes = result, arguments
         _user32._ready = True
     return user32
 

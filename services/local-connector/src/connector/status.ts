@@ -36,14 +36,14 @@ import {
 export function isExtensionOnline(ctx: ConnectorContext): boolean {
   const pairing = ctx.store.read().pairing;
   if (!pairing) return false;
-  if (pairing.targetSession !== null) {
-    const session = ctx.extension.sessions[pairing.targetSession];
-    if (!session) return false;
-    return ctx.hooks.now().getTime() - Date.parse(session.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS;
-  }
-  // 老插件不发会话：仍按旧口径看全局心跳。
-  if (ctx.extension.lastSeenAt === null) return false;
-  return ctx.hooks.now().getTime() - Date.parse(ctx.extension.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS;
+  // 老插件不发会话，仍按全局心跳判定。
+  const seen = pairing.targetSession === null ? ctx.extension.lastSeenAt
+    : ctx.extension.sessions[pairing.targetSession]?.lastSeenAt;
+  return seen != null && withinHeartbeat(ctx.hooks.now().getTime(), seen);
+}
+
+function withinHeartbeat(now: number, lastSeenAt: string): boolean {
+  return now - Date.parse(lastSeenAt) <= HEARTBEAT_TIMEOUT_MS;
 }
 
 /**
@@ -60,7 +60,7 @@ export function activeSessions(ctx: ConnectorContext): {
   const now = ctx.hooks.now().getTime();
   return Object.entries(ctx.extension.sessions)
     .filter(([session]) => session !== LEGACY_SESSION_KEY)
-    .filter(([, entry]) => now - Date.parse(entry.lastSeenAt) <= HEARTBEAT_TIMEOUT_MS)
+    .filter(([, entry]) => withinHeartbeat(now, entry.lastSeenAt))
     .map(([session, entry]) => ({
       session,
       addonVersion: entry.addonVersion,
@@ -174,15 +174,9 @@ export function currentAttempt(
 
 export function activeBlenderPid(ctx: ConnectorContext): number | null {
   if (!isExtensionOnline(ctx)) return null;
-  const pairing = ctx.store.read().pairing;
-  const targetSession = pairing?.targetSession ?? null;
-  if (targetSession !== null) {
-    const pid = ctx.extension.sessions[targetSession]?.hostPid;
-    if (typeof pid === "number" && pid > 0) return pid;
-  } else {
-    const legacyPid = ctx.extension.sessions[LEGACY_SESSION_KEY]?.hostPid;
-    if (typeof legacyPid === "number" && legacyPid > 0) return legacyPid;
-  }
+  const session = ctx.store.read().pairing?.targetSession ?? LEGACY_SESSION_KEY;
+  const pid = ctx.extension.sessions[session]?.hostPid;
+  if (typeof pid === "number" && pid > 0) return pid;
   const launchedPid = ctx.blender.process?.pid;
   return typeof launchedPid === "number" && launchedPid > 0 ? launchedPid : null;
 }

@@ -629,6 +629,12 @@ def activate_composition_lesson(lesson):
     scene[COMPOSITION_LESSON_ATTR] = lesson
 
 
+def _lock_transforms(obj, rule):
+    obj.lock_location = (not rule.get("translate"),) * 3
+    obj.lock_rotation = (not rule.get("rotate"),) * 3
+    obj.lock_scale = (not rule.get("scale"),) * 3
+
+
 def ensure_level_guards():
     """按单元副本的规则锁住不该动的对象，只放开这一单元允许的操作。
 
@@ -656,15 +662,11 @@ def ensure_level_guards():
     for obj in scene.objects:
         if obj is key_light:
             continue
-        obj.lock_location = (True, True, True)
-        obj.lock_rotation = (True, True, True)
-        obj.lock_scale = (True, True, True)
+        _lock_transforms(obj, {})
         obj.hide_select = True
         locked += 1
     # 主光只放开平移；旋转和缩放会改变投影形状，不属于这一关的操作。
-    key_light.lock_location = (False, False, False)
-    key_light.lock_rotation = (True, True, True)
-    key_light.lock_scale = (True, True, True)
+    _lock_transforms(key_light, {"translate": True})
     _apply_bounds(key_light)
     return {"lockedObjects": locked, "movableRole": LIGHT_ROLE}
 
@@ -685,17 +687,11 @@ def _apply_spec_guards(spec):
             continue
         role = obj.get(ROLE_ATTR)
         rule = operable.get(role) if isinstance(role, str) else None
+        _lock_transforms(obj, rule or {})
+        obj.hide_select = rule is None
         if rule is None:
-            obj.lock_location = (True, True, True)
-            obj.lock_rotation = (True, True, True)
-            obj.lock_scale = (True, True, True)
-            obj.hide_select = True
             locked += 1
             continue
-        obj.lock_location = (False, False, False) if rule.get("translate") else (True, True, True)
-        obj.lock_rotation = (False, False, False) if rule.get("rotate") else (True, True, True)
-        obj.lock_scale = (False, False, False) if rule.get("scale") else (True, True, True)
-        obj.hide_select = False
         unlocked.append(role)
         bounds = rule.get("bounds")
         if isinstance(bounds, dict) and all(axis in bounds for axis in ("x", "y", "z")):

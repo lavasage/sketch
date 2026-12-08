@@ -4,6 +4,14 @@ import { describe, expect, it } from "vitest";
 import type { ClassroomStartup } from "./blender.ts";
 import { expectStatus, createAttempt, getStatus, pairExtension, pollExtension, postReceipt, queueCommand, DESKTOP_SESSION as DESKTOP, PAIRED_SESSION, QA_SESSION as QA, attachBody, blankDocument, exerciseDocument, harness, nextId, openConnectedExercise, settle, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
+const launch = (client: Parameters<typeof getStatus>[0]) =>
+  client.call("POST", "/local-blender/v1/setup/blender-launch", {});
+
+async function selectionOf(client: Parameters<typeof getStatus>[0]) {
+  const { body } = await getStatus(client);
+  return (body["extension"] as Record<string, unknown>)["selection"] as Record<string, unknown>;
+}
+
 describe("选定窗口与本机登记 v0.2 第 9 节", () => {
   it("同为 0.2.38 时按所选窗口实际声明的保护能力开练，旧插件无法领取切文件指令", async () => {
     const test = await harness();
@@ -160,7 +168,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const test = await harness();
     const { attemptId, exercisePath } = await openConnectedExercise(test);
     // 显式启动让旧选定让位：之后谁先报到都不算选窗口。
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    await expectStatus(launch(test.browser), 200);
     await settle();
 
     const sibling = windowClient(test, QA);
@@ -197,7 +205,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       nextWindow.bearer = String(paired.body["accessToken"]);
       await expectStatus(pollExtension(nextWindow, "0.2", test.instanceId, exerciseDocument(exercisePath)), 200);
     };
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    await expectStatus(launch(test.browser), 200);
     const { body } = await getStatus(test.browser);
     expect(body["extension"]).toMatchObject({
       selection: { state: "selected_online", sessionId: QA },
@@ -220,7 +228,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const { exercisePath } = await openConnectedExercise(test);
     const before = test.launches.length;
 
-    const launched = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    const launched = await expectStatus(launch(test.browser), 200);
     const code = String(launched.body["pairingCode"]);
     expect(code).toMatch(/^\d{6}$/);
     expect(Date.parse(String(launched.body["pairingCodeExpiresAt"]))).toBeGreaterThan(
@@ -245,11 +253,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const polled = await pollExtension(qa, "0.2", test.instanceId, exerciseDocument(exercisePath));
     expect(polled.body["superseded"]).toBe(false);
 
-    const status = await getStatus(test.browser);
-    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
-      string,
-      unknown
-    >;
+    const selection = await selectionOf(test.browser);
     expect(selection["sessionId"]).toBe(QA);
     expect(selection["state"]).toBe("selected_online");
 
@@ -271,11 +275,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const polled = await pollExtension(other, "0.2", test.instanceId, document);
     expect(polled.body["superseded"]).toBe(true);
 
-    const status = await getStatus(test.browser);
-    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
-      string,
-      unknown
-    >;
+    const selection = await selectionOf(test.browser);
     expect(selection["state"]).toBe("selected_offline");
     expect(selection["sessionId"]).toBe(PAIRED_SESSION);
     expect(selection["captureView"]).toBe(false);
@@ -308,7 +308,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       blender: { state: "ready" },
       extension: { state: "offline", selection: { state: "selected_offline", addonVersion: "0.2.35" } },
     });
-    const launched = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    const launched = await expectStatus(launch(test.browser), 200);
     const code = launched.body["pairingCode"];
     expect(code).toMatch(/^\d{6}$/);
     expect(test.launches).toEqual([{ startup: expect.objectContaining({ pairingCode: code }) }]);
@@ -330,36 +330,34 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     });
   });
 
-  it("没选定窗口时开练不排队，也不再拉起一扇新窗口", async () => {
+  it.each([
+    { title: "没选定窗口时开练不排队，也不再拉起一扇新窗口", paired: true },
+    { title: "还没配对就开练，直接要求先选窗口，不拉起 Blender", paired: false },
+  ])("$title", async ({ paired }) => {
     const test = await harness();
-    const { attemptId } = await openConnectedExercise(test);
-    const before = test.launches.length;
-
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
-    await settle();
+    let attemptId: string;
+    let before = 0;
+    if (paired) {
+      ({ attemptId } = await openConnectedExercise(test));
+      before = test.launches.length;
+      await expectStatus(launch(test.browser), 200);
+      await settle();
+    } else {
+      await test.browser.bootstrap();
+      const created = await createAttempt(test.browser);
+      attemptId = String(created.body["attemptId"]);
+    }
 
     const opened = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 409);
     expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
-    // 多出来的那一次只是准备页的显式启动，开练自己没有再拉进程。
+    if (!paired) {
+      expect(test.launches).toHaveLength(0);
+      return;
+    }
+    // 多出来的一次是准备页的显式启动。
     expect(test.launches.length).toBe(before + 1);
     expect(test.launches.at(-1)?.exercisePath).toBeUndefined();
-
-    const status = await getStatus(test.browser);
-    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
-      string,
-      unknown
-    >;
-    expect(selection["state"]).toBe("waiting");
-  });
-
-  it("还没配对就开练，直接要求先选窗口，不拉起 Blender", async () => {
-    const test = await harness();
-    await test.browser.bootstrap();
-    const created = await createAttempt(test.browser);
-    const attemptId = String(created.body["attemptId"]);
-    const opened = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 409);
-    expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
-    expect(test.launches).toHaveLength(0);
+    expect((await selectionOf(test.browser))["state"]).toBe("waiting");
   });
 
   it("显式启动失败时保留现有选定，一次性码作废，可以就地重试", async () => {
@@ -367,15 +365,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const { attemptId } = await openConnectedExercise(test);
     test.failLaunch();
 
-    const failed = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 503);
+    const failed = await expectStatus(launch(test.browser), 503);
     expect((failed.body["error"] as Record<string, unknown>)["code"]).toBe("blender_unavailable");
 
     // 起不来就什么都没换：学生原来那扇窗口仍是选定窗口，课不用重来。
-    const status = await getStatus(test.browser);
-    const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
-      string,
-      unknown
-    >;
+    const selection = await selectionOf(test.browser);
     expect(selection["sessionId"]).toBe(PAIRED_SESSION);
     expect(selection["state"]).toBe("selected_online");
     await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 202);
@@ -385,10 +379,10 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const test = await harness();
     await test.browser.bootstrap();
     test.holdLaunch();
-    const first = test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
+    const first = launch(test.browser);
     await settle();
 
-    const second = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 409);
+    const second = await expectStatus(launch(test.browser), 409);
     expect((second.body["error"] as Record<string, unknown>)["code"]).toBe("extension_busy");
 
     test.releaseLaunch();
@@ -401,7 +395,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const test = await harness();
     const { attemptId, exercisePath } = await openConnectedExercise(test);
 
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    await expectStatus(launch(test.browser), 200);
     const waiting = await getStatus(test.browser);
     const pendingSelection = (waiting.body["extension"] as Record<string, unknown>)[
       "selection"

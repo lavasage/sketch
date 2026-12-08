@@ -12,9 +12,10 @@ export const structureRoomTemplate = "studio-room-structure";
 const perspectiveRoomTemplate = "studio-room-perspective";
 
 // 同一单元内从最近一步继续，首次进入单元使用本单元模板。
+const perspectiveLessons = ["perspective-01-face", "perspective-02-corner", "perspective-03-pitch", "perspective-04-ortho"];
 const lessonSequences = [
   ["structure-01-lamp-frame", "structure-02-jar", "structure-03-book", "structure-04-bull"],
-  ["perspective-01-face", "perspective-02-corner", "perspective-03-pitch", "perspective-04-ortho"],
+  perspectiveLessons,
 ];
 
 export function previousSteps(ctx: ConnectorContext, lessonId: string | null): AttemptRecord[] {
@@ -39,6 +40,34 @@ export function isSpaceLesson(id: unknown): id is string {
 
 export const studioRoomSample = "p048-composition-sample";
 
+type LessonTemplate = {
+  template: string;
+  unit: UnitName;
+  slot: string;
+  setup?: { objects: unknown[]; isolate?: string[] };
+};
+
+function sameTemplate(
+  template: string,
+  unit: UnitName,
+  lessons: readonly string[],
+  options: { slot?: (lesson: string) => string; setup?: LessonTemplate["setup"] } = {},
+): Record<string, LessonTemplate> {
+  return Object.fromEntries(lessons.map((lesson) => [lesson, {
+    template,
+    unit,
+    slot: options.slot?.(lesson) ?? lesson,
+    ...(options.setup === undefined ? {} : { setup: options.setup }),
+  }]));
+}
+
+const isolatedCube = { objects: [], isolate: ["subject-cube"] };
+const isolatedJar = { objects: [], isolate: ["jar"] };
+const lightSubject = {
+  objects: [{ role: "subject-cube", primitive: "cube", location: [-0.3, 0.105, 0.12], dimensions: [0.24, 0.24, 0.24] }],
+  isolate: ["subject-cube"],
+};
+
 /**
  * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
  *
@@ -49,221 +78,48 @@ export const studioRoomSample = "p048-composition-sample";
  *
  * 明暗三关仍共用第一关的副本与槽：省略 `lessonId` 的 v0.1 老入口行为一字不差。
  */
-export const lessonTemplates: Record<
-  string,
-  {
-    template: string;
-    unit: UnitName;
-    slot: string;
-    setup?: { objects: unknown[]; isolate?: string[] };
-  }
-> = {
+export const lessonTemplates: Record<string, LessonTemplate> = {
   [PLACE]: { template: COMPOSITION_ROOM, unit: "composition", slot: COMPOSITION_ROOM },
-  "light-01-shadow-tile": { template: shadowTileTemplate, unit: "light", slot: shadowTileTemplate },
-  "light-02-rembrandt-key": {
-    template: shadowTileTemplate,
-    unit: "light",
-    slot: shadowTileTemplate,
-  },
-  "light-03-ask-the-agent": {
-    template: shadowTileTemplate,
-    unit: "light",
-    slot: shadowTileTemplate,
-  },
-  "studio-01-walk-around": {
-    template: "unit-studio",
-    unit: "studio",
-    slot: "studio-01-walk-around",
-  },
-  "composition-01-how-big": {
-    template: "unit-composition-how-big",
-    unit: "composition",
-    slot: "composition-01-how-big",
-  },
-  "composition-02-where": {
-    template: "unit-composition-where",
-    unit: "composition",
-    slot: "composition-02-where",
-  },
-  [studioRoomSample]: {
-    template: "studio-room-composition-sample",
-    unit: "composition",
-    slot: studioRoomSample,
-  },
-  // 结构三关共用画室静物台。角色表由每关的 setup 在开练时重写，不另做三份空台面。
-  "structure-01-lamp-frame": {
-    template: "studio-room-structure",
-    unit: "studio",
-    slot: "structure-01-lamp-frame",
-    setup: {
-      objects: [
-        { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
-        { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
-        { role: "lamp-shade", primitive: "cone", location: [0, -0.12, 0.25] },
-      ],
-    },
-  },
-  "structure-02-jar": {
-    template: "studio-room-structure",
-    unit: "studio",
-    slot: "structure-02-jar",
-    setup: { objects: [{ role: "jar", primitive: "cylinder", location: [0.24, -0.04, 0.1] }] },
-  },
-  "structure-03-book": {
-    template: "studio-room-structure",
-    unit: "studio",
-    slot: "structure-03-book",
-    setup: { objects: [{ role: "book", primitive: "cube", location: [-0.24, 0.04, 0.015] }] },
-  },
-  "structure-04-bull": {
-    template: "studio-room-structure",
-    unit: "studio",
-    slot: "structure-04-bull",
-    setup: { objects: [] },
-  },
+  ...sameTemplate(shadowTileTemplate, "light", [
+    "light-01-shadow-tile", "light-02-rembrandt-key", "light-03-ask-the-agent",
+  ], { slot: () => shadowTileTemplate }),
+  "studio-01-walk-around": { template: "unit-studio", unit: "studio", slot: "studio-01-walk-around" },
+  "composition-01-how-big": { template: "unit-composition-how-big", unit: "composition", slot: "composition-01-how-big" },
+  "composition-02-where": { template: "unit-composition-where", unit: "composition", slot: "composition-02-where" },
+  [studioRoomSample]: { template: "studio-room-composition-sample", unit: "composition", slot: studioRoomSample },
+  // 结构课共享静物台，每关只写自己的角色要求。
+  ...sameTemplate(structureRoomTemplate, "studio", ["structure-01-lamp-frame"], { setup: {
+    objects: [
+      { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
+      { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
+      { role: "lamp-shade", primitive: "cone", location: [0, -0.12, 0.25] },
+    ],
+  } }),
+  ...sameTemplate(structureRoomTemplate, "studio", ["structure-02-jar"], { setup: {
+    objects: [{ role: "jar", primitive: "cylinder", location: [0.24, -0.04, 0.1] }],
+  } }),
+  ...sameTemplate(structureRoomTemplate, "studio", ["structure-03-book"], { setup: {
+    objects: [{ role: "book", primitive: "cube", location: [-0.24, 0.04, 0.015] }],
+  } }),
+  ...sameTemplate(structureRoomTemplate, "studio", ["structure-04-bull"], { setup: { objects: [] } }),
   // 新静物台使用自己的练习槽，旧场景留在原作业中供回看。
-  "perspective-01-face": {
-    template: perspectiveRoomTemplate,
-    unit: "perspective",
-    slot: "studio-room-perspective-01-face",
+  ...sameTemplate(perspectiveRoomTemplate, "perspective", perspectiveLessons, {
+    slot: (lesson) => "studio-room-" + lesson,
     setup: { objects: [] },
-  },
-  "perspective-02-corner": {
-    template: perspectiveRoomTemplate,
-    unit: "perspective",
-    slot: "studio-room-perspective-02-corner",
-    setup: { objects: [] },
-  },
-  "perspective-03-pitch": {
-    template: perspectiveRoomTemplate,
-    unit: "perspective",
-    slot: "studio-room-perspective-03-pitch",
-    setup: { objects: [] },
-  },
-  "perspective-04-ortho": {
-    template: perspectiveRoomTemplate,
-    unit: "perspective",
-    slot: "studio-room-perspective-04-ortho",
-    setup: { objects: [] },
-  },
-  "light-04-three-planes": {
-    template: "studio-room-shadow-tile",
-    unit: "light",
-    slot: "light-04-three-planes",
-    setup: {
-      objects: [
-        {
-          role: "subject-cube",
-          primitive: "cube",
-          location: [-0.3, 0.105, 0.12],
-          dimensions: [0.24, 0.24, 0.24],
-        },
-      ],
-      isolate: ["subject-cube"],
-    },
-  },
-  "light-04-kinds": {
-    template: "studio-room-shadow-tile",
-    unit: "light",
-    slot: "light-04-kinds",
-    setup: { objects: [], isolate: ["subject-cube"] },
-  },
-  "material-01-value": {
-    template: "studio-room-structure",
-    unit: "material",
-    slot: "material-01-value",
-    setup: { objects: [], isolate: ["jar"] },
-  },
-  "light-06-real-source": {
-    template: "studio-room-shadow-tile",
-    unit: "light",
-    slot: "light-06-real-source",
-    setup: {
-      objects: [
-        {
-          role: "subject-cube",
-          primitive: "cube",
-          location: [-0.3, 0.105, 0.12],
-          dimensions: [0.24, 0.24, 0.24],
-        },
-      ],
-      isolate: ["subject-cube"],
-    },
-  },
-  "light-07-contrast": {
-    template: "studio-room-shadow-tile",
-    unit: "light",
-    slot: "light-07-contrast",
-    setup: { objects: [], isolate: ["subject-cube"] },
-  },
-  "material-02-roughness": {
-    template: "studio-room-structure",
-    unit: "material",
-    slot: "material-02-roughness",
-    setup: { objects: [], isolate: ["jar"] },
-  },
-  "material-03-metal": {
-    template: "studio-room-structure",
-    unit: "material",
-    slot: "material-03-metal",
-    setup: { objects: [], isolate: ["jar"] },
-  },
-  "material-04-glass": {
-    template: "studio-room-structure",
-    unit: "material",
-    slot: "material-04-glass",
-    setup: { objects: [], isolate: ["jar", "cup"] },
-  },
-  "material-05-assign": {
-    template: "studio-room-structure",
-    unit: "material",
-    slot: "material-05-assign",
-    setup: { objects: [], isolate: ["jar", "middle", "cup"] },
-  },
-  "space-01-layers": {
-    template: "studio-room-structure",
-    unit: "space",
-    slot: "independent-space",
-    setup: {
-      objects: SPACE_LAYER_ROLES,
-    },
-  },
-  "space-02-overlap": {
-    template: "studio-room-structure",
-    unit: "space",
-    slot: "independent-space",
-    setup: { objects: SPACE_LAYER_ROLES },
-  },
-  "space-03-depth-of-field": {
-    template: "studio-room-structure",
-    unit: "space",
-    slot: "independent-space",
-    setup: { objects: SPACE_LAYER_ROLES },
-  },
-  "space-04-mark-layers": {
-    template: "studio-room-structure",
-    unit: "space",
-    slot: "independent-space",
-    setup: { objects: SPACE_LAYER_ROLES },
-  },
-  "space-05-finish": {
-    template: "studio-room-structure",
-    unit: "space",
-    slot: "independent-space",
-    setup: { objects: SPACE_LAYER_ROLES },
-  },
-  "creation-01": {
-    template: "studio-room-creation",
-    unit: "creation",
-    slot: "creation-01",
-    setup: { objects: [] },
-  },
-  "studio-02-identify": {
-    template: "studio-room-walk-around",
-    unit: "studio",
-    slot: "studio-02-identify",
-    setup: { objects: [] },
-  },
+  }),
+  ...sameTemplate(roomShadowTileTemplate, "light", ["light-04-three-planes"], { setup: lightSubject }),
+  ...sameTemplate(roomShadowTileTemplate, "light", ["light-04-kinds"], { setup: isolatedCube }),
+  ...sameTemplate(structureRoomTemplate, "material", ["material-01-value"], { setup: isolatedJar }),
+  ...sameTemplate(roomShadowTileTemplate, "light", ["light-06-real-source"], { setup: lightSubject }),
+  ...sameTemplate(roomShadowTileTemplate, "light", ["light-07-contrast"], { setup: isolatedCube }),
+  ...sameTemplate(structureRoomTemplate, "material", ["material-02-roughness", "material-03-metal"], { setup: isolatedJar }),
+  ...sameTemplate(structureRoomTemplate, "material", ["material-04-glass"], { setup: { objects: [], isolate: ["jar", "cup"] } }),
+  ...sameTemplate(structureRoomTemplate, "material", ["material-05-assign"], { setup: { objects: [], isolate: ["jar", "middle", "cup"] } }),
+  ...sameTemplate(structureRoomTemplate, "space", [
+    "space-01-layers", "space-02-overlap", "space-03-depth-of-field", "space-04-mark-layers", "space-05-finish",
+  ], { slot: () => "independent-space", setup: { objects: SPACE_LAYER_ROLES } }),
+  ...sameTemplate("studio-room-creation", "creation", ["creation-01"], { setup: { objects: [] } }),
+  ...sameTemplate(roomWalkTemplate, "studio", ["studio-02-identify"], { setup: { objects: [] } }),
 };
 
 /** 每个练习槽各留一份当前练习；状态接口按槽取那一份。 */

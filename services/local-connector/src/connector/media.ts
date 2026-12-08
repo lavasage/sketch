@@ -221,11 +221,13 @@ export async function recordFrame(
   return frame;
 }
 
-export async function sendFrameFile(response: ServerResponse, filePath: string): Promise<void> {
-  const info = await stat(filePath).catch(() => null);
-  if (info === null || !info.isFile() || info.size === 0) {
-    fail(404, "frame_not_found", "这张画面已不在本机。");
-  }
+async function sendPng(
+  response: ServerResponse,
+  filePath: string | null,
+  missing: { code: "frame_not_found" | "homework_image_not_found"; message: string },
+): Promise<void> {
+  const info = filePath === null ? null : await stat(filePath).catch(() => null);
+  if (filePath === null || !info?.isFile() || info.size === 0) fail(404, missing.code, missing.message);
   response.writeHead(200, {
     "Content-Type": "image/png",
     "Content-Length": String(info.size),
@@ -233,6 +235,10 @@ export async function sendFrameFile(response: ServerResponse, filePath: string):
     "X-Content-Type-Options": "nosniff",
   });
   createReadStream(filePath).pipe(response);
+}
+
+export function sendFrameFile(response: ServerResponse, filePath: string): Promise<void> {
+  return sendPng(response, filePath, { code: "frame_not_found", message: "这张画面已不在本机。" });
 }
 
 /**
@@ -502,17 +508,7 @@ export async function sendHomeworkFile(
       homeworkUsesOriginal(ctx, record) ? undefined : record.render,
     )
   ).path;
-  const info = filePath === null ? null : await stat(filePath).catch(() => null);
-  if (filePath === null || info === null || !info.isFile() || info.size === 0) {
-    fail(404, "homework_image_not_found", "这条作业的画面已不在本机。");
-  }
-  response.writeHead(200, {
-    "Content-Type": "image/png",
-    "Content-Length": String(info.size),
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-  });
-  createReadStream(filePath).pipe(response);
+  return sendPng(response, filePath, { code: "homework_image_not_found", message: "这条作业的画面已不在本机。" });
 }
 
 export async function sendSubmissionFile(

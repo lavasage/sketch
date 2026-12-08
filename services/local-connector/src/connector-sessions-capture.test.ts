@@ -326,7 +326,7 @@ describe("实机截图 v0.2.28", () => {
     return { sessionId, attemptId, exercisePath };
   }
 
-  it("检查回执带截图来源与状态，正式渲染不会顶替实机原图", async () => {
+  async function checkInModernWindow() {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
     const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
@@ -334,6 +334,14 @@ describe("实机截图 v0.2.28", () => {
     await queueCommand(test.browser, attemptId, nextId(), "read_scene");
     const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
     const command = polled.body["command"] as Record<string, unknown>;
+    const readAck = () => test.browser.call(
+      "GET", `/local-blender/v1/attempts/${attemptId}/commands/${String(command["commandId"])}`,
+    );
+    return { test, sessionId, attemptId, document, command, readAck };
+  }
+
+  it("检查回执带截图来源与状态，正式渲染不会顶替实机原图", async () => {
+    const { test, sessionId, attemptId, document, command, readAck } = await checkInModernWindow();
     // 检查仍然同时要正式作品图（作业归档用），这张不参与「我的画面」。
     expect(typeof command["renderPath"]).toBe("string");
     const framePath = String(command["framePath"]);
@@ -366,10 +374,7 @@ describe("实机截图 v0.2.28", () => {
     }), 200);
 
     // 检查回执当场就能拿到「这一刻的原图」，不用再等一次轮询。
-    const ack = await test.browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${attemptId}/commands/${String(command["commandId"])}`,
-    );
+    const ack = await readAck();
     const result = ack.body["result"] as Record<string, unknown>;
     const frame = result["frame"] as Record<string, unknown>;
     expect(frame["source"]).toBe("viewport_area");
@@ -413,13 +418,7 @@ describe("实机截图 v0.2.28", () => {
   });
 
   it("截图取不到时如实回 unavailable 并记一条问题，不假装有图", async () => {
-    const test = await harness();
-    const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
-
-    await queueCommand(test.browser, attemptId, nextId(), "read_scene");
-    const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
-    const command = polled.body["command"] as Record<string, unknown>;
+    const { test, sessionId, attemptId, document, command, readAck } = await checkInModernWindow();
 
     const receipt = await postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
       commandId: String(command["commandId"]),
@@ -435,10 +434,7 @@ describe("实机截图 v0.2.28", () => {
     });
     // 判分照常收下，只是这张图没有。
     expect(receipt.status).toBe(200);
-    const ack = await test.browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${attemptId}/commands/${String(command["commandId"])}`,
-    );
+    const ack = await readAck();
     expect((ack.body["result"] as Record<string, unknown>)["frameState"]).toMatchObject({
       status: "unavailable",
       reason: "headless_no_window",

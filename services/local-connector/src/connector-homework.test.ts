@@ -716,45 +716,20 @@ describe("作业归档 v0.2", () => {
       passed: true,
     };
 
-    const duplicated = await expectStatus(archive(test, opened.attemptId, {
-      ...base,
-      homeworkId: nextId(),
-      terms: [
-        { id: "cover", hit: 1 },
-        { id: "cover", hit: 0.4 },
-      ],
-    }), 400);
-    expect((duplicated.body["error"] as Record<string, unknown>)["code"]).toBe("invalid_request");
-
-    await expectStatus(archive(test, opened.attemptId, {
-      ...base,
-      homeworkId: nextId(),
-      terms: [{ id: "cover", hit: 1.4 }],
-    }), 400);
-
-    await expectStatus(archive(test, opened.attemptId, {
-      ...base,
-      homeworkId: nextId(),
-      terms: [{ id: "cover", hit: Number.POSITIVE_INFINITY }],
-    }), 400);
-
-    await expectStatus(archive(test, opened.attemptId, {
-      ...base,
-      homeworkId: nextId(),
-      terms: [],
-    }), 400);
-
-    await expectStatus(archive(test, opened.attemptId, {
-      ...base,
-      homeworkId: nextId(),
-      terms: [{ id: "Cover", hit: 1 }],
-    }), 400);
-
-    await expectStatus(archive(test, opened.attemptId, {
-      ...base,
-      homeworkId: nextId(),
-      terms: [{ id: "cover", hit: 1, weight: -0.5 }],
-    }), 400);
+    const invalidTerms = [
+      [{ id: "cover", hit: 1 }, { id: "cover", hit: 0.4 }],
+      [{ id: "cover", hit: 1.4 }],
+      [{ id: "cover", hit: Number.POSITIVE_INFINITY }],
+      [],
+      [{ id: "Cover", hit: 1 }],
+      [{ id: "cover", hit: 1, weight: -0.5 }],
+    ];
+    for (const [index, terms] of invalidTerms.entries()) {
+      const rejected = await expectStatus(archive(test, opened.attemptId, {
+        ...base, homeworkId: nextId(), terms,
+      }), 400);
+      if (index === 0) expect((rejected.body["error"] as Record<string, unknown>)["code"]).toBe("invalid_request");
+    }
 
     // 被拒的请求不留残档。
     const list = await test.browser.call(

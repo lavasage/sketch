@@ -77,7 +77,8 @@
   white-space: nowrap;
 }
 
-.album-next-link:hover {
+.album-next-link:hover,
+.album-spread .album-final .album-artist-note button:hover {
   border-color: var(--pencil-8b);
   background: var(--paper-shade);
 }
@@ -356,10 +357,6 @@
   cursor: pointer;
 }
 
-.album-spread .album-final .album-artist-note button:hover {
-  border-color: var(--pencil-8b);
-  background: var(--paper-shade);
-}
 
 .album-assessment {
   display: flex;
@@ -417,28 +414,7 @@
   font: 400 13px / 19px var(--font-body);
 }
 
-.album-spread .album-compare-btn {
-  width: 100%;
-  min-height: 40px;
-  padding: 7px 12px;
-  border: 1.5px solid var(--pencil-8b);
-  border-radius: var(--radius-cut);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: 500 15px / 22px var(--font-body);
-  cursor: pointer;
-}
-
-.album-spread .album-compare-btn:hover:not(:disabled) {
-  background: var(--paper-shade);
-}
-
-.album-downloads {
-  display: grid;
-  gap: 8px;
-  margin-top: 2px;
-}
-
+.album-spread .album-compare-btn,
 .album-spread .album-downloads > button {
   width: 100%;
   min-height: 40px;
@@ -451,9 +427,18 @@
   cursor: pointer;
 }
 
+.album-spread .album-compare-btn:hover:not(:disabled),
 .album-spread .album-downloads > button:hover:not(:disabled) {
   background: var(--paper-shade);
 }
+
+.album-downloads {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+
 
 .album-spread .album-downloads > button:first-child {
   border-color: var(--pencil-8b);

@@ -10,7 +10,7 @@ API_PREFIX = "/local-blender/v1"
 PROTOCOL_VERSION = "0.2"
 
 # 版本号唯一来源：`blender_manifest.toml` 的 version 与它保持一致（打包脚本按 manifest 命名 ZIP）。
-ADDON_VERSION = "0.2.53"
+ADDON_VERSION = "0.2.54"
 # 本进程的会话 ID：每个 Blender 进程启动时随机生成一次，整个运行期不变。
 # 连接器靠它区分「哪扇窗口」，两个窗口共用一份配对凭据时也只有它能分得开。
 EXTENSION_SESSION = str(uuid.uuid4())
@@ -77,66 +77,38 @@ def post(base_url, path, body, token=None, timeout=2.5):
         raise ApiError(0, "connector_offline", "连接器没有响应（%s）。" % exc)
 
 
+def _post_extension(base_url, endpoint, body, token=None):
+    return post(base_url, "/extension/" + endpoint, {**body, **identity()}, token)
+
+
+def _request(instance_id, **fields):
+    return {"protocolVersion": PROTOCOL_VERSION, "instanceId": instance_id, **fields}
+
+
 def pair(base_url, code, instance_id, blender_version):
-    body = {
-        "protocolVersion": PROTOCOL_VERSION,
-        "instanceId": instance_id,
-        "code": code,
-        "blenderVersion": blender_version,
-    }
-    body.update(identity())
-    return post(base_url, "/extension/pair", body)
+    return _post_extension(base_url, "pair", _request(instance_id, code=code, blenderVersion=blender_version))
 
 
 def attach(base_url, instance_id, document, blender_version, confirm=False):
-    """「接入此窗口」（协议第 9.3 节）：不带短码，接入即选定。
-
-    地址来自本机登记文件，学生不输入任何东西；已有别的窗口在用时连接器回 409，
-    面板据此问一句再带 confirm 重发。
-    """
-    body = {
-        "protocolVersion": PROTOCOL_VERSION,
-        "instanceId": instance_id,
-        "blenderVersion": blender_version,
-        "document": document,
-        "confirm": bool(confirm),
-    }
-    body.update(identity())
-    return post(base_url, "/extension/attach", body)
+    """首次接入或明确换窗。连接器的 409 让面板询问后带 confirm 重发。"""
+    body = _request(instance_id, blenderVersion=blender_version, document=document, confirm=bool(confirm))
+    return _post_extension(base_url, "attach", body)
 
 
 def poll(base_url, token, instance_id, document, window=None, guide_revision=None):
-    """轮询：带上文档与**本窗口实测状态**，回执里可能带视窗请求（windowHint）。
-
-    `window` 是 `window_control.describe()/reveal()` 的实测结果：可见性、是否最小化、
-    是否在前台、矩形与失败原因。连接器据此告诉网页「窗口到底在哪、能不能操作」。
-    """
-    body = {
-        "protocolVersion": PROTOCOL_VERSION,
-        "instanceId": instance_id,
-        "document": document,
-    }
+    """轮询携带文档和窗口实测状态，接收指令与窗口请求。"""
+    body = _request(instance_id, document=document)
     if isinstance(window, dict) and window:
         body["window"] = window
     if guide_revision is not None:
         body["activeGuideRevision"] = guide_revision
-    body.update(identity())
-    return post(base_url, "/extension/poll", body, token)
+    return _post_extension(base_url, "poll", body, token)
 
 
 def send_receipt(base_url, token, receipt):
-    body = dict(receipt)
-    body.update(identity())
-    return post(base_url, "/extension/receipts", body, token)
+    return _post_extension(base_url, "receipts", receipt, token)
 
 
 def send_capability_events(base_url, token, instance_id, attempt_id, events):
-    """能力事件：只上报能力 ID、时间与是否开启操作段，不带任何场景内容。"""
-    body = {
-        "protocolVersion": PROTOCOL_VERSION,
-        "instanceId": instance_id,
-        "attemptId": attempt_id,
-        "events": events,
-    }
-    body.update(identity())
-    return post(base_url, "/extension/capability-events", body, token)
+    body = _request(instance_id, attemptId=attempt_id, events=events)
+    return _post_extension(base_url, "capability-events", body, token)

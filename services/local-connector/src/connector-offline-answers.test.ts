@@ -1,8 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Connector } from "./connector.ts";
-import { expectStatus, createAttempt, getStatus, HttpClient, cleanups, harness, nextId, templateBytes, verificationPort } from "./connector.test-helpers.ts";
+import { reopenBrowser, expectStatus, createAttempt, getStatus, HttpClient, harness, nextId, templateBytes } from "./connector.test-helpers.ts";
 describe("断网可开课", () => {
   it("同一端口托管课程页，无需外网与 Vite", async () => {
     const test = await harness();
@@ -26,19 +25,7 @@ describe("断网可开课", () => {
     const templatesDir = join(test.dataDir, "..", "templates");
     const courseBytes = Buffer.from("影子进格专用模板");
     await writeFile(join(templatesDir, "light-01-shadow-tile.blend"), courseBytes);
-    const updated = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: test.webRoot,
-      templatesDir,
-      hooks: { now: test.clock.now, newId: nextId },
-    });
-    cleanups.push(async () => {
-      await updated.close();
-    });
-
-    const port = await updated.listen(verificationPort);
-    const client = new HttpClient(`http://127.0.0.1:${port}`);
-    await client.bootstrap();
+    const client = await reopenBrowser(test, { templatesDir, hooks: { now: test.clock.now, newId: nextId } });
     const retry = await client.call("POST", "/local-blender/v1/attempts", formerRequest);
     expect(retry.body["attemptId"]).toBe(formerId);
     const before = await getStatus(client);
@@ -72,16 +59,7 @@ describe("断网可开课", () => {
     }
     await test.connector.close();
     for (const { room } of work) await writeFile(join(test.templatesDir, `${room}.blend`), room);
-    const updated = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: test.webRoot,
-      templatesDir: test.templatesDir,
-      hooks: { now: test.clock.now, newId: nextId },
-    });
-    cleanups.push(() => updated.close());
-    const port = await updated.listen(verificationPort);
-    const client = new HttpClient(`http://127.0.0.1:${port}`);
-    await client.bootstrap();
+    const client = await reopenBrowser(test, { hooks: { now: test.clock.now, newId: nextId } });
     for (const { lessonId, room } of work) {
       const response = await expectStatus(createAttempt(client, { lessonId }), 200);
       const newId = response.body["attemptId"] as string;
@@ -372,22 +350,13 @@ describe("作答记录 v0.3（P0-48）", () => {
     const test = await harness();
     await test.browser.bootstrap();
 
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
-      questionId: "light",
-      choice: 0,
-      answer: 0,
-    }), 400);
-
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
-      questionId: "light:look",
-      choice: 99,
-      answer: 0,
-    }), 400);
-
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
-      questionId: "light:look",
-      choice: 0,
-    }), 400);
+    for (const answer of [
+      { questionId: "light", choice: 0, answer: 0 },
+      { questionId: "light:look", choice: 99, answer: 0 },
+      { questionId: "light:look", choice: 0 },
+    ]) {
+      await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", answer), 400);
+    }
 
     // 被拒的请求不留残档。
     const list = await test.browser.call("GET", "/local-blender/v1/answers");
@@ -406,22 +375,13 @@ describe("作答记录 v0.3（P0-48）", () => {
     const raw = JSON.parse(await readFile(statePath, "utf8")) as Record<string, unknown>;
     delete raw["answers"];
     await writeFile(statePath, JSON.stringify(raw), "utf8");
-    const reopened = await Connector.open({
-      dataDir: test.dataDir,
-      webRoot: join(test.dataDir, "..", "web"),
-      templatesDir: join(test.dataDir, "..", "templates"),
-    });
-    const port = await reopened.listen(verificationPort);
-    const base = `http://127.0.0.1:${port}`;
-    const browser = new HttpClient(base);
-    await browser.bootstrap();
+    const browser = await reopenBrowser(test);
     const posted = await expectStatus(browser.call("POST", "/local-blender/v1/answers", {
       questionId: "composition:look",
       choice: 1,
       answer: 1,
     }), 200);
     expect(posted.body["passed"]).toBe(true);
-    await reopened.close();
   });
 });
 

@@ -117,7 +117,8 @@ body:has(.course-home) {
 .topbar-action-link:hover .topbar-arrow-svg {
   color: var(--pencil-8b);
 }
-.topbar-action-link:focus-visible {
+.topbar-action-link:focus-visible,
+.gain-album-link:focus-visible {
   outline: 2px dashed var(--blue-pencil);
   outline-offset: 3px;
 }
@@ -203,8 +204,6 @@ body:has(.course-home) {
 }
 .course-unit-list li {
   min-width: 0;
-}
-.course-unit-list li {
   border-bottom: var(--line) solid var(--pencil-2h);
 }
 .course-unit-entry {
@@ -322,10 +321,6 @@ body:has(.course-home) {
   color: var(--blue-pencil);
   font: 500 17px / 1.7 var(--font-body);
   text-underline-offset: 5px;
-}
-.gain-album-link:focus-visible {
-  outline: 2px dashed var(--blue-pencil);
-  outline-offset: 3px;
 }
 .gain-columns {
   min-height: 0;

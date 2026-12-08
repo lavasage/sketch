@@ -288,6 +288,23 @@ export async function harness(options?: {
   };
 }
 
+export async function reopenBrowser(
+  test: Harness,
+  options: Partial<Parameters<typeof Connector.open>[0]> = {},
+): Promise<HttpClient> {
+  const connector = await Connector.open({
+    dataDir: test.dataDir,
+    webRoot: test.webRoot,
+    templatesDir: test.templatesDir,
+    ...options,
+  });
+  cleanups.push(() => connector.close());
+  const port = await connector.listen(verificationPort);
+  const browser = new HttpClient(`http://127.0.0.1:${port}`);
+  await browser.bootstrap();
+  return browser;
+}
+
 export async function settle(): Promise<void> {
   for (let index = 0; index < 8; index += 1) {
     await new Promise((done) => setImmediate(done));

@@ -3,7 +3,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { type ErrorCode, HttpError, ProtocolError, fail } from "../protocol.ts";
+import { type ErrorCode, HttpError, ProtocolError, asBody, fail } from "../protocol.ts";
 import {
   COOKIE_NAME,
   MAX_BODY_BYTES,
@@ -170,4 +170,8 @@ export function requireKnownInstance(ctx: ConnectorContext, value: unknown): str
     fail(401, "extension_unpaired", "这个 Blender 实例不是当前配对的实例。");
   }
   return instanceId;
+}
+
+export async function readObjectBody(request: IncomingMessage): Promise<Record<string, unknown>> {
+  return asBody(await readBody(request));
 }

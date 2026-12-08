@@ -13,7 +13,6 @@ import {
   PROTOCOL_VERSION,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
-  asBody,
   fail,
   isAcceptedProtocolVersion,
   parseExtensionDocument,
@@ -30,7 +29,7 @@ import type { AttemptRecord, CommandRecord } from "../store.ts";
 import { guideDelta } from "./active-guide.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { dispatch, failCommand, finishCommand, latestPointShadowCommand, sweep } from "./commands.ts";
-import { readBody, requireExtensionToken, requireKnownInstance, sendJson } from "./http.ts";
+import { readObjectBody, requireExtensionToken, requireKnownInstance, sendJson } from "./http.ts";
 import { frameView, recordFrame } from "./media.ts";
 import { attachWindow, pairExtension } from "./pairing.ts";
 import { queueProgressWrite } from "./reset.ts";
@@ -526,44 +525,26 @@ export async function handleExtension(
   const progressRevision = ctx.progressRevision;
 
   if (path === "/extension/pair") {
-    const body = asBody(await readBody(request));
-    const result = await pairExtension(ctx, body);
-    sendJson(response, 200, result);
-    return;
+    const body = await readObjectBody(request);
+    return sendJson(response, 200, await pairExtension(ctx, body));
   }
 
   // 「接入此窗口」自带身份、不要旧凭据：它本身就是来换一份新 bearer 的。
   if (path === "/extension/attach") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     const result = await attachWindow(ctx, body);
-    sendJson(response, result.status, result.body);
-    return;
+    return sendJson(response, result.status, result.body);
   }
 
   requireExtensionToken(ctx, request);
   const pairing = ctx.store.read().pairing;
   if (!pairing) fail(401, "extension_unpaired", "本机尚未配对 Blender 扩展。");
 
-  if (path === "/extension/poll") {
-    const body = asBody(await readBody(request));
-    const result = await queueProgressWrite(ctx, () => poll(ctx, body), progressRevision);
-    sendJson(response, 200, result);
-    return;
-  }
-
-  if (path === "/extension/capability-events") {
-    const body = asBody(await readBody(request));
-    const result = await queueProgressWrite(ctx, () => receiveCapabilityEvents(ctx, body), progressRevision);
-    sendJson(response, 200, result);
-    return;
-  }
-
-  if (path === "/extension/receipts") {
-    const body = asBody(await readBody(request));
-    await queueProgressWrite(ctx, () => receiveReceipt(ctx, body), progressRevision);
-    sendJson(response, 200, { accepted: true });
-    return;
-  }
-
-  fail(404, "invalid_request", "没有这个扩展接口。");
+  const receive = path === "/extension/poll" ? poll
+    : path === "/extension/capability-events" ? receiveCapabilityEvents
+    : path === "/extension/receipts" ? receiveReceipt : null;
+  if (!receive) fail(404, "invalid_request", "?????????");
+  const body = await readObjectBody(request);
+  const result = await queueProgressWrite(ctx, async () => receive(ctx, body), progressRevision);
+  sendJson(response, 200, path === "/extension/receipts" ? { accepted: true } : result);
 }

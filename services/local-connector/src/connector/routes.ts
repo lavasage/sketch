@@ -29,6 +29,7 @@ import {
   assertBrowserRequest,
   assertLocal,
   readBody,
+  readObjectBody,
   requireSessionId,
   sendJson,
   touchSession,
@@ -146,66 +147,57 @@ async function handleApi(
     if (ctx.options.packageBuild) {
       response.setHeader("X-Sketch-Package-Build", ctx.options.packageBuild);
     }
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       protocolVersion: PROTOCOL_VERSION,
       expiresAt,
       ...(sameOrigin ? { dataDir: ctx.store.dir } : {}),
     });
-    return;
   }
 
   const sessionId = requireSessionId(ctx, request);
   await touchSession(ctx, sessionId);
   await sweep(ctx);
 
+  // 不带 `lessonId` 时只看默认模板槽，与 v0.1 一致；带上学区就按关卡找那一份。
   if (path === "/status" && method === "GET") {
-    // 不带 `lessonId` 时只看默认模板槽，与 v0.1 一致；带上学区就按关卡找那一份。
-    sendJson(response, 200, statusView(ctx, sessionId, url.searchParams.get("lessonId")));
-    return;
+    return sendJson(response, 200, statusView(ctx, sessionId, url.searchParams.get("lessonId")));
   }
 
   if (path === "/active-guide" && method === "POST") {
     const body = await readBody(request);
     await queueProgressWrite(ctx, () => Promise.resolve(setActiveGuide(ctx, body)), progressRevision);
-    sendJson(response, 200, { accepted: true });
-    return;
+    return sendJson(response, 200, { accepted: true });
   }
 
   if (path === "/viewport" && method === "GET") {
-    sendJson(response, 200, ctx.viewport.status(activeBlenderPid(ctx)));
-    return;
+    return sendJson(response, 200, ctx.viewport.status(activeBlenderPid(ctx)));
   }
 
   if (path === "/viewport" && method === "POST") {
-    await handleViewportSync(ctx, request, response);
-    return;
+    return handleViewportSync(ctx, request, response);
   }
 
   if (path === "/setup/blender-picker" && method === "POST") {
     await readBody(request);
-    await startPicker(ctx, response);
-    return;
+    return startPicker(ctx, response);
   }
 
   if (path === "/setup/blender-launch" && method === "POST") {
     await readBody(request);
-    sendJson(response, 200, await launchClassroomBlender(ctx));
-    return;
+    return sendJson(response, 200, await launchClassroomBlender(ctx));
   }
 
   if (path === "/pairing-codes" && method === "POST") {
     await readBody(request);
     const code = await queueProgressWrite(ctx, () => issuePairingCode(ctx), progressRevision);
-    sendJson(response, 200, code);
-    return;
+    return sendJson(response, 200, code);
   }
 
   if (path === "/attempts" && method === "POST") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     // Keep the current-attempt comparison and copy creation in one serial operation.
     const view = await queueProgressWrite(ctx, () => createOrReuseAttempt(ctx, sessionId, body), progressRevision);
-    sendJson(response, 200, view);
-    return;
+    return sendJson(response, 200, view);
   }
 
   if (path === "/submissions" && method === "GET") {
@@ -213,50 +205,48 @@ async function handleApi(
     if (lessonId !== null && lessonTemplates[lessonId] === undefined) {
       fail(400, "invalid_request", "没有这门课的提交列表。");
     }
-    sendJson(response, 200, submissionList(ctx, lessonId));
-    return;
+    return sendJson(response, 200, submissionList(ctx, lessonId));
   }
 
   if (path === "/capabilities" && method === "GET") {
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: summarizeCapabilities(Object.values(ctx.store.read().attempts)),
     });
-    return;
   }
 
   if (path === "/progress/reset" && method === "POST") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     const requestId = body["requestId"];
     if (requestId !== undefined && !isUuid(requestId)) fail(400, "invalid_request", "重置请求无效。");
     const result = await resetStudentProgress(ctx, requestId);
-    sendJson(response, 200, result);
-    return;
+    return sendJson(response, 200, result);
   }
 
   const segments = path.split("/").filter((segment) => segment.length > 0);
 
   if (segments[0] === "attempts" && segments.length >= 2) {
-    await handleAttemptRoutes(ctx, request, response, url, sessionId, method, segments, progressRevision);
-    return;
+    return handleAttemptRoutes(ctx, request, response, url, sessionId, method, segments, progressRevision);
   }
 
   if (segments[0] === "submissions" && segments.length >= 2) {
-    await handleSubmissionRoutes(ctx, response, sessionId, method, segments);
-    return;
+    return handleSubmissionRoutes(ctx, response, sessionId, method, segments);
   }
 
   if (segments[0] === "homework" && segments.length <= 3 && method === "GET") {
-    await handleHomeworkRoutes(ctx, response, url, segments);
-    return;
+    return handleHomeworkRoutes(ctx, response, url, segments);
   }
 
   if (segments[0] === "answers" && segments.length <= 2) {
-    await handleAnswerRoutes(ctx, request, response, url, method, segments, progressRevision);
-    return;
+    return handleAnswerRoutes(ctx, request, response, url, method, segments, progressRevision);
   }
 
   fail(404, "invalid_request", "没有这个接口。");
+}
+
+function coordinates<const K extends string>(value: unknown, keys: readonly K[]): Record<K, number> {
+  const body = asBody(value);
+  return Object.fromEntries(keys.map((key) => [key, Number(body[key])])) as Record<K, number>;
 }
 
 async function handleViewportSync(
@@ -264,7 +254,7 @@ async function handleViewportSync(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  const body = asBody(await readBody(request));
+  const body = await readObjectBody(request);
   const mode = body["mode"];
   if (
     mode !== "inline" &&
@@ -275,37 +265,19 @@ async function handleViewportSync(
   ) {
     fail(400, "invalid_request", "字段 mode 必须是 inline、fullscreen、hidden、docked 或 detached。");
   }
-  let rect: ViewportRect | undefined;
-  if (body["rect"] !== undefined) {
-    const rawRect = asBody(body["rect"]);
-    const x = Number(rawRect["x"]);
-    const y = Number(rawRect["y"]);
-    const width = Number(rawRect["width"]);
-    const height = Number(rawRect["height"]);
-    if (![x, y, width, height].every((item) => Number.isFinite(item))) {
-      fail(400, "invalid_request", "视窗坐标 rect 必须是有限数字。");
-    }
-    rect = { x, y, width, height };
+  const rect: ViewportRect | undefined = body["rect"] === undefined
+    ? undefined : coordinates(body["rect"], ["x", "y", "width", "height"]);
+  if (rect && !Object.values(rect).every(Number.isFinite)) {
+    fail(400, "invalid_request", "???? rect ????????");
   }
-  let slot: ViewportSlot | undefined;
-  if (body["slot"] !== undefined) {
-    const rawSlot = asBody(body["slot"]);
-    const left = Number(rawSlot["left"]);
-    const top = Number(rawSlot["top"]);
-    const width = Number(rawSlot["width"]);
-    const height = Number(rawSlot["height"]);
-    if (
-      ![left, top, width, height].every((item) => Number.isFinite(item)) ||
-      left < 0 ||
-      top < 0 ||
-      width <= 0 ||
-      height <= 0 ||
-      left + width > 1.001 ||
-      top + height > 1.001
-    ) {
-      fail(400, "invalid_request", "视窗 slot 必须是客户区内的 0 到 1 比例。");
+  const slot: ViewportSlot | undefined = body["slot"] === undefined
+    ? undefined : coordinates(body["slot"], ["left", "top", "width", "height"]);
+  if (slot) {
+    const { left, top, width, height } = slot;
+    if (!Object.values(slot).every(Number.isFinite) || left < 0 || top < 0 ||
+        width <= 0 || height <= 0 || left + width > 1.001 || top + height > 1.001) {
+      fail(400, "invalid_request", "?? slot ???????? 0 ? 1 ???");
     }
-    slot = { left, top, width, height };
   }
   const hostTitle = typeof body["hostTitle"] === "string" ? body["hostTitle"] : undefined;
   // 缺省和显式 false 要分开：「独立窗口」不带 focus 时按「叫到前面」处理。
@@ -343,31 +315,27 @@ async function handleAttemptRoutes(
     }, progressRevision);
 
   if (segments.length === 2 && method === "GET") {
-    sendJson(
+    return sendJson(
       response,
       200,
       attemptView(ctx, attempt, sessionId, url.searchParams.get("lessonId")),
     );
-    return;
   }
 
   if (segments.length === 3 && segments[2] === "commands" && method === "POST") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     const command = await writeAttempt((current) => enqueueCommand(ctx, current, body));
-    sendJson(response, 202, commandView(ctx, command));
-    return;
+    return sendJson(response, 202, commandView(ctx, command));
   }
 
   if (segments.length === 3 && segments[2] === "capabilities" && method === "GET") {
-    sendJson(response, 200, viewAttemptCapabilities(attempt));
-    return;
+    return sendJson(response, 200, viewAttemptCapabilities(attempt));
   }
 
   if (segments.length === 3 && segments[2] === "outcome" && method === "POST") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     const view = await writeAttempt((current) => recordOutcome(ctx, current, body));
-    sendJson(response, 200, view);
-    return;
+    return sendJson(response, 200, view);
   }
 
   if (segments.length === 3 && segments[2] === "frames" && method === "GET") {
@@ -377,13 +345,12 @@ async function handleAttemptRoutes(
           (frame) => resolveFrameLessonId(ctx, attempt, frame) === requestedLessonId,
         )
       : attempt.frames;
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       attemptId: attempt.attemptId,
       frames: await Promise.all(
         matchingFrames.map((frame) => frameView(ctx, attempt.attemptId, frame)),
       ),
     });
-    return;
   }
 
   if (segments.length === 4 && segments[2] === "frames" && method === "GET") {
@@ -397,24 +364,21 @@ async function handleAttemptRoutes(
       if (!info?.isFile() || info.size === 0) {
         fail(404, "frame_not_found", "这次检查的实机画面不在本机了，重新点一次检查即可重拍。");
       }
-      await sendFrameFile(response, frame.filePath);
-      return;
+      return sendFrameFile(response, frame.filePath);
     }
     const pic = await picture(ctx, attemptId, commandId, frame.filePath, frame.render);
     if (!pic.path) fail(404, "frame_not_found", "这张画面仍在生成或已不在本机。");
-    await sendFrameFile(response, pic.path);
-    return;
+    return sendFrameFile(response, pic.path);
   }
 
   if (segments.length === 3 && segments[2] === "homework" && method === "POST") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     const archived = await writeAttempt((current) => archiveHomework(ctx, current, body));
-    sendJson(response, archived.status, archived.view);
-    return;
+    return sendJson(response, archived.status, archived.view);
   }
 
   if (segments.length === 3 && segments[2] === "homework" && method === "GET") {
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       attemptId: attempt.attemptId,
       homework: await homeworkViews(
         ctx,
@@ -423,14 +387,12 @@ async function handleAttemptRoutes(
         ),
       ),
     });
-    return;
   }
 
   if (segments.length === 3 && segments[2] === "submissions" && method === "POST") {
-    const body = asBody(await readBody(request));
+    const body = await readObjectBody(request);
     const command = await writeAttempt((current) => enqueueSubmission(ctx, current, body));
-    sendJson(response, 202, commandView(ctx, command));
-    return;
+    return sendJson(response, 202, commandView(ctx, command));
   }
 
   if (segments.length === 4 && segments[2] === "commands" && method === "GET") {
@@ -440,8 +402,7 @@ async function handleAttemptRoutes(
     if (!command || command.attemptId !== attempt.attemptId) {
       fail(404, "command_not_found", "没有这条指令。");
     }
-    sendJson(response, 200, commandView(ctx, command));
-    return;
+    return sendJson(response, 200, commandView(ctx, command));
   }
 
   fail(404, "invalid_request", "没有这个接口。");
@@ -460,7 +421,7 @@ async function handleSubmissionRoutes(
   if (!submission) fail(404, "submission_not_found", "没有这份提交。");
 
   if (segments.length === 2 && method === "GET") {
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       sessionId,
       attemptId: submission.attemptId,
       templateId: submission.templateId,
@@ -471,12 +432,10 @@ async function handleSubmissionRoutes(
       initialSnapshot: submission.initialSnapshot,
       finalSnapshot: submission.finalSnapshot,
     });
-    return;
   }
 
   if (segments.length === 3 && segments[2] === "file" && method === "GET") {
-    await sendSubmissionFile(ctx, response, submission.submissionId);
-    return;
+    return sendSubmissionFile(ctx, response, submission.submissionId);
   }
 
   fail(404, "invalid_request", "没有这个接口。");
@@ -497,7 +456,7 @@ async function handleHomeworkRoutes(
       fail(400, "invalid_request", "没有这门课的作业列表。");
     }
     // 按关卡跨练习汇总：学生换过练习、重开过副本，同一关的作业仍是同一条线。
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       lessonId,
       homework: await homeworkViews(
         ctx,
@@ -506,7 +465,6 @@ async function handleHomeworkRoutes(
         ),
       ),
     });
-    return;
   }
 
   const homeworkId = segments[1] ?? "";
@@ -515,18 +473,15 @@ async function handleHomeworkRoutes(
   if (!homework) fail(404, "homework_not_found", "没有这条作业。");
 
   if (segments.length === 2) {
-    sendJson(response, 200, await homeworkView(ctx, homework));
-    return;
+    return sendJson(response, 200, await homeworkView(ctx, homework));
   }
 
   if (segments.length === 3 && (segments[2] === "final.png" || segments[2] === "final.blend")) {
-    await sendCreationFile(ctx, response, homework, segments[2]);
-    return;
+    return sendCreationFile(ctx, response, homework, segments[2]);
   }
 
   if (segments[2] === "image.png") {
-    await sendHomeworkFile(ctx, response, homework);
-    return;
+    return sendHomeworkFile(ctx, response, homework);
   }
 
   fail(404, "invalid_request", "没有这个接口。");
@@ -568,8 +523,7 @@ async function handleAnswerRoutes(
       next.answers[answer.questionId] = current;
       return current;
     }), progressRevision);
-    sendJson(response, 200, answerView(record));
-    return;
+    return sendJson(response, 200, answerView(record));
   }
 
   if (method === "GET") {
@@ -581,23 +535,21 @@ async function handleAnswerRoutes(
         : undefined;
       if (!found) fail(404, "answer_not_found", "这道题还没有作答记录。");
       const view = answerView(found);
-      sendJson(
+      return sendJson(
         response,
         200,
         url.searchParams.get("history") === "true"
           ? { answers: [...(state.reflectionHistory?.[questionId] ?? []), view] }
           : view,
       );
-      return;
     }
     const answers = Object.values(state.answers).map((item) => answerView(item));
     const unitId = url.searchParams.get("unitId");
     const filtered = unitId === null ? answers : answers.filter((item) => item.unitId === unitId);
-    sendJson(response, 200, {
+    return sendJson(response, 200, {
       ...(unitId === null ? {} : { unitId }),
       answers: filtered.sort((left, right) => right.answeredAt.localeCompare(left.answeredAt)),
     });
-    return;
   }
 
   fail(404, "invalid_request", "没有这个接口。");

@@ -16,10 +16,3 @@ def show_rendered(scene):
                 shading.use_scene_lights_render = shading.use_scene_world_render = True
                 shading.type = "RENDERED"
                 space.overlay.show_relationship_lines = False
-
-
-def stamp(scene):
-    # Blender 4.5 deliberately reopens saved RENDERED areas in SOLID.
-    # The classroom load handler restores this authored default on every file open.
-    scene[DEFAULT_VIEW] = "RENDERED"
-    show_rendered(scene)

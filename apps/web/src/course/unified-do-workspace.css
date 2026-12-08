@@ -100,10 +100,6 @@
   cursor: pointer;
 }
 
-.udo-step-brief {
-  display: block;
-}
-
 .udo-root .udo-step-copy:focus-visible {
   outline-offset: 2px;
 }
@@ -148,6 +144,7 @@
 }
 
 .udo-step-brief {
+  display: block;
   margin: 0;
   color: var(--pencil-2b);
   font: 400 15px / 19px var(--font-body);

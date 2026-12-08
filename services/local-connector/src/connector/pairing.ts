@@ -116,6 +116,15 @@ function registryStartup(ctx: ConnectorContext): { profile?: string; registryDir
   };
 }
 
+function launchWithCode(ctx: ConnectorContext, executable: string, code: string, exercisePath?: string) {
+  return ctx.hooks.launchBlender(executable, exercisePath, {
+    connectorUrl: ctx.address(),
+    pairingCode: code,
+    updatesDir: updatesDirectory(ctx),
+    ...registryStartup(ctx),
+  });
+}
+
 function trackLaunchedProcess(ctx: ConnectorContext, launched: LaunchedProcess): void {
   ctx.blender.process = { pid: launched.pid };
   ctx.blender.state = "running";
@@ -192,12 +201,7 @@ export async function launchClassroomBlender(ctx: ConnectorContext): Promise<obj
   let issued: { code: string; expiresAt: string } | undefined;
   try {
     issued = await issueLaunchCode(ctx);
-    const launched = await ctx.hooks.launchBlender(executable, undefined, {
-      connectorUrl: ctx.address(),
-      pairingCode: issued.code,
-      updatesDir: updatesDirectory(ctx),
-      ...registryStartup(ctx),
-    });
+    const launched = await launchWithCode(ctx, executable, issued.code);
     trackLaunchedProcess(ctx, launched);
   } catch {
     ctx.blender.state = ctx.blender.process ? "running" : "ready";
@@ -250,12 +254,7 @@ export async function startBlender(ctx: ConnectorContext, attempt: AttemptRecord
   ctx.blender.state = "starting";
   try {
     const issued = await issueLaunchCode(ctx);
-    const launched = await ctx.hooks.launchBlender(executable, attempt.exercisePath, {
-      connectorUrl: ctx.address(),
-      pairingCode: issued.code,
-      updatesDir: updatesDirectory(ctx),
-      ...registryStartup(ctx),
-    });
+    const launched = await launchWithCode(ctx, executable, issued.code, attempt.exercisePath);
     trackLaunchedProcess(ctx, launched);
   } catch {
     ctx.blender.state = "ready";
