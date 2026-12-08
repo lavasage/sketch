@@ -358,7 +358,7 @@
   border-radius: 2px;
   background: var(--paper-shade);
   color: var(--pencil-8b);
-  font: 700 15px / 21px ui-monospace, Consolas, monospace;
+  font: 700 15px / 21px var(--font-mono);
   vertical-align: baseline;
 }
 

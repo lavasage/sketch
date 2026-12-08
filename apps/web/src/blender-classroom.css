@@ -307,5 +307,5 @@
   padding: 0 5px;
   border: var(--line) solid var(--pencil-2h);
   background: var(--paper-shade);
-  font: 600 13px / 20px var(--font-note);
+  font: 600 13px / 20px var(--font-mono);
 }

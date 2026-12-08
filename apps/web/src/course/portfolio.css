@@ -4,6 +4,7 @@
  */
 
 .album-spread {
+  --album-paper-light: color-mix(in srgb, var(--paper) 45%, white);
   box-sizing: border-box;
   display: grid;
   grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr) 316px;
@@ -69,7 +70,7 @@
   padding: 8px 14px;
   border: 1.5px solid var(--pencil-2h);
   border-radius: var(--radius-cut);
-  background: #fbf8f2;
+  background: var(--album-paper-light);
   color: var(--pencil-8b);
   font: 500 15px / 22px var(--font-body);
   text-decoration: none;
@@ -129,7 +130,7 @@
 }
 
 .album-spread .album-index button:hover:not([aria-pressed="true"]) {
-  background: #fbf8f2;
+  background: var(--album-paper-light);
 }
 
 .album-spread .album-index button[aria-pressed="true"] {
@@ -206,7 +207,7 @@
   padding: 14px;
   border: 1.5px solid var(--pencil-2h);
   border-radius: var(--radius-0);
-  background: #fbf8f2;
+  background: var(--album-paper-light);
   box-shadow: var(--shadow-paper);
 }
 
@@ -225,13 +226,13 @@
   padding: 0;
   border: 1px solid var(--pencil-2h);
   border-radius: var(--radius-0);
-  background: #23201d;
+  background: var(--pencil-8b);
   cursor: zoom-in;
 }
 
 .album-spread .album-zoom:hover:not(:disabled) {
   border-color: var(--pencil-8b);
-  background: #23201d;
+  background: var(--pencil-8b);
 }
 
 .album-zoom img {
@@ -273,7 +274,7 @@
 }
 
 .album-empty a:hover {
-  background: #fbf8f2;
+  background: var(--album-paper-light);
 }
 
 .album-caption {
@@ -286,7 +287,7 @@
   border: 1.5px solid var(--pencil-2h);
   border-top: 2px solid var(--pencil-8b);
   border-radius: var(--radius-0);
-  background: #fbf8f2;
+  background: var(--album-paper-light);
   box-shadow: var(--shadow-paper);
   overflow-wrap: anywhere;
 }
@@ -296,6 +297,10 @@
   color: var(--pencil-8b);
   font: 700 26px / 34px var(--font-display);
   overflow-wrap: anywhere;
+}
+
+.album-caption .album-theme-title {
+  font-family: var(--font-body);
 }
 
 .album-date,
@@ -320,7 +325,7 @@
   padding: 3px 10px;
   border: 1.5px solid var(--vermilion);
   border-radius: var(--radius-cut);
-  background: #fcf3f0;
+  background: color-mix(in srgb, var(--vermilion) 5%, var(--album-paper-light));
   color: var(--vermilion);
   font: 500 14px / 20px var(--font-body);
 }
@@ -345,7 +350,7 @@
   padding: 2px 8px;
   border: 1px solid var(--pencil-2h);
   border-radius: var(--radius-cut);
-  background: #fbf8f2;
+  background: var(--album-paper-light);
   color: var(--pencil-4b);
   font: 500 14px / 20px var(--font-body);
   cursor: pointer;
@@ -507,7 +512,7 @@
   border: 1px solid var(--pencil-2h);
   border-left: 2.5px solid var(--blue-pencil);
   border-radius: var(--radius-0);
-  background: #fbf8f2;
+  background: var(--album-paper-light);
 }
 
 .album-evidence-title {

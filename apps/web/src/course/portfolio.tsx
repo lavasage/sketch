@@ -241,7 +241,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
   const older = !chosen && latest && row && row.homeworkId !== latest.homeworkId;
   return (
     <>
-      <section className={`album-work${final ? " has-final" : ""}`} aria-label="作业画面">
+      <section className="album-work" aria-label="作业画面">
         <div className="album-mat">
           {src && !broken ? (
             <button
@@ -281,7 +281,9 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
                   完成结业创作
                 </p>
               )}
-              <h2>{row.creation?.theme || workTitle(row)}</h2>
+              <h2 className={row.creation?.theme ? "album-theme-title" : undefined}>
+                {row.creation?.theme || workTitle(row)}
+              </h2>
               <p className="album-date">
                 {final ? "" : row.frameUrl ? "过程原图 · " : ""}
                 {workDate(row.savedAt)}

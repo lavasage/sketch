@@ -123,38 +123,33 @@ def has_left_spine(mesh, vertices):
         for a, b in zip(verts, verts[1:] + verts[:1]):
             edge_faces[tuple(sorted((a, b)))].append(idx)
 
-    if not slanted:
-        return False
-
     adjacent = defaultdict(set)
     for faces in edge_faces.values():
-        if len(faces) == 2:
-            a, b = faces
-            adjacent[a].add(b)
-            adjacent[b].add(a)
+        first, *others = faces
+        adjacent[first].update(others)
+        for other in others:
+            adjacent[other].add(first)
 
-    # All slanted faces must form one connected bevel strip along the upper-left edge.
-    start = next(iter(slanted))
-    visited = {start}
-    pending = [start]
-    while pending:
-        curr = pending.pop()
-        for neighbor in adjacent[curr]:
-            if neighbor not in visited:
-                visited.add(neighbor)
-                pending.append(neighbor)
-    if len(visited) != len(slanted):
-        return False
-
-    strip_pts = [p for pts in slanted.values() for p in pts]
-    sx = [p[0] for p in strip_pts]
-    sz = [p[2] for p in strip_pts]
-    return (
-        abs(min(sx) - left) <= 0.0001
-        and abs(max(sz) - top) <= 0.0001
-        and 0.002 <= max(sx) - min(sx) <= 0.02
-        and 0.002 <= max(sz) - min(sz) <= 0.02
-    )
+    # An extra long bevel elsewhere does not invalidate the upper-left strip.
+    unvisited = set(slanted)
+    while unvisited:
+        pending = [unvisited.pop()]
+        strip_pts = []
+        while pending:
+            face = pending.pop()
+            strip_pts.extend(slanted[face])
+            neighbors = adjacent[face] & unvisited
+            unvisited.difference_update(neighbors)
+            pending.extend(neighbors)
+        sx, _, sz = zip(*strip_pts)
+        if (
+            abs(min(sx) - left) <= 0.0001
+            and abs(max(sz) - top) <= 0.0001
+            and 0.002 <= max(sx) - min(sx) <= 0.02
+            and 0.002 <= max(sz) - min(sz) <= 0.02
+        ):
+            return True
+    return False
 
 
 def has_recessed_rim(vertices, profile):

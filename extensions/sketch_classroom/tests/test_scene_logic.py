@@ -316,28 +316,27 @@ class RadialProfileTests(unittest.TestCase):
     def test_spine_supports_multi_segment_bevel_and_rejects_other_edges(self):
         import math
 
-        def beveled_box(segments, *, flip_x=False, flip_z=False, both_sides=False):
+        def beveled_box(segments, *, flip_x=False, flip_z=False, with_bottom=False, all_edges=False):
             w = 0.006
-            loop = [(-0.08, -0.015), (0.08, -0.015)]
-            if both_sides:
-                for i in range(segments + 1):
-                    t = (math.pi / 2) * (i / segments)
-                    loop.append((0.08 - w + w * math.cos(t), 0.015 - w + w * math.sin(t)))
-            else:
-                loop.append((0.08, 0.015))
-            if segments > 0:
-                for i in range(segments + 1):
-                    t = (math.pi / 2) * (i / segments)
-                    loop.append((-0.08 + w - w * math.sin(t), 0.015 - w + w * math.cos(t)))
-            else:
-                loop.append((-0.08, 0.015))
+            loop = []
+            for corner in range(4):
+                start = math.pi * corner / 2
+                x_sign, z_sign = ((1, 1), (-1, 1), (-1, -1), (1, -1))[corner]
+                if segments and (corner == 1 or (corner == 2 and with_bottom) or all_edges):
+                    for i in range(segments + 1):
+                        t = start + math.pi * i / (2 * segments)
+                        loop.append((x_sign * (0.08 - w) + w * math.cos(t),
+                                     z_sign * (0.015 - w) + w * math.sin(t)))
+                else:
+                    loop.append((0.08 * x_sign, 0.015 * z_sign))
             sx = -1 if flip_x else 1
             sz = -1 if flip_z else 1
             loop = [(x * sx, z * sz) for x, z in loop]
             if sx * sz < 0:
                 loop.reverse()
             n = len(loop)
-            vertices = [(x, -0.11, z) for x, z in loop] + [(x, 0.11, z) for x, z in loop]
+            y = 0.11 - w if all_edges else 0.11
+            vertices = [(x, -y, z) for x, z in loop] + [(x, y, z) for x, z in loop]
             polygons = []
             for i in range(n):
                 j = (i + 1) % n
@@ -351,8 +350,26 @@ class RadialProfileTests(unittest.TestCase):
                         normal=(dz / edge_len, 0.0, -dx / edge_len),
                     )
                 )
-            polygons.append(SimpleNamespace(index=len(polygons), vertices=tuple(range(n)), normal=(0.0, -1.0, 0.0)))
-            polygons.append(SimpleNamespace(index=len(polygons), vertices=tuple(range(2 * n - 1, n - 1, -1)), normal=(0.0, 1.0, 0.0)))
+            for sign, side_start in ((-1, 0), (1, n)):
+                if all_edges:
+                    # The eight profile points meet four inset cap corners through
+                    # four short edge bevels and four triangular corner faces.
+                    cap_start = len(vertices)
+                    vertices.extend((x, sign * 0.11, z) for x, z in (
+                        (0.08 - w, 0.015 - w), (-0.08 + w, 0.015 - w),
+                        (-0.08 + w, -0.015 + w), (0.08 - w, -0.015 + w),
+                    ))
+                    for i in range(n):
+                        j = (i + 1) % n
+                        cap_i, cap_j = cap_start + i // 2, cap_start + j // 2
+                        face = (side_start + i, side_start + j, cap_j)
+                        if cap_i != cap_j:
+                            face += (cap_i,)
+                        polygons.append(SimpleNamespace(vertices=face))
+                    cap = tuple(range(cap_start, cap_start + 4))
+                else:
+                    cap = tuple(range(side_start, side_start + n))
+                polygons.append(SimpleNamespace(index=len(polygons), vertices=cap, normal=(0.0, sign, 0.0)))
             return SimpleNamespace(polygons=polygons), vertices
 
         for segs in (1, 2, 3, 4):
@@ -360,12 +377,15 @@ class RadialProfileTests(unittest.TestCase):
                 mesh, vertices = beveled_box(segs)
                 self.assertTrue(mesh_analysis.has_chamfer(mesh))
                 self.assertTrue(mesh_analysis.has_left_spine(mesh, vertices))
+            with self.subTest(case="bottom_left_then_top_left", segments=segs):
+                mesh, vertices = beveled_box(segs, with_bottom=True)
+                self.assertTrue(mesh_analysis.has_left_spine(mesh, vertices))
 
         for name, kwargs in (
             ("unbeveled", {"segments": 0}),
             ("bottom_left", {"segments": 2, "flip_z": True}),
             ("right_edge", {"segments": 2, "flip_x": True}),
-            ("whole_box_like", {"segments": 2, "both_sides": True}),
+            ("all_twelve_edges", {"segments": 1, "all_edges": True}),
         ):
             with self.subTest(case=name):
                 mesh, vertices = beveled_box(**kwargs)

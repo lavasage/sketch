@@ -13,6 +13,7 @@
   --blue-pencil: #36598c;
   --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
   --font-body: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+  --font-mono: ui-monospace, Consolas, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-note: "LXGW WenKai", "Kaiti SC", "STKaiti", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --radius-0: 0;
   --radius-cut: 2px;
@@ -31,6 +32,11 @@
   background: var(--paper);
   font: 400 17px / 1.76 var(--font-body);
   font-variant-numeric: tabular-nums;
+}
+
+kbd,
+code {
+  font-family: var(--font-mono);
 }
 :is(.blender-game, .blender-course)::before {
   position: absolute;
