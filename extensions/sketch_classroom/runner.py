@@ -266,7 +266,9 @@ def _open_exercise(command):
         creation.prepare(command)
     else:
         ensure_requested_subjects(bpy.context.scene, lesson_id)
-    roles.set_practice_lesson(lesson_id if lesson_id == creation.LESSON else command.get("practiceLessonId"))
+    roles.set_practice_lesson(
+        lesson_id if lesson_id in (creation.LESSON, "perspective-04-ortho") else command.get("practiceLessonId")
+    )
     if isinstance(lesson_id, str) and lesson_id:
         bpy.context.scene[guides_overlay.LESSON_ATTR] = lesson_id
     goal_ghost.clear()

@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from importlib import import_module
+from math import radians
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
@@ -44,6 +45,22 @@ frame, mesh_analysis, detect, roles, student_objects, guide_hud, material_bench,
 
 
 class PerspectiveStartTests(unittest.TestCase):
+    def test_first_one_point_open_is_skewed_but_reopening_keeps_the_students_rotation(self):
+        model = Mock()
+        model.get.return_value = perspective_model.MODEL_ROLE
+        scene = MagicMock()
+        scene.objects = [model]
+        scene.get.side_effect = {}.get
+        context = SimpleNamespace(selected_objects=[], view_layer=SimpleNamespace(objects=Mock()),
+                                  window_manager=SimpleNamespace(windows=[]))
+        with patch.object(perspective_model.bpy, "context", context):
+            perspective_model.prepare_exercise(scene, "perspective-01-face")
+            self.assertAlmostEqual(model.rotation_euler.z, radians(18))
+            scene.get.side_effect = {"sketch_lesson_id": "perspective-01-face"}.get
+            model.rotation_euler.z = 0
+            perspective_model.prepare_exercise(scene, "perspective-01-face")
+            self.assertEqual(model.rotation_euler.z, 0)
+
     def test_each_step_selects_the_box_and_only_ortho_hides_the_right_wall(self):
         model, other, wall = Mock(), Mock(), Mock()
         model.get.return_value = perspective_model.MODEL_ROLE
@@ -272,6 +289,29 @@ class RadialProfileTests(unittest.TestCase):
         self.assertEqual(mesh_analysis.radial_profile([], []), [0.0] * 17)
         self.assertEqual(mesh_analysis.radial_profile([(-1, 0, 2), (1, 0, 2)], [(0, 1)]),
                          [1.0] * 17)
+
+    def test_flat_cap_and_inset_only_have_no_recessed_rim(self):
+        def ring(radius, height):
+            return [(radius, 0, height), (-radius, 0, height),
+                    (0, radius, height), (0, -radius, height)]
+
+        outer = ring(.075, 0) + ring(.075, .20)
+        inset = ring(.060, .20)
+        profile = [.075] * 17
+        self.assertFalse(mesh_analysis.has_recessed_rim(outer, profile))
+        self.assertFalse(mesh_analysis.has_recessed_rim(outer + inset, profile))
+        self.assertTrue(mesh_analysis.has_recessed_rim(outer + inset + ring(.060, .18), profile))
+
+    def test_spine_only_detects_left_upper_long_bevel(self):
+        left = [(-.08, -.11, .009), (-.08, .11, .009), (-.074, .11, .015), (-.074, -.11, .015)]
+        right = [(-x, y, z) for x, y, z in left]
+        vertices = left + right + [(-.08, -.11, -.015), (.08, .11, -.015)]
+        def mesh(indices):
+            return SimpleNamespace(polygons=[SimpleNamespace(vertices=indices)])
+
+        self.assertTrue(mesh_analysis.has_left_spine(mesh((0, 1, 2, 3)), vertices))
+        self.assertFalse(mesh_analysis.has_left_spine(mesh((4, 5, 6, 7)), vertices))
+        self.assertFalse(mesh_analysis.has_left_spine(mesh((0, 3, 7, 4)), vertices))
 
 
 class CapabilityDiffTests(unittest.TestCase):

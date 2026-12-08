@@ -155,6 +155,8 @@ export interface Snapshot {
     location: Vec3;
     primitive?: string;
     dimensions?: Vec3;
+    bounds?: BoundsReadback;
+    renderVisible?: boolean;
     tableLocation?: Vec3;
     role?: string | null;
   }>;
@@ -168,6 +170,7 @@ export interface Snapshot {
   viewportRotation?: Quaternion;
   /** 当前 3D 视口是否接近前／右／顶视图。 */
   viewportCardinal?: "front" | "side" | "top" | "other";
+  orthographicSubjectVisible?: boolean;
   /** 相机与当前视口的夹角（度）。 */
   cameraAlignDeg?: number;
   studioObservation?: StudioObservation;
@@ -199,6 +202,8 @@ export interface AddedObject {
     faceCount: number;
     profile: number[];
     bevelled: boolean;
+    leftSpine?: boolean;
+    recessedRim?: boolean;
     smooth?: boolean;
   };
   material?: MaterialReadback;
@@ -851,6 +856,10 @@ export function parseSnapshot(value: unknown, lessonId?: string): Snapshot {
     fail(400, "invalid_request", "快照 viewportRotation 必须是四元数。");
   }
   const viewportCardinal = value["viewportCardinal"];
+  const orthographicSubjectVisible = value["orthographicSubjectVisible"];
+  if (orthographicSubjectVisible !== undefined && typeof orthographicSubjectVisible !== "boolean") {
+    fail(400, "invalid_request", "快照中的正交视口可见状态必须是布尔值。");
+  }
   const cardinals = ["front", "side", "top", "other"] as const;
   if (
     viewportCardinal !== undefined &&
@@ -879,6 +888,7 @@ export function parseSnapshot(value: unknown, lessonId?: string): Snapshot {
     ...(lights === undefined ? {} : { lights }),
     ...(viewport === undefined ? {} : { viewport: viewport as NonNullable<Snapshot["viewport"]> }),
     ...(viewportRotation === undefined ? {} : { viewportRotation }),
+    ...(orthographicSubjectVisible === undefined ? {} : { orthographicSubjectVisible }),
     ...(viewportCardinal === undefined
       ? {}
       : { viewportCardinal: viewportCardinal as NonNullable<Snapshot["viewportCardinal"]> }),
@@ -1019,6 +1029,8 @@ function parseOutsideObjects(value: unknown): Snapshot["outside"] {
     }
     const primitive = item["primitive"];
     const dimensions = item["dimensions"];
+    const bounds = parseBounds(item["bounds"]);
+    const renderVisible = item["renderVisible"];
     const tableLocation = item["tableLocation"];
     const role = item["role"];
     return {
@@ -1026,6 +1038,8 @@ function parseOutsideObjects(value: unknown): Snapshot["outside"] {
       location: item["location"],
       ...(typeof primitive === "string" ? { primitive } : {}),
       ...(isVec3(dimensions) ? { dimensions } : {}),
+      ...(bounds ? { bounds } : {}),
+      ...(typeof renderVisible === "boolean" ? { renderVisible } : {}),
       ...(isVec3(tableLocation) ? { tableLocation } : {}),
       ...(typeof role === "string" || role === null ? { role } : {}),
     };
@@ -1108,7 +1122,7 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
 function parseMeshReadback(value: unknown): AddedObject["mesh"] {
   if (value === undefined) return undefined;
   if (!isPlainObject(value)) fail(400, "invalid_request", "网格读数必须是对象。");
-  const { vertexCount, faceCount, profile, bevelled, smooth } = value;
+  const { vertexCount, faceCount, profile, bevelled, leftSpine, recessedRim, smooth } = value;
   if (
     typeof vertexCount !== "number" ||
     !Number.isSafeInteger(vertexCount) ||
@@ -1122,6 +1136,8 @@ function parseMeshReadback(value: unknown): AddedObject["mesh"] {
       (radius) => typeof radius !== "number" || !Number.isFinite(radius) || radius < 0,
     ) ||
     typeof bevelled !== "boolean" ||
+    (leftSpine !== undefined && typeof leftSpine !== "boolean") ||
+    (recessedRim !== undefined && typeof recessedRim !== "boolean") ||
     (smooth !== undefined && typeof smooth !== "boolean")
   ) {
     fail(400, "invalid_request", "网格读数缺少有效的计数、17 个半径或倒角状态。");
@@ -1131,6 +1147,8 @@ function parseMeshReadback(value: unknown): AddedObject["mesh"] {
     faceCount,
     profile,
     bevelled,
+    ...(leftSpine === undefined ? {} : { leftSpine }),
+    ...(recessedRim === undefined ? {} : { recessedRim }),
     ...(smooth === undefined ? {} : { smooth }),
   };
 }
@@ -1252,7 +1270,7 @@ export function isCapabilityId(value: unknown): value is string {
 
 // ----------------------------------------------------------------- 作业归档 v0.2 第 7 节
 
-export const CLASSROOM_ADDON_VERSION = "0.2.50";
+export const CLASSROOM_ADDON_VERSION = "0.2.51";
 export const CREATION_ASSESSMENTS: readonly string[] = [
   "构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题",
 ];
@@ -1317,6 +1335,8 @@ export interface HomeworkTerm {
   id: string;
   hit: number;
   weight?: number;
+  label?: string;
+  advice?: string;
 }
 
 /** 判分项 ID 与关卡配置同一个口径：小写字母开头，可带数字与连字符。 */
@@ -1466,7 +1486,14 @@ export function parseHomeworkTerms(value: unknown): HomeworkTerm[] | undefined {
     ) {
       fail(400, "invalid_request", `${label}.weight 必须是非负数。`);
     }
-    terms.push(weight === undefined ? { id, hit } : { id, hit, weight });
+    const displayLabel = item["label"];
+    const advice = item["advice"];
+    terms.push({
+      id, hit,
+      ...(weight === undefined ? {} : { weight }),
+      ...(typeof displayLabel === "string" && displayLabel.trim() ? { label: displayLabel.trim().slice(0, 120) } : {}),
+      ...(typeof advice === "string" && advice.trim() ? { advice: advice.trim().slice(0, 500) } : {}),
+    });
   });
   return terms;
 }

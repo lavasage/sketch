@@ -12,7 +12,8 @@ function Frame({ data, label }: { data: CheckFrame; label: string }) {
   const notePages = Math.ceil(note.length / 120);
   const style = styleFromRecord(data.lessonId, data.intentId);
   const terms = data.terms ?? [];
-  const pages = Math.ceil(terms.length / 3);
+  const perPage = terms.some(term => term.advice) ? 1 : 3;
+  const pages = Math.ceil(terms.length / perPage);
   return (
     <figure className="receipt-frame">
       <figcaption>
@@ -42,12 +43,15 @@ function Frame({ data, label }: { data: CheckFrame; label: string }) {
           {notePage === null ? "读当时的手记" : "回看原图"}
         </button>}
         {!terms.length && <p>这次检查未留存逐项评分。</p>}
-        {terms.slice(termPage * 3, termPage * 3 + 3).map((term, i) => (
-          <p key={term.id}>
-            <b>{term.hit >= 1 ? "✓ 达标" : "待调整"}</b>
-            {criterionLabel(data.lessonId!, term.id) ?? `判分项 ${termPage * 3 + i + 1}`}
-            <span>命中 {Math.round(term.hit * 100)}%</span>
-          </p>
+        {terms.slice(termPage * perPage, (termPage + 1) * perPage).map((term, i) => (
+          <div key={term.id}>
+            <p>
+              <b>{term.hit >= 1 ? "✓ 达标" : "待调整"}</b>
+              {term.label ?? criterionLabel(data.lessonId!, term.id) ?? `判分项 ${termPage * perPage + i + 1}`}
+              <span>{term.hit >= 1 ? "已做到" : `完成 ${Math.round(term.hit * 100)}%`}</span>
+            </p>
+            {term.advice && term.hit < 1 && <small>{term.advice}</small>}
+          </div>
         ))}
         {pages > 1 && (
           <button onClick={() => setTermPage((termPage + 1) % pages)}>

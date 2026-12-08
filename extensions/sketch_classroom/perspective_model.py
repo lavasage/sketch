@@ -105,8 +105,9 @@ def prepare_exercise(scene, lesson):
         model = add_model(scene)
     _select_model(model)
     previous = scene.get("sketch_lesson_id")
-    if previous is None and lesson in ("perspective-03-pitch", "perspective-04-ortho"):
-        model.rotation_euler.z = math.radians(45)
+    if previous is None:
+        angle = {"perspective-01-face": 18, "perspective-03-pitch": 45, "perspective-04-ortho": 45}
+        model.rotation_euler.z = math.radians(angle.get(lesson, 0))
     if lesson == "perspective-04-ortho":
         wall = right_wall(scene)
         if wall is not None:

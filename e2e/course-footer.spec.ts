@@ -158,7 +158,7 @@ test("最后一课的得页进入作品集，减少动态效果时即时更新�
     "transition-duration",
     "0s",
   );
-  await footer.getByRole("link", { name: "打开我的作品集" }).click();
+  await footer.getByRole("link", { name: "打开我的画册" }).click();
   await expect(page).toHaveURL(/#\/portfolio$/);
 });
 test("首次跳到第三单元的得，再回学的第二页，掌握数始终为零", async ({ page }) => {

@@ -161,7 +161,10 @@
             "zero": 0.05,
             "weight": 0.2,
             "hard": true,
-            "label": "灯杆底部和底座顶面接实"
+            "label": "灯杆接实底座",
+            "advice": {
+              "default": "底座 Z 填 0.015，灯杆 Z 填 0.13。灯杆底端应正好碰到座面。"
+            }
           },
           {
             "id": "axis",
@@ -172,7 +175,10 @@
             "zero": 0.06,
             "weight": 0.15,
             "hard": true,
-            "label": "灯杆在底座水平中心"
+            "label": "灯杆站在底座中央",
+            "advice": {
+              "default": "灯杆与底座的位置 X 都填 0，Y 都填 -0.12。"
+            }
           },
           {
             "id": "proportion",
@@ -183,7 +189,10 @@
             "target": 6.667,
             "tol": 0.6,
             "weight": 0.1,
-            "label": "灯杆高与直径比"
+            "label": "灯杆细长",
+            "advice": {
+              "default": "圆柱灯杆的尺寸 X、Y 填 0.03，Z 填 0.20。"
+            }
           },
           {
             "id": "base-dimensions",
@@ -194,7 +203,10 @@
             "max": 0.008,
             "zero": 0.06,
             "weight": 0.1,
-            "label": "底座 14×14×3 厘米"
+            "label": "底座宽、长和厚度",
+            "advice": {
+              "default": "选中底座，在 N 侧栏填尺寸 X=0.14、Y=0.14、Z=0.03。"
+            }
           },
           {
             "id": "base-location",
@@ -206,7 +218,10 @@
             "zero": 0.12,
             "weight": 0.1,
             "hard": true,
-            "label": "底座贴实台面（X=0、Y=-0.12、Z=0.015）"
+            "label": "底座贴着台面",
+            "advice": {
+              "default": "选中底座，在 N 侧栏填位置 X=0、Y=-0.12、Z=0.015。"
+            }
           },
           {
             "id": "rod-dimensions",
@@ -217,7 +232,10 @@
             "max": 0.006,
             "zero": 0.04,
             "weight": 0.1,
-            "label": "灯杆 Ø3×20 厘米"
+            "label": "灯杆的宽度与高度",
+            "advice": {
+              "default": "选中灯杆，在 N 侧栏填尺寸 X=0.03、Y=0.03、Z=0.20。"
+            }
           },
           {
             "id": "shade-dimensions",
@@ -229,7 +247,10 @@
             "zero": 0.06,
             "weight": 0.1,
             "hard": true,
-            "label": "圆锥灯罩 16×16×10 厘米"
+            "label": "灯罩的宽度与高度",
+            "advice": {
+              "default": "选中灯罩，在 N 侧栏填尺寸 X=0.16、Y=0.16、Z=0.10。"
+            }
           },
           {
             "id": "shade-axis",
@@ -241,7 +262,9 @@
             "weight": 0.05,
             "hard": true,
             "label": "灯罩与灯杆同轴居中",
-            "advice": { "high": "把圆锥灯罩的 X、Y 调得和灯杆一样，让它们同轴。" }
+            "advice": {
+              "high": "把圆锥灯罩的 X、Y 调得和灯杆一样，让它们同轴。"
+            }
           },
           {
             "id": "shade-joint",
@@ -270,7 +293,9 @@
             "weight": 0.1,
             "hard": true,
             "label": "灯杆是底座的子级",
-            "advice": { "low": "先点灯杆，按住 Shift 加选底座，再按 Ctrl + P 选「物体（保持变换）」。" }
+            "advice": {
+              "low": "先点灯杆，按住 Shift 加选底座，再按 Ctrl + P 选「物体（保持变换）」。"
+            }
           },
           {
             "id": "shade-parented",
@@ -283,7 +308,9 @@
             "weight": 0.1,
             "hard": true,
             "label": "灯罩是底座的子级",
-            "advice": { "low": "先点圆锥灯罩，按住 Shift 加选底座，再按 Ctrl + P 选「物体（保持变换）」。" }
+            "advice": {
+              "low": "先点圆锥灯罩，按住 Shift 加选底座，再按 Ctrl + P 选「物体（保持变换）」。"
+            }
           }
         ],
         "passScore": 0.75,
@@ -301,7 +328,17 @@
           "id": "frame",
           "title": "骨架与灯罩",
           "goal": "底座、灯杆、圆锥灯罩尺寸对上并同轴接实。",
-          "terms": ["contact", "axis", "proportion", "base-dimensions", "base-location", "rod-dimensions", "shade-dimensions", "shade-axis", "shade-joint"],
+          "terms": [
+            "contact",
+            "axis",
+            "proportion",
+            "base-dimensions",
+            "base-location",
+            "rod-dimensions",
+            "shade-dimensions",
+            "shade-axis",
+            "shade-joint"
+          ],
           "hint": "在 N 面板里直接填尺寸和位置。底座 14×14×3 厘米，灯杆 Ø3×20 厘米，圆锥灯罩 16×16×10 厘米放在灯杆顶端（Z=0.25）。"
         },
         {
@@ -339,7 +376,10 @@
             "zero": 0.09,
             "weight": 0.6,
             "hard": true,
-            "label": "剖面鼓肚收口接近参考罐"
+            "label": "陶罐外形接近参考",
+            "advice": {
+              "default": "在编辑模式用环切加三圈边，选中间一圈按 S 输入 1.15，再选罐口按 S 输入 0.65。"
+            }
           },
           {
             "id": "dimensions",
@@ -350,7 +390,10 @@
             "max": 0.035,
             "zero": 0.08,
             "weight": 0.25,
-            "label": "最大外径与总高"
+            "label": "陶罐的宽度与高度",
+            "advice": {
+              "default": "在 N 侧栏的「尺寸」检查成品宽约 0.17、高 0.20 米。"
+            }
           },
           {
             "id": "smooth",
@@ -361,11 +404,28 @@
             "zero": 0.5,
             "weight": 0.15,
             "hard": true,
-            "label": "陶罐已平滑着色"
+            "label": "陶罐已平滑着色",
+            "advice": {
+              "default": "按 Tab 回到物体模式，选中陶罐，右键选「平滑着色」。"
+            }
+          },
+          {
+            "id": "jar-shape",
+            "kind": "atLeast",
+            "quantity": "mesh.jarShape",
+            "min": 1,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "罐腹比罐口和罐底宽",
+            "advice": {
+              "default": "在编辑模式把中间一圈撑宽，把顶面缩小。用 I 留厚边，再按 E 向下压低罐口。"
+            },
+            "object": "jar"
           }
         ],
         "passScore": 0.75,
-        "hardFloor": 0.6,
+        "hardFloor": 1,
         "stars": [
           {
             "stars": 1,
@@ -379,13 +439,13 @@
           "id": "form",
           "title": "罐形",
           "goal": "环切、缩放做出罐肚和收口，尺寸接近参考罐。",
-          "terms": ["profile", "dimensions"]
+          "terms": ["profile", "dimensions", "jar-shape"]
         },
         {
           "id": "smooth",
           "title": "收尾 · 平滑着色",
           "goal": "让罐身的明暗过渡更连贯，再从斜上方看口沿和凹入。",
-          "terms": ["smooth"],
+          "terms": ["smooth", "jar-shape"],
           "hint": "回到物体模式（按 Tab），选中陶罐后点鼠标右键，选「平滑着色」。",
           "done": "平滑着色已应用。再检查罐口。"
         }
@@ -415,17 +475,55 @@
             "zero": 0.02,
             "weight": 0.6,
             "hard": true,
-            "label": "宽、长、厚逐轴对上"
+            "label": "书的宽、长和厚度",
+            "advice": {
+              "default": "选中书，在 N 侧栏把尺寸 X、Y、Z 分别调到 0.16、0.22、0.03 米，再在视口按 Ctrl + A 应用缩放。"
+            }
           },
           {
             "id": "bevelled",
             "kind": "atLeast",
-            "quantity": "mesh.bevelled",
+            "quantity": "mesh.leftSpine",
             "object": "book",
             "min": 1,
-            "zero": 0.5,
-            "weight": 0.4,
-            "label": "有倒角（仅初筛）"
+            "zero": 0,
+            "weight": 0,
+            "label": "上面左侧的长边有倒角",
+            "advice": {
+              "default": "按小键盘 7 从上往下看。Tab 进编辑模式，用主键盘 2 选边，只选左侧长边，按 Ctrl + B 输入 0.006。"
+            },
+            "hard": true
+          },
+          {
+            "id": "book-location",
+            "kind": "atLeast",
+            "quantity": "object.location",
+            "min": 0,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "书在台面左侧",
+            "advice": {
+              "default": "选中书，把 N 侧栏「位置」设为 X=-0.24、Y=0.04、Z=0.015。"
+            },
+            "max": 0.025,
+            "object": "book",
+            "location": [-0.24, 0.04, 0.015]
+          },
+          {
+            "id": "book-bottom",
+            "kind": "atLeast",
+            "quantity": "object.tableBottom",
+            "min": -0.003,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "书底贴着台面",
+            "advice": {
+              "default": "书厚 0.03 米时，把 N 侧栏「位置」的 Z 设为 0.015，让书底贴台。"
+            },
+            "max": 0.003,
+            "object": "book"
           }
         ],
         "passScore": 0.75,
@@ -439,7 +537,7 @@
         ]
       },
       "imageOnly": [
-        "mesh.bevelled 判不出倒在哪条边：错边倒角不得给出「书脊正确」，需 side 视角图；封面阶差同样靠图证"
+        "封面阶差仍由画面观察。"
       ],
       "note": "尺寸与容差来自 structure-calibration-terms.json。距离类反馈用米，页面显示乘 100 为厘米。"
     },
@@ -448,7 +546,7 @@
       "courseUnit": "structure",
       "index": 4,
       "title": "用基本体概括静物",
-      "goal": "看《公牛图》怎样简化形体。用一到三个新加的基本体概括参考花瓶，在它左侧并排对照。",
+      "goal": "看《公牛图》怎样简化形体。用两个或三个基本体概括瓶腹和瓶颈，在参考花瓶左侧并排对照。",
       "mode": "hands-on",
       "skills": ["object.add"],
       "scoring": {
@@ -458,12 +556,15 @@
             "kind": "atLeast",
             "quantity": "group.count",
             "primitives": ["cube", "uv_sphere", "cylinder", "cone"],
-            "min": 1,
+            "min": 2,
             "max": 3,
             "zero": 1,
             "weight": 0.4,
             "hard": true,
-            "label": "用 1 到 3 个基本体"
+            "label": "用了两个或三个基本体",
+            "advice": {
+              "default": "用 2～3 个基本体。试试用经纬球做瓶身、短柱做瓶颈。"
+            }
           },
           {
             "id": "fit",
@@ -474,12 +575,34 @@
             "max": 0.02,
             "zero": 0.08,
             "weight": 0.6,
-            "label": "外框接近左侧对照位"
+            "label": "外框接近参考花瓶",
+            "advice": {
+              "default": "把拼好的花瓶放在参考花瓶左边，瓶身中心的 X 填 0.44、Y 填 0.14。对照两件的宽和高。"
+            }
+          },
+          {
+            "id": "vase-shape",
+            "kind": "atLeast",
+            "quantity": "group.vaseShape",
+            "min": 1,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "窄瓶颈接在瓶腹上",
+            "advice": {
+              "default": "用圆润的基本体做瓶身，把较窄的短柱放在瓶身上方，两件的 X、Y 对齐，让瓶颈接实。"
+            }
           }
         ],
         "passScore": 0.75,
         "hardFloor": 0.6,
-        "stars": [{ "stars": 1, "minScore": 0.75, "title": "概括出来了" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 0.75,
+            "title": "概括出来了"
+          }
+        ]
       },
       "note": "只计新加且无角色的基本体。对照位的外框取自参考花瓶，再沿 X 向左移 0.24 m。"
     }

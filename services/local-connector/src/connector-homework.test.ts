@@ -269,10 +269,36 @@ describe("作业归档 v0.2", () => {
     expect(saved.status, JSON.stringify(saved.body)).toBe(201);
     expect(saved.body).toMatchObject({
       passed, score, stars, imageState: "ready",
-      terms: passed ? fullMarks : fullMarks.map(({ id }) => ({ id, hit: 0 })),
+      terms: passed ? fullMarks : [
+        ...fullMarks.map(({ id }) => ({ id, hit: 0 })),
+        { id: "key-power", label: "主光亮着", hit: 0 },
+      ],
     });
     const reread = await test.browser.call("GET", `/local-blender/v1/homework/${commandId}`);
     expect(reread.body).toMatchObject({ passed, score, stars, terms: saved.body["terms"] });
+  });
+
+  it("主光熄灭时复核拒绝满分，并归档可执行的分项提示", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const opened = await openAnother(test, "light-01-shadow-tile");
+    const scene = {
+      ...solvedShadow(opened),
+      lights: { "key-light": { type: "AREA", energy: 0, color: [1, 1, 1], size: 0.075 } },
+    };
+    const { commandId } = await check(test, opened, { snapshot: scene });
+    const saved = await archive(test, opened.attemptId, {
+      homeworkId: commandId, commandId, score: 1, passed: true,
+      terms: [{ id: "key-power", hit: 1 }],
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201);
+    expect(saved.body).toMatchObject({
+      passed: false, stars: 0,
+      terms: expect.arrayContaining([{
+        id: "key-power", hit: 0, label: "主光亮着", advice: expect.stringContaining("40 W"),
+      }]),
+    });
+    const reread = await test.browser.call("GET", `/local-blender/v1/homework/${commandId}`);
+    expect(reread.body).toMatchObject({ terms: saved.body["terms"] });
   });
 
   it.each([

@@ -11,7 +11,7 @@ it("做书小窗写明各轴数值、选边视角和倒角顺序", () => {
   const { tips } = guideForStep({ index: 3, title: "结构" }, steps[2]!, 2, steps.length);
   const text = tips.join(" ");
   expect(text).toMatch(/尺寸.*X 填 0\.16、Y 填 0\.22、Z 填 0\.03.*位置.*X 填 -0\.24、Y 填 0\.04、Z 填 0\.015/);
-  expect(text).toMatch(/Ctrl \+ A.*缩放.*Tab.*大键盘数字 2.*空白处.*小键盘 7.*左边那条最长边.*亮橙色.*Ctrl \+ B.*0\.006.*回车.*Tab.*检查/);
+  expect(text).toMatch(/Ctrl \+ A.*缩放.*Tab.*主键盘数字 2.*空白处.*小键盘 7.*左边那条最长边.*亮橙色.*Ctrl \+ B.*0\.006.*回车.*Tab.*检查/);
 });
 
 it("透视指导可以找回条目并在课堂侧栏重新隐藏右墙", () => {

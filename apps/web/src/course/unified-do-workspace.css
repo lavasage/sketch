@@ -231,6 +231,17 @@
   font: 400 15px / 20px var(--font-body);
 }
 
+.udo-advice-next {
+  padding: 0;
+  margin-top: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--pencil-8b);
+  text-decoration: underline;
+  font: 400 15px / 20px var(--font-body);
+  cursor: pointer;
+}
+
 /* ---------- 右栏：操作详解 + 作答框 + 操作条 ---------- */
 
 .udo-right {

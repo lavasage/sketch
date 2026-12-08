@@ -16,7 +16,7 @@ function framing(id: string, label: string, lens: number, observation: string): 
     id, label, intent: id, brief: observation, thumbnail: `02-2-${id}.jpg`,
     demoCaption: `${label}取景 · ${lens} mm`,
     walkthrough: [
-      { before: "在右上角列表点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
+      { before: "在大纲视图点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
       { before: `点绿色相机图标，打开「镜头」，把「焦距」填为 ${lens} 毫米。${observation}看清后点检查。` },
     ],
   };
@@ -28,7 +28,7 @@ function position(id: string, label: string, degrees: number, space: string): Op
     id, label, intent: [id, "even"], brief, thumbnail: `02-3-${id}.jpg`,
     demoCaption: `静物${label} · ${space}侧留白（相机旋转 Z = ${degrees}°）`,
     walkthrough: [
-      { before: "在右上角列表点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
+      { before: "在大纲视图点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
       { before: `按 N 打开「条目 → 变换」。在「旋转」里，X 填 75.5°、Y 填 0°、Z 填 ${degrees}°。看静物${space}边留出的空白，再看上下是否一样宽，然后检查。` },
     ],
   };
@@ -60,7 +60,7 @@ const groups: Partial<Record<string, StyleGroup>> = {
         demoCaption: "暖光台灯 · 点光 80 W，观察亮面和投影转向",
         brief: "从近处打来一束台灯暖光，看看方盒的受光面和投影转向哪一边。",
         walkthrough: [
-          { before: "在右上角列表点「主光」。回视口按", kbd: ["N"], after: "打开「条目 → 变换」。在「位置」里，X 填 0.05、Y 填 -0.25、Z 填 0.47。" },
+          { before: "在大纲视图点「主光」。回视口按", kbd: ["N"], after: "打开「条目 → 变换」。在「位置」里，X 填 0.05、Y 填 -0.25、Z 填 0.47。" },
           { before: "点绿色灯泡图标，选「点光」，功率填 80 瓦。点「颜色」选 RGB。R 填 1.00、G 填 0.85、B 填 0.65，灯光就带一点暖黄。" },
           { before: "鼠标回到视口，没看到相机框就按小键盘 0。先找最亮的面，再看影子落在哪一边，点检查。" },
         ],
@@ -76,7 +76,7 @@ const groups: Partial<Record<string, StyleGroup>> = {
         demoCaption: "主光 40 W · 辅光 6 W，观察背光面如何变暗",
         brief: "主光保持 40 瓦，减少辅光，看看背光面的反光还剩多少。",
         walkthrough: [
-          { before: "让主光保持 40 瓦。在右上角列表点「辅光」，点绿色灯泡图标，把「功率」填为 6 瓦，4～8 瓦都可以。" },
+          { before: "让主光保持 40 瓦。在大纲视图点「辅光」，点绿色灯泡图标，把「功率」填为 6 瓦，3～8 瓦都可以。" },
           { before: "鼠标回到视口，没看到相机框就按", kbd: ["小键盘 0"], after: "。再看方盒背光的那一面，反光变弱后，和亮面的区别更明显。看清后检查。" },
         ],
       },

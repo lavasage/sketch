@@ -7,7 +7,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
     const lessonId = "creation-01";
     const attemptId = "free-creation";
     const theme = "雨后的静物台";
-    const statement = "我把杯子移到窗光边上，留下大片安静的灰，让人想起雨后的房间。";
+    const statement = "我把杯子移到窗光边上，留下大片安静的灰，让人想起雨后的房间。".repeat(width === 1366 ? 6 : 1);
     const commands = new Map<string, { type: string; stepId: string; commandId: string }>();
     const records: HomeworkEntry[] = [];
     const demo = "/blender-lessons/levels/practice/08-4.jpg";
@@ -19,7 +19,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
       if (path.endsWith("/status")) return reply({
         protocolVersion: "0.3", blender: { state: "running" },
         extension: { state: "online", protectsPersonalWork: true, selection: {
-          state: "selected_online", sessionId: "window", addonVersion: "0.2.50", captureView: true,
+          state: "selected_online", sessionId: "window", addonVersion: "0.2.51", captureView: true,
         } }, attempt: { state: "connected", attemptId, lessonId },
       });
       if (path.endsWith("/commands")) {
@@ -79,7 +79,21 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
     await expect.poll(() => records[0]?.stepId).toBe("submit");
     expect(records[0]?.creation).toMatchObject({ theme, reflection: statement, selfAssessment: ["贴合所选主题"] });
     await page.goto("/blender#/portfolio");
-    await expect(page.locator(".album-final")).toContainText(statement);
+    const placard = page.locator(".album-final");
+    await expect(placard).toContainText(statement.slice(0, 120));
+    await expect(placard).toContainText("3 星 · 完成结业创作");
+    await expect(placard.getByRole("list", { name: "我的素描自评" })).toContainText("贴合所选主题");
+    if (statement.length > 120) {
+      await placard.getByRole("button", { name: /翻阅落款/ }).click();
+      await expect(placard).toContainText(statement.slice(120));
+    }
+    const overflow = await placard.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.right > innerWidth || rect.bottom > innerHeight ||
+        element.scrollHeight > element.clientHeight + 1 ||
+        element.scrollWidth > element.clientWidth + 1;
+    });
+    expect(overflow).toBe(false);
     await expect(page.getByText(theme, { exact: true }).first()).toBeVisible();
   });
 }

@@ -76,7 +76,7 @@ export function CourseFooter({
       )}
       <span aria-live="polite">{label}</span>
       <a className="course-secondary" href={nextHref}>
-        {next ? "下一页" : following ? "下一课" : "打开我的作品集"}
+        {next ? "下一页" : following ? "下一课" : "打开我的画册"}
       </a>
     </nav>
   );

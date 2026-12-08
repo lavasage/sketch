@@ -279,7 +279,7 @@ def snapshot(session_id, attempt_id):
                         "min": [round(item["bounds"]["min"][axis] - origin[axis], 6) for axis in range(3)],
                         "max": [round(item["bounds"]["max"][axis] - origin[axis], 6) for axis in range(3)],
                     }
-            from .student_objects import object_dimensions, primitive_type
+            from .student_objects import object_dimensions, object_world_bounds, primitive_type
 
             result["outside"] = []
             for obj in outside:
@@ -291,6 +291,8 @@ def snapshot(session_id, attempt_id):
                     "primitive": primitive_type(obj),
                     "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
                     "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
+                    "bounds": object_world_bounds(obj),
+                    "renderVisible": not obj.hide_render and obj.visible_get(),
                     "tableLocation": [
                         round(world[axis] - origin[axis], 9) for axis in range(3)
                     ],
@@ -329,6 +331,8 @@ def snapshot(session_id, attempt_id):
         result["viewport"] = view["view"]["viewPerspective"]
         result["viewportRotation"] = view["view"]["viewRotation"]
         result["viewportCardinal"] = _view_cardinal(view["view"]["viewRotation"])
+        if "orthographicSubjectVisible" in view:
+            result["orthographicSubjectVisible"] = view["orthographicSubjectVisible"]
         camera = scene.camera
         if camera is not None and camera.type == "CAMERA":
             result["cameraAlignDeg"] = _align_degrees(camera, view["view"]["viewRotation"])
@@ -425,7 +429,7 @@ def capture_view_state():
                 continue
             rotation = view.view_rotation
             location = view.view_location
-            return {
+            result = {
                 "view": {
                     "viewRotation": [
                         round(float(rotation.w), 6),
@@ -446,10 +450,37 @@ def capture_view_state():
                 # 画幅比例按「高／宽」给：出图时高度 = 1200 × 这个数。
                 "frameAspect": round(float(area.height) / float(area.width), 6),
             }
+            if view.view_perspective == "ORTHO" and scene.get(PRACTICE_LESSON_ATTR) == "perspective-04-ortho":
+                model = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == "perspective-box"), None)
+                visible = _ortho_subject_visible(view.perspective_matrix, model)
+                if visible is not None:
+                    result["orthographicSubjectVisible"] = visible
+            return result
     raise RoleError(
         "viewport_missing",
         "找不到 3D 视口。请把 Blender 的 3D 视图切到前面，再点「拍一张」。",
     )
+
+
+def _ortho_subject_visible(projection, model):
+    # A stale matrix can still describe a perspective view before Blender redraws the region.
+    if any(abs(projection[3][axis]) > 1e-6 for axis in range(3)):
+        return None
+    if model is None or not model.visible_get():
+        return False
+    matrix = projection @ model.matrix_world
+    points = [matrix @ Vector((*corner, 1.0)) for corner in model.bound_box]
+    if any(abs(point.w) < 1e-6 for point in points):
+        return False
+    for axis in (0, 1, 2):
+        coords = [point[axis] / point.w for point in points]
+        low, high = min(coords), max(coords)
+        covered = min(1.0, high) - max(-1.0, low)
+        if covered <= 0 or covered < (high - low) * 0.5:
+            return False
+        if axis < 2 and covered < 0.04:
+            return False
+    return True
 
 
 def _frame_key_light(space, region, key_light, scene):
@@ -537,7 +568,7 @@ def _apply_bounds(obj, bounds=None):
 
 def set_practice_lesson(lesson):
     scene = _scene()
-    if lesson in (*OBSERVE_LESSONS, "space-05-finish", "creation-01"):
+    if lesson in (*OBSERVE_LESSONS, "perspective-04-ortho", "space-05-finish", "creation-01"):
         if scene.get(PRACTICE_LESSON_ATTR) != lesson:
             scene[PRACTICE_LESSON_ATTR] = lesson
     elif PRACTICE_LESSON_ATTR in scene:

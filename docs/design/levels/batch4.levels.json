@@ -7,12 +7,31 @@
       "id": "creation-01",
       "title": "静物创作结业实练",
       "steps": [
-        { "id": "theme" },
-        { "id": "compose" },
-        { "id": "contrast" },
-        { "id": "submit", "terms": ["artist-statement"] }
+        {
+          "id": "theme"
+        },
+        {
+          "id": "compose"
+        },
+        {
+          "id": "contrast"
+        },
+        {
+          "id": "submit",
+          "terms": ["artist-statement"]
+        }
       ],
-      "scoring": { "passScore": 1, "terms": [], "stars": [{ "stars": 3, "minScore": 1, "title": "完成结业创作" }] }
+      "scoring": {
+        "passScore": 1,
+        "terms": [],
+        "stars": [
+          {
+            "stars": 3,
+            "minScore": 1,
+            "title": "完成结业创作"
+          }
+        ]
+      }
     },
     {
       "id": "space-01-layers",
@@ -28,12 +47,21 @@
             "min": 1,
             "zero": 1,
             "weight": 1,
-            "label": "前、中、后由近到远"
+            "label": "前、中、后由近到远",
+            "advice": {
+              "default": "按 N 打开「位置」，把前景书的 Y 填 -0.22、中景陶罐的 Y 填 0、后景瓶的 Y 填 0.22。保持它们贴台。"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "三层摆开了" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "三层摆开了"
+          }
+        ]
       },
       "note": "独立静物台提供书、陶罐与瓶子。"
     },
@@ -44,9 +72,46 @@
         {
           "id": "relation",
           "options": [
-            { "id": "apart", "overrides": { "overlap": { "max": 0.02, "min": 0 } } },
-            { "id": "touch", "overrides": { "overlap": { "min": 0.02, "max": 0.12 } } },
-            { "id": "overlap", "overrides": { "overlap": { "min": 0.10, "max": 0.30, "clearTop": 0.20 } } }
+            {
+              "id": "apart",
+              "overrides": {
+                "overlap": {
+                  "max": -0.035,
+                  "advice": {
+                    "default": "选中前景书，在三维视口按 G 再按 X 把书向左挪，直到书和罐之间看得见一条空隙。两件静物都要留在画框里。"
+                  }
+                }
+              }
+            },
+            {
+              "id": "touch",
+              "overrides": {
+                "overlap": {
+                  "min": 0.02,
+                  "max": 0.12,
+                  "advice": {
+                    "low": "按 G 再按 X 把前景书稍向右挪，让书边轻贴罐身。",
+                    "high": "选中前景书，按 G 再按 X 向左挪一点，只挡住罐子的下部，罐口完整露出。",
+                    "missing": "先让书在罐前，两件都完整入画。再按 G、X 横移书，只让它挡住罐子的下部。"
+                  }
+                }
+              }
+            },
+            {
+              "id": "overlap",
+              "overrides": {
+                "overlap": {
+                  "min": 0.1,
+                  "max": 0.3,
+                  "clearTop": 0.2,
+                  "advice": {
+                    "low": "选中前景书，按 G 再按 X 向右挪，让书轻轻挡住罐子的下部，罐口完整露出。",
+                    "high": "选中前景书，按 G 再按 X 向左挪一点，只挡住罐子的下部，罐口完整露出。",
+                    "missing": "先让书在罐前，两件都完整入画。再按 G、X 横移书，只让它挡住罐子的下部。"
+                  }
+                }
+              }
+            }
           ]
         }
       ],
@@ -58,23 +123,27 @@
             "quantity": "frame.overlap",
             "of": ["front", "middle"],
             "camera": "camera-main",
-            "max": 0.02,
-            "min": 0,
+            "max": -0.035,
             "zero": 0.3,
             "weight": 1,
-            "label": "前景与中景的外框遮挡",
+            "label": "书和罐的遮挡关系",
             "advice": {
-              "low": "要轻挡时，将前景沿 X 向中景靠近一点，保留中景上沿。",
-              "high": "将前景沿 X 向外移，只让两件静物的下部交叠。",
-              "missing": "先让前景比中景更靠近摄像机，两件都完整入画，再把前景放低，让中景上沿露出来。"
-            }
+              "default": "选中前景书，在三维视口按 G 再按 X 把书向左挪，直到书和罐之间看得见一条空隙。两件静物都要留在画框里。"
+            },
+            "signedGap": true
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "关系对了" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "关系对了"
+          }
+        ]
       },
-      "note": "检查带意图 apart、touch、overlap。数值是前景在画面上盖住中景的比例。"
+      "note": "画面里的书罐空隙按罐宽计为负值，覆盖按罐的外框面积计为正值。留缝与轻挡之间有未达标区。"
     },
     {
       "id": "space-03-depth-of-field",
@@ -90,7 +159,10 @@
             "min": 1,
             "zero": 1,
             "weight": 0.5,
-            "label": "对焦在中景"
+            "label": "中景陶罐对焦清楚",
+            "advice": {
+              "default": "在主相机的「景深 → 对焦物体」点吸管，再点中景陶罐。"
+            }
           },
           {
             "id": "enabled",
@@ -100,7 +172,10 @@
             "min": 1,
             "zero": 1,
             "weight": 0.25,
-            "label": "景深已打开"
+            "label": "已打开景深",
+            "advice": {
+              "default": "选中主相机，点绿色相机图标，勾选「景深」。"
+            }
           },
           {
             "id": "aperture",
@@ -111,12 +186,21 @@
             "max": 8,
             "zero": 8,
             "weight": 0.25,
-            "label": "光圈在 1.2 到 8"
+            "label": "光圈在范围内",
+            "advice": {
+              "default": "在主相机的「景深 → 光圈」把 F 值设为 2.8。"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "中景是实的" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "中景是实的"
+          }
+        ]
       },
       "note": "读相机景深：是否开启、对焦物体的角色、光圈 f 值。对焦物体没有角色时用物体名字。"
     },
@@ -134,12 +218,21 @@
             "min": 1,
             "zero": 1,
             "weight": 1,
-            "label": "前中后仍按远近排着"
+            "label": "前、中、后由近到远",
+            "advice": {
+              "default": "按 N 打开「位置」，把前景书的 Y 填 -0.22、中景陶罐的 Y 填 0、后景瓶的 Y 填 0.22。保持它们贴台。"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "层次还在" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "层次还在"
+          }
+        ]
       },
       "note": "图上标层和那一句由网页收。"
     },
@@ -150,8 +243,27 @@
         {
           "id": "frame",
           "options": [
-            { "id": "landscape", "overrides": { "aspect": { "target": 1.7778, "tol": 0.05 } } },
-            { "id": "portrait", "overrides": { "aspect": { "target": 0.5625, "tol": 0.04 } } }
+            {
+              "id": "landscape",
+              "overrides": {
+                "aspect": {
+                  "target": 1.7778,
+                  "tol": 0.05
+                }
+              }
+            },
+            {
+              "id": "portrait",
+              "overrides": {
+                "aspect": {
+                  "target": 0.5625,
+                  "tol": 0.04,
+                  "advice": {
+                    "default": "在右侧「输出 → 格式」把分辨率 X 填 1080、Y 填 1920。"
+                  }
+                }
+              }
+            }
           ]
         }
       ],
@@ -168,8 +280,7 @@
             "weight": 0.5,
             "label": "画幅比例",
             "advice": {
-              "low": "在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。",
-              "high": "在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。"
+              "default": "在右侧「输出 → 格式」把分辨率 X 填 1920、Y 填 1080。"
             }
           },
           {
@@ -181,8 +292,8 @@
             "weight": 0.2,
             "label": "相机对齐当前视角",
             "advice": {
-              "high": "在 3D 视口按 Ctrl + Alt + 小键盘 0，把主相机对齐当前视角。",
-              "missing": "回到 3D 视口对齐主相机后再检查。"
+              "high": "在 三维视口按 Ctrl + Alt + 小键盘 0，把主相机对齐当前视角。",
+              "missing": "回到 三维视口对齐主相机后再检查。"
             }
           },
           {
@@ -194,7 +305,9 @@
             "zero": 0.03,
             "weight": 0.1,
             "label": "前景静物完整入画",
-            "advice": { "low": "前景静物贴边或不在画面里。把鼠标移回三维视口，按小键盘 0 查看画框，把它移回或稍稍拉远相机。" }
+            "advice": {
+              "low": "前景静物贴边或不在画面里。把鼠标移回三维视口，按小键盘 0 查看画框，把它移回或稍稍拉远相机。"
+            }
           },
           {
             "id": "middle-margin",
@@ -205,7 +318,9 @@
             "zero": 0.03,
             "weight": 0.1,
             "label": "中景静物完整入画",
-            "advice": { "low": "中景静物贴边或不在画面里。把鼠标移回三维视口，按小键盘 0 查看画框，把它移回或稍稍拉远相机。" }
+            "advice": {
+              "low": "中景静物贴边或不在画面里。把鼠标移回三维视口，按小键盘 0 查看画框，把它移回或稍稍拉远相机。"
+            }
           },
           {
             "id": "back-margin",
@@ -216,12 +331,20 @@
             "zero": 0.03,
             "weight": 0.1,
             "label": "后景静物完整入画",
-            "advice": { "low": "后景静物贴边或不在画面里。把鼠标移回三维视口，按小键盘 0 查看画框，把它移回或稍稍拉远相机。" }
+            "advice": {
+              "low": "后景静物贴边或不在画面里。把鼠标移回三维视口，按小键盘 0 查看画框，把它移回或稍稍拉远相机。"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "可以出图了" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "可以出图了"
+          }
+        ]
       },
       "note": "检查横幅或竖幅、相机对齐以及三件主体各自的 3% 安全留白。PNG 与工程由学生独立保存。"
     },
@@ -229,9 +352,18 @@
       "id": "studio-02-identify",
       "title": "认一认静物",
       "steps": [
-        { "id": "front", "terms": ["front"] },
-        { "id": "side", "terms": ["side", "wall-hidden"] },
-        { "id": "top", "terms": ["top"] }
+        {
+          "id": "front",
+          "terms": ["front"]
+        },
+        {
+          "id": "side",
+          "terms": ["side", "wall-hidden"]
+        },
+        {
+          "id": "top",
+          "terms": ["top"]
+        }
       ],
       "scoring": {
         "terms": [
@@ -244,7 +376,10 @@
             "zero": 1,
             "weight": 1,
             "stepOnly": true,
-            "label": "正前方"
+            "label": "正前方",
+            "advice": {
+              "default": "把鼠标移入三维视口，按小键盘 1，等画面转到正前方再检查。"
+            }
           },
           {
             "id": "side",
@@ -256,7 +391,9 @@
             "weight": 1,
             "stepOnly": true,
             "label": "右侧",
-            "advice": { "low": "把鼠标移入 3D 视口，按小键盘 3 切到右视图。" }
+            "advice": {
+              "low": "把鼠标移入 三维视口，按小键盘 3 切到右视图。"
+            }
           },
           {
             "id": "wall-hidden",
@@ -268,7 +405,7 @@
             "stepOnly": true,
             "label": "右墙已隐藏",
             "advice": {
-              "low": "在大纲视图找到「右墙」，点右边的眼睛图标，或点选右墙后把鼠标移进 3D 视口按 H，等静物露出来再检查。",
+              "low": "在大纲视图找到「右墙」，点右边的眼睛图标，或点选右墙后把鼠标移进 三维视口按 H，等静物露出来再检查。",
               "missing": "还没读到右墙的显隐状态。请从课堂打开本步并重新检查，若仍无读数请在准备工具页更新课件插件。"
             }
           },
@@ -281,12 +418,21 @@
             "zero": 1,
             "weight": 1,
             "stepOnly": true,
-            "label": "上方"
+            "label": "上方",
+            "advice": {
+              "default": "把鼠标移入三维视口，按小键盘 7，等画面转到上方再检查。"
+            }
           }
         ],
         "passScore": 1,
         "hardFloor": 1,
-        "stars": [{ "stars": 1, "minScore": 1, "title": "看过了" }]
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "看过了"
+          }
+        ]
       },
       "note": "前、侧、顶按当前视口朝向判，右视还要求右墙在当前视图层实际隐藏。"
     }

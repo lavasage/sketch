@@ -61,8 +61,8 @@ export const sketchLecture: Record<LessonId, Lecture> = {
   },
   perspective: {
     heading: "沿着平行边，看视线在哪里相遇",
-    beforeAnswer: "保持头部不动，用手指围成的小取景框依次框住近处和远处的形体。再向前迈一步，看看这两种操作给你的感觉有什么不同。",
-    intro: "切换课件里的三组图，先追踪成组的平行边，再在 Blender 里分别改机位和焦距。",
+    beforeAnswer: "固定机位。只把主相机的焦距从短调长，对照近处和远处物体的大小比例、平行边收拢的方向。",
+    intro: "切换课件里的三组图，先追踪成组的平行边，再在 Blender 里固定机位，只改焦距观察。",
     observations: [
       {
         label: "一点透视",

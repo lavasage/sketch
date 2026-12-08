@@ -207,6 +207,20 @@
             "tol": 0.0525,
             "zero": 0.165,
             "weight": 0.4
+          },
+          {
+            "id": "key-power",
+            "kind": "atLeast",
+            "quantity": "light.energy",
+            "min": 10,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "主光亮着",
+            "advice": {
+              "default": "选中主光，点绿色灯泡「数据」，把功率恢复为 40 W，再观察方体的影子。"
+            },
+            "light": "key-light"
           }
         ],
         "passScore": 0.75,
@@ -362,6 +376,20 @@
             "tol": 0.22,
             "zero": 0.7,
             "weight": 0.35
+          },
+          {
+            "id": "key-power",
+            "kind": "atLeast",
+            "quantity": "light.energy",
+            "min": 10,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "主光亮着",
+            "advice": {
+              "default": "选中主光，点绿色灯泡「数据」，把功率恢复为 40 W，再观察方体的影子。"
+            },
+            "light": "key-light"
           }
         ],
         "passScore": 0.8,

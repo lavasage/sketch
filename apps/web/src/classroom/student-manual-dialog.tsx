@@ -83,6 +83,11 @@ export function StudentManualDialog({ onClose }: { onClose: () => void }) {
     chapter?.scrollIntoView({ block: "start" });
   }
 
+  function closeManual() {
+    dialog.current?.close();
+    onClose();
+  }
+
   function wrapFocus(event: KeyboardEvent<HTMLDialogElement>) {
     if (event.key !== "Tab") return;
     const controls = [
@@ -169,14 +174,17 @@ export function StudentManualDialog({ onClose }: { onClose: () => void }) {
       ref={dialog}
       className="student-manual"
       aria-labelledby="student-manual-title"
-      onClose={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        closeManual();
+      }}
       onKeyDown={wrapFocus}
       onPointerDown={(event) => {
         backdropPressed.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
         if (backdropPressed.current && event.target === event.currentTarget)
-          event.currentTarget.close();
+          closeManual();
       }}
     >
       <header className="student-manual-header">
@@ -189,7 +197,7 @@ export function StudentManualDialog({ onClose }: { onClose: () => void }) {
             ref={closeButton}
             type="button"
             className="game-secondary"
-            onClick={() => dialog.current?.close()}
+            onClick={closeManual}
           >
             关闭
           </button>

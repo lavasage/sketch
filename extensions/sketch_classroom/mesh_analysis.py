@@ -83,6 +83,43 @@ def has_chamfer(mesh, scale=(1.0, 1.0, 1.0)):
     return False
 
 
+def has_left_spine(mesh, vertices):
+    """A slope along most of Y at the upper-left edge, with a visible cut into both faces."""
+    if not vertices:
+        return False
+    xs, ys, zs = zip(*vertices)
+    left, top = min(xs), max(zs)
+    length = max(ys) - min(ys)
+    if length <= EPSILON:
+        return False
+    for face in mesh.polygons:
+        x, y, z = zip(*(vertices[index] for index in face.vertices))
+        if max(y) - min(y) < 0.7 * length:
+            continue
+        if abs(min(x) - left) <= 0.0001 and abs(max(z) - top) <= 0.0001:
+            if 0.002 <= max(x) - min(x) <= 0.02 and 0.002 <= max(z) - min(z) <= 0.02:
+                return True
+    return False
+
+
+def has_recessed_rim(vertices, profile):
+    if not vertices:
+        return False
+    xs, ys, zs = zip(*vertices)
+    cx = (min(xs) + max(xs)) / 2
+    cy = (min(ys) + max(ys)) / 2
+    top = max(zs)
+    outer = profile[-1]
+    samples = [(math.hypot(x - cx, y - cy), top - z) for x, y, z in vertices]
+    inner = [radius for radius, depth in samples
+             if depth < 0.0001 and 0.35 * outer <= radius <= outer - 0.003]
+    if len(inner) < 3:
+        return False
+    opening = max(inner)
+    return sum(radius <= opening + 0.001 and 0.008 <= depth <= 0.05
+               for radius, depth in samples) >= 3
+
+
 def mesh_readback(obj, scale):
     mesh = obj.data
     scaled_vertices = [
@@ -91,11 +128,14 @@ def mesh_readback(obj, scale):
     ]
     modifier = any(item.type == "BEVEL" and item.show_viewport and item.width > 0
                    for item in obj.modifiers)
+    profile = radial_profile(scaled_vertices, (edge.vertices for edge in mesh.edges))
     return {
         "vertexCount": len(mesh.vertices),
         "faceCount": len(mesh.polygons),
-        "profile": radial_profile(scaled_vertices, (edge.vertices for edge in mesh.edges)),
+        "profile": profile,
         "bevelled": bool(modifier or has_chamfer(mesh, scale)),
+        "leftSpine": has_left_spine(mesh, scaled_vertices),
+        "recessedRim": has_recessed_rim(scaled_vertices, profile),
         # 右键「平滑着色」会把每个面的 use_smooth 打开。有一个面还是平的，就不算收尾完成。
         "smooth": bool(mesh.polygons) and all(polygon.use_smooth for polygon in mesh.polygons),
     }

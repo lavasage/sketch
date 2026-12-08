@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { findPlan } from "../exercises/plan";
 import { isGraduationWork } from "../exercises/creation";
 import { layerNames } from "../exercises/scene-names";
-import { createLiveBackend } from "../exercises/backend";
+import { createLiveBackend, criterionLabel } from "../exercises/backend";
 import { listHomework, requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
 import { hasPendingExternalReset, readProgressResetMarker } from "../classroom/reset-progress";
 import { useBlenderConnection } from "./topbar";
@@ -122,8 +121,10 @@ function realPhoto(entry: HomeworkEntry | undefined): string | undefined {
   return originalShotOf(entry).url;
 }
 
+type Evaluation = { ok: boolean; title: string; desc: string; advice?: string[] };
+
 /** 检查结果的三态文案：通过、待调整、还没检查。 */
-function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined) {
+function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined): Evaluation {
   if (step.lessonId === "creation-01" && step.stepId === "submit" && entry?.passed &&
       (!result || result.homeworkId === entry.homeworkId) && !isGraduationWork(entry)) {
     return { ok: false, title: "作品文件待补交", desc: "成绩仍在，成图或创作文件已找不到。请从这份静物重新渲染并提交。" };
@@ -143,19 +144,16 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
       .map((term) => {
         const advice = "advice" in term && typeof term.advice === "string" ? term.advice.trim() : "";
         const label = "label" in term && typeof term.label === "string" ? term.label.trim()
-          : findPlan(step.lessonId)?.terms?.find((spec) => spec.id === term.id)?.label ?? "";
-        if (advice && label && !advice.includes(label)) return `${label}：${advice}`;
+          : criterionLabel(step.lessonId, term.id) ?? "";
+        if (advice && label && !advice.includes(label)) return `「${label}」还有待调整。${advice}`;
         return advice || (label ? `「${label}」还没达标` : "");
       })
       .filter(Boolean);
     return {
       ok: false,
-      title: `第 ${index + 1} 步还差一点 · ${step.title}`,
-      desc:
-        advices.length > 0
-          ? advices.join("；")
-          : result?.recognition?.message ??
-            "还没有达到本步要求，请逐条核对上方「当前操作详解」的按键与数值后再点「检查这一步」。",
+      title: `第 ${index + 1} 步 · ${failedTerms.length ? `${failedTerms.length} 项待调整` : "请再核对本步"}`,
+      desc: result?.recognition?.message ?? "请按上方指引核对本步，再检查一次。",
+      advice: [...new Set(advices)],
     };
   }
   return {
@@ -163,6 +161,21 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
     title: `第 ${index + 1} 步待完成 · ${step.title}`,
     desc: step.brief,
   };
+}
+
+function EvaluationFeedback({ evaluation }: { evaluation: Evaluation }) {
+  const [page, setPage] = useState(0);
+  const advice = evaluation.advice ?? [];
+  return (
+    <>
+      <p className="udo-eval-desc" aria-live="polite">{advice[page] ?? evaluation.desc}</p>
+      {advice.length > 1 && (
+        <button className="udo-advice-next" type="button" onClick={() => setPage((page + 1) % advice.length)}>
+          下一条建议 · {page + 1}/{advice.length}
+        </button>
+      )}
+    </>
+  );
 }
 
 type OverlapIntent = "apart" | "overlap";
@@ -733,7 +746,10 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             {evaluation.ok && earned.length ? earned.map(proof => (
               <KnowledgeReceipt key={proof.pointId} unitId={unit.id} point={findKnowledgePoint(proof.pointId)!}
                 evidence={proof} previous={previousCheck(proof, earlier)} />
-            )) : <p className="udo-eval-desc">{evaluation.desc}</p>}
+            )) : <EvaluationFeedback
+              key={`${current.lessonId}/${current.stepId}/${lastCheckResult?.homeworkId ?? entry?.homeworkId ?? ""}`}
+              evaluation={evaluation}
+            />}
           </div>
         </section>
       </aside>

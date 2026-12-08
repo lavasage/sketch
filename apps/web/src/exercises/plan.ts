@@ -40,7 +40,7 @@ export const exercisePlans: ExercisePlan[] = [
   {
     lessonId: "perspective-01-face",
     unit: "perspective",
-    title: "确认一点透视正对相机",
+    title: "把建筑方盒转回一点透视",
     terms: [
       { id: "face", label: "正面与相机的夹角小于 5°" },
     ],

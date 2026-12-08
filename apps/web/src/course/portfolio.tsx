@@ -7,7 +7,7 @@ import {
   requestLocal,
   type HomeworkEntry,
 } from "../blender-classroom-live";
-import { findPlan } from "../exercises/plan";
+import { criterionLabel } from "../exercises/backend";
 import { courseTitle, findSkill, nextUnit, openDoLevels, units, type Unit } from "./course-data";
 import {
   evidenceFromAnswers,
@@ -130,11 +130,11 @@ function WorkEvidence({
     const found = evidence.find((item) => item.pointId === point.id && item.passed);
     return found ? [{ point, found }] : [];
   });
-  const terms = findPlan(row?.lessonId ?? "")?.terms ?? [];
   const checked = row?.passed
-    ? terms
-        .filter((term) => row.terms?.some((item) => item.id === term.id && item.hit >= 1))
-        .map((term) => term.label)
+    ? (row.terms ?? []).flatMap((term) => {
+        const label = term.label ?? criterionLabel(row.lessonId, term.id);
+        return term.hit >= 1 && label ? [label] : [];
+      })
     : [];
   if (row && graduation(row)) checked.push("渲染成图", "保存创作文件");
   const observations = [...new Set([...checked, ...usage])];
@@ -143,9 +143,6 @@ function WorkEvidence({
   const current = Math.min(page, pageCount - 1);
   return (
     <aside className="album-evidence">
-      {row?.creation?.selfAssessment?.length ? (
-        <><h3>我的素描自评</h3><p>{row.creation.selfAssessment.join(" · ")}</p></>
-      ) : null}
       <h3>素描心得</h3>
       {points.length ? (
         <ul>
@@ -161,7 +158,7 @@ function WorkEvidence({
           ))}
         </ul>
       ) : (
-        <p>{album.answersOffline ? "暂时读不到作答记录" : "完成对应练习或观察题后留在这里。"}</p>
+        <p>{album.answersOffline ? "暂时读不到作答记录" : "完成本课实练或观察题后，学到的知识点会列在这里。"}</p>
       )}
       <h3>本次 Blender 实练</h3>
       {observations.length ? (
@@ -204,16 +201,16 @@ function ChapterThumbnail({ album }: { album: Album }) {
 
 function ArtistNote({ text }: { text: string }) {
   const [page, setPage] = useState(0);
-  const pages = text.match(/[\s\S]{1,80}/gu) ?? [];
+  const pages = text.match(/[\s\S]{1,120}/gu) ?? [];
   return (
-    <p>
-      <strong>创作说明</strong> · {pages[page]}{" "}
+    <div className="album-artist-note">
+      <p>{pages[page]}</p>
       {pages.length > 1 && (
         <button onClick={() => setPage((page + 1) % pages.length)}>
-          翻阅说明 · {page + 1}/{pages.length}
+          翻阅落款 · {page + 1}/{pages.length}
         </button>
       )}
-    </p>
+    </div>
   );
 }
 
@@ -244,7 +241,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
   const older = !chosen && latest && row && row.homeworkId !== latest.homeworkId;
   return (
     <>
-      <section className="album-work" aria-label="作业画面">
+      <section className={`album-work${final ? " has-final" : ""}`} aria-label="作业画面">
         <div className="album-mat">
           {src && !broken ? (
             <button
@@ -276,23 +273,35 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
           )}
         </div>
         {row && (
-          <div className="album-caption">
+          <div className={`album-caption${final ? " album-final" : ""}`}>
             <div>
+              {final && (
+                <p className="album-graduation">
+                  {row.stars > 0 && <span>{Math.min(3, row.stars)} 星 · </span>}
+                  完成结业创作
+                </p>
+              )}
               <h2>{row.creation?.theme || workTitle(row)}</h2>
               <p>
-                {final ? "最终渲染 PNG · " : row.frameUrl ? "过程原图 · " : ""}
+                {final ? "" : row.frameUrl ? "过程原图 · " : ""}
                 {workDate(row.savedAt)}
               </p>
               {row.lessonId === "creation-01" &&
                 row.stepId === "submit" &&
                 row.passed &&
                 !final && <p>这次提交的成图或作品文件已缺失，请回到实练重新提交。</p>}
-              <p>
-                {row.lessonId === "creation-01" ? (final ? "结业作品" : "创作过程") : <>{row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分</>}
+              {!final && <p>
+                {row.lessonId === "creation-01" ? "创作过程" : <>{row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分</>}
                 {row.lessonId !== "creation-01" && row.stars > 0 && (
                   <span aria-label={`${row.stars} 星`}>{"\u3000"}{"★".repeat(Math.min(3, row.stars))}</span>
                 )}
-              </p>
+              </p>}
+              {final?.reflection && <ArtistNote key={row.homeworkId} text={final.reflection} />}
+              {final?.selfAssessment?.length ? (
+                <ul className="album-assessment" aria-label="我的素描自评">
+                  {final.selfAssessment.map(tag => <li key={tag}>{tag}</li>)}
+                </ul>
+              ) : null}
             </div>
             <div className="album-history">
               <label>
@@ -300,7 +309,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
                 <select value={row.homeworkId} onChange={(e) => select(e.target.value)}>
                   {rows.map((item, i) => (
                     <option key={item.homeworkId} value={item.homeworkId}>
-                      {rows.length - i} · {workTitle(item)} · {workDate(item.savedAt)}
+                      第 {rows.length - i} 次 · {workTitle(item)} · {workDate(item.savedAt)}
                     </option>
                   ))}
                 </select>
@@ -312,19 +321,12 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
               {older && (
                 <small>最近一次为 {workDate(latest.savedAt)}，此处展示较早的合格作品。</small>
               )}
-            </div>
-          </div>
-        )}
-        {final && (
-          <div className="album-final">
-            {final.reflection && <ArtistNote key={row?.homeworkId} text={final.reflection} />}
-            <div>
-              <Download url={final.renderUrl!} name="我的结业作品.png">
-                保存渲染 PNG
-              </Download>
-              <Download url={final.projectUrl!} name="我的结业作品.blend">
-                保存可重开的 .blend 工程
-              </Download>
+              {final && (
+                <div className="album-downloads">
+                  <Download url={final.renderUrl!} name="我的结业作品.png">保存渲染 PNG</Download>
+                  <Download url={final.projectUrl!} name="我的结业作品.blend">保存可重开的 .blend 工程</Download>
+                </div>
+              )}
             </div>
           </div>
         )}

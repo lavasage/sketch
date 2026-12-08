@@ -674,7 +674,7 @@ def added_objects(scene, included, excluded):
             "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
             "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
             "bounds": object_world_bounds(obj),
-            "renderVisible": not obj.hide_render,
+            "renderVisible": not obj.hide_render and obj.visible_get(),
             "mesh": mesh_readback(obj, scale),
         }
         material = material_readback(obj, primary=scene.get("sketch_practice_lesson") == "creation-01")

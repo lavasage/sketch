@@ -343,6 +343,9 @@ export function frameQuantity(name, term, ctx) {
   const { snapshot, scene } = ctx;
   const subjects = term.subjects ?? ctx.subjects ?? ["shape-cube", "shape-sphere"];
   const camera = term.camera ?? "camera-main";
+  if (name === "frame.clearSubjects") {
+    return Number(subjects.every((role) => !subjectObstructed(snapshot, scene, subjects, role, camera)));
+  }
   if (name === "frame.overlap") {
     const [front, back] = term.of;
     const a = subjectFrameBox(snapshot, scene, [front], camera);
@@ -353,6 +356,8 @@ export function frameQuantity(name, term, ctx) {
     if (dot(sub(worldPlacement(snapshot, back).location, worldPlacement(snapshot, front).location), forward) <= 0) return NaN;
     const span = (low, high) => Math.max(0, Math.min(high, 1) - Math.max(low, 0));
     const backArea = span(b.minU, b.maxU) * span(b.minV, b.maxV);
+    const gap = Math.max(b.minU - a.maxU, a.minU - b.maxU);
+    if (term.signedGap && gap > 0) return -gap / (b.maxU - b.minU);
     const area =
       span(Math.max(a.minU, b.minU), Math.min(a.maxU, b.maxU)) *
       span(Math.max(a.minV, b.minV), Math.min(a.maxV, b.maxV));
@@ -387,6 +392,29 @@ export function frameQuantity(name, term, ctx) {
     default:
       throw new Error(`未知可判分量 ${name}`);
   }
+}
+
+function subjectObstructed(snapshot, scene, subjects, role, cameraId) {
+  const camera = need(snapshot, cameraId);
+  const intrinsics = snapshot.cameras[cameraId];
+  const { forward } = cameraBasis(camera);
+  const depth = (point) => dot(sub(point, camera.location), forward);
+  const target = worldPlacement(snapshot, role);
+  const box = subjectFrameBox(snapshot, scene, [role], cameraId);
+  return [...(snapshot.added ?? []), ...(snapshot.outside ?? [])].some((item) => {
+    if (subjects.includes(item.role) || item.renderVisible === false || !item.dimensions) return false;
+    const { min, max } = item.bounds ?? {};
+    const corners = min && max
+      ? [min[0], max[0]].flatMap((x) => [min[1], max[1]].flatMap((y) => [min[2], max[2]].map((z) => [x, y, z])))
+      : worldCorners({ ...normalizeAddedObject(item), location: item.location });
+    if (Math.min(...corners.map(depth)) >= depth(target.location)) return false;
+    const points = corners.map((point) => projectToFrame(point, camera, intrinsics)).filter(Boolean);
+    if (!points.length) return false;
+    const [u, v] = [0, 1].map((axis) => points.map((point) => point[axis]));
+    const overlapU = Math.min(1, box.maxU, Math.max(...u)) - Math.max(0, box.minU, Math.min(...u));
+    const overlapV = Math.min(1, box.maxV, Math.max(...v)) - Math.max(0, box.minV, Math.min(...v));
+    return overlapU > 0 && overlapV > 0 && overlapU * overlapV > 0.01 * (box.maxU - box.minU) * (box.maxV - box.minV);
+  });
 }
 
 /** ---------- 可判分量的解析 ---------- */
@@ -502,7 +530,7 @@ function lightEnergy(snapshot, id) {
   if (typeof fromLights === "number") return fromLights;
   const inline = snapshot.objects?.[id]?.light?.energy;
   if (typeof inline === "number") return inline;
-  throw new Error(`快照缺少 ${id} 的能量（lights.${id}.energy）`);
+  return NaN;
 }
 
 const ROOM_LIGHT_IDS = new Set(["key-light", "fill-light"]);
@@ -623,6 +651,11 @@ export function quantity(name, term, ctx) {
     case "view.orthographic":
       if (term.object) need(snapshot, term.object);
       return snapshot.viewport === "ORTHO" ? 1 : 0;
+    case "view.subjectVisible":
+      need(snapshot, term.object);
+      return snapshot.orthographicSubjectVisible === undefined ? NaN : Number(snapshot.orthographicSubjectVisible);
+    case "view.camera":
+      return Number(snapshot.viewport === "CAMERA");
     case "view.cardinal":
       return snapshot.viewportCardinal === (term.cardinal ?? "front") ? 1 : 0;
     case "view.wallRightHidden": {
@@ -656,11 +689,30 @@ export function quantity(name, term, ctx) {
         ...obj.location.map((value, index) => Math.abs(value - term.location[index])),
       );
     }
+    case "object.tableBottom": {
+      const object = need(snapshot, term.object);
+      return object.tableBounds?.min?.[2] ?? NaN;
+    }
     case "group.count": {
       const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);
       return (snapshot.added ?? []).filter(
         (object) => kinds.has(object.primitive) && object.role == null,
       ).length;
+    }
+    case "group.vaseShape": {
+      const curved = new Set(["uv_sphere", "cylinder", "cone"]);
+      const parts = (snapshot.added ?? []).filter((object) => object.role == null && curved.has(object.primitive));
+      return Number(parts.some((body) => parts.some((neck) => {
+        if (body === neck) return false;
+        const [bx, by, bz] = body.tableLocation ?? body.location;
+        const [nx, ny, nz] = neck.tableLocation ?? neck.location;
+        const [bw, bd, bh] = body.dimensions;
+        const [nw, nd, nh] = neck.dimensions;
+        const gap = nz - nh / 2 - (bz + bh / 2);
+        return nw <= bw * 0.75 && nd <= bd * 0.75 && nz > bz + bh / 3 &&
+          Math.abs(nx - bx) <= bw / 4 && Math.abs(ny - by) <= bd / 4 &&
+          gap >= -0.025 && gap <= 0.015;
+      })));
     }
     case "group.fit": {
       const kinds = new Set(term.primitives ?? ["cube", "uv_sphere", "cylinder", "cone"]);
@@ -1015,7 +1067,7 @@ export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, inte
     stepId === undefined &&
     level.scoring.terms.some((term) => term.stepOnly)
   ) {
-    const passed = adjust?.passed ?? true;
+    const passed = adjust?.passed ?? false;
     return {
       levelId: level.id,
       score: Number(passed),
@@ -1066,9 +1118,11 @@ export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, inte
     const missingDetail = reasons.find((issue) => issue.code === "object_missing")?.detail;
     const resolvedAdvice =
       missingDetail ?? (term.advice && direction ? term.advice[direction] : undefined) ??
-      (value === null ? term.advice?.missing : undefined);
+      (value === null ? term.advice?.missing : undefined) ??
+      (hit < 1 ? term.advice?.default ?? reasons[0]?.detail : undefined);
     return {
       id: term.id,
+      label: term.label,
       kind: term.kind,
       weight: term.weight,
       hard: Boolean(term.hard),
@@ -1089,7 +1143,9 @@ export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, inte
     };
   });
   const wsum = terms.reduce((s, t) => s + t.weight, 0);
-  const total = terms.reduce((s, t) => s + t.weight * t.hit, 0) / wsum;
+  const weightedTotal = wsum ? terms.reduce((s, t) => s + t.weight * t.hit, 0) / wsum : 0;
+  // A check with no score weight protects the exercise without raising its existing scores.
+  const total = Math.min(weightedTotal, ...terms.filter((t) => t.hard && t.weight === 0).map((t) => t.hit));
   const floor = level.scoring.hardFloor ?? 0.6;
   const hardOk = terms.every((t) => !t.hard || t.hit >= floor);
   const passed = total >= level.scoring.passScore && hardOk && (adjust?.passed ?? true);

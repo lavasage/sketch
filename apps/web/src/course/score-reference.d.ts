@@ -13,6 +13,7 @@ export type SetupReport = { passed: boolean; items: SetupItem[] };
 export type AdjustIssue = { role: string; code: string; field?: string };
 
 export type ScoredTerm = {
+  label?: string;
   id: string;
   hit: number;
   advice?: string;

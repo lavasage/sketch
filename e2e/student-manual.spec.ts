@@ -14,7 +14,7 @@ const statuses = [
   {
     label: "已连接",
     state: "online",
-    selection: { state: "selected_online", sessionId: "classroom", addonVersion: "0.2.50" },
+    selection: { state: "selected_online", sessionId: "classroom", addonVersion: "0.2.51" },
   },
 ];
 

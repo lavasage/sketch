@@ -80,7 +80,7 @@ def prepare(scene, lesson_id):
         key.data.energy = 40
         fill = members.get("fill-light")
         if fill:
-            fill.data.energy = 5
+            fill.data.energy = 12 if lesson_id == "light-07-contrast" else 5
         if lesson_id == "light-04-kinds":
             key.data.type = "POINT"
             key.data.shadow_soft_size = 0.005

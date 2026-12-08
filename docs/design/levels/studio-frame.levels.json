@@ -279,6 +279,20 @@
               "low": "有一边顶到了纸边：把焦距调小一点，或者把主体转回画面里。",
               "high": "四边留得很宽，这一项没有问题。"
             }
+          },
+          {
+            "id": "clear-subjects",
+            "kind": "atLeast",
+            "quantity": "frame.clearSubjects",
+            "min": 1,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "方盒和球没有被额外物体挡住",
+            "advice": {
+              "default": "在大纲视图选中挡在方盒或球前的多余物体，移出画面或按 X 删除，再检查。"
+            },
+            "subjects": ["subject-cube", "subject-sphere"]
           }
         ],
         "passScore": 0.75,
@@ -387,7 +401,12 @@
               "fill": {
                 "target": 0.12,
                 "tol": 0.04,
-                "zero": 0.08
+                "zero": 0.08,
+                "advice": {
+                  "low": "画面还没有达到「疏朗」的大小。选中主相机，在绿色相机图标「镜头」把焦距往上调，试试 42 mm。",
+                  "high": "主体比「疏朗」要求的大。选中主相机，在绿色相机图标「镜头」把焦距往下调，试试 42 mm。",
+                  "missing": "按小键盘 0 回到相机画面，确认方盒和球都在取景框内，再重新检查。"
+                }
               }
             }
           },
@@ -409,10 +428,18 @@
             "overrides": {
               "fill": {
                 "target": 0.62,
-                "tol": 0.06
+                "tol": 0.06,
+                "advice": {
+                  "low": "画面还没有达到「饱满」的大小。选中主相机，在绿色相机图标「镜头」把焦距往上调，试试 94 mm。",
+                  "high": "主体比「饱满」要求的大。选中主相机，在绿色相机图标「镜头」把焦距往下调，试试 94 mm。",
+                  "missing": "按小键盘 0 回到相机画面，确认方盒和球都在取景框内，再重新检查。"
+                }
               },
               "margin": {
-                "min": 0.01
+                "min": 0.01,
+                "advice": {
+                  "default": "「饱满」也要让方盒和球完整入画。把焦距稍调小，直到四周都还有一线空白。"
+                }
               }
             }
           }
@@ -525,6 +552,20 @@
               "low": "静物碰到了画框边缘。保持焦距不变，选中「主相机」，按 R 再按 Z 左右微转，或按 R 再按 X 上下微转，让整组静物回到画框内。",
               "high": "四边留得很宽，这一项没有问题。"
             }
+          },
+          {
+            "id": "clear-subjects",
+            "kind": "atLeast",
+            "quantity": "frame.clearSubjects",
+            "min": 1,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "方盒和球没有被额外物体挡住",
+            "advice": {
+              "default": "在大纲视图选中挡在方盒或球前的多余物体，移出画面或按 X 删除，再检查。"
+            },
+            "subjects": ["subject-cube", "subject-sphere"]
           }
         ],
         "passScore": 0.75,

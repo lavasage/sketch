@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkAdjust, checkSetup, quantity, scoreLevel } from "./score.mjs";
+import { applyPatch, checkAdjust, checkSetup, quantity, resolveLevel, scoreLevel } from "./score.mjs";
 import { fromEulerDeg } from "./score-placement.mjs";
 
 const added = (role, primitive, location, dimensions, rotationDeg = [0, 0, 0]) => ({
@@ -318,6 +318,9 @@ test("04-4 按坐标并排的球腹与柱颈满分，重叠、空台和过大体
   }));
   assert.equal(grade(...overlapping).passed, false);
   assert.equal(grade().score, 0);
+  assert.equal(grade(added(null, "cube", [0.44, 0.14, 0.10], [0.14, 0.14, 0.20])).passed, false);
+  assert.equal(grade(belly, { ...neck, primitive: "cube" }).passed, false);
+  assert.equal(grade(belly, { ...neck, location: [0.50, 0.14, 0.17] }).passed, false);
   assert.equal(grade(added(null, "cube", [0.44, 0.14, 0.2], [0.48, 0.48, 0.4])).passed, false);
   assert.equal(grade(belly, neck, belly, neck).passed, false);
 });
@@ -543,6 +546,8 @@ test("03 正对的建筑方盒得满分，普通方体不能替代建筑方盒",
   const correct = scoreLevel(level, current);
   assert.equal(correct.score, 1);
   assert.equal(correct.passed, true);
+  current.added[0].rotationDeg[2] = 18;
+  assert.equal(scoreLevel(level, current).passed, false);
 
   current.added[0].role = "subject-cube";
   const missing = scoreLevel(level, current);
@@ -565,6 +570,84 @@ test("03 模型被删除后，俯拍和用户正交均不能给空台得分", ()
     assert.equal(result.score, 0);
     assert.equal(result.terms[0].reasons[0].code, "object_missing");
   }
+});
+
+test("03-4 正交观察需要看到建筑，视口空白或缺少可见证据都拒绝", () => {
+  const level = batch3.find((item) => item.id === "perspective-04-ortho");
+  const current = snapshot();
+  current.added = [added("perspective-box", "cube", [0, 0, 0.07], [0.24, 0.16, 0.14])];
+  current.viewport = "ORTHO";
+  assert.equal(scoreLevel(level, current).passed, false);
+  current.orthographicSubjectVisible = false;
+  assert.equal(scoreLevel(level, current).passed, false);
+  assert.match(scoreLevel(level, current).terms[1].advice, /移回画面/);
+  current.orthographicSubjectVisible = true;
+  assert.equal(scoreLevel(level, current).passed, true);
+  current.viewport = "PERSP";
+  assert.equal(scoreLevel(level, current).passed, false);
+});
+
+test("04-2 平滑直圆柱被拒，收口或真实内压口沿可以通过", () => {
+  const level = modelingLevels.find((item) => item.id === "structure-02-jar");
+  const profile = level.scoring.terms.find((item) => item.id === "profile").profile;
+  const jar = added("jar", "cylinder", [0.24, -0.04, 0.10], [0.16, 0.16, 0.20]);
+  jar.mesh = { smooth: true, profile: profile.slice() };
+  const current = { ...snapshot(), added: [jar] };
+  assert.equal(scoreLevel(level, current).passed, true);
+  jar.mesh.profile.fill(0.075);
+  const cylinder = scoreLevel(level, current);
+  assert.equal(cylinder.passed, false);
+  assert.match(cylinder.terms.find((item) => item.id === "jar-shape").advice, /中间一圈/);
+  assert.equal(scoreLevel(level, current, { stepId: "smooth" }).passed, false);
+  jar.mesh.recessedRim = true;
+  assert.equal(scoreLevel(level, current).passed, true);
+});
+
+test("04-3 只收左区贴台且左侧长边确实倒角的书", () => {
+  const level = modelingLevels.find((item) => item.id === "structure-03-book");
+  const book = added("book", "cube", [-0.24, 0.04, 0.015], [0.16, 0.22, 0.03]);
+  book.tableBounds = { min: [-0.32, -0.07, 0], max: [-0.16, 0.15, 0.03] };
+  book.mesh = { bevelled: true, leftSpine: true };
+  const grade = (change) => scoreLevel(level, { ...snapshot(), added: [{ ...book, ...change }] });
+  assert.equal(grade({}).passed, true);
+  assert.equal(grade({ location: [0.24, 0.04, 0.015] }).passed, false);
+  assert.equal(grade({ tableBounds: { ...book.tableBounds, min: [-0.32, -0.07, 0.012] } }).passed, false);
+  assert.equal(grade({ mesh: { bevelled: true, leftSpine: false } }).passed, false);
+  assert.equal(grade({ rotationDeg: [0, 0, 180] }).passed, false);
+});
+
+test("05-1 正确影位也必须有主光，旧光影关同样拦灭灯", () => {
+  const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const catalog = load("../light-unit.levels.json");
+  const template = load("./fixtures/light-template.json");
+  for (const level of catalog.levels.slice(0, 2)) {
+    const resolved = resolveLevel(catalog, level);
+    const solved = applyPatch(applyPatch(template, level.scene.overrides), level.solution);
+    assert.equal(scoreLevel(resolved, solved).passed, true);
+    const dark = applyPatch(solved, { "key-light": { light: { energy: 0 } } });
+    const score = scoreLevel(resolved, dark);
+    assert.equal(score.passed, false);
+    assert.match(score.terms.find(({ id }) => id === "key-power").advice, /功率/);
+  }
+});
+
+test("07-2 近切开场两种意图均拒，留缝与轻挡各有可通过动作及建议", () => {
+  const level = batch4.find((item) => item.id === "space-02-overlap");
+  const current = snapshot();
+  current.cameras["camera-main"].projection = { type: "ORTHO", min: [-4, -4], max: [4, 4] };
+  const book = added("front", "cube", [-1.48, -2, 1.65], [1, 1, 0.8]);
+  current.added = [book, added("middle", "cylinder", [0, 0, 2], [2, 2, 2])];
+  const check = (intentId) => scoreLevel(level, current, { intentId });
+  assert.equal(check("apart").passed, false);
+  assert.match(check("apart").terms[0].advice, /空隙/);
+  assert.equal(check("overlap").passed, false);
+  assert.match(check("overlap").terms[0].advice, /向右挪/);
+  book.location[0] = -1.7;
+  assert.equal(check("apart").passed, true);
+  assert.equal(check("overlap").passed, false);
+  book.location[0] = -0.8;
+  assert.equal(check("overlap").passed, true);
+  assert.equal(check("apart").passed, false);
 });
 
 test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过，移到侧面 100% 通过", () => {
@@ -603,7 +686,7 @@ test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过�
     ],
   });
 
-  const expectedAdvice = "主光还在初始位置，请先在 Blender 中把主光移到方体侧面，再回来检查";
+  const expectedAdvice = /X=0\.45、Y=-0\.45、Z=0\.55/;
 
   // 反例 1：主光停在模板默认初始位 (-0.45, -0.48, 0.735) -> 必判不通过并给出中文提示
   const untouched = scoreLevel(level, makeLightSnap([-0.45, -0.48, 0.735]));
@@ -612,18 +695,27 @@ test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过�
   const movedTerm = untouched.terms.find((t) => t.id === "moved");
   assert.ok(movedTerm);
   assert.equal(movedTerm.hit, 0);
-  assert.equal(movedTerm.advice, expectedAdvice);
+  assert.match(movedTerm.advice, expectedAdvice);
 
   // 反例 2：主光只微动 0.10m (< 0.25m) -> 仍判不通过并提示移到侧面
   const barelyMoved = scoreLevel(level, makeLightSnap([-0.55, -0.48, 0.735]));
   assert.equal(barelyMoved.passed, false);
-  assert.equal(barelyMoved.terms.find((t) => t.id === "moved").advice, expectedAdvice);
+  assert.match(barelyMoved.terms.find((t) => t.id === "moved").advice, expectedAdvice);
 
   // 正例：主光移到侧面 (-1.20, -0.545, 0.80) -> 100% 通过
   const movedToSide = scoreLevel(level, makeLightSnap([-1.2, -0.545, 0.8]));
   assert.equal(movedToSide.passed, true);
   assert.equal(movedToSide.score, 1);
   assert.equal(movedToSide.stars, 1);
+  const working = makeLightSnap([0.45, -0.45, 0.55]);
+  const check = (stepId) => scoreLevel(level, working, { stepId });
+  assert.equal(check("move-light").passed, true);
+  assert.equal(check("mark-planes").passed, false);
+  working.viewport = "CAMERA";
+  assert.equal(check("mark-planes").passed, true);
+  working.lights["key-light"].energy = 0;
+  assert.equal(check("move-light").passed, false);
+  assert.equal(check("mark-planes").passed, false);
 });
 
 test("P4: structure-01-lamp-frame 底座只改尺寸但 Z=0.4 悬空必判不通过并报位置偏差", () => {
@@ -737,6 +829,11 @@ test("窗光示例通过，灯背向静物时给出重新朝向的反馈", () =>
   current.lights = { "key-light": light };
   const check = () => scoreLevel(level, current, { intentId: "window" });
   assert.equal(check().passed, true);
+  const wrongType = scoreLevel(level, current, { intentId: "desk-lamp" });
+  assert.match(wrongType.terms.find((term) => term.id === "type").advice, /切换为「点光」/);
+  light.type = "SPOT";
+  assert.match(check().terms.find((term) => term.id === "type").advice, /切到「面光」/);
+  light.type = "AREA";
   light.direction = light.direction.map((component) => -component);
   assert.equal(check().passed, false);
   assert.match(check().terms.find((term) => term.id === "aim").advice, /照向静物|朝向静物/);
@@ -758,17 +855,22 @@ test("主光 40 瓦时 15～25 瓦含两端，过暗和过亮各有修正", () =
   fill.energy = 26;
   assert.equal(check().passed, false);
   assert.match(check().terms[0].advice, /太亮/);
-  for (const watts of [4, 6, 8]) {
+  for (const watts of [3, 6, 8]) {
     fill.energy = watts;
     assert.equal(check("strong").score, 1);
     assert.equal(check("soft").passed, false);
   }
-  for (const watts of [3, 9, 20]) {
+  for (const watts of [2, 9, 12, 20]) {
     fill.energy = watts;
     assert.equal(check("strong").passed, false);
   }
   assert.equal(check("soft").score, 1);
   assert.equal(scoreLevel(level, current).score, 1);
+  fill.energy = 12;
+  assert.equal(check("soft").passed, false);
+  current.lights["key-light"].energy = 1000;
+  fill.energy = 500;
+  assert.equal(check("soft").passed, false);
 });
 
 test("配材质只接受三个指定角色及各自正确的质感", () => {
@@ -854,6 +956,39 @@ test("同一组陈列物切换构图风格，示例满分，其他风格不会�
       }
     }
     assert.equal(scoreLevel(card, scene, { initialSnapshot: initial }).passed, true);
+  }
+});
+
+test("02-2 和 02-3 拒绝画面前方的多余遮挡物，并保持原构图意图", () => {
+  const catalog = JSON.parse(readFileSync(new URL("../studio-frame.levels.json", import.meta.url)));
+  for (const [id, intentId] of [
+    ["composition-01-how-big", "balanced"],
+    ["composition-02-where", ["center", "even"]],
+  ]) {
+    const level = catalog.levels.find((card) => card.id === id);
+    const current = {
+      added: structuredClone(level.setup.objects),
+      objects: { "camera-main": structuredClone(level.start["camera-main"]) },
+      cameras: structuredClone(level.start.cameras),
+    };
+    const initialSnapshot = structuredClone(current);
+    if (id === "composition-01-how-big") current.cameras["camera-main"].lens = 75;
+    else current.objects["camera-main"].rotationQuaternion = fromEulerDeg([75.5, 0, 2.4]);
+    const check = () => scoreLevel(level, current, { initialSnapshot, intentId });
+    assert.equal(check().passed, true);
+    if (id === "composition-01-how-big") {
+      const advice = (intentId) => scoreLevel(level, current, { initialSnapshot, intentId }).terms[0].advice;
+      assert.match(advice("full"), /「饱满」.*焦距往上调/);
+      assert.match(advice("open"), /「疏朗」.*焦距往下调/);
+    }
+    const blocker = added(null, "cube", [0, -0.36, 0.275], [0.50, 0.12, 0.55]);
+    current.added.push(blocker);
+    assert.equal(check().passed, false);
+    assert.match(check().terms.find((item) => item.id === "clear-subjects").advice, /移出画面/);
+    current.outside = [current.added.pop()];
+    assert.equal(check().passed, false);
+    blocker.location[0] = 2;
+    assert.equal(check().passed, true);
   }
 });
 

@@ -131,8 +131,8 @@ function lessonLevel(lessonId: string): ScorableLevel | undefined {
 }
 
 export function criterionLabel(lessonId: string, termId: string) {
-  return findPlan(lessonId)?.terms?.find(term => term.id === termId)?.label ??
-    lessonLevel(lessonId)?.scoring?.terms?.find(term => term.id === termId)?.label;
+  return lessonLevel(lessonId)?.scoring?.terms?.find(term => term.id === termId)?.label ??
+    findPlan(lessonId)?.terms?.find(term => term.id === termId)?.label;
 }
 
 export function placementFeedback(failed: SetupItem[]) {
@@ -155,7 +155,7 @@ export function placementFeedback(failed: SetupItem[]) {
       hit: 0,
       advice: isMissing
         ? `台面上还没有可用的${object}。把鼠标移入三维视口，按 Shift+A → 网格 → ${object}，再按上方步骤填写尺寸和位置。`
-        : primitiveIssue ? (setupGap(item, object) ?? `请在大纲中检查${object}。`) : `选中${object}，在三维视口按 N，在「条目 → ${field}」把 ${axis} 填为 ${target}。`,
+        : primitiveIssue ? (setupGap(item, object) ?? `请在大纲视图中检查${object}。`) : `选中${object}，在三维视口按 N，在「条目 → ${field}」把 ${axis} 填为 ${target}。`,
     };
   });
 }
@@ -171,7 +171,7 @@ function buildTermAdvice(
     case "camera.pitch":
       return `当前俯仰 ${num !== undefined ? `${num.toFixed(1)}°` : "不足"}，需要至少 ${spec.min ?? 15}°（请把主相机「旋转 X」改为 65°）`;
     case "view.orthographic":
-      return "当前视口仍为透视视图，请将鼠标移入 3D 视口按小键盘 5 切为「用户正交」";
+      return "当前视口仍为透视视图，请将鼠标移入三维视口按小键盘 5 切为「用户正交」";
     case "view.faceAngle":
       if (spec.target !== undefined) {
         return `当前夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏差较大"}，需要约 ${spec.target}°±${spec.tol ?? 15}°（请在 N 侧栏把建筑方盒「旋转 Z」设为 45°）`;
@@ -189,6 +189,8 @@ function buildTermAdvice(
       return `当前画幅比例 ${num !== undefined ? num.toFixed(2) : "未读取"}。在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。`;
     case "camera.align":
       return `当前相机与视口偏差 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，请按 Ctrl + Alt + 小键盘 0 对齐当前视角`;
+    case "light.type":
+      return "请选中主光，在右侧绿色灯泡「数据」里切换为本步要求的灯光种类。";
     case "light.displacement":
       return "主光还未明显移动，请把主光移到方体侧上方（如 N 侧栏位置 X=0.45、Y=-0.45、Z=0.55）";
     default:
@@ -281,7 +283,7 @@ export function createLiveBackend(): ExerciseBackend {
           score: hit,
           stars: 0,
           passed: recognition.selected,
-          terms: [{ id: "names", hit }],
+          terms: [{ id: "names", hit, label: "当前选中", ...(hit ? {} : { advice: recognition.message }) }],
           stepId: "select",
         });
         const image = originalShotOf(saved);
@@ -377,7 +379,9 @@ export function createLiveBackend(): ExerciseBackend {
         score: score.score,
         stars: score.passed ? score.stars : 0,
         passed: score.passed,
-        terms: score.terms.map((term) => ({ id: term.id, hit: term.hit })),
+        terms: score.terms.map(({ id, hit, label, advice }) => ({
+          id, hit, ...(label ? { label } : {}), ...(advice ? { advice } : {}),
+        })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
         stepId: request.stepId,
         ...(request.annotation ? {

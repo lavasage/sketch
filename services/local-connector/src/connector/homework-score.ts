@@ -129,7 +129,9 @@ export function reviewHomeworkScore(
   }
 
   console.warn(`作业判分已按 Blender 回执复核：${command.commandId}（${lessonId}）`);
-  const checkedTerms = grade.terms.map(({ id, hit }) => ({ id, hit }));
+  const checkedTerms = grade.terms.map(({ id, hit, label, advice }) => ({
+    id, hit, ...(label ? { label } : {}), ...(advice ? { advice } : {}),
+  }));
   return {
     passed,
     score: Math.min(request.score, grade.score),

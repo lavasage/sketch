@@ -38,7 +38,7 @@ export function UnitGain({ unit, progress }: { unit: Unit; progress: Progress | 
         </div>
         {unit.id !== units.at(-1)?.id && (
           <a className="gain-album-link" href="#/portfolio">
-            查看我的作品集
+            查看我的画册
           </a>
         )}
       </header>

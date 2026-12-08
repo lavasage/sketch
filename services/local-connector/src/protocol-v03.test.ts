@@ -36,12 +36,20 @@ describe("protocol v0.3 snapshot passthrough", () => {
       viewport: "ORTHO",
       viewportRotation: [1, 0, 0, 0],
       viewportCardinal: "front",
+      orthographicSubjectVisible: false,
       cameraAlignDeg: 2.5,
       studioObservation: {
         objects: [{ role: "shape-cone", name: "圆锥" }],
         selectedRole: "shape-cone",
         wallRightVisible: false,
       },
+      outside: [{
+        name: "方块",
+        location: [0, -0.36, 0.275],
+        dimensions: [0.50, 0.12, 0.55],
+        bounds: { min: [-0.25, -0.42, 0], max: [0.25, -0.30, 0.55] },
+        renderVisible: true,
+      }],
       added: [
         {
           name: "LampRod",
@@ -60,6 +68,8 @@ describe("protocol v0.3 snapshot passthrough", () => {
             faceCount: 34,
             profile: Array(17).fill(0.015),
             bevelled: false,
+            leftSpine: false,
+            recessedRim: true,
             smooth: true,
           },
           material: { value: 0.25, roughness: 0.7, metallic: 0.9, transmission: 0.85 },
@@ -78,12 +88,14 @@ describe("protocol v0.3 snapshot passthrough", () => {
     expect(parsed.lights?.["fill-light"]?.energy).toBe(20);
     expect(parsed.viewport).toBe("ORTHO");
     expect(parsed.viewportCardinal).toBe("front");
+    expect(parsed.orthographicSubjectVisible).toBe(false);
     expect(parsed.studioObservation).toEqual({
       objects: [{ role: "shape-cone", name: "圆锥" }],
       selectedRole: "shape-cone",
       wallRightVisible: false,
     });
     expect(parsed.cameraAlignDeg).toBe(2.5);
+    expect(parsed.outside?.[0]).toMatchObject({ bounds: { min: [-0.25, -0.42, 0] }, renderVisible: true });
     expect(parsed.cameras?.["camera-main"]?.projection).toEqual({
       type: "PERSP", min: [-0.36, -0.24], max: [0.36, 0.24],
     });
@@ -95,6 +107,8 @@ describe("protocol v0.3 snapshot passthrough", () => {
     expect(parsed.added?.[0]?.parent).toBe("lamp-base");
     expect(parsed.added?.[0]?.renderVisible).toBe(false);
     expect(parsed.added?.[0]?.mesh?.smooth).toBe(true);
+    expect(parsed.added?.[0]?.mesh?.leftSpine).toBe(false);
+    expect(parsed.added?.[0]?.mesh?.recessedRim).toBe(true);
     expect(parsed.added?.[0]?.material?.transmission).toBe(0.85);
     expect(parsed.added?.[0]?.edges).toHaveLength(1);
     expect(parsed.added?.[0]?.tableBounds?.max[2]).toBe(0.23);

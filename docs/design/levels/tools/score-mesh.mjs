@@ -18,6 +18,16 @@ export function profileDifference(mesh, target) {
 }
 
 export function meshQuantity(name, term, object) {
+  if (name === "mesh.jarShape") {
+    const profile = object.mesh?.profile;
+    if (!profile || profile.length < 5) return NaN;
+    const belly = Math.max(...profile.slice(1, -1));
+    return Number(object.mesh.recessedRim === true || belly - Math.max(profile[0], profile.at(-1)) >= 0.005);
+  }
+  if (name === "mesh.leftSpine") {
+    const axesAligned = object.rotationDeg?.every((angle) => Math.cos(angle * Math.PI / 180) >= 0.996);
+    return Number(axesAligned && object.mesh?.leftSpine === true);
+  }
   if (name === "mesh.profile") {
     const difference = profileDifference(object.mesh, term.profile);
     return difference === null ? NaN : Math.abs(difference.delta);

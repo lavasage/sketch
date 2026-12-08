@@ -181,7 +181,7 @@ export type HomeworkEntry = {
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */
-export type HomeworkTerm = { id: string; hit: number; weight?: number };
+export type HomeworkTerm = { id: string; hit: number; weight?: number; label?: string; advice?: string };
 
 export function archiveHomework(
   attemptId: string,

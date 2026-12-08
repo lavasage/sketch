@@ -32,6 +32,8 @@ def prepare(scene, lesson):
         if role == "front":
             obj.rotation_euler.z = math.radians(-28)
             obj.scale.z = 1.65
+            if lesson == "space-02-overlap":
+                x = -0.23  # Start near tangency, between the clear-gap and overlap goals.
         # Use the mesh's actual support plane: hand-modelled geometry may have a centred origin.
         bottom = min((obj.matrix_world.to_3x3() @ Vector(corner)).z for corner in obj.bound_box)
         student_objects._place_on_table(scene, obj, (x, 0 if lesson == "space-01-layers" else y, -bottom))

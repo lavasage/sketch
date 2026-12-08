@@ -80,7 +80,7 @@ export function CourseHome() {
                 )}
               </a>
             )}
-            <a className="course-secondary" href="#/portfolio">我的作品集</a>
+            <a className="course-secondary" href="#/portfolio">我的画册</a>
           </div>
           <p className="course-progress-note" role="status">
             {progressStatus === "loading" && "正在读取学习进度…"}

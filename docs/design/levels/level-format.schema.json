@@ -966,10 +966,21 @@
                 "camera.pitch",
                 "pair.contact",
                 "pair.axisAligned",
-                "object.proportion"
+                "object.proportion",
+                "light.energy",
+                "frame.clearSubjects",
+                "view.subjectVisible",
+                "view.camera",
+                "mesh.jarShape",
+                "mesh.leftSpine",
+                "group.vaseShape",
+                "object.tableBottom"
               ]
             },
             "min": {
+              "type": "number"
+            },
+            "max": {
               "type": "number"
             },
             "full": {
@@ -978,11 +989,11 @@
             },
             "zero": {
               "type": "number",
-              "exclusiveMinimum": 0
+              "minimum": 0
             },
             "weight": {
               "type": "number",
-              "exclusiveMinimum": 0,
+              "minimum": 0,
               "maximum": 1
             },
             "hard": {
@@ -1006,11 +1017,22 @@
             "camera": {
               "$ref": "#/definitions/id"
             },
+            "light": {
+              "$ref": "#/definitions/id"
+            },
+            "signedGap": {
+              "type": "boolean"
+            },
             "advice": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["low", "high"],
               "properties": {
+                "default": {
+                  "type": "string"
+                },
+                "missing": {
+                  "type": "string"
+                },
                 "low": {
                   "type": "string"
                 },

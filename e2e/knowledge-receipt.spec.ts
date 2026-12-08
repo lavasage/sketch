@@ -17,7 +17,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
       selection: {
         state: "selected_online",
         sessionId: "window-1",
-        addonVersion: "0.2.50",
+        addonVersion: "0.2.51",
         captureView: true,
       },
     },
@@ -82,7 +82,9 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
   const check = page.getByRole("button", { name: "检查这一步", exact: true });
   const badge = page.getByRole("button", { name: "✓ 两点透视与转角", exact: true });
   await check.click();
-  await expect(page.locator(".udo-eval-title")).toContainText("还差一点");
+  await expect(page.locator(".udo-eval-title")).toContainText("1 项待调整");
+  expect(rows[0]?.terms).toEqual([{ id: "corner", label: "看两个侧面", hit: 0.25,
+    advice: expect.stringContaining("45°") }]);
   await expect(badge).toHaveCount(0);
   await check.click();
   await expect(badge).toHaveCount(1);
@@ -92,9 +94,10 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
     dialog.getByRole("img", { name: alt }).evaluate((el) => (el as HTMLImageElement).naturalWidth);
   await expect.poll(() => imageWidth("此前未达标的实机作答图")).toBe(101);
   await expect.poll(() => imageWidth("修正通过的实机作答图")).toBe(102);
-  await expect(dialog).toContainText("正面与相机的夹角在 30°～60°");
-  await expect(dialog).toContainText("命中 25%");
-  await expect(dialog).toContainText("命中 100%");
+  await expect(dialog).toContainText("看两个侧面");
+  await expect(dialog).toContainText("完成 25%");
+  await expect(dialog).toContainText(/把建筑方盒.*45°/);
+  await expect(dialog).toContainText("已做到");
   await dialog.getByRole("button", { name: /关闭/ }).click();
   await expect(badge).toBeFocused();
   await check.click();
@@ -212,7 +215,7 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
     showMatch = true;
     await badge.click();
     await expect(dialog).toContainText("关联实练 · 未达标");
-    await expect(dialog).toContainText("命中 0%");
+    await expect(dialog).toContainText("完成 0%");
     await expect(dialog.getByRole("img", { name: "关联实练 · 未达标的实机作答图" })).toBeVisible();
     await expect(dialog).toContainText(`正确选项 · ${answerText}`);
     expect(wrongImageReads).toBe(0);
