@@ -2,19 +2,16 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Connector } from "./connector.ts";
-import { HttpClient, cleanups, harness, nextId, templateBytes, verificationPort } from "./connector.test-helpers.ts";
+import { expectStatus, createAttempt, getStatus, HttpClient, cleanups, harness, nextId, templateBytes, verificationPort } from "./connector.test-helpers.ts";
 describe("断网可开课", () => {
   it("同一端口托管课程页，无需外网与 Vite", async () => {
     const test = await harness();
-    const page = await fetch(`${test.base}/blender`);
-    expect(page.status).toBe(200);
+    const page = await expectStatus(fetch(`${test.base}/blender`), 200);
     expect(await page.text()).toContain("课程");
 
-    const root = await fetch(`${test.base}/`);
-    expect(root.status).toBe(200);
+    await expectStatus(fetch(`${test.base}/`), 200);
 
-    const assets = await fetch(`${test.base}/assets/missing.js`);
-    expect(assets.status).toBe(404);
+    await expectStatus(fetch(`${test.base}/assets/missing.js`), 404);
   });
 
   it("部署影子进格练习后用新版副本，同时保留旧练习和原请求的返回值", async () => {
@@ -44,20 +41,15 @@ describe("断网可开课", () => {
     await client.bootstrap();
     const retry = await client.call("POST", "/local-blender/v1/attempts", formerRequest);
     expect(retry.body["attemptId"]).toBe(formerId);
-    const before = await client.call("GET", "/local-blender/v1/status");
+    const before = await getStatus(client);
     expect(before.body["attempt"]).toBeNull();
-    const current = await client.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
-    expect(current.status).toBe(200);
+    const current = await expectStatus(createAttempt(client), 200);
     const currentId = current.body["attemptId"] as string;
     expect(currentId).not.toBe(formerId);
     expect(await readFile(join(test.dataDir, "student-cache", "attempts", currentId, "exercise.blend"))).toEqual(
       courseBytes,
     );
-    const original = await client.call("GET", `/local-blender/v1/attempts/${formerId}`);
-    expect(original.status).toBe(200);
+    await expectStatus(client.call("GET", `/local-blender/v1/attempts/${formerId}`), 200);
     expect(
       await readFile(join(test.dataDir, "student-cache", "attempts", String(formerId), "exercise.blend")),
     ).toEqual(templateBytes);
@@ -75,12 +67,7 @@ describe("断网可开课", () => {
     const oldIds = new Map<string, string>();
     for (const { lessonId, legacy } of work) {
       await writeFile(join(test.templatesDir, `${legacy}.blend`), legacy);
-      const response = await test.browser.call("POST", "/local-blender/v1/attempts", {
-        requestId: nextId(),
-        templateId: "light",
-        lessonId,
-      });
-      expect(response.status).toBe(200);
+      const response = await expectStatus(createAttempt(test.browser, { lessonId }), 200);
       oldIds.set(lessonId, response.body["attemptId"] as string);
     }
     await test.connector.close();
@@ -96,24 +83,16 @@ describe("断网可开课", () => {
     const client = new HttpClient(`http://127.0.0.1:${port}`);
     await client.bootstrap();
     for (const { lessonId, room } of work) {
-      const response = await client.call("POST", "/local-blender/v1/attempts", {
-        requestId: nextId(),
-        templateId: "light",
-        lessonId,
-      });
-      expect(response.status).toBe(200);
+      const response = await expectStatus(createAttempt(client, { lessonId }), 200);
       const newId = response.body["attemptId"] as string;
       const oldId = oldIds.get(lessonId);
       expect(newId).not.toBe(oldId);
       expect(await readFile(join(test.dataDir, "student-cache", "attempts", newId, "exercise.blend"), "utf8")).toBe(
         room,
       );
-      expect((await client.call("GET", `/local-blender/v1/attempts/${oldId}`)).status).toBe(200);
+      await expectStatus(client.call("GET", `/local-blender/v1/attempts/${oldId}`), 200);
       if (lessonId === shadow) {
-        const legacyEntry = await client.call("POST", "/local-blender/v1/attempts", {
-          requestId: nextId(),
-          templateId: "light",
-        });
+        const legacyEntry = await createAttempt(client);
         expect(legacyEntry.body["attemptId"]).toBe(newId);
       }
     }
@@ -124,10 +103,7 @@ describe("断网可开课", () => {
     await test.browser.bootstrap();
     const other = new HttpClient(test.base);
     await other.bootstrap();
-    const first = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
+    const first = await createAttempt(test.browser);
     const restartFromAttemptId = first.body["attemptId"] as string;
     const left = { requestId: nextId(), templateId: "light", restartFromAttemptId };
     const right = { ...left, requestId: nextId() };
@@ -141,20 +117,15 @@ describe("断网可开课", () => {
     expect(await readFile(join(test.dataDir, "student-cache", "attempts", newId, "exercise.blend"))).toEqual(
       templateBytes,
     );
-    const recovered = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
+    const recovered = await createAttempt(test.browser);
     expect(recovered.body["attemptId"]).toBe(newId);
     const retry = a.status === 200 ? left : right;
-    const repeated = await test.browser.call("POST", "/local-blender/v1/attempts", retry);
-    expect(repeated.status).toBe(200);
+    const repeated = await expectStatus(test.browser.call("POST", "/local-blender/v1/attempts", retry), 200);
     expect(repeated.body["attemptId"]).toBe(newId);
-    const conflict = await test.browser.call("POST", "/local-blender/v1/attempts", {
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/attempts", {
       requestId: retry.requestId,
       templateId: "light",
-    });
-    expect(conflict.status).toBe(409);
+    }), 409);
   });
 
   it("按 lessonId 打开对应单元的副本，省略时仍走默认模板", async () => {
@@ -168,12 +139,7 @@ describe("断网可开课", () => {
     await writeFile(join(templatesDir, "unit-composition-how-big.blend"), howBigBytes);
     await writeFile(join(templatesDir, "unit-composition-where.blend"), whereBytes);
 
-    const studio = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "studio-01-walk-around",
-    });
-    expect(studio.status).toBe(200);
+    const studio = await expectStatus(createAttempt(test.browser, { lessonId: "studio-01-walk-around" }), 200);
     expect(studio.body["unit"]).toBe("studio");
     expect(studio.body["lessonId"]).toBe("studio-01-walk-around");
     const studioId = studio.body["attemptId"] as string;
@@ -182,20 +148,12 @@ describe("断网可开课", () => {
     );
 
     // 三个单元各占一个模板槽，互相不顶掉。
-    const composition = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "composition-01-how-big",
-    });
+    const composition = await createAttempt(test.browser, { lessonId: "composition-01-how-big" });
     expect(composition.body["unit"]).toBe("composition");
     expect(composition.body["attemptId"]).not.toBe(studioId);
 
     // 同一关卡再要一次拿到同一份，不重复建。
-    const again = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "studio-01-walk-around",
-    });
+    const again = await createAttempt(test.browser, { lessonId: "studio-01-walk-around" });
     expect(again.body["attemptId"]).toBe(studioId);
 
     // 按关卡查状态，拿到的是那一槽的练习。
@@ -208,12 +166,7 @@ describe("断网可开课", () => {
     expect(attempt["unit"]).toBe("studio");
 
     // 不认的关卡直接拒，不拿别的单元的副本顶替。
-    const unknown = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "composition-99-nope",
-    });
-    expect(unknown.status).toBe(404);
+    const unknown = await expectStatus(createAttempt(test.browser, { lessonId: "composition-99-nope" }), 404);
     expect((unknown.body["error"] as Record<string, unknown>)["code"]).toBe("template_not_found");
   });
 
@@ -226,22 +179,12 @@ describe("断网可开课", () => {
     await writeFile(join(templatesDir, "unit-composition-how-big.blend"), howBigBytes);
     await writeFile(join(templatesDir, "unit-composition-where.blend"), whereBytes);
 
-    const first = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "composition-01-how-big",
-    });
-    expect(first.status).toBe(200);
+    const first = await expectStatus(createAttempt(test.browser, { lessonId: "composition-01-how-big" }), 200);
     expect(first.body["unit"]).toBe("composition");
     const firstId = String(first.body["attemptId"]);
 
     // 第二关拿到的是它自己的尝试与副本，不是第一关的。
-    const second = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "composition-02-where",
-    });
-    expect(second.status).toBe(200);
+    const second = await expectStatus(createAttempt(test.browser, { lessonId: "composition-02-where" }), 200);
     const secondId = String(second.body["attemptId"]);
     expect(secondId).not.toBe(firstId);
     expect(second.body["lessonId"]).toBe("composition-02-where");
@@ -265,21 +208,14 @@ describe("断网可开课", () => {
     expect((secondStatus.body["attempt"] as Record<string, unknown>)["attemptId"]).toBe(secondId);
 
     // 同一关再要一次还是同一份。
-    const again = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId: "composition-01-how-big",
-    });
+    const again = await createAttempt(test.browser, { lessonId: "composition-01-how-big" });
     expect(again.body["attemptId"]).toBe(firstId);
 
     // 重开第二关换新尝试，第一关保持不动。
-    const restarted = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
+    const restarted = await expectStatus(createAttempt(test.browser, {
       lessonId: "composition-02-where",
       restartFromAttemptId: secondId,
-    });
-    expect(restarted.status).toBe(200);
+    }), 200);
     const restartedId = String(restarted.body["attemptId"]);
     expect(restartedId).not.toBe(secondId);
     expect(await readFile(join(test.dataDir, "student-cache", "attempts", restartedId, "exercise.blend"))).toEqual(
@@ -292,18 +228,13 @@ describe("断网可开课", () => {
     expect((afterRestart.body["attempt"] as Record<string, unknown>)["attemptId"]).toBe(firstId);
 
     // 省略 lessonId 的明暗老入口仍走默认模板槽，不受两关影响。
-    const legacy = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
-    expect(legacy.status).toBe(200);
+    const legacy = await expectStatus(createAttempt(test.browser), 200);
     expect(legacy.body["attemptId"]).not.toBe(firstId);
   });
 
   it("拒绝越出静态目录的路径", async () => {
     const test = await harness();
-    const response = await fetch(`${test.base}/..%2f..%2fpackage.json`);
-    expect(response.status).toBe(404);
+    await expectStatus(fetch(`${test.base}/..%2f..%2fpackage.json`), 404);
   });
 });
 
@@ -312,12 +243,11 @@ describe("作答记录 v0.3（P0-48）", () => {
     const test = await harness();
     await test.browser.bootstrap();
 
-    const first = await test.browser.call("POST", "/local-blender/v1/answers", {
+    const first = await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "light:look",
       choice: 1,
       answer: 2,
-    });
-    expect(first.status).toBe(200);
+    }), 200);
     expect(first.body["questionId"]).toBe("light:look");
     expect(first.body["unitId"]).toBe("light");
     expect(first.body["kind"]).toBe("look");
@@ -328,16 +258,14 @@ describe("作答记录 v0.3（P0-48）", () => {
 
     // 同题重答返回第一次作答，包含原时间与对错。
     test.clock.advance(1_000);
-    const second = await test.browser.call("POST", "/local-blender/v1/answers", {
+    const second = await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "light:look",
       choice: 2,
       answer: 2,
-    });
-    expect(second.status).toBe(200);
+    }), 200);
     expect(second.body).toEqual(first.body);
 
-    const list = await test.browser.call("GET", "/local-blender/v1/answers");
-    expect(list.status).toBe(200);
+    const list = await expectStatus(test.browser.call("GET", "/local-blender/v1/answers"), 200);
     const items = list.body["answers"] as Record<string, unknown>[];
     expect(items).toHaveLength(1);
     expect(items[0]?.["choice"]).toBe(1);
@@ -345,18 +273,16 @@ describe("作答记录 v0.3（P0-48）", () => {
 
     // 按题目 ID 读回：换浏览器（清缓存）后仍能从那一条恢复。
     await test.browser.bootstrap();
-    const single = await test.browser.call("GET", "/local-blender/v1/answers/light%3Alook");
-    expect(single.status).toBe(200);
+    const single = await expectStatus(test.browser.call("GET", "/local-blender/v1/answers/light%3Alook"), 200);
     expect(single.body["choice"]).toBe(1);
     expect(single.body["passed"]).toBe(false);
 
     // 换个单元再答一题，按 unitId 过滤只回那一个单元。
-    const other = await test.browser.call("POST", "/local-blender/v1/answers", {
+    const other = await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "studio:look",
       choice: 0,
       answer: 0,
-    });
-    expect(other.status).toBe(200);
+    }), 200);
     expect(other.body["unitId"]).toBe("studio");
 
     const lightOnly = await test.browser.call("GET", "/local-blender/v1/answers?unitId=light");
@@ -382,18 +308,16 @@ describe("作答记录 v0.3（P0-48）", () => {
     const repeated = await test.browser.call("POST", path, { ...transfer, choice: 1 });
     expect(first.body["passed"]).toBe(false);
     expect(repeated.body).toEqual(first.body);
-    const wrongUnit = await test.browser.call("POST", path, {
+    await expectStatus(test.browser.call("POST", path, {
       ...transfer,
       unitId: "light",
       choice: 1,
-    });
-    expect(wrongUnit.status).toBe(400);
-    const wrongKind = await test.browser.call("POST", path, {
+    }), 400);
+    await expectStatus(test.browser.call("POST", path, {
       ...transfer,
       kind: "look",
       choice: 1,
-    });
-    expect(wrongKind.status).toBe(400);
+    }), 400);
   });
 
   it("反思保留各版，按题读最新版，重试不会重复存版", async () => {
@@ -448,25 +372,22 @@ describe("作答记录 v0.3（P0-48）", () => {
     const test = await harness();
     await test.browser.bootstrap();
 
-    const badId = await test.browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "light",
       choice: 0,
       answer: 0,
-    });
-    expect(badId.status).toBe(400);
+    }), 400);
 
-    const outOfRange = await test.browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "light:look",
       choice: 99,
       answer: 0,
-    });
-    expect(outOfRange.status).toBe(400);
+    }), 400);
 
-    const missingAnswer = await test.browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
       questionId: "light:look",
       choice: 0,
-    });
-    expect(missingAnswer.status).toBe(400);
+    }), 400);
 
     // 被拒的请求不留残档。
     const list = await test.browser.call("GET", "/local-blender/v1/answers");
@@ -476,8 +397,7 @@ describe("作答记录 v0.3（P0-48）", () => {
   it("没有作答记录的题目回 404，老状态文件升级后仍有 answers 表", async () => {
     const test = await harness();
     await test.browser.bootstrap();
-    const missing = await test.browser.call("GET", "/local-blender/v1/answers/light%3Alook");
-    expect(missing.status).toBe(404);
+    const missing = await expectStatus(test.browser.call("GET", "/local-blender/v1/answers/light%3Alook"), 404);
     expect((missing.body["error"] as Record<string, unknown>)["code"]).toBe("answer_not_found");
 
     // 状态文件里没有 answers 字段（升级前写入的）也要能读能写。
@@ -495,12 +415,11 @@ describe("作答记录 v0.3（P0-48）", () => {
     const base = `http://127.0.0.1:${port}`;
     const browser = new HttpClient(base);
     await browser.bootstrap();
-    const posted = await browser.call("POST", "/local-blender/v1/answers", {
+    const posted = await expectStatus(browser.call("POST", "/local-blender/v1/answers", {
       questionId: "composition:look",
       choice: 1,
       answer: 1,
-    });
-    expect(posted.status).toBe(200);
+    }), 200);
     expect(posted.body["passed"]).toBe(true);
     await reopened.close();
   });

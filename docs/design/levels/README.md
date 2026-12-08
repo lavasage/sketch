@@ -8,8 +8,6 @@
 | `level-format.schema.json`           | 上面这份文件的 JSON Schema（draft-07） | CI、编辑器补全      |
 | `light-unit.md`                      | 三关的人读规格与设计依据               | 人                  |
 | `tools/score.mjs`                    | **判分参考实现**，唯一口径             | 三方移植对照        |
-| `tools/verify.mjs`                   | 结构与判分自检                         | CI                  |
-| `tools/render-levels.py`             | 按配置重建场景并出图（Blender）        | QA、出图            |
 | `tools/fixtures/light-template.json` | 模板出厂快照（Blender 实采）           | 自检                |
 | `images/`                            | 三关起点／解出对照图                   | 人                  |
 
@@ -105,33 +103,10 @@ hit = 1                       当 d ≤ full
 
 ## 自检
 
-```sh
-# 判分实现自身的几何断言（8 项）
-node docs/design/levels/tools/score.mjs --self-test
+    node docs/design/levels/tools/score-studio-room.test.mjs
+    node docs/design/levels/tools/score.mjs --self-test
 
-# 关卡配置：结构、一致性、起点不通关／参考解满星／挪开掉星
-node docs/design/levels/tools/verify.mjs
-
-# 额外与 Blender 实际状态对账（先跑下面的出图脚本拿到报告）
-node docs/design/levels/tools/verify.mjs /path/to/levels-report.json
-```
-
-按配置重建场景并出图（会启动 Blender，`light.blend` 用仓库里的练习文件）：
-
-```sh
-blender -b apps/web/public/blender-lessons/light.blend \
-  --python docs/design/levels/tools/render-levels.py -- \
-  docs/design/levels/light-unit.levels.json /tmp/light-frames
-```
-
-脚本会把 `LEVELS_JSON_BEGIN` 之间的快照报告打到标准输出，存成文件即可喂给 `verify.mjs`。
-
-`verify.mjs` 检查的四类东西：
-
-1. **结构**：字段齐全、id 唯一、index 连续、权重和为 1、星级递增且一星等于 `passScore`、指挥关必须有提示词卡与轮次上限。
-2. **一致性**：判分用的矩形必须同时出现在 `overlays`（学生看不见的目标不能算数）；可操作与锁定不冲突；白名单里没有越权命令；参考解碰过的对象必须可操作、改灯必须有 `set_light_energy`。
-3. **判分**：起点必须不通关；参考解必须满星；再把参考解挪开一点必须掉星——阈值不是摆设。
-4. **对账**（可选）：Blender 按同一份配置还原出的起始／解出状态，与"模板快照 + 补丁"推算的结果逐位一致。
+课堂使用的场景与示范图见 [blender-lessons](../../../apps/web/public/blender-lessons/)。
 
 ## 调参指南
 
@@ -142,9 +117,9 @@ blender -b apps/web/public/blender-lessons/light.blend \
 | 更宽容     | 调大 `zero`                                                | `cover.zero` 0.40 → 0.55，覆盖率 0.6 也能得分            |
 | 更严格     | 调小 `tol` / 调大 `full`                                   | `tip-band.tol` 0.35 → 0.2，三星窗口从 1.70 m 收到 1.10 m |
 | 换判分重心 | 改 `weight`                                                | `cover` 0.6／`tip` 0.4 → 0.8／0.2，更看重覆盖            |
-| 换目标位置 | 改 `rect` 与 `overlays` 里的矩形（两处必须一致，自检会查） | —                                                        |
+| 换目标位置 | 改 `rect` 与 `overlays` 里的矩形（两处必须一致） | —                                                        |
 
-改完跑 `verify.mjs`：它会告诉你新阈值下起点是否就已经通关、参考解是否还拿得到三星。
+改完运行上面的判分测试，并核对光影关卡的起点和参考解。
 
 ## 已知边界
 

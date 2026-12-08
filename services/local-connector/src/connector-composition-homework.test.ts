@@ -1,30 +1,24 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { DESKTOP_SESSION as DESKTOP, HttpClient, attachBody, blankDocument, exerciseDocument, grayPng, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
+import { expectStatus, createAttempt, pollExtension, postReceipt, DESKTOP_SESSION as DESKTOP, HttpClient, attachBody, blankDocument, exerciseDocument, grayPng, harness, nextId, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 it("构图三步共享副本，意图与实机画面按关卡归档", async () => {
   // 画室副本要在连接器启动前就位（它扫一次模板目录），事后补写不算。
   const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
   await test.browser.bootstrap();
   const desktop = windowClient(test, DESKTOP, "0.2.12");
-  const attached = await desktop.call(
+  const attached = await expectStatus(desktop.call(
     "POST",
     "/local-blender/v1/extension/attach",
     attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }),
-  );
-  expect(attached.status).toBe(200);
+  ), 200);
   desktop.bearer = String(attached.body["accessToken"]);
 
   const lessons = ["composition-00-place", "composition-01-how-big", "composition-02-where"];
   const attempts = [];
   for (const lessonId of lessons) {
-    const response = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-      lessonId,
-    });
-    expect(response.status).toBe(200);
+    const response = await expectStatus(createAttempt(test.browser, { lessonId }), 200);
     expect(response.body["lessonId"]).toBe(lessonId);
     attempts.push(response.body);
   }
@@ -54,18 +48,13 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
   ];
   async function run(type: string, lessonId: string, options: Record<string, unknown> = {}) {
     const commandId = nextId();
-    const queued = await test.browser.call("POST", `${url}/commands`, {
+    await expectStatus(test.browser.call("POST", `${url}/commands`, {
       commandId,
       type,
       lessonId,
       ...options,
-    });
-    expect(queued.status).toBe(202);
-    const poll = await desktop.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    }), 202);
+    const poll = await pollExtension(desktop, "0.2", test.instanceId, document);
     const command = poll.body["command"] as Record<string, unknown>;
     expect(command["lessonId"]).toBe(lessonId);
     if (options["goalGhost"]) expect(command["goalGhost"]).toEqual(options["goalGhost"]);
@@ -97,21 +86,14 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
       result["renderState"] = "rendering";
       result["frame"] = { path, width: 1200, height: 900, bytes: preview.length, captureMs: 100 };
     }
-    const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      attemptId,
-      sessionId,
-      templateId: "light",
-      templateVersion: 1,
+    await expectStatus(postReceipt(desktop, "0.2", test.instanceId, sessionId, attemptId, {
       commandId,
       leaseId: command["leaseId"],
       type,
       document,
       outcome: "succeeded",
       result,
-    });
-    expect(receipt.status).toBe(200);
+    }), 200);
     return commandId;
   }
   await run("open_exercise", "composition-00-place");
@@ -125,13 +107,11 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
   const ack = await test.browser.call("GET", `${url}/commands/${commandId}`);
   expect(ack.body["intentId"]).toEqual(["left", "top-loose"]);
   const homework = { homeworkId: nextId(), commandId, score: 1, passed: true };
-  const wrong = await test.browser.call("POST", `${url}/homework`, {
+  await expectStatus(test.browser.call("POST", `${url}/homework`, {
     ...homework,
     lessonId: "composition-01-how-big",
-  });
-  expect(wrong.status).toBe(409);
-  const saved = await test.browser.call("POST", `${url}/homework`, homework);
-  expect(saved.status).toBe(201);
+  }), 409);
+  const saved = await expectStatus(test.browser.call("POST", `${url}/homework`, homework), 201);
   expect(saved.body["lessonId"]).toBe("composition-02-where");
   expect(saved.body["intentId"]).toEqual(["left", "top-loose"]);
   expect(saved.body["imageState"]).toBe("rendering");

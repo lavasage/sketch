@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { dispatch, sweep } from "./connector/commands.ts";
 import { LEASE_MS } from "./connector/types.ts";
-import { blankDocument, harness, nextId, openConnectedExercise } from "./connector.test-helpers.ts";
+import { expectStatus, blankDocument, harness, nextId, openConnectedExercise } from "./connector.test-helpers.ts";
 import type { CommandRecord, ConnectorState, HomeworkRecord } from "./store.ts";
 
 it("裁剪旧回执并同步索引，保留在途、归档证据与各尝试最近 30 条", async () => {
@@ -123,9 +123,7 @@ it("十路并发派发只交付一条，落盘失败释放锁，租约收敛后�
   const second = nextId();
   const path = `/local-blender/v1/attempts/${attemptId}/commands`;
   for (const commandId of [first, second]) {
-    expect(
-      (await test.browser.call("POST", path, { commandId, type: "open_exercise" })).status,
-    ).toBe(202);
+    await expectStatus(test.browser.call("POST", path, { commandId, type: "open_exercise" }), 202);
   }
 
   vi.spyOn(ctx.store, "mutate").mockRejectedValueOnce(new Error("disk busy"));

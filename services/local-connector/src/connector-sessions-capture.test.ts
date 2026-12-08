@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registryPath, removeOwnRegistry, writeRegistry } from "./registry.ts";
 import { StateStore } from "./store.ts";
-import { blankDocument, type Harness, HttpClient, cleanups, grayPng, harness, nextId, openConnectedExercise, settle, snapshotFor } from "./connector.test-helpers.ts";
+import { expectStatus, createAttempt, getStatus, pairExtension, pollExtension, postReceipt, queueCommand, blankDocument, type Harness, HttpClient, cleanups, grayPng, harness, nextId, openConnectedExercise, openExercise, snapshotFor } from "./connector.test-helpers.ts";
 describe("会话归属与重配 v0.2 第 8 节", () => {
   const OTHER_SESSION = "bbbb0000-0000-4000-8000-00000000000b";
 
@@ -30,32 +30,18 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
     const other = sibling(test, OTHER_SESSION);
 
-    const queued = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "read_scene" },
-    );
-    expect(queued.status).toBe(202);
+    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
 
     // 非目标窗口先来：什么也拿不到，还被告知已被接管。
-    const stolen = await other.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
-    expect(stolen.status).toBe(200);
+    const stolen = await expectStatus(pollExtension(other, "0.2", test.instanceId, document), 200);
     expect(stolen.body["command"]).toBeNull();
     expect(stolen.body["superseded"]).toBe(true);
 
     // 目标窗口来取：指令在。
-    const taken = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    const taken = await pollExtension(test.extension, "0.2", test.instanceId, document);
     expect((taken.body["command"] as Record<string, unknown>)["type"]).toBe("read_scene");
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const extension = status.body["extension"] as Record<string, unknown>;
     expect((extension["target"] as Record<string, unknown>)["sessionId"]).toBe(
       "aaaa0000-0000-4000-8000-00000000000a",
@@ -65,21 +51,14 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
 
     // 回执同样只认目标窗口。
     const command = taken.body["command"] as Record<string, unknown>;
-    const fromOther = await other.call("POST", "/local-blender/v1/extension/receipts", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      sessionId,
-      attemptId,
-      templateId: "light",
-      templateVersion: 1,
+    const fromOther = await expectStatus(postReceipt(other, "0.2", test.instanceId, sessionId, attemptId, {
       commandId: String(command["commandId"]),
       leaseId: String(command["leaseId"]),
       type: "read_scene",
       document,
       outcome: "succeeded",
       result: { snapshot: snapshotFor(sessionId, attemptId) },
-    });
-    expect(fromOther.status).toBe(409);
+    }), 409);
     expect((fromOther.body["error"] as Record<string, unknown>)["code"]).toBe("session_not_target");
   });
 
@@ -91,26 +70,17 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
 
     // 目标不再轮询，另一扇窗口一直轮询。
     test.clock.advance(9_000);
-    const polled = await other.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    const polled = await pollExtension(other, "0.2", test.instanceId, document);
     expect(polled.body["superseded"]).toBe(true);
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const extension = status.body["extension"] as Record<string, unknown>;
     expect(extension["state"]).toBe("offline");
     expect((extension["target"] as Record<string, unknown>)["online"]).toBe(false);
 
     // 目标掉线后再排指令会被挡住：要么「练习未连接」，要么「目标不在线」，
     // 都不会悄悄发给另一扇窗口。
-    const queued = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "read_scene" },
-    );
-    expect(queued.status).toBe(409);
+    const queued = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 409);
     expect(["target_offline", "attempt_not_connected"]).toContain(
       (queued.body["error"] as Record<string, unknown>)["code"],
     );
@@ -123,24 +93,13 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     const oldToken = test.extension.bearer as string;
 
     // 先排一条指令，重配时应当作废。
-    const queued = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "read_scene" },
-    );
-    expect(queued.status).toBe(202);
+    const queued = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
 
-    const code = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
-    expect(code.status).toBe(200);
+    const code = await expectStatus(test.browser.call("POST", "/local-blender/v1/pairing-codes", {}), 200);
     expect(code.body["rotated"]).toBe(true);
 
     // 旧凭据当场失效。
-    const stale = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
-    expect(stale.status).toBe(401);
+    await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, document), 401);
 
     // 旧排队指令已作废，不会在新窗口里自动执行。
     const failed = await test.browser.call(
@@ -151,23 +110,13 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
 
     // 新窗口兑换短码，成为新的目标。
     const other = sibling(test, OTHER_SESSION);
-    const paired = await other.call("POST", "/local-blender/v1/extension/pair", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      code: String(code.body["code"]),
-      blenderVersion: "4.5.16",
-    });
-    expect(paired.status).toBe(200);
+    const paired = await expectStatus(pairExtension(other, "0.2", test.instanceId, String(code.body["code"])), 200);
     other.bearer = String(paired.body["accessToken"]);
 
-    const polled = await other.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    const polled = await pollExtension(other, "0.2", test.instanceId, document);
     expect(polled.body["superseded"]).toBe(false);
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const target = (status.body["extension"] as Record<string, unknown>)["target"] as Record<
       string,
       unknown
@@ -175,7 +124,7 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     expect(target["sessionId"]).toBe(OTHER_SESSION);
 
     // 旧窗口拿着旧令牌再来也不收。
-    const late = await fetch(`${test.base}/local-blender/v1/extension/poll`, {
+    await expectStatus(fetch(`${test.base}/local-blender/v1/extension/poll`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -188,8 +137,7 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
         addonVersion: "0.2.4",
         document,
       }),
-    });
-    expect(late.status).toBe(401);
+    }), 401);
   });
 
   it("拍一张要求目标上报过可核对的插件版本", async () => {
@@ -202,20 +150,11 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
       session: "aaaa0000-0000-4000-8000-00000000000a",
       addonVersion: "0.2.1",
     };
-    await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
-    const outdated = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "capture_view" },
-    );
-    expect(outdated.status).toBe(409);
+    await pollExtension(test.extension, "0.2", test.instanceId, document);
+    const outdated = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 409);
     expect((outdated.body["error"] as Record<string, unknown>)["code"]).toBe("extension_outdated");
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const target = (status.body["extension"] as Record<string, unknown>)["target"] as Record<
       string,
       unknown
@@ -229,27 +168,17 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     test.extension.identity = null;
     const { attemptId } = await openConnectedExercise(test);
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const extension = status.body["extension"] as Record<string, unknown>;
     expect(extension["legacy"]).toBe(true);
     expect(extension["state"]).toBe("online");
     expect((extension["target"] as Record<string, unknown>)["captureView"] as boolean).toBe(false);
 
     // 旧流程：读场景照常。
-    const read = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "read_scene" },
-    );
-    expect(read.status).toBe(202);
+    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
 
     // 拍摄不认，提示升级并重配。
-    const capture = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "capture_view" },
-    );
-    expect(capture.status).toBe(409);
+    const capture = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 409);
     expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("extension_outdated");
     expect(String((capture.body["error"] as Record<string, unknown>)["message"])).toContain(
       "0.2.4",
@@ -374,61 +303,26 @@ describe("实机截图 v0.2.28", () => {
       addonVersion: "0.2.28",
     };
     await test.browser.bootstrap();
-    const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
-    expect(pairing.status).toBe(200);
-    const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
+    const pairing = await expectStatus(test.browser.call("POST", "/local-blender/v1/pairing-codes", {}), 200);
+    const paired = await expectStatus(test.extension.call("POST", "/local-blender/v1/extension/pair", {
       protocolVersion: "0.2",
       instanceId: test.instanceId,
       code: String(pairing.body["code"]),
       blenderVersion: "4.5.16",
       addonVersion: "0.2.28",
       hostPid: 4242,
-    });
-    expect(paired.status).toBe(200);
+    }), 200);
     test.extension.bearer = String(paired.body["accessToken"]);
 
-    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
-    expect(created.status).toBe(200);
+    const created = await expectStatus(createAttempt(test.browser), 200);
     const attemptId = String(created.body["attemptId"]);
     const sessionId = String(created.body["sessionId"]);
 
-    const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document: blankDocument,
-    });
-    expect(heartbeat.status).toBe(200);
+    await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, blankDocument), 200);
 
-    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
-      commandId: nextId(),
-      type: "open_exercise",
+    const { exercisePath } = await openExercise(test, "0.2", sessionId, attemptId, {
+      protectsPersonalWork: false,
     });
-    await settle();
-    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document: blankDocument,
-    });
-    const command = polled.body["command"] as Record<string, unknown>;
-    const exercisePath = String(command["exercisePath"]);
-    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      attemptId,
-      sessionId,
-      templateId: "light",
-      templateVersion: 1,
-      commandId: String(command["commandId"]),
-      leaseId: String(command["leaseId"]),
-      type: "open_exercise",
-      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
-      outcome: "succeeded",
-      result: { snapshot: snapshotFor(sessionId, attemptId) },
-    });
-    expect(receipt.status).toBe(200);
     return { sessionId, attemptId, exercisePath };
   }
 
@@ -437,15 +331,8 @@ describe("实机截图 v0.2.28", () => {
     const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
     const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
 
-    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
-      commandId: nextId(),
-      type: "read_scene",
-    });
-    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    await queueCommand(test.browser, attemptId, nextId(), "read_scene");
+    const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
     const command = polled.body["command"] as Record<string, unknown>;
     // 检查仍然同时要正式作品图（作业归档用），这张不参与「我的画面」。
     expect(typeof command["renderPath"]).toBe("string");
@@ -455,13 +342,7 @@ describe("实机截图 v0.2.28", () => {
     await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
     await writeFile(framePath, shot);
 
-    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      attemptId,
-      sessionId,
-      templateId: "light",
-      templateVersion: 1,
+    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
       commandId: String(command["commandId"]),
       leaseId: String(command["leaseId"]),
       type: "read_scene",
@@ -482,8 +363,7 @@ describe("实机截图 v0.2.28", () => {
         },
         frameState: { status: "ok", reason: null, source: "viewport_area" },
       },
-    });
-    expect(receipt.status).toBe(200);
+    }), 200);
 
     // 检查回执当场就能拿到「这一刻的原图」，不用再等一次轮询。
     const ack = await test.browser.call(
@@ -499,14 +379,13 @@ describe("实机截图 v0.2.28", () => {
     expect(result["frameState"]).toMatchObject({ status: "ok", source: "viewport_area" });
 
     const homeworkId = nextId();
-    const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
+    const saved = await expectStatus(test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
       homeworkId,
       commandId: command["commandId"],
       lessonId: "light-01-shadow-tile",
       score: 1,
       passed: true,
-    });
-    expect(saved.status).toBe(201);
+    }), 201);
     expect(saved.body["imageState"]).toBe("ready");
 
     // 正式渲染就绪后，普通地址给作品图，`?image=frame` 仍给实机原图。
@@ -515,10 +394,9 @@ describe("实机截图 v0.2.28", () => {
     await writeFile(renderPath, render);
     const url = `/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png`;
     const pick = async (query: string) => {
-      const response = await fetch(`${test.base}${url}${query}`, {
+      const response = await expectStatus(fetch(`${test.base}${url}${query}`, {
         headers: { cookie: test.browser.cookie ?? "" },
-      });
-      expect(response.status).toBe(200);
+      }), 200);
       return Buffer.from(await response.arrayBuffer());
     };
     expect((await pick("")).equals(render)).toBe(true);
@@ -539,24 +417,11 @@ describe("实机截图 v0.2.28", () => {
     const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
     const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
 
-    await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/commands`, {
-      commandId: nextId(),
-      type: "read_scene",
-    });
-    const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    await queueCommand(test.browser, attemptId, nextId(), "read_scene");
+    const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
     const command = polled.body["command"] as Record<string, unknown>;
 
-    const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      attemptId,
-      sessionId,
-      templateId: "light",
-      templateVersion: 1,
+    const receipt = await postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
       commandId: String(command["commandId"]),
       leaseId: String(command["leaseId"]),
       type: "read_scene",
@@ -591,22 +456,20 @@ describe("实机截图 v0.2.28", () => {
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ available: false, status: "unavailable", bytes: 0 });
     expect(listed[0]?.["frameUrl"]).toBeUndefined();
-    const missing = await fetch(
+    await expectStatus(fetch(
       `${test.base}/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png?image=frame`,
       { headers: { cookie: test.browser.cookie ?? "" } },
-    );
-    expect(missing.status).toBe(404);
+    ), 404);
     const renderPath = String(command["renderPath"]);
     await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
     await writeFile(renderPath, grayPng(1200, 900));
-    const saved = await test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
+    const saved = await expectStatus(test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
       homeworkId: nextId(),
       commandId: command["commandId"],
       lessonId: "light-01-shadow-tile",
       score: 1,
       passed: true,
-    });
-    expect(saved.status).toBe(201);
+    }), 201);
     expect(saved.body).toMatchObject({ available: false, imageState: "missing", image: null });
   });
 });

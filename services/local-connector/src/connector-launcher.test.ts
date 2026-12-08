@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HttpClient, verificationPort } from "./connector.test-helpers.ts";
+import { expectStatus, HttpClient, verificationPort } from "./connector.test-helpers.ts";
 
 const run = promisify(execFile);
 const repo = join(import.meta.dirname, "..", "..", "..");
@@ -149,8 +149,7 @@ async function runLauncher(
 
 it("直接运行连接器时使用课堂数据默认目录", async () => {
   await startConnector();
-  const local = await new HttpClient(base).bootstrap();
-  expect(local.status).toBe(200);
+  const local = await expectStatus(new HttpClient(base).bootstrap(), 200);
   expect(local.body["dataDir"]).toBe(join(root, "appdata", "Sketch", "课堂数据"));
   expect(await readdir(join(root, "appdata", "Sketch"))).toEqual(["课堂数据"]);
 }, 12000);
@@ -166,19 +165,14 @@ it("仅允许环境变量中精确的 HTTPS 源，且远程不会收到本机目
   expect((await client.bootstrap()).body["dataDir"]).toBe(expectedDir);
   const status = `${api}/status`;
   const headers = { origin, "access-control-request-private-network": "true" };
-  const preflight = await client.call("OPTIONS", status, undefined, headers);
-  expect(preflight.status).toBe(204);
+  const preflight = await expectStatus(client.call("OPTIONS", status, undefined, headers), 204);
   expect(preflight.headers.get("access-control-allow-origin")).toBe(origin);
   expect(preflight.headers.has("access-control-allow-private-network")).toBe(false);
-  const remote = await client.call("POST", `${api}/browser/session`, {}, headers);
-  expect(remote.status).toBe(200);
+  const remote = await expectStatus(client.call("POST", `${api}/browser/session`, {}, headers), 200);
   expect(remote.headers.get("set-cookie")).toContain("SameSite=None; Secure");
   expect(remote.body).not.toHaveProperty("dataDir");
-  expect((await client.call("GET", status, undefined, headers)).status).toBe(200);
-  expect(
-    (await client.call("OPTIONS", status, undefined, { origin: "https://course.sheencity.cn" }))
-      .status,
-  ).toBe(204);
+  await expectStatus(client.call("GET", status, undefined, headers), 200);
+  await expectStatus(client.call("OPTIONS", status, undefined, { origin: "https://course.sheencity.cn" }), 204);
   for (const origin of [
     "https://course.sheencity.com",
     "https://evil.sheencity.com",
@@ -186,8 +180,7 @@ it("仅允许环境变量中精确的 HTTPS 源，且远程不会收到本机目
     "http://course.sheencity.com",
     "https://paths.example",
   ]) {
-    const denied = await client.call("OPTIONS", status, undefined, { origin });
-    expect(denied.status).toBe(403);
+    const denied = await expectStatus(client.call("OPTIONS", status, undefined, { origin }), 403);
     expect(denied.headers.has("access-control-allow-origin")).toBe(false);
     expect(denied.headers.has("access-control-allow-private-network")).toBe(false);
   }

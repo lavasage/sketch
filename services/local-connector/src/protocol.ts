@@ -4,235 +4,29 @@
  * 本文件的类型与解析器是连接器的运行时协议依据。
  */
 
+import { TEMPLATE_ID, TEMPLATE_VERSION, primitives } from "./protocol-contract.ts";
+import type {
+  ErrorCode, BrowserCommandType, RoleTag, ProtocolErrorBody, Vec3, Quaternion, WorldTransform,
+  CameraIntrinsics, LightReadback, MaterialReadback, BoundsReadback, Snapshot, StudioObservation,
+  AddedObject, ExtensionDocument, FrameReport, AnnotationRegions, FrameAnnotation, FrameSource,
+  FrameStatus, FrameState, WindowReport, ViewState, ExtensionIdentity, AttachRequest,
+  CapabilityEvent, HomeworkBody, HomeworkTerm, AnswerBody,
+} from "./protocol-contract.ts";
+
+export { TEMPLATE_ID, TEMPLATE_VERSION };
+export type {
+  ErrorCode, BrowserCommandType, CommandType, AttemptState, CommandState, BlenderState,
+  ExtensionState, ProtocolErrorBody, Snapshot, AttemptView, ExtensionDocument, ExtensionCommandView,
+  AnnotationRegions, FrameAnnotation, ViewRecord, SelectionState, SelectionView,
+  SelectionCandidateView, HomeworkBody, HomeworkTerm, AnswerBody,
+} from "./protocol-contract.ts";
+
 export const PROTOCOL_VERSION = "0.2" as const;
 /**
  * 旧扩展仍可能报告 0.1，已保存的旧数据和原有指令仍按兼容格式读取。
  */
 const ACCEPTED_PROTOCOL_VERSIONS = ["0.1", "0.2"] as const;
 type AcceptedProtocolVersion = (typeof ACCEPTED_PROTOCOL_VERSIONS)[number];
-export const TEMPLATE_ID = "light" as const;
-export const TEMPLATE_VERSION = 1 as const;
-
-/** 连接器与插件回执使用的错误码。 */
-export type ErrorCode =
-  | "invalid_request"
-  | "unsupported_command"
-  | "session_required"
-  | "origin_forbidden"
-  | "extension_unpaired"
-  | "pairing_code_invalid"
-  | "template_not_found"
-  | "attempt_not_found"
-  | "command_not_found"
-  | "submission_not_found"
-  | "frame_not_found"
-  | "homework_not_found"
-  | "homework_image_not_found"
-  | "session_not_target"
-  | "target_ambiguous"
-  | "target_offline"
-  | "extension_outdated"
-  | "selection_required"
-  | "selection_in_use"
-  | "request_conflict"
-  | "extension_busy"
-  | "attempt_not_connected"
-  | "receipt_conflict"
-  | "version_mismatch"
-  | "rate_limited"
-  | "blender_unavailable"
-  | "storage_failed"
-  | "different_project"
-  | "object_missing"
-  | "duplicate_role"
-  | "edit_in_progress"
-  | "unsaved_changes"
-  | "execution_unknown"
-  | "save_failed"
-  | "viewport_missing"
-  | "answer_not_found"
-  | "frame_unavailable"
-  | "creation_adjustment"
-  | "annotation_adjustment"
-  | "annotation_frame_expired"
-  | "startup_timeout";
-
-export type BrowserCommandType =
-  "open_exercise" | "select_key_light" | "read_scene" | "capture_view";
-export type CommandType = BrowserCommandType | "save_submission";
-
-export type AttemptState =
-  | "created"
-  | "opening"
-  | "connected"
-  | "disconnected"
-  | "different_project"
-  | "error"
-  | "submitted";
-
-export type CommandState = "queued" | "running" | "succeeded" | "failed";
-export type BlenderState =
-  "unconfigured" | "picking" | "ready" | "incompatible" | "starting" | "running";
-export type ExtensionState = "unpaired" | "online" | "offline" | "incompatible";
-type RoleTag = "key-light" | "camera-main" | "shape-cube" | "shape-sphere";
-
-export interface ProtocolErrorBody {
-  code: ErrorCode;
-  message: string;
-}
-
-/** 与 schema 一致：位置和缩放是三元数组，不是对象。 */
-type Vec3 = [number, number, number];
-/** Blender 的 [w, x, y, z]，比较姿态时 q 与 -q 等价。 */
-type Quaternion = [number, number, number, number];
-
-interface WorldTransform {
-  location: Vec3;
-  rotationQuaternion: Quaternion;
-  scale: Vec3;
-}
-
-/** 相机景深读数（协议 v0.3 增量）。 */
-interface CameraDofReadback {
-  enabled: boolean;
-  focus: string | null;
-  aperture: number;
-}
-
-/** 相机内参（协议 v0.2 增量）：判分用它把静物投到画框上，不靠渲染比对。 */
-interface CameraIntrinsics {
-  /** 焦距，毫米。 */
-  lens: number;
-  /** 传感器宽度，毫米；Blender 默认 36。 */
-  sensorWidth: number;
-  /** 画幅比例（宽／高）。 */
-  aspect: number;
-  /** Blender 实际取景界限。透视为斜率，正交为相机空间长度。 */
-  projection?: { type: "PERSP" | "ORTHO"; min: [number, number]; max: [number, number] };
-  /** 景深开关、对焦角色与光圈。 */
-  dof?: CameraDofReadback;
-}
-
-/** 灯光参数读数（协议 v0.3 增量）。 */
-interface LightReadback {
-  type: string;
-  energy: number;
-  color: Vec3;
-  size: number;
-  location?: Vec3;
-  direction?: Vec3;
-}
-
-/** 原理化材质四项教学旋钮（协议 v0.3 增量）。 */
-interface MaterialReadback {
-  /** 色彩选择器的线性 HSV 明度。 */
-  value: number;
-  roughness: number;
-  metallic: number;
-  transmission: number;
-}
-
-/** 物体的真实轴对齐包围盒（世界或相对台面坐标）。 */
-interface BoundsReadback {
-  min: Vec3;
-  max: Vec3;
-}
-
-export interface Snapshot {
-  sessionId: string;
-  attemptId: string;
-  templateId: typeof TEMPLATE_ID;
-  templateVersion: typeof TEMPLATE_VERSION;
-  capturedAt: string;
-  objects: Record<"camera-main", WorldTransform> &
-    Partial<Record<"key-light" | "shape-cube" | "shape-sphere", WorldTransform>>;
-  /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
-  cameras?: Record<string, CameraIntrinsics>;
-  added?: AddedObject[];
-  outside?: Array<{
-    name: string;
-    location: Vec3;
-    primitive?: string;
-    dimensions?: Vec3;
-    bounds?: BoundsReadback;
-    renderVisible?: boolean;
-    tableLocation?: Vec3;
-    role?: string | null;
-  }>;
-  /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
-  tableOrigin?: Vec3;
-  /** 场景灯光参数（按角色或灯光名索引）。 */
-  lights?: Record<string, LightReadback>;
-  /** 当前 3D 视口投影模式（PERSP／ORTHO／CAMERA）。 */
-  viewport?: "PERSP" | "ORTHO" | "CAMERA";
-  /** 当前 3D 视口朝向四元数。 */
-  viewportRotation?: Quaternion;
-  /** 当前 3D 视口是否接近前／右／顶视图。 */
-  viewportCardinal?: "front" | "side" | "top" | "other";
-  orthographicSubjectVisible?: boolean;
-  /** 相机与当前视口的夹角（度）。 */
-  cameraAlignDeg?: number;
-  studioObservation?: StudioObservation;
-}
-
-interface StudioObservation {
-  objects: Array<{ role: string; name: string }>;
-  selectedRole: string | null;
-  wallRightVisible?: boolean;
-}
-
-const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
-type AddedPrimitive = (typeof primitives)[number] | `asset-${string}`;
-interface AddedObject {
-  name: string;
-  primitive: AddedPrimitive;
-  role: string | null;
-  parent?: string | null;
-  location: Vec3;
-  /** 相对台面中心的位置。没有台面原点的旧快照不带这一段。 */
-  tableLocation?: Vec3;
-  rotationDeg: Vec3;
-  dimensions: Vec3;
-  bounds?: BoundsReadback;
-  tableBounds?: BoundsReadback;
-  renderVisible?: boolean;
-  mesh?: {
-    vertexCount: number;
-    faceCount: number;
-    profile: number[];
-    bevelled: boolean;
-    leftSpine?: boolean;
-    recessedRim?: boolean;
-    smooth?: boolean;
-  };
-  material?: MaterialReadback;
-  edges?: Array<[Vec3, Vec3]>;
-}
-
-export interface AttemptView {
-  sessionId: string;
-  attemptId: string;
-  templateId: typeof TEMPLATE_ID;
-  templateVersion: typeof TEMPLATE_VERSION;
-  /** 请求里给的关卡 ID；省略时不下发。 */
-  lessonId?: string;
-  /** 这份副本属于哪个单元。三份老副本的 `templateId` 都是 `light`，靠它区分。 */
-  unit?: "light" | "studio" | "composition" | "perspective" | "material" | "space" | "creation";
-  state: AttemptState;
-  initialSnapshot: Snapshot | null;
-  submissionId: string | null;
-  problem: ProtocolErrorBody | null;
-  /** 这份练习里学生「拍一张」过的观察位置，按回执顺序；v0.2 起下发。 */
-  views?: ViewRecord[];
-}
-
-export interface ExtensionDocument {
-  /** 该插件在 Blender 主线程切换文件前复核未保存作品，包括尚未命名的文件。 */
-  protectsPersonalWork?: boolean;
-  /** 当前实际打开的 .blend 绝对路径；未保存的空白项目为 null。 */
-  path: string | null;
-  template: { templateId: typeof TEMPLATE_ID; templateVersion: typeof TEMPLATE_VERSION } | null;
-}
 
 /** 携带错误码与 HTTP 状态的一次性拒绝。 */
 export class ProtocolError extends Error {
@@ -269,131 +63,79 @@ export function fail(status: number, code: ErrorCode, message: string): never {
   throw new ProtocolError(status, code, message);
 }
 
-/** 扩展实际收到的指令形状。保存提交带托管制品路径，检查带视口图落盘路径。 */
-export interface ExtensionCommandView {
-  sessionId: string;
-  attemptId: string;
-  templateId: typeof TEMPLATE_ID;
-  templateVersion: typeof TEMPLATE_VERSION;
-  commandId: string;
-  leaseId: string;
-  leaseExpiresAt: string;
-  type: CommandType;
-  exercisePath: string;
-  practiceLessonId?: "studio-02-identify" | "studio-01-walk-around" | "space-05-finish" | "creation-01";
-  stepId?: string;
-  creationRenderPath?: string;
-  creationProjectPath?: string;
-  artifactPath?: string;
-  lessonId?: string;
-  goalGhost?: { roles: string[] };
-  intentId?: string | string[];
-  /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
-  framePath?: string;
-  annotationCapture?: true;
-  renderPath?: string;
+type Guard<T> = (value: unknown) => value is T;
+type Guarded<G> = G extends Guard<infer T> ? T : never;
+
+const str = (value: unknown): value is string => typeof value === "string";
+const nonEmpty = (value: unknown): value is string => str(value) && value !== "";
+const bool = (value: unknown): value is boolean => typeof value === "boolean";
+const num = (value: unknown): value is number => Number.isFinite(value);
+const positive = (value: unknown): value is number => num(value) && value > 0;
+const nonNegative = (value: unknown): value is number => num(value) && value >= 0;
+const fraction = (value: unknown): value is number => nonNegative(value) && value <= 1;
+const safeCount = (value: unknown): value is number => nonNegative(value) && Number.isSafeInteger(value);
+const int = (min: number, max = Infinity): Guard<number> =>
+  (value): value is number => num(value) && Number.isInteger(value) && value >= min && value <= max;
+const opt = <T>(guard: Guard<T>): Guard<T | undefined> =>
+  (value): value is T | undefined => value === undefined || guard(value);
+const nullable = <T>(guard: Guard<T>): Guard<T | null> =>
+  (value): value is T | null => value === null || guard(value);
+const enumVal = <T extends string>(choices: readonly T[]): Guard<T> =>
+  (value): value is T => (choices as readonly unknown[]).includes(value);
+const matching = (pattern: RegExp): Guard<string> =>
+  (value): value is string => str(value) && pattern.test(value);
+const arrayOf = <T>(guard: Guard<T>, length: number): Guard<T[]> =>
+  (value): value is T[] => Array.isArray(value) && value.length === length && value.every(guard);
+const shape = <Fields extends Record<string, Guard<unknown>>>(fields: Fields):
+  Guard<{ [Key in keyof Fields]: Guarded<Fields[Key]> }> =>
+  (value): value is { [Key in keyof Fields]: Guarded<Fields[Key]> } =>
+    isPlainObject(value) && Object.entries(fields).every(([key, guard]) => guard(value[key]));
+
+function read<T>(value: unknown, guard: Guard<T>, message: string): T {
+  if (!guard(value)) fail(400, "invalid_request", message);
+  return value;
 }
 
-/** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
-interface FrameReport {
-  path: string;
-  width: number;
-  height: number;
-  bytes: number;
-  captureMs: number;
-  /** 实机截图的取图方式：区域截图／整窗裁切。 */
-  source?: FrameSource;
-  /** ok：原图；fallback：退了一级仍拿到原图；unavailable 不出 frame，另走 frameState。 */
-  status?: FrameStatus;
-  reason?: string | null;
-  viewport?: { x: number; y: number; width: number; height: number };
-  annotationRegions?: AnnotationRegions;
+function present<K extends string, T>(key: K, value: T | undefined): Partial<Record<K, T>> {
+  return value === undefined ? {} : { [key]: value } as Record<K, T>;
 }
 
-export interface AnnotationRegions {
-  columns: number;
-  rows: number;
-  tiles: string;
-}
-
-export interface FrameAnnotation {
-  frameId: string;
-  marks: Array<{
-    label: string;
-    kind: "point" | "rect";
-    at: [number, number];
-    size?: [number, number];
-  }>;
-}
+const positiveInt = int(1);
+const rolePattern = /^[a-z][a-z0-9-]{0,63}$/;
 
 function parseAnnotationRegions(value: unknown): AnnotationRegions | undefined {
   if (!isPlainObject(value)) return undefined;
   const { columns, rows, tiles } = value;
   if (
-    typeof columns !== "number" || !Number.isInteger(columns) || columns < 1 || columns > 128 ||
-    typeof rows !== "number" || !Number.isInteger(rows) || rows < 1 || rows > 128 ||
+    !int(1, 128)(columns) ||
+    !int(1, 128)(rows) ||
     typeof tiles !== "string" || tiles.length !== columns * rows || !/^[0-4]+$/.test(tiles)
   ) return undefined;
   return { columns, rows, tiles };
 }
 
 export function parseStepId(value: unknown): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(value)) {
-    fail(400, "invalid_request", "没有找到这个练习步骤。");
-  }
-  return value;
-}
-
-type FrameSource = "viewport_area" | "viewport_window_crop";
-type FrameStatus = "ok" | "fallback" | "unavailable";
-
-/** 截图没能出图时的状态回执：网页据此显示「重新截图」，不静默丢图。 */
-interface FrameState {
-  status: FrameStatus;
-  reason: string | null;
-  source?: FrameSource | null;
+  return read(value, opt(matching(rolePattern)), "没有找到这个练习步骤。");
 }
 
 const frameSources: readonly FrameSource[] = ["viewport_area", "viewport_window_crop"];
 const frameStatuses: readonly FrameStatus[] = ["ok", "fallback", "unavailable"];
+const isFrameSource = enumVal(frameSources);
+const isFrameStatus = enumVal(frameStatuses);
 
 export function parseFrameState(value: unknown): FrameState | null {
   if (!isPlainObject(value)) return null;
-  const status = value["status"];
-  if (typeof status !== "string" || !(frameStatuses as readonly string[]).includes(status)) {
-    return null;
-  }
-  const reason = value["reason"];
-  const source = value["source"];
-  return {
-    status: status as FrameStatus,
-    reason: typeof reason === "string" && reason !== "" ? reason : null,
-    source:
-      typeof source === "string" && (frameSources as readonly string[]).includes(source)
-        ? (source as FrameSource)
-        : null,
-  };
-}
-
-/** 扩展心跳里带的窗口实测状态。字段缺一眼就当没报，不许猜。 */
-interface WindowReport {
-  revision?: number;
-  hwnd: number;
-  pid: number;
-  visible: boolean;
-  minimized: boolean;
-  foreground: boolean;
-  onScreen: boolean;
-  rect: { x: number; y: number; w: number; h: number } | null;
-  failure: string | null;
+  const { status, reason, source } = value;
+  return isFrameStatus(status)
+    ? { status, reason: nonEmpty(reason) ? reason : null, source: isFrameSource(source) ? source : null }
+    : null;
 }
 
 export function parseWindowReport(value: unknown): WindowReport | null {
   if (!isPlainObject(value)) return null;
   const flag = (key: string) => value[key] === true;
   const hwnd = value["hwnd"];
-  if (typeof hwnd !== "number" || !Number.isFinite(hwnd)) return null;
+  if (!num(hwnd)) return null;
   const rectValue = value["rect"];
   const rect = isPlainObject(rectValue)
     ? {
@@ -419,107 +161,45 @@ export function parseWindowReport(value: unknown): WindowReport | null {
 }
 
 export function parseFrameReport(value: unknown): FrameReport {
-  if (!isPlainObject(value)) fail(400, "invalid_request", "回执里的 frame 形状不对。");
-  const path = value["path"];
-  const width = value["width"];
-  const height = value["height"];
-  const bytes = value["bytes"];
-  const captureMs = value["captureMs"];
-  if (typeof path !== "string" || path === "") {
-    fail(400, "invalid_request", "视口图的 path 不能为空。");
-  }
-  for (const [name, item] of [
-    ["width", width],
-    ["height", height],
-    ["bytes", bytes],
-  ] as const) {
-    if (typeof item !== "number" || !Number.isInteger(item) || item <= 0) {
-      fail(400, "invalid_request", `视口图的 ${name} 必须是正整数。`);
-    }
-  }
-  if (typeof captureMs !== "number" || !Number.isFinite(captureMs) || captureMs < 0) {
-    fail(400, "invalid_request", "视口图的 captureMs 必须是非负数。");
-  }
-  const source = value["source"];
-  const status = value["status"];
-  const reason = value["reason"];
-  const viewport = isPlainObject(value["viewport"])
+  const body = read(value, isPlainObject, "回执里的 frame 形状不对。");
+  const { path, width, height, bytes, captureMs } = body;
+  const framePath = read(path, nonEmpty, "视口图的 path 不能为空。");
+  const dimension = (key: string, item: unknown) => read(item, positiveInt, `视口图的 ${key} 必须是正整数。`);
+  const dimensions = { width: dimension("width", width), height: dimension("height", height), bytes: dimension("bytes", bytes) };
+  const elapsed = read(captureMs, nonNegative, "视口图的 captureMs 必须是非负数。");
+  const { source, status, reason } = body;
+  const viewport = isPlainObject(body["viewport"])
     ? {
-        x: Math.round(Number(value["viewport"]["x"])),
-        y: Math.round(Number(value["viewport"]["y"])),
-        width: Math.round(Number(value["viewport"]["width"])),
-        height: Math.round(Number(value["viewport"]["height"])),
+        x: Math.round(Number(body["viewport"]["x"])),
+        y: Math.round(Number(body["viewport"]["y"])),
+        width: Math.round(Number(body["viewport"]["width"])),
+        height: Math.round(Number(body["viewport"]["height"])),
       }
     : undefined;
-  const annotationRegions = parseAnnotationRegions(value["annotationRegions"]);
+  const annotationRegions = parseAnnotationRegions(body["annotationRegions"]);
   return {
-    path,
-    width: width as number,
-    height: height as number,
-    bytes: bytes as number,
-    captureMs,
-    ...(typeof source === "string" && (frameSources as readonly string[]).includes(source)
-      ? { source: source as FrameSource }
-      : {}),
-    ...(typeof status === "string" && (frameStatuses as readonly string[]).includes(status)
-      ? { status: status as FrameStatus }
-      : {}),
-    ...(typeof reason === "string" && reason !== "" ? { reason } : {}),
-    ...(viewport ? { viewport } : {}),
-    ...(annotationRegions ? { annotationRegions } : {}),
+    path: framePath, ...dimensions, captureMs: elapsed,
+    ...(isFrameSource(source) ? { source } : {}),
+    ...(isFrameStatus(status) ? { status } : {}),
+    ...(nonEmpty(reason) ? { reason } : {}),
+    ...present("viewport", viewport), ...present("annotationRegions", annotationRegions),
   };
 }
 
-/**
- * 「拍一张」读回的学生视口状态（协议 v0.2 第 6 节）。
- *
- * 只描述观察位置，不带场景内容：`viewLocation` 是视口旋转中心，眼睛在它沿视图 +Z
- * 退 `viewDistance` 的位置——与 `tools/score-frame.mjs` 的 `viewEye` 同口径。
- */
-interface ViewState {
-  viewRotation: Quaternion;
-  viewLocation: Vec3;
-  viewDistance: number;
-  /** 视口当时是透视／正交／相机视图；判分不用，给学生画面留个来历。 */
-  viewPerspective?: "PERSP" | "ORTHO" | "CAMERA";
-}
-
-/** 连接器留档的一次观察：回执 ID + 视口状态。 */
-export interface ViewRecord extends ViewState {
-  /** 「拍一张」指令 ID，也就是这次观察的回执 ID；按它去重。 */
-  commandId: string;
-  capturedAt: string;
-}
-
-const viewPerspectives = ["PERSP", "ORTHO", "CAMERA"] as const;
+const isViewPerspective = enumVal(["PERSP", "ORTHO", "CAMERA"] as const);
+const isViewportCardinal = enumVal(["front", "side", "top", "other"] as const);
 
 /** 校验扩展回报的视口状态；四元数与距离都要能用，宁缺毋滥。 */
 export function parseViewState(value: unknown): ViewState {
-  if (!isPlainObject(value)) fail(400, "invalid_request", "回执里的 view 形状不对。");
-  const rotation = value["viewRotation"];
-  const location = value["viewLocation"];
-  const distance = value["viewDistance"];
-  if (!isQuaternion(rotation)) fail(400, "invalid_request", "view.viewRotation 必须是四元数。");
-  if (!isVec3(location)) fail(400, "invalid_request", "view.viewLocation 必须是三元数组。");
-  if (typeof distance !== "number" || !Number.isFinite(distance) || distance <= 0) {
-    fail(400, "invalid_request", "view.viewDistance 必须是正数。");
-  }
-  const perspective = value["viewPerspective"];
-  if (
-    perspective !== undefined &&
-    !(viewPerspectives as readonly unknown[]).includes(perspective)
-  ) {
-    fail(400, "invalid_request", "view.viewPerspective 只能是 PERSP、ORTHO 或 CAMERA。");
-  }
-  const view: ViewState = {
-    viewRotation: rotation,
-    viewLocation: location,
-    viewDistance: distance,
+  const body = read(value, isPlainObject, "回执里的 view 形状不对。");
+  const { viewRotation, viewLocation, viewDistance } = body;
+  return {
+    viewRotation: read(viewRotation, isQuaternion, "view.viewRotation 必须是四元数。"),
+    viewLocation: read(viewLocation, isVec3, "view.viewLocation 必须是三元数组。"),
+    viewDistance: read(viewDistance, positive, "view.viewDistance 必须是正数。"),
+    ...present("viewPerspective", read(body["viewPerspective"], opt(isViewPerspective),
+      "view.viewPerspective 只能是 PERSP、ORTHO 或 CAMERA。")),
   };
-  if (perspective !== undefined) {
-    view.viewPerspective = perspective as NonNullable<ViewState["viewPerspective"]>;
-  }
-  return view;
 }
 
 const uuidPattern =
@@ -547,89 +227,19 @@ function isIsoDateTime(value: unknown): value is string {
   return !Number.isNaN(Date.parse(value));
 }
 
-// ----------------------------------------------------------------- 会话归属 v0.2 第 8 节
+const readAddonVersion = (body: Record<string, unknown>) =>
+  read(body["addonVersion"], opt(isSemanticVersion), "字段 addonVersion 必须是 x.y.z。") ?? null;
 
-/**
- * 扩展上报的会话身份（第 8 节增量，三个字段都可省略）。
- *
- * - `extensionSession`：每个 Blender 进程启动时随机生成一个 UUID，这一次运行里不变。
- *   它是「哪扇窗口」的唯一凭据，连接器靠它把指令、回执与能力事件归到同一个目标。
- * - `addonVersion`：内存里实际加载的插件版本，用来判断这扇窗口会不会做「拍一张」。
- *
- * 老插件两个都不发，连接器按旧协议单窗口解析（见 `layer` 的 null 分支）。
- */
-interface ExtensionIdentity {
-  extensionSession: string | null;
-  addonVersion: string | null;
-  hostPid?: number | null;
+function readHostPid(body: Record<string, unknown>): number | undefined {
+  return read(body["hostPid"], opt(nullable(positiveInt)), "字段 hostPid 必须是正整数。") ?? undefined;
 }
 
 export function parseExtensionIdentity(body: Record<string, unknown>): ExtensionIdentity {
-  const session = body["extensionSession"];
-  if (session !== undefined && !isUuid(session)) {
-    fail(400, "invalid_request", "字段 extensionSession 必须是 UUID。");
-  }
-  const addonVersion = body["addonVersion"];
-  if (addonVersion !== undefined && !isSemanticVersion(addonVersion)) {
-    fail(400, "invalid_request", "字段 addonVersion 必须是 x.y.z。");
-  }
-  const rawPid = body["hostPid"];
-  if (
-    rawPid !== undefined &&
-    rawPid !== null &&
-    (typeof rawPid !== "number" || !Number.isInteger(rawPid) || rawPid <= 0)
-  ) {
-    fail(400, "invalid_request", "字段 hostPid 必须是正整数。");
-  }
   return {
-    extensionSession: typeof session === "string" ? session : null,
-    addonVersion: typeof addonVersion === "string" ? addonVersion : null,
-    ...(typeof rawPid === "number" ? { hostPid: rawPid } : {}),
+    extensionSession: read(body["extensionSession"], opt(isUuid), "字段 extensionSession 必须是 UUID。") ?? null,
+    addonVersion: readAddonVersion(body),
+    ...present("hostPid", readHostPid(body)),
   };
-}
-
-// ----------------------------------------------------------------- 选定窗口 v0.2 第 9 节
-
-/**
- * 「谁在被使用」与「谁还活着」分开之后的三种状态（第 9.5 节）。
- *
- * `waiting`：还没有选定窗口（或选定被清掉），网页显示两个入口；
- * `selected_online`：选定窗口在线，可以拍照、检查；
- * `selected_offline`：选定窗口掉线，**不自动改派**给别的窗口。
- */
-export type SelectionState = "waiting" | "selected_online" | "selected_offline";
-
-export interface SelectionView {
-  state: SelectionState;
-  sessionId: string | null;
-  addonVersion: string | null;
-  lastSeenAt: string | null;
-  document: { name: string | null; exerciseOpen: boolean };
-  captureView: boolean;
-}
-
-/** 候选窗口只作诊断：网页据此显示「本机还连着几扇窗口」，永远不拿来接管。 */
-export interface SelectionCandidateView {
-  sessionId: string;
-  addonVersion: string | null;
-  lastSeenAt: string;
-  documentName?: string | null;
-}
-
-/**
- * 「接入此窗口」的请求体（第 9.3 节）。
- *
- * 与 `extension/pair` 的差别：没有短码，靠本机登记找到连接器；`extensionSession`
- * 与 `instanceId` 都必填——接入的前提是连接器能把这扇窗口认出来。
- */
-interface AttachRequest {
-  instanceId: string;
-  extensionSession: string;
-  addonVersion: string | null;
-  hostPid?: number | null;
-  blenderVersion: string;
-  document: ExtensionDocument;
-  confirm: boolean;
 }
 
 /**
@@ -641,43 +251,18 @@ export function parseAttachRequest(value: unknown): AttachRequest {
   if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
     fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
   }
-  const instanceId = body["instanceId"];
-  if (!isUuid(instanceId)) fail(400, "invalid_request", "字段 instanceId 必须是 UUID。");
-  const session = body["extensionSession"];
-  if (!isUuid(session)) {
-    fail(400, "invalid_request", "字段 extensionSession 必须是 UUID。");
-  }
-  const addonVersion = body["addonVersion"];
-  if (addonVersion !== undefined && !isSemanticVersion(addonVersion)) {
-    fail(400, "invalid_request", "字段 addonVersion 必须是 x.y.z。");
-  }
-  const blenderVersion = body["blenderVersion"];
-  if (!isSemanticVersion(blenderVersion)) {
-    fail(400, "invalid_request", "字段 blenderVersion 必须是 x.y.z。");
-  }
+  const instanceId = requireUuid(body, "instanceId");
+  const extensionSession = requireUuid(body, "extensionSession");
+  const addonVersion = readAddonVersion(body);
+  const blenderVersion = read(body["blenderVersion"], isSemanticVersion, "字段 blenderVersion 必须是 x.y.z。");
   if (!isSupportedBlenderSeries(blenderVersion)) {
     fail(426, "version_mismatch", `课堂需要 Blender 4.5.x，扩展报告 ${blenderVersion}。`);
   }
-  const confirm = body["confirm"];
-  if (confirm !== undefined && typeof confirm !== "boolean") {
-    fail(400, "invalid_request", "字段 confirm 必须是布尔值。");
-  }
-  const rawPid = body["hostPid"];
-  if (
-    rawPid !== undefined &&
-    rawPid !== null &&
-    (typeof rawPid !== "number" || !Number.isInteger(rawPid) || rawPid <= 0)
-  ) {
-    fail(400, "invalid_request", "字段 hostPid 必须是正整数。");
-  }
+  const confirm = read(body["confirm"], opt(bool), "字段 confirm 必须是布尔值。");
+  const hostPid = readHostPid(body);
   return {
-    instanceId,
-    extensionSession: session,
-    addonVersion: typeof addonVersion === "string" ? addonVersion : null,
-    ...(typeof rawPid === "number" ? { hostPid: rawPid } : {}),
-    blenderVersion,
-    document: parseExtensionDocument(body["document"]),
-    confirm: confirm === true,
+    instanceId, extensionSession, addonVersion, ...present("hostPid", hostPid),
+    blenderVersion, document: parseExtensionDocument(body["document"]), confirm: confirm === true,
   };
 }
 
@@ -735,9 +320,7 @@ export function asBody(value: unknown): Record<string, unknown> {
 }
 
 function requireUuid(body: Record<string, unknown>, field: string): string {
-  const value = body[field];
-  if (!isUuid(value)) fail(400, "invalid_request", `字段 ${field} 必须是 UUID。`);
-  return value;
+  return read(body[field], isUuid, `字段 ${field} 必须是 UUID。`);
 }
 
 /** 网页能排的全部指令。启动日志打出来，装错连接器时一眼能看出少了哪条。 */
@@ -749,7 +332,7 @@ export const BROWSER_COMMAND_TYPES: readonly BrowserCommandType[] = [
 ];
 
 export function isBrowserCommandType(value: unknown): value is BrowserCommandType {
-  return typeof value === "string" && (BROWSER_COMMAND_TYPES as readonly string[]).includes(value);
+  return enumVal(BROWSER_COMMAND_TYPES)(value);
 }
 
 /** 只有这些角色标签能出现在快照里。 */
@@ -760,28 +343,13 @@ const roleTags: readonly RoleTag[] = [
   "shape-sphere",
 ];
 
-function isVec3(value: unknown): value is Vec3 {
-  return (
-    Array.isArray(value) &&
-    value.length === 3 &&
-    value.every((item) => typeof item === "number" && Number.isFinite(item))
-  );
-}
+const isVec3 = arrayOf(num, 3) as Guard<Vec3>;
 
-function isQuaternion(value: unknown): value is Quaternion {
-  return (
-    Array.isArray(value) &&
-    value.length === 4 &&
-    value.every((item) => typeof item === "number" && Number.isFinite(item))
-  );
-}
+const isQuaternion = arrayOf(num, 4) as Guard<Quaternion>;
 
-function isWorldTransform(value: unknown): value is WorldTransform {
-  if (!isPlainObject(value)) return false;
-  return (
-    isVec3(value["location"]) && isVec3(value["scale"]) && isQuaternion(value["rotationQuaternion"])
-  );
-}
+const isWorldTransform: Guard<WorldTransform> = shape({
+  location: isVec3, scale: isVec3, rotationQuaternion: isQuaternion,
+});
 
 /**
  * 校验扩展回传的快照：身份三元组必须与所在尝试一致，四个角色必须齐备。
@@ -818,38 +386,14 @@ export function parseSnapshot(value: unknown, lessonId?: string): Snapshot {
     fail(400, "invalid_request", "快照 capturedAt 必须是 UTC 时间。");
   }
   const cameras = parseCameras(value["cameras"]);
-  const tableOrigin = value["tableOrigin"];
-  if (tableOrigin !== undefined && !isVec3(tableOrigin)) {
-    fail(400, "invalid_request", "快照 tableOrigin 必须是三维坐标。");
-  }
+  const tableOrigin = read(value["tableOrigin"], opt(isVec3), "快照 tableOrigin 必须是三维坐标。");
   const lights = parseLights(value["lights"]);
-  const viewport = value["viewport"];
-  if (viewport !== undefined && !(viewPerspectives as readonly unknown[]).includes(viewport)) {
-    fail(400, "invalid_request", "快照 viewport 只能是 PERSP、ORTHO 或 CAMERA。");
-  }
-  const viewportRotation = value["viewportRotation"];
-  if (viewportRotation !== undefined && !isQuaternion(viewportRotation)) {
-    fail(400, "invalid_request", "快照 viewportRotation 必须是四元数。");
-  }
+  const viewport = read(value["viewport"], opt(isViewPerspective), "快照 viewport 只能是 PERSP、ORTHO 或 CAMERA。");
+  const viewportRotation = read(value["viewportRotation"], opt(isQuaternion), "快照 viewportRotation 必须是四元数。");
   const viewportCardinal = value["viewportCardinal"];
-  const orthographicSubjectVisible = value["orthographicSubjectVisible"];
-  if (orthographicSubjectVisible !== undefined && typeof orthographicSubjectVisible !== "boolean") {
-    fail(400, "invalid_request", "快照中的正交视口可见状态必须是布尔值。");
-  }
-  const cardinals = ["front", "side", "top", "other"] as const;
-  if (
-    viewportCardinal !== undefined &&
-    !(cardinals as readonly unknown[]).includes(viewportCardinal)
-  ) {
-    fail(400, "invalid_request", "快照 viewportCardinal 无效。");
-  }
-  const cameraAlignDeg = value["cameraAlignDeg"];
-  if (
-    cameraAlignDeg !== undefined &&
-    (typeof cameraAlignDeg !== "number" || !Number.isFinite(cameraAlignDeg) || cameraAlignDeg < 0)
-  ) {
-    fail(400, "invalid_request", "快照 cameraAlignDeg 必须是非负数。");
-  }
+  const orthographicSubjectVisible = read(value["orthographicSubjectVisible"], opt(bool), "快照中的正交视口可见状态必须是布尔值。");
+  const cardinal = read(viewportCardinal, opt(isViewportCardinal), "快照 viewportCardinal 无效。");
+  const cameraAlignDeg = read(value["cameraAlignDeg"], opt(nonNegative), "快照 cameraAlignDeg 必须是非负数。");
   return {
     sessionId: value["sessionId"],
     attemptId: value["attemptId"],
@@ -857,98 +401,56 @@ export function parseSnapshot(value: unknown, lessonId?: string): Snapshot {
     templateVersion: TEMPLATE_VERSION,
     capturedAt: value["capturedAt"],
     objects: captured as Snapshot["objects"],
-    ...(cameras === undefined ? {} : { cameras }),
-    ...(added === undefined ? {} : { added }),
-    ...(outside === undefined ? {} : { outside }),
-    ...(tableOrigin === undefined ? {} : { tableOrigin }),
-    ...(lights === undefined ? {} : { lights }),
-    ...(viewport === undefined ? {} : { viewport: viewport as NonNullable<Snapshot["viewport"]> }),
-    ...(viewportRotation === undefined ? {} : { viewportRotation }),
-    ...(orthographicSubjectVisible === undefined ? {} : { orthographicSubjectVisible }),
-    ...(viewportCardinal === undefined
-      ? {}
-      : { viewportCardinal: viewportCardinal as NonNullable<Snapshot["viewportCardinal"]> }),
-    ...(cameraAlignDeg === undefined ? {} : { cameraAlignDeg }),
-    ...(studioObservation === undefined ? {} : { studioObservation }),
+    ...present("cameras", cameras),
+    ...present("added", added),
+    ...present("outside", outside),
+    ...present("tableOrigin", tableOrigin),
+    ...present("lights", lights),
+    ...present("viewport", viewport),
+    ...present("viewportRotation", viewportRotation),
+    ...present("orthographicSubjectVisible", orthographicSubjectVisible),
+    ...present("viewportCardinal", cardinal),
+    ...present("cameraAlignDeg", cameraAlignDeg),
+    ...present("studioObservation", studioObservation),
   };
 }
 
+const lightCore = shape({ type: nonEmpty, energy: num, color: isVec3, size: num });
+
 function parseLights(value: unknown): Record<string, LightReadback> | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) fail(400, "invalid_request", "快照的 lights 段必须是对象。");
+  const rawLights = read(value, isPlainObject, "快照的 lights 段必须是对象。");
   const lights: Record<string, LightReadback> = {};
-  for (const [id, raw] of Object.entries(value)) {
-    if (!isPlainObject(raw)) fail(400, "invalid_request", `灯光 ${id} 的读数不是对象。`);
-    const { type, energy, color, size, location, direction } = raw;
-    if (
-      typeof type !== "string" ||
-      !type ||
-      typeof energy !== "number" ||
-      !Number.isFinite(energy) ||
-      !isVec3(color) ||
-      typeof size !== "number" ||
-      !Number.isFinite(size)
-    ) {
-      fail(400, "invalid_request", `灯光 ${id} 的类型、强度、颜色或大小无效。`);
-    }
-    if (location !== undefined && !isVec3(location)) {
-      fail(400, "invalid_request", `灯光 ${id} 的位置无效。`);
-    }
-    if (direction !== undefined && !isVec3(direction)) {
-      fail(400, "invalid_request", `灯光 ${id} 的朝向无效。`);
-    }
-    lights[id] = {
-      type,
-      energy,
-      color,
-      size,
-      ...(location === undefined ? {} : { location }),
-      ...(direction === undefined ? {} : { direction }),
-    };
+  for (const [id, raw] of Object.entries(rawLights)) {
+    const body = read(raw, isPlainObject, `灯光 ${id} 的读数不是对象。`);
+    const { type, energy, color, size } = read(body, lightCore, `灯光 ${id} 的类型、强度、颜色或大小无效。`);
+    const location = read(body["location"], opt(isVec3), `灯光 ${id} 的位置无效。`);
+    const direction = read(body["direction"], opt(isVec3), `灯光 ${id} 的朝向无效。`);
+    lights[id] = { type, energy, color, size, ...present("location", location), ...present("direction", direction) };
   }
   return lights;
 }
 
+const hasBounds = shape({ min: isVec3, max: isVec3 });
+
 function parseBounds(value: unknown): BoundsReadback | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value) || !isVec3(value["min"]) || !isVec3(value["max"])) {
-    fail(400, "invalid_request", "物体包围盒必须包含三维 min 与 max。");
-  }
-  return { min: value["min"], max: value["max"] };
+  const { min, max } = read(value, hasBounds, "物体包围盒必须包含三维 min 与 max。");
+  return { min, max };
 }
 
 function parseMaterialReadback(value: unknown): MaterialReadback | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) fail(400, "invalid_request", "材质读数必须是对象。");
-  const { value: val, roughness, metallic, transmission } = value;
-  for (const [key, item] of [
-    ["value", val],
-    ["roughness", roughness],
-    ["metallic", metallic],
-    ["transmission", transmission],
-  ] as const) {
-    if (typeof item !== "number" || !Number.isFinite(item)) {
-      fail(400, "invalid_request", `材质读数的 ${key} 必须是有限数字。`);
-    }
-  }
-  return {
-    value: val as number,
-    roughness: roughness as number,
-    metallic: metallic as number,
-    transmission: transmission as number,
-  };
+  const raw = read(value, isPlainObject, "材质读数必须是对象。");
+  const field = (key: string) => read(raw[key], num, `材质读数的 ${key} 必须是有限数字。`);
+  return { value: field("value"), roughness: field("roughness"), metallic: field("metallic"), transmission: field("transmission") };
 }
 
 function parseEdges(value: unknown): Array<[Vec3, Vec3]> | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) fail(400, "invalid_request", "added 项的 edges 必须是数组。");
   return value.map((segment) => {
-    if (
-      !Array.isArray(segment) ||
-      segment.length !== 2 ||
-      !isVec3(segment[0]) ||
-      !isVec3(segment[1])
-    ) {
+    if (!Array.isArray(segment) || segment.length !== 2 || !isVec3(segment[0]) || !isVec3(segment[1])) {
       fail(400, "invalid_request", "edges 的每条棱必须是两个三维端点。");
     }
     return [segment[0], segment[1]];
@@ -981,13 +483,13 @@ function parseStudioObservation(value: unknown): StudioObservation | undefined {
     fail(400, "invalid_request", "当前点选对象不在台上静物清单。");
   }
   const wallRightVisible = value["wallRightVisible"];
-  if (wallRightVisible !== undefined && typeof wallRightVisible !== "boolean") {
+  if (wallRightVisible !== undefined && !bool(wallRightVisible)) {
     fail(400, "invalid_request", "右墙显隐读数必须是布尔值。");
   }
   return {
     objects,
     selectedRole,
-    ...(wallRightVisible === undefined ? {} : { wallRightVisible }),
+    ...present("wallRightVisible", wallRightVisible),
   };
 }
 
@@ -1029,38 +531,25 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
   return value.map((item) => {
     if (!isPlainObject(item)) fail(400, "invalid_request", "added 项必须是网格对象。");
     const {
-      name,
-      primitive,
-      role,
-      parent,
-      location,
-      tableLocation,
-      rotationDeg,
-      dimensions,
-      bounds,
-      tableBounds,
-      renderVisible,
-      mesh,
-      material,
-      edges,
+      name, primitive, role, parent, location, tableLocation, rotationDeg, dimensions,
+      bounds, tableBounds, renderVisible, mesh, material, edges,
     } = item;
     if (tableLocation !== undefined && !isVec3(tableLocation)) {
       fail(400, "invalid_request", "added 项的台面相对坐标无效。");
     }
-    if (parent !== undefined && parent !== null && typeof parent !== "string") {
+    if (!opt(nullable(str))(parent)) {
       fail(400, "invalid_request", "added 项的 parent 必须是角色名或 null。");
     }
-    if (renderVisible !== undefined && typeof renderVisible !== "boolean") {
+    if (renderVisible !== undefined && !bool(renderVisible)) {
       fail(400, "invalid_request", "added 项的渲染显隐读数无效。");
     }
     if (
-      typeof name !== "string" ||
-      !name ||
+      !nonEmpty(name) ||
       (!primitives.includes(primitive as (typeof primitives)[number]) &&
         (typeof primitive !== "string" || !/^asset-[a-z][a-z0-9-]{0,56}$/.test(primitive))) ||
       (role !== null &&
         (typeof role !== "string" ||
-          !/^[a-z][a-z0-9-]{0,63}$/.test(role) ||
+          !rolePattern.test(role) ||
           assigned.has(role) ||
           roleTags.some((reserved) => role === reserved))) ||
       !isVec3(location) ||
@@ -1080,120 +569,63 @@ function parseAddedObjects(value: unknown): AddedObject[] | undefined {
       name,
       primitive: primitive as AddedObject["primitive"],
       role,
-      ...(parent === undefined ? {} : { parent: parent as string | null }),
+      ...present("parent", parent),
       location,
-      ...(tableLocation === undefined ? {} : { tableLocation }),
+      ...present("tableLocation", tableLocation),
       rotationDeg,
       dimensions,
-      ...(parsedBounds === undefined ? {} : { bounds: parsedBounds }),
-      ...(parsedTableBounds === undefined ? {} : { tableBounds: parsedTableBounds }),
-      ...(renderVisible === undefined ? {} : { renderVisible }),
-      ...(readback === undefined ? {} : { mesh: readback }),
-      ...(parsedMaterial === undefined ? {} : { material: parsedMaterial }),
-      ...(parsedEdges === undefined ? {} : { edges: parsedEdges }),
+      ...present("bounds", parsedBounds),
+      ...present("tableBounds", parsedTableBounds),
+      ...present("renderVisible", renderVisible),
+      ...present("mesh", readback),
+      ...present("material", parsedMaterial),
+      ...present("edges", parsedEdges),
     };
   });
 }
 
+const hasMesh = shape({
+  vertexCount: safeCount, faceCount: safeCount, profile: arrayOf(nonNegative, 17), bevelled: bool,
+  leftSpine: opt(bool), recessedRim: opt(bool), smooth: opt(bool),
+});
+
 function parseMeshReadback(value: unknown): AddedObject["mesh"] {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) fail(400, "invalid_request", "网格读数必须是对象。");
-  const { vertexCount, faceCount, profile, bevelled, leftSpine, recessedRim, smooth } = value;
-  if (
-    typeof vertexCount !== "number" ||
-    !Number.isSafeInteger(vertexCount) ||
-    vertexCount < 0 ||
-    typeof faceCount !== "number" ||
-    !Number.isSafeInteger(faceCount) ||
-    faceCount < 0 ||
-    !Array.isArray(profile) ||
-    profile.length !== 17 ||
-    profile.some(
-      (radius) => typeof radius !== "number" || !Number.isFinite(radius) || radius < 0,
-    ) ||
-    typeof bevelled !== "boolean" ||
-    (leftSpine !== undefined && typeof leftSpine !== "boolean") ||
-    (recessedRim !== undefined && typeof recessedRim !== "boolean") ||
-    (smooth !== undefined && typeof smooth !== "boolean")
-  ) {
-    fail(400, "invalid_request", "网格读数缺少有效的计数、17 个半径或倒角状态。");
-  }
+  const raw = read(value, isPlainObject, "网格读数必须是对象。");
+  const { vertexCount, faceCount, profile, bevelled, leftSpine, recessedRim, smooth } =
+    read(raw, hasMesh, "网格读数缺少有效的计数、17 个半径或倒角状态。");
   return {
-    vertexCount,
-    faceCount,
-    profile,
-    bevelled,
-    ...(leftSpine === undefined ? {} : { leftSpine }),
-    ...(recessedRim === undefined ? {} : { recessedRim }),
-    ...(smooth === undefined ? {} : { smooth }),
+    vertexCount, faceCount, profile, bevelled,
+    ...present("leftSpine", leftSpine), ...present("recessedRim", recessedRim), ...present("smooth", smooth),
   };
 }
 
 /** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */
+const pair = arrayOf(num, 2) as Guard<[number, number]>;
+const projectionShape = shape({ type: enumVal(["PERSP", "ORTHO"] as const), min: pair, max: pair });
+const dofShape = shape({ enabled: bool, focus: nullable(str), aperture: positive });
+
 function parseCameras(value: unknown): Record<string, CameraIntrinsics> | undefined {
   if (value === undefined) return undefined;
-  if (!isPlainObject(value)) fail(400, "invalid_request", "快照的 cameras 段必须是对象。");
+  const rawCameras = read(value, isPlainObject, "快照的 cameras 段必须是对象。");
   const cameras: Record<string, CameraIntrinsics> = {};
-  for (const [id, raw] of Object.entries(value)) {
-    if (!isPlainObject(raw)) fail(400, "invalid_request", `相机 ${id} 的内参不是对象。`);
-    const entry: Partial<CameraIntrinsics> = {};
-    for (const key of ["lens", "sensorWidth", "aspect"] as const) {
-      const item = raw[key];
-      if (typeof item !== "number" || !Number.isFinite(item) || item <= 0) {
-        fail(400, "invalid_request", `相机 ${id} 的 ${key} 必须是正数。`);
-      }
-      entry[key] = item;
+  for (const [id, raw] of Object.entries(rawCameras)) {
+    const body = read(raw, isPlainObject, `相机 ${id} 的内参不是对象。`);
+    const field = (key: string) => read(body[key], positive, `相机 ${id} 的 ${key} 必须是正数。`);
+    const entry: CameraIntrinsics = { lens: field("lens"), sensorWidth: field("sensorWidth"), aspect: field("aspect") };
+    if (body["projection"] !== undefined) {
+      const { type, min, max } = read(body["projection"], projectionShape, `相机 ${id} 的画框读数无效。`);
+      if (min[0] >= max[0] || min[1] >= max[1]) fail(400, "invalid_request", `相机 ${id} 的画框读数无效。`);
+      entry.projection = { type, min, max };
     }
-    const projection = raw["projection"];
-    if (projection !== undefined) {
-      const isPair = (point: unknown): point is [number, number] =>
-        Array.isArray(point) && point.length === 2 && point.every(Number.isFinite);
-      if (
-        !isPlainObject(projection) ||
-        (projection.type !== "PERSP" && projection.type !== "ORTHO") ||
-        !isPair(projection.min) ||
-        !isPair(projection.max) ||
-        projection.min[0] >= projection.max[0] ||
-        projection.min[1] >= projection.max[1]
-      ) {
-        fail(400, "invalid_request", `相机 ${id} 的画框读数无效。`);
-      }
-      entry.projection = { type: projection.type, min: projection.min, max: projection.max };
-    }
-    const rawDof = raw["dof"];
-    if (rawDof !== undefined) {
-      if (!isPlainObject(rawDof)) fail(400, "invalid_request", `相机 ${id} 的景深读数不是对象。`);
-      const { enabled, focus, aperture } = rawDof;
-      if (
-        typeof enabled !== "boolean" ||
-        (focus !== null && typeof focus !== "string") ||
-        typeof aperture !== "number" ||
-        !Number.isFinite(aperture) ||
-        aperture <= 0
-      ) {
-        fail(400, "invalid_request", `相机 ${id} 的景深读数无效。`);
-      }
+    if (body["dof"] !== undefined) {
+      const rawDof = read(body["dof"], isPlainObject, `相机 ${id} 的景深读数不是对象。`);
+      const { enabled, focus, aperture } = read(rawDof, dofShape, `相机 ${id} 的景深读数无效。`);
       entry.dof = { enabled, focus, aperture };
     }
-    cameras[id] = entry as CameraIntrinsics;
+    cameras[id] = entry;
   }
   return cameras;
-}
-
-// ----------------------------------------------------------------- 能力账本 v0.2
-
-/**
- * 一条能力事件：学生在实练里真的用了某项原生操作。
- *
- * 只带能力 ID、时间与「是否开启一个操作段」，**不带任何场景内容**——
- * 姿态、坐标、画面都不上传，账本只回答「用过没有」。
- */
-interface CapabilityEvent {
-  /** 去重用；扩展重发同一批时不会重复计数。 */
-  eventId: string;
-  capabilityId: string;
-  at: string;
-  startsStep: boolean;
 }
 
 /**
@@ -1205,41 +637,17 @@ const capabilityIdPattern = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*$/;
 const MAX_CAPABILITY_EVENTS = 200;
 
 export function isAcceptedProtocolVersion(value: unknown): value is AcceptedProtocolVersion {
-  return (
-    typeof value === "string" && (ACCEPTED_PROTOCOL_VERSIONS as readonly string[]).includes(value)
-  );
+  return enumVal(ACCEPTED_PROTOCOL_VERSIONS)(value);
 }
 
 function isCapabilityId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && capabilityIdPattern.test(value);
 }
 
-// ----------------------------------------------------------------- 作业归档 v0.2 第 7 节
-
 export const CLASSROOM_ADDON_VERSION = "0.2.53";
 export const CREATION_ASSESSMENTS: readonly string[] = [
   "构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题",
 ];
-
-/**
- * 网页归档一条作业时报的字段（协议 v0.2 第 7 节）。
- *
- * 只报「哪一次检查、多少分、归到哪一关」，**不带任何画面**：图片由连接器按
- * `commandId` 从本机检查图里另存一份。`lessonId` 可省略，省略时按这份练习自己的关卡。
- * `terms` 是 P0-25 的判分项明细，可省略；省略即为没有明细的作业。
- */
-export interface HomeworkBody {
-  homeworkId: string;
-  commandId: string;
-  lessonId?: string;
-  score: number;
-  stars?: number;
-  passed: boolean;
-  terms?: HomeworkTerm[];
-  /** 单步检查的步骤。省略表示整关作业。 */
-  stepId?: string;
-  annotation?: FrameAnnotation;
-}
 
 function parseFrameAnnotation(value: unknown): FrameAnnotation | undefined {
   if (value === undefined) return undefined;
@@ -1265,40 +673,10 @@ function parseFrameAnnotation(value: unknown): FrameAnnotation | undefined {
   return { frameId: value.frameId, marks };
 }
 
-function isImagePoint(value: unknown): value is [number, number] {
-  return Array.isArray(value) && value.length === 2 &&
-    value.every((item) => typeof item === "number" && Number.isFinite(item) && item >= 0 && item <= 1);
-}
-
-/**
- * 一条判分项得分（P0-25，Leader 2026-11-20 批准）。
- *
- * 只报「哪一项、得几分」，**不做知识点映射**：映射由网页按课程知识树做，连接器只负责
- * 原样落库与读回。`id` 与关卡配置 `scoring.terms[].id` 同名（如 `cover`、`tip-band`）。
- * `weight` 是可选展示信息，网页算总权重时已用过，存下来只为讲评时能显示。
- */
-export interface HomeworkTerm {
-  id: string;
-  hit: number;
-  weight?: number;
-  label?: string;
-  advice?: string;
-}
+const isImagePoint = arrayOf(fraction, 2) as Guard<[number, number]>;
 
 /** 判分项 ID 与关卡配置同一个口径：小写字母开头，可带数字与连字符。 */
 const homeworkTermIdPattern = /^[a-z][a-z0-9-]{0,31}$/;
-
-interface AnswerIdentity {
-  questionId: string;
-  unitId: string;
-}
-
-export type AnswerBody = AnswerIdentity &
-  (
-    | { kind: "look" | "transfer"; choice: number; answer: number }
-    | { kind: "predict"; choice: number }
-    | { kind: "reflect"; text: string; selfCheck: number[] }
-  );
 
 const questionIdPattern = /^[a-z][a-z0-9-]{0,63}:[a-z][a-z0-9-]{0,31}$/;
 
@@ -1329,7 +707,7 @@ export function parseAnswerBody(value: unknown): AnswerBody {
   const identity = { questionId, unitId };
   const option = (field: "choice" | "answer"): number => {
     const raw = body[field];
-    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 63) {
+    if (!int(0, 63)(raw)) {
       fail(400, "invalid_request", `字段 ${field} 必须是 0–63 的整数。`);
     }
     return raw;
@@ -1366,36 +744,15 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
   const body = asBody(value);
   const homeworkId = requireUuid(body, "homeworkId");
   const commandId = requireUuid(body, "commandId");
-  const score = body["score"];
-  if (typeof score !== "number" || !Number.isFinite(score) || score < 0 || score > 1) {
-    fail(400, "invalid_request", "字段 score 必须是 0–1 之间的数。");
-  }
-  const stars = body["stars"];
-  if (
-    stars !== undefined &&
-    (typeof stars !== "number" || !Number.isInteger(stars) || stars < 0 || stars > 5)
-  ) {
-    fail(400, "invalid_request", "字段 stars 必须是 0–5 的整数。");
-  }
-  const passed = body["passed"];
-  if (typeof passed !== "boolean") fail(400, "invalid_request", "字段 passed 必须是布尔值。");
-  const lessonId = body["lessonId"];
-  if (lessonId !== undefined && (typeof lessonId !== "string" || lessonId === "")) {
-    fail(400, "invalid_request", "字段 lessonId 必须是非空字符串。");
-  }
-  const terms = parseHomeworkTerms(body["terms"]);
-  const stepId = parseStepId(body["stepId"]);
-  const annotation = parseFrameAnnotation(body["annotation"]);
+  const score = read(body["score"], fraction, "字段 score 必须是 0–1 之间的数。");
+  const stars = read(body["stars"], opt(int(0, 5)), "字段 stars 必须是 0–5 的整数。");
+  const passed = read(body["passed"], bool, "字段 passed 必须是布尔值。");
+  const lessonId = read(body["lessonId"], opt(nonEmpty), "字段 lessonId 必须是非空字符串。");
   return {
-    homeworkId,
-    commandId,
-    score,
-    passed,
-    ...(lessonId === undefined ? {} : { lessonId }),
-    ...(stars === undefined ? {} : { stars }),
-    ...(terms === undefined ? {} : { terms }),
-    ...(stepId === undefined ? {} : { stepId }),
-    ...(annotation === undefined ? {} : { annotation }),
+    homeworkId, commandId, score, passed, ...present("lessonId", lessonId), ...present("stars", stars),
+    ...present("terms", parseHomeworkTerms(body["terms"])),
+    ...present("stepId", parseStepId(body["stepId"])),
+    ...present("annotation", parseFrameAnnotation(body["annotation"])),
   };
 }
 
@@ -1422,13 +779,13 @@ function parseHomeworkTerms(value: unknown): HomeworkTerm[] | undefined {
     if (seen.has(id)) fail(400, "invalid_request", `${label}.id 重复：${id}。`);
     seen.add(id);
     const hit = item["hit"];
-    if (typeof hit !== "number" || !Number.isFinite(hit) || hit < 0 || hit > 1) {
+    if (!fraction(hit)) {
       fail(400, "invalid_request", `${label}.hit 必须是 0–1 之间的数。`);
     }
     const weight = item["weight"];
     if (
       weight !== undefined &&
-      (typeof weight !== "number" || !Number.isFinite(weight) || weight < 0)
+      (!nonNegative(weight))
     ) {
       fail(400, "invalid_request", `${label}.weight 必须是非负数。`);
     }
@@ -1436,7 +793,7 @@ function parseHomeworkTerms(value: unknown): HomeworkTerm[] | undefined {
     const advice = item["advice"];
     terms.push({
       id, hit,
-      ...(weight === undefined ? {} : { weight }),
+      ...present("weight", weight),
       ...(typeof displayLabel === "string" && displayLabel.trim() ? { label: displayLabel.trim().slice(0, 120) } : {}),
       ...(typeof advice === "string" && advice.trim() ? { advice: advice.trim().slice(0, 500) } : {}),
     });
@@ -1455,24 +812,13 @@ export function parseCapabilityEvents(value: unknown): CapabilityEvent[] {
     fail(400, "invalid_request", `一批能力事件不能超过 ${MAX_CAPABILITY_EVENTS} 条。`);
   }
   return value.map((item, index) => {
-    if (!isPlainObject(item)) fail(400, "invalid_request", `第 ${index + 1} 条能力事件不是对象。`);
-    if (!isUuid(item["eventId"])) {
-      fail(400, "invalid_request", `第 ${index + 1} 条能力事件缺少 eventId。`);
-    }
-    if (!isCapabilityId(item["capabilityId"])) {
-      fail(400, "invalid_request", `第 ${index + 1} 条能力事件的 capabilityId 不合法。`);
-    }
-    if (!isIsoDateTime(item["at"])) {
-      fail(400, "invalid_request", `第 ${index + 1} 条能力事件的 at 必须是 UTC 时间。`);
-    }
-    if (typeof item["startsStep"] !== "boolean") {
-      fail(400, "invalid_request", `第 ${index + 1} 条能力事件缺少 startsStep。`);
-    }
+    const prefix = `第 ${index + 1} 条能力事件`;
+    const raw = read(item, isPlainObject, prefix + "不是对象。");
     return {
-      eventId: item["eventId"],
-      capabilityId: item["capabilityId"],
-      at: item["at"],
-      startsStep: item["startsStep"],
+      eventId: read(raw["eventId"], isUuid, prefix + "缺少 eventId。"),
+      capabilityId: read(raw["capabilityId"], isCapabilityId, prefix + "的 capabilityId 不合法。"),
+      at: read(raw["at"], isIsoDateTime, prefix + "的 at 必须是 UTC 时间。"),
+      startsStep: read(raw["startsStep"], bool, prefix + "缺少 startsStep。"),
     };
   });
 }

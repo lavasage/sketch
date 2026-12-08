@@ -5,7 +5,7 @@
 - 依据：[互动课堂设计](../interactive-classroom.md)、P0-20 光影模板与课件（第 11 页）
 - 机读配置：[light-unit.levels.json](light-unit.levels.json) · 格式定义：[level-format.schema.json](level-format.schema.json)
 - 判分实现：[tools/score.mjs](tools/score.mjs)（参考实现，三方对齐用）
-- 对照图：[images/](images/)（由 [tools/render-levels.py](tools/render-levels.py) 按配置直出）
+- 对照图：[images/](images/)
 
 一句话设计原则：**学生眼睛看到的，就是判分算的那个量**。影子盖没盖住格子、交界线在不在正面、暗部还看不看得出层次——这三件事都用场景数值算得出来，不需要渲染比对，也不需要"AI 感觉分"。
 
@@ -216,7 +216,7 @@
 
 这两次都是同一类错误：**数学覆盖率 ≠ 视觉阴影**。所以最终口径里，凡是涉及"看起来有没有"的项，都用像素亮度核过（第 1 关格内 0.779 → 0.311）。
 
-**参考解的机器复现**：`tools/verify.mjs` 用同一份配置算出起点不通关、参考解满星、挪开一点掉星；Blender 按配置重建的起始／解出快照与补丁推算逐位一致（位置误差 < 1e-4）。
+**参考解的机器复现**：历史对账曾用同一份配置算出起点不通关、参考解满星、挪开一点掉星；Blender 按配置重建的起始／解出快照与补丁推算逐位一致（位置误差 < 1e-4）。
 
 ## 还没验证的
 

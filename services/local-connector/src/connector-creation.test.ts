@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, it } from "vitest";
-import {
+import { expectStatus, pollExtension, postReceipt,
   exerciseDocument,
   harness,
   nextId,
@@ -95,44 +95,30 @@ it("从空档完成四步，自主勾选无参数门槛，关联两份终稿；�
   }
   async function check(stepId: string, scene: unknown) {
     const commandId = nextId();
-    expect((await enqueue(stepId, commandId)).status).toBe(202);
-    const polled = await test.extension.call("POST", api + "/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    await expectStatus(enqueue(stepId, commandId), 202);
+    const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
     const command = polled.body["command"] as Record<string, string>;
     expect(command["stepId"]).toBe(stepId);
-    expect(
-      (
-        await test.extension.call("POST", api + "/extension/receipts", {
-          protocolVersion: "0.2",
-          instanceId: test.instanceId,
-          sessionId,
-          attemptId,
-          templateId: "light",
-          templateVersion: 1,
-          type: "read_scene",
-          commandId,
-          leaseId: command["leaseId"],
-          document,
-          outcome: "succeeded",
-          result: {
-            snapshot: scene,
-            ...(stepId === "submit"
-              ? {
-                  creationDigests: {
-                    render: createHash("sha256").update(render(attemptId, commandId)).digest("hex"),
-                    project: createHash("sha256")
-                      .update(project(attemptId, commandId))
-                      .digest("hex"),
-                  },
-                }
-              : {}),
-          },
-        })
-      ).status,
-    ).toBe(200);
+    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
+      type: "read_scene",
+      commandId,
+      leaseId: command["leaseId"],
+      document,
+      outcome: "succeeded",
+      result: {
+        snapshot: scene,
+        ...(stepId === "submit"
+          ? {
+              creationDigests: {
+                render: createHash("sha256").update(render(attemptId, commandId)).digest("hex"),
+                project: createHash("sha256")
+                  .update(project(attemptId, commandId))
+                  .digest("hex"),
+              },
+            }
+          : {}),
+      },
+    }), 200);
     const defaults = {
       theme: "清晨",
       reflection: "较低的辅光使苹果的暗面仍可辨认。",
@@ -151,7 +137,7 @@ it("从空档完成四步，自主勾选无参数门槛，关联两份终稿；�
       });
     return { command, save };
   }
-  expect((await enqueue("submit", nextId())).status).toBe(409);
+  await expectStatus(enqueue("submit", nextId()), 409);
   for (const step of ["theme", "compose", "contrast"]) {
     const { save } = await check(step, snapshot);
     const reply = await save();
@@ -159,19 +145,19 @@ it("从空档完成四步，自主勾选无参数门槛，关联两份终稿；�
     if (step === "theme") expect(reply.body["creation"]).toMatchObject({ theme: "清晨" });
   }
   const newTheme = await check("theme", snapshot);
-  expect((await newTheme.save({ theme: "午后" })).status).toBe(201);
+  await expectStatus(newTheme.save({ theme: "午后" }), 201);
   const { command, save: submit } = await check("submit", snapshot);
-  expect((await submit({ theme: "清晨" })).status).toBe(409);
+  await expectStatus(submit({ theme: "清晨" }), 409);
   const save = (patch: Record<string, unknown> = {}) => submit({ theme: "午后", ...patch });
   for (const invalid of [{ theme: "" }, { reflection: " " }, { selfAssessment: [] }, { selfAssessment: ["未知项"] }]) {
-    expect((await save(invalid)).status).toBe(400);
+    await expectStatus(save(invalid), 400);
   }
-  expect((await save()).status).toBe(422);
+  await expectStatus(save(), 422);
   const image = render(attemptId, command.commandId!);
   await mkdir(dirname(command.creationRenderPath!), { recursive: true });
   await writeFile(command.creationRenderPath!, image);
   await writeFile(command.creationProjectPath!, project(nextId(), command.commandId!));
-  expect((await save()).status).toBe(422);
+  await expectStatus(save(), 422);
   await writeFile(command.creationProjectPath!, project(attemptId, command.commandId!));
   const final = await save();
   expect(final.status, JSON.stringify(final.body)).toBe(201);
@@ -186,14 +172,13 @@ it("从空档完成四步，自主勾选无参数门槛，关联两份终稿；�
   );
   expect((await save()).body).toEqual(final.body);
   await writeFile(command.creationRenderPath!, render(attemptId, nextId()));
-  expect((await getFile(projectUrl!)).status).toBe(404);
+  await expectStatus(getFile(projectUrl!), 404);
   const archived = await test.browser.call("GET", api + "/homework?lessonId=creation-01");
   expect(archived.body["homework"]).toEqual(expect.arrayContaining([
     expect.objectContaining({ stepId: "submit", creation: expect.objectContaining({
       theme: "午后", reflection: "较低的辅光使苹果的暗面仍可辨认。", selfAssessment: ["构图主次明确", "光影层次清楚"],
     }) }),
   ]));
-  const reset = await test.browser.call("POST", api + "/progress/reset", { confirm: true });
-  expect(reset.status).toBe(200);
-  expect((await getFile(renderUrl!)).status).toBe(404);
+  await expectStatus(test.browser.call("POST", api + "/progress/reset", { confirm: true }), 200);
+  await expectStatus(getFile(renderUrl!), 404);
 });

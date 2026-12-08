@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { CLASSROOM_ADDON_VERSION, PROTOCOL_VERSION } from "./protocol.ts";
-import { DESKTOP_SESSION, QA_SESSION, attachBody, blankDocument, harness, windowClient } from "./connector.test-helpers.ts";
+import { expectStatus, DESKTOP_SESSION, QA_SESSION, attachBody, blankDocument, harness, windowClient } from "./connector.test-helpers.ts";
 
 const api = "/local-blender/v1";
 const guide = {
@@ -12,17 +12,16 @@ const guide = {
 it("只向选定窗口发送变更的本步指导，换窗与重置时正确清空", async () => {
   const test = await harness();
   const write = (body: unknown) => test.browser.call("POST", api + "/active-guide", body);
-  expect((await write(guide)).status).toBe(401);
+  await expectStatus(write(guide), 401);
   await test.browser.bootstrap();
-  expect((await write({ ...guide, stepNumber: 5 })).status).toBe(400);
-  expect((await write({ ...guide, tips: ["x".repeat(361)] })).status).toBe(400);
-  expect((await write(guide)).status).toBe(200);
+  await expectStatus(write({ ...guide, stepNumber: 5 }), 400);
+  await expectStatus(write({ ...guide, tips: ["x".repeat(361)] }), 400);
+  await expectStatus(write(guide), 200);
 
   async function attach(session: string) {
     const client = windowClient(test, session, CLASSROOM_ADDON_VERSION);
-    const result = await client.call("POST", api + "/extension/attach",
-      attachBody(test, session, blankDocument, { addonVersion: CLASSROOM_ADDON_VERSION, confirm: true }));
-    expect(result.status).toBe(200);
+    const result = await expectStatus(client.call("POST", api + "/extension/attach",
+      attachBody(test, session, blankDocument, { addonVersion: CLASSROOM_ADDON_VERSION, confirm: true })), 200);
     client.bearer = String(result.body.accessToken);
     return (revision?: unknown) => client.call("POST", api + "/extension/poll", {
       protocolVersion: PROTOCOL_VERSION, instanceId: test.instanceId,
@@ -47,6 +46,6 @@ it("只向选定窗口发送变更的本步指导，换窗与重置时正确清�
     superseded: true, activeGuide: null, activeGuideRevision: "0",
   });
   expect((await newWindow("0")).body).toMatchObject({ activeGuide: styled });
-  expect((await test.browser.call("POST", api + "/progress/reset", {})).status).toBe(200);
+  await expectStatus(test.browser.call("POST", api + "/progress/reset", {}), 200);
   expect((await newWindow(changed.activeGuideRevision)).body).toMatchObject({ activeGuide: null, activeGuideRevision: "0" });
 });

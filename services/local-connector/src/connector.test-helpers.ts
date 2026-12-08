@@ -97,6 +97,39 @@ export class HttpClient {
   }
 }
 
+
+const api = "/local-blender/v1";
+
+export const getStatus = (client: HttpClient) => client.call("GET", api + "/status");
+
+export const createAttempt = (client: HttpClient, details: Record<string, unknown> = {}) =>
+  client.call("POST", api + "/attempts", { requestId: nextId(), templateId: "light", ...details });
+
+export const queueCommand = (
+  client: HttpClient, attemptId: unknown, commandId: string, type: string, details: Record<string, unknown> = {},
+) => client.call("POST", api + "/attempts/" + attemptId + "/commands", { commandId, type, ...details });
+
+export const pollExtension = (
+  client: HttpClient, protocolVersion: string, instanceId: string, document: unknown,
+) => client.call("POST", api + "/extension/poll", { protocolVersion, instanceId, document });
+
+export const pairExtension = (
+  client: HttpClient, protocolVersion: string, instanceId: string, code: unknown,
+) => client.call("POST", api + "/extension/pair", { protocolVersion, instanceId, code, blenderVersion: "4.5.16" });
+
+export const postReceipt = (
+  client: HttpClient, protocolVersion: string, instanceId: string,
+  sessionId: string, attemptId: string, details: Record<string, unknown>,
+) => client.call("POST", api + "/extension/receipts", {
+  protocolVersion, instanceId, sessionId, attemptId, templateId: "light", templateVersion: 1, ...details,
+});
+
+export async function expectStatus<T extends { status: number }>(request: Promise<T>, status: number): Promise<T> {
+  const result = await request;
+  expect(result.status).toBe(status);
+  return result;
+}
+
 export interface Harness {
   connector: Connector;
   base: string;
@@ -305,72 +338,25 @@ export async function openConnectedExercise(
   lessonId: string | undefined;
 }> {
   await test.browser.bootstrap();
-  const pairing = await test.browser.call("POST", "/local-blender/v1/pairing-codes", {});
-  expect(pairing.status).toBe(200);
+  const pairing = await expectStatus(test.browser.call("POST", api + "/pairing-codes", {}), 200);
   const code = String(pairing.body["code"]);
 
-  const paired = await test.extension.call("POST", "/local-blender/v1/extension/pair", {
-    protocolVersion: "0.1",
-    instanceId: test.instanceId,
-    code,
-    blenderVersion: "4.5.16",
-  });
-  expect(paired.status).toBe(200);
+  const paired = await expectStatus(pairExtension(test.extension, "0.1", test.instanceId, code), 200);
   test.extension.bearer = String(paired.body["accessToken"]);
 
-  const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
-    requestId: nextId(),
-    templateId: "light",
-    ...(options?.lessonId === undefined ? {} : { lessonId: options.lessonId }),
-  });
-  expect(created.status).toBe(200);
+  const created = await expectStatus(createAttempt(test.browser,
+    options?.lessonId === undefined ? {} : { lessonId: options.lessonId }), 200);
   const attemptId = String(created.body["attemptId"]);
   const sessionId = String(created.body["sessionId"]);
 
   // 新插件开练只发给已经在线的选定窗口，不再用开练去拉起 Blender。
   // 先报一次心跳，后面的 open_exercise 才能排队；老插件没有会话，仍走离线拉起。
   if (test.extension.identity !== null) {
-    const heartbeat = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.1",
-      instanceId: test.instanceId,
-      document: blankDocument,
-    });
-    expect(heartbeat.status).toBe(200);
+    const heartbeat = await expectStatus(pollExtension(test.extension, "0.1", test.instanceId, blankDocument), 200);
     expect(heartbeat.body["command"]).toBeNull();
   }
 
-  const queued = await test.browser.call(
-    "POST",
-    `/local-blender/v1/attempts/${attemptId}/commands`,
-    { commandId: nextId(), type: "open_exercise" },
-  );
-  expect(queued.status).toBe(202);
-  await settle();
-
-  const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-    protocolVersion: "0.1",
-    instanceId: test.instanceId,
-    document: blankDocument,
-  });
-  expect(polled.status).toBe(200);
-  const command = polled.body["command"] as Record<string, unknown>;
-  const exercisePath = String(command["exercisePath"]);
-
-  const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
-    protocolVersion: "0.1",
-    instanceId: test.instanceId,
-    sessionId,
-    attemptId,
-    templateId: "light",
-    templateVersion: 1,
-    commandId: String(command["commandId"]),
-    leaseId: String(command["leaseId"]),
-    type: "open_exercise",
-    document: exerciseDocument(exercisePath),
-    outcome: "succeeded",
-    result: { snapshot: snapshotFor(sessionId, attemptId) },
-  });
-  expect(receipt.status).toBe(200);
+  const { exercisePath } = await openExercise(test, "0.1", sessionId, attemptId);
   return { sessionId, attemptId, exercisePath, lessonId: options?.lessonId };
 }
 
@@ -399,48 +385,32 @@ export async function openAnotherExercise(
   sessionId: string,
   previousAttemptId: string,
 ): Promise<{ attemptId: string; exercisePath: string }> {
-  const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
-    requestId: nextId(),
-    templateId: "light",
-    restartFromAttemptId: previousAttemptId,
-  });
-  expect(created.status).toBe(200);
+  const created = await expectStatus(createAttempt(test.browser, { restartFromAttemptId: previousAttemptId }), 200);
   const attemptId = String(created.body["attemptId"]);
   expect(attemptId).not.toBe(previousAttemptId);
 
-  const queued = await test.browser.call(
-    "POST",
-    `/local-blender/v1/attempts/${attemptId}/commands`,
-    { commandId: nextId(), type: "open_exercise" },
-  );
-  expect(queued.status).toBe(202);
-  await settle();
+  const { exercisePath } = await openExercise(test, "0.2", sessionId, attemptId);
+  return { attemptId, exercisePath };
+}
 
-  const polled = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-    protocolVersion: "0.2",
-    instanceId: test.instanceId,
-    document: blankDocument,
-  });
-  expect(polled.status).toBe(200);
+export async function openExercise(
+  test: Harness, version: string, sessionId: string, attemptId: string,
+  { lessonId, protectsPersonalWork = true }: { lessonId?: string; protectsPersonalWork?: boolean } = {},
+) {
+  const details = lessonId === undefined ? {} : { lessonId };
+  await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise", details), 202);
+  await settle();
+  const polled = await expectStatus(pollExtension(test.extension, version, test.instanceId, blankDocument), 200);
   const command = polled.body["command"] as Record<string, unknown>;
   const exercisePath = String(command["exercisePath"]);
-
-  const receipt = await test.extension.call("POST", "/local-blender/v1/extension/receipts", {
-    protocolVersion: "0.2",
-    instanceId: test.instanceId,
-    sessionId,
-    attemptId,
-    templateId: "light",
-    templateVersion: 1,
+  const document = exerciseDocument(exercisePath, protectsPersonalWork);
+  await expectStatus(postReceipt(test.extension, version, test.instanceId, sessionId, attemptId, {
     commandId: String(command["commandId"]),
     leaseId: String(command["leaseId"]),
-    type: "open_exercise",
-    document: exerciseDocument(exercisePath),
-    outcome: "succeeded",
+    type: "open_exercise", document, outcome: "succeeded",
     result: { snapshot: snapshotFor(sessionId, attemptId) },
-  });
-  expect(receipt.status).toBe(200);
-  return { attemptId, exercisePath };
+  }), 200);
+  return { exercisePath, document };
 }
 
 export function grayPng(width: number, height: number): Buffer {
@@ -462,8 +432,8 @@ export const QA_SESSION = "ddddddd4-0000-4000-8000-000000000004";
 export const PAIRED_SESSION = "aaaa0000-0000-4000-8000-00000000000a";
 
 export const blankDocument = { path: null, template: null, protectsPersonalWork: true };
-export const exerciseDocument = (path: string) => ({
-  protectsPersonalWork: true,
+export const exerciseDocument = (path: string, protectsPersonalWork = true) => ({
+  ...(protectsPersonalWork ? { protectsPersonalWork: true } : {}),
   path,
   template: { templateId: "light", templateVersion: 1 },
 });

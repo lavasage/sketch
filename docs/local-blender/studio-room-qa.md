@@ -9,9 +9,9 @@
 | `studio-room-composition-sample.blend` | 空             | 学生形体、相机朝向与焦距 |
 | `studio-room-light.blend`              | 空             | 学生形体、主光平移       |
 
-场景内 `sketch_setup` 写入摆放角色、类型和目标位置。生成脚本在 `docs/design/levels/scenes/build_studio_room.py`。四个文件的墙、地、台架、衬布、辅光保持锁定，现有课件和练习 ID 继续使用原入口。
+场景内 `sketch_setup` 写入摆放角色、类型和目标位置。四个文件的墙、地、台架、衬布、辅光保持锁定，现有课件和练习 ID 继续使用原入口。
 
-四份画室素材沿用现有石膏示范图的哑光材质、灰阶、主光和弱辅光。离线预览由 `docs/design/levels/scenes/render_studio_room.py` 批量出图。
+四份画室素材沿用现有石膏示范图的哑光材质、灰阶、主光和弱辅光。
 
 ## 网页判分接口
 

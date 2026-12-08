@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ClassroomStartup } from "./blender.ts";
-import { DESKTOP_SESSION as DESKTOP, PAIRED_SESSION, QA_SESSION as QA, attachBody, blankDocument, exerciseDocument, harness, nextId, openConnectedExercise, settle, snapshotFor, windowClient } from "./connector.test-helpers.ts";
+import { expectStatus, createAttempt, getStatus, pairExtension, pollExtension, postReceipt, queueCommand, DESKTOP_SESSION as DESKTOP, PAIRED_SESSION, QA_SESSION as QA, attachBody, blankDocument, exerciseDocument, harness, nextId, openConnectedExercise, settle, snapshotFor, windowClient } from "./connector.test-helpers.ts";
 
 describe("选定窗口与本机登记 v0.2 第 9 节", () => {
   it("同为 0.2.38 时按所选窗口实际声明的保护能力开练，旧插件无法领取切文件指令", async () => {
@@ -11,25 +11,20 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const addonVersion = "0.2.38";
     const desktop = windowClient(test, DESKTOP, addonVersion);
     const unprotected = { path: null, template: null };
-    const attached = await desktop.call("POST", "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, unprotected, { addonVersion }));
-    expect(attached.status).toBe(200);
+    const attached = await expectStatus(desktop.call("POST", "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, unprotected, { addonVersion })), 200);
     desktop.bearer = String(attached.body["accessToken"]);
 
-    const status = () => test.browser.call("GET", "/local-blender/v1/status");
-    const poll = (document: typeof unprotected) => desktop.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2", instanceId: test.instanceId, document,
-    });
+    const status = () => getStatus(test.browser);
+    const poll = (document: typeof unprotected) => pollExtension(desktop, "0.2", test.instanceId, document);
     expect((await status()).body["extension"]).toMatchObject({
       protectsPersonalWork: false, selection: { sessionId: DESKTOP, addonVersion },
     });
-    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(), templateId: "light",
-    });
+    const created = await createAttempt(test.browser);
     const commands = `/local-blender/v1/attempts/${created.body["attemptId"]}/commands`;
     const queueOpen = (commandId: string) => test.browser.call("POST", commands, { commandId, type: "open_exercise" });
     const blockedId = nextId();
-    expect((await queueOpen(blockedId)).status).toBe(202);
+    await expectStatus(queueOpen(blockedId), 202);
     expect((await poll(unprotected)).body["command"]).toBeNull();
     expect((await test.browser.call("GET", `${commands}/${blockedId}`)).body).toMatchObject({
       state: "failed", error: { code: "extension_outdated" },
@@ -40,7 +35,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
       protectsPersonalWork: true, selection: { sessionId: DESKTOP, addonVersion },
     });
     const retryId = nextId();
-    expect((await queueOpen(retryId)).status).toBe(202);
+    await expectStatus(queueOpen(retryId), 202);
     expect((await poll(blankDocument)).body["command"]).toMatchObject({
       commandId: retryId, type: "open_exercise",
     });
@@ -51,12 +46,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     await test.browser.bootstrap();
     const desktop = windowClient(test, DESKTOP);
 
-    const attached = await desktop.call(
+    const attached = await expectStatus(desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
       attachBody(test, DESKTOP, blankDocument),
-    );
-    expect(attached.status).toBe(200);
+    ), 200);
     expect(attached.body["protocolVersion"]).toBe("0.2");
     const token = String(attached.body["accessToken"]);
     // bearer 是 32 字节 base64url：够长且只在这一份响应里出现。
@@ -69,7 +63,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(selected["captureView"]).toBe(true);
 
     desktop.bearer = token;
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const extension = status.body["extension"] as Record<string, unknown>;
     expect(extension["legacy"]).toBe(false);
     expect((extension["selection"] as Record<string, unknown>)["sessionId"]).toBe(DESKTOP);
@@ -77,43 +71,24 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(extension["candidates"]).toEqual([]);
 
     // 接入后这扇窗口就是唯一目标：能领到指令、回执也被认。
-    const attempt = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
+    const attempt = await createAttempt(test.browser);
     const attemptId = String(attempt.body["attemptId"]);
     const sessionId = String(attempt.body["sessionId"]);
-    const queued = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(queued.status).toBe(202);
+    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 202);
 
-    const polled = await desktop.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document: blankDocument,
-    });
+    const polled = await pollExtension(desktop, "0.2", test.instanceId, blankDocument);
     expect(polled.body["superseded"]).toBe(false);
     const command = polled.body["command"] as Record<string, unknown>;
     expect(command["type"]).toBe("open_exercise");
 
-    const receipt = await desktop.call("POST", "/local-blender/v1/extension/receipts", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      sessionId,
-      attemptId,
-      templateId: "light",
-      templateVersion: 1,
+    await expectStatus(postReceipt(desktop, "0.2", test.instanceId, sessionId, attemptId, {
       commandId: String(command["commandId"]),
       leaseId: String(command["leaseId"]),
       type: "open_exercise",
       document: exerciseDocument(String(command["exercisePath"])),
       outcome: "succeeded",
       result: { snapshot: snapshotFor(sessionId, attemptId) },
-    });
-    expect(receipt.status).toBe(200);
+    }), 200);
   });
 
 
@@ -123,12 +98,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const desktop = windowClient(test, DESKTOP);
 
     // 不带 confirm：拒绝，并把当前选定摘要交回去给面板显示。
-    const blocked = await desktop.call(
+    const blocked = await expectStatus(desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
       attachBody(test, DESKTOP, exerciseDocument(exercisePath)),
-    );
-    expect(blocked.status).toBe(409);
+    ), 409);
     const error = blocked.body["error"] as Record<string, unknown>;
     expect(error["code"]).toBe("selection_in_use");
     const current = blocked.body["selection"] as Record<string, unknown>;
@@ -136,12 +110,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(current["state"]).toBe("selected_online");
 
     // 确认换窗：归属切到桌面窗口。
-    const switched = await desktop.call(
+    const switched = await expectStatus(desktop.call(
       "POST",
       "/local-blender/v1/extension/attach",
       attachBody(test, DESKTOP, exerciseDocument(exercisePath), { confirm: true }),
-    );
-    expect(switched.status).toBe(200);
+    ), 200);
     const selected = switched.body["selected"] as Record<string, unknown>;
     expect(selected["sessionId"]).toBe(DESKTOP);
     expect((selected["document"] as Record<string, unknown>)["name"]).toBe("exercise.blend");
@@ -149,17 +122,12 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     desktop.bearer = String(switched.body["accessToken"]);
 
     // 旧窗口没有被踢下线：凭据照旧有效，只是收 superseded、领不到指令。
-    const oldWindow = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document: exerciseDocument(exercisePath),
-    });
-    expect(oldWindow.status).toBe(200);
+    const oldWindow = await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, exerciseDocument(exercisePath)), 200);
     expect(oldWindow.body["superseded"]).toBe(true);
     expect(oldWindow.body["command"]).toBeNull();
 
     // 旧窗口迟到的东西一律被拒。
-    const late = await test.extension.call(
+    const late = await expectStatus(test.extension.call(
       "POST",
       "/local-blender/v1/extension/capability-events",
       {
@@ -175,12 +143,11 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
           },
         ],
       },
-    );
-    expect(late.status).toBe(409);
+    ), 409);
     expect((late.body["error"] as Record<string, unknown>)["code"]).toBe("session_not_target");
 
     // 状态里旧窗口降级成候选，选定只剩桌面窗口。
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const extension = status.body["extension"] as Record<string, unknown>;
     expect((extension["selection"] as Record<string, unknown>)["sessionId"]).toBe(DESKTOP);
     const candidates = extension["candidates"] as Record<string, unknown>[];
@@ -193,30 +160,20 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const test = await harness();
     const { attemptId, exercisePath } = await openConnectedExercise(test);
     // 显式启动让旧选定让位：之后谁先报到都不算选窗口。
-    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(launched.status).toBe(200);
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
     await settle();
 
     const sibling = windowClient(test, QA);
     sibling.bearer = test.extension.bearer;
     const document = exerciseDocument(exercisePath);
 
-    const first = await test.extension.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
-    expect(first.status).toBe(200);
+    const first = await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, document), 200);
     expect(first.body["superseded"]).toBe(false);
     expect(first.body["command"]).toBeNull();
-    const second = await sibling.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    const second = await pollExtension(sibling, "0.2", test.instanceId, document);
     expect(second.body["command"]).toBeNull();
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const extension = status.body["extension"] as Record<string, unknown>;
     const selection = extension["selection"] as Record<string, unknown>;
     expect(selection["state"]).toBe("waiting");
@@ -226,12 +183,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(candidates.map((item) => item["sessionId"]).sort()).toEqual([PAIRED_SESSION, QA].sort());
 
     // 没选窗口就点拍摄：不猜目标，直接要求先选窗口。
-    const capture = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "capture_view" },
-    );
-    expect(capture.status).toBe(409);
+    const capture = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 409);
     expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
   });
 
@@ -241,25 +193,12 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const { exercisePath } = await openConnectedExercise(test);
     const nextWindow = windowClient(test, QA);
     redeem = async (startup) => {
-      const paired = await nextWindow.call("POST", "/local-blender/v1/extension/pair", {
-        protocolVersion: "0.2",
-        instanceId: test.instanceId,
-        code: startup?.pairingCode,
-        blenderVersion: "4.5.16",
-      });
-      expect(paired.status).toBe(200);
+      const paired = await expectStatus(pairExtension(nextWindow, "0.2", test.instanceId, startup?.pairingCode), 200);
       nextWindow.bearer = String(paired.body["accessToken"]);
-      const heartbeat = await nextWindow.call("POST", "/local-blender/v1/extension/poll", {
-        protocolVersion: "0.2",
-        instanceId: test.instanceId,
-        document: exerciseDocument(exercisePath),
-      });
-      expect(heartbeat.status).toBe(200);
+      await expectStatus(pollExtension(nextWindow, "0.2", test.instanceId, exerciseDocument(exercisePath)), 200);
     };
-    expect(
-      (await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {})).status,
-    ).toBe(200);
-    const { body } = await test.browser.call("GET", "/local-blender/v1/status");
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    const { body } = await getStatus(test.browser);
     expect(body["extension"]).toMatchObject({
       selection: { state: "selected_online", sessionId: QA },
     });
@@ -281,8 +220,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const { exercisePath } = await openConnectedExercise(test);
     const before = test.launches.length;
 
-    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(launched.status).toBe(200);
+    const launched = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
     const code = String(launched.body["pairingCode"]);
     expect(code).toMatch(/^\d{6}$/);
     expect(Date.parse(String(launched.body["pairingCodeExpiresAt"]))).toBeGreaterThan(
@@ -302,22 +240,12 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
 
     // 新窗口兑一次性码：不需要手抄短码，兑完就是选定窗口。
     const qa = windowClient(test, QA);
-    const paired = await qa.call("POST", "/local-blender/v1/extension/pair", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      code,
-      blenderVersion: "4.5.16",
-    });
-    expect(paired.status).toBe(200);
+    const paired = await expectStatus(pairExtension(qa, "0.2", test.instanceId, code), 200);
     qa.bearer = String(paired.body["accessToken"]);
-    const polled = await qa.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document: exerciseDocument(exercisePath),
-    });
+    const polled = await pollExtension(qa, "0.2", test.instanceId, exerciseDocument(exercisePath));
     expect(polled.body["superseded"]).toBe(false);
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
       string,
       unknown
@@ -327,13 +255,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
 
     // 一次性码只能兑一次。
     const replay = windowClient(test, DESKTOP);
-    const again = await replay.call("POST", "/local-blender/v1/extension/pair", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      code,
-      blenderVersion: "4.5.16",
-    });
-    expect(again.status).toBe(403);
+    const again = await expectStatus(pairExtension(replay, "0.2", test.instanceId, code), 403);
     expect((again.body["error"] as Record<string, unknown>)["code"]).toBe("pairing_code_invalid");
   });
 
@@ -346,14 +268,10 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
 
     test.clock.advance(9_000);
     // 另一扇窗口一直在轮询：它只能进候选，不能顶替选定。
-    const polled = await other.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    const polled = await pollExtension(other, "0.2", test.instanceId, document);
     expect(polled.body["superseded"]).toBe(true);
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
       string,
       unknown
@@ -363,29 +281,15 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     expect(selection["captureView"]).toBe(false);
     expect((selection["document"] as Record<string, unknown>)["exerciseOpen"]).toBe(true);
 
-    const capture = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "capture_view" },
-    );
-    expect(capture.status).toBe(409);
+    const capture = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 409);
     expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("target_offline");
 
     // 开练同样不改派、不拉起另一扇窗口，也不把指令留给还在心跳的候选。
     const before = test.launches.length;
-    const opened = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(opened.status).toBe(409);
+    const opened = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 409);
     expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("target_offline");
     expect(test.launches.length).toBe(before);
-    const claimed = await other.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document,
-    });
+    const claimed = await pollExtension(other, "0.2", test.instanceId, document);
     expect(claimed.body["command"]).toBeNull();
   });
 
@@ -393,20 +297,18 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const test = await harness();
     await test.browser.bootstrap();
     const old = windowClient(test, DESKTOP, "0.2.35");
-    const attached = await old.call("POST", "/local-blender/v1/extension/attach",
-      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.35" }));
-    expect(attached.status).toBe(200);
+    await expectStatus(old.call("POST", "/local-blender/v1/extension/attach",
+      attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.35" })), 200);
     const persisted = async () => JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8"));
     expect(await persisted()).toMatchObject({ pairing: { targetSession: DESKTOP, addonVersion: "0.2.35" } });
 
     test.clock.advance(9_000);
-    const status = async () => (await test.browser.call("GET", "/local-blender/v1/status")).body;
+    const status = async () => (await getStatus(test.browser)).body;
     expect(await status()).toMatchObject({
       blender: { state: "ready" },
       extension: { state: "offline", selection: { state: "selected_offline", addonVersion: "0.2.35" } },
     });
-    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(launched.status).toBe(200);
+    const launched = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
     const code = launched.body["pairingCode"];
     expect(code).toMatch(/^\d{6}$/);
     expect(test.launches).toEqual([{ startup: expect.objectContaining({ pairingCode: code }) }]);
@@ -415,15 +317,9 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     });
 
     const updated = windowClient(test, QA, "0.2.43");
-    const paired = await updated.call("POST", "/local-blender/v1/extension/pair", {
-      protocolVersion: "0.2", instanceId: test.instanceId, code, blenderVersion: "4.5.16",
-    });
-    expect(paired.status).toBe(200);
+    const paired = await expectStatus(pairExtension(updated, "0.2", test.instanceId, code), 200);
     updated.bearer = String(paired.body["accessToken"]);
-    const polled = await updated.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2", instanceId: test.instanceId, document: blankDocument,
-    });
-    expect(polled.status).toBe(200);
+    await expectStatus(pollExtension(updated, "0.2", test.instanceId, blankDocument), 200);
     expect(await status()).toMatchObject({
       extension: { state: "online", protectsPersonalWork: true, selection: {
         state: "selected_online", sessionId: QA, addonVersion: "0.2.43",
@@ -439,22 +335,16 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const { attemptId } = await openConnectedExercise(test);
     const before = test.launches.length;
 
-    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(launched.status).toBe(200);
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
     await settle();
 
-    const opened = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(opened.status).toBe(409);
+    const opened = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 409);
     expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
     // 多出来的那一次只是准备页的显式启动，开练自己没有再拉进程。
     expect(test.launches.length).toBe(before + 1);
     expect(test.launches.at(-1)?.exercisePath).toBeUndefined();
 
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
       string,
       unknown
@@ -465,17 +355,9 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
   it("还没配对就开练，直接要求先选窗口，不拉起 Blender", async () => {
     const test = await harness();
     await test.browser.bootstrap();
-    const created = await test.browser.call("POST", "/local-blender/v1/attempts", {
-      requestId: nextId(),
-      templateId: "light",
-    });
+    const created = await createAttempt(test.browser);
     const attemptId = String(created.body["attemptId"]);
-    const opened = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(opened.status).toBe(409);
+    const opened = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 409);
     expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
     expect(test.launches).toHaveLength(0);
   });
@@ -485,24 +367,18 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const { attemptId } = await openConnectedExercise(test);
     test.failLaunch();
 
-    const failed = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(failed.status).toBe(503);
+    const failed = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 503);
     expect((failed.body["error"] as Record<string, unknown>)["code"]).toBe("blender_unavailable");
 
     // 起不来就什么都没换：学生原来那扇窗口仍是选定窗口，课不用重来。
-    const status = await test.browser.call("GET", "/local-blender/v1/status");
+    const status = await getStatus(test.browser);
     const selection = (status.body["extension"] as Record<string, unknown>)["selection"] as Record<
       string,
       unknown
     >;
     expect(selection["sessionId"]).toBe(PAIRED_SESSION);
     expect(selection["state"]).toBe("selected_online");
-    const opened = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(opened.status).toBe(202);
+    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 202);
   });
 
   it("启动进行中再点一次：不拉第二扇，第二个请求被挡", async () => {
@@ -512,8 +388,7 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const first = test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
     await settle();
 
-    const second = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(second.status).toBe(409);
+    const second = await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 409);
     expect((second.body["error"] as Record<string, unknown>)["code"]).toBe("extension_busy");
 
     test.releaseLaunch();
@@ -526,9 +401,8 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     const test = await harness();
     const { attemptId, exercisePath } = await openConnectedExercise(test);
 
-    const launched = await test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {});
-    expect(launched.status).toBe(200);
-    const waiting = await test.browser.call("GET", "/local-blender/v1/status");
+    await expectStatus(test.browser.call("POST", "/local-blender/v1/setup/blender-launch", {}), 200);
+    const waiting = await getStatus(test.browser);
     const pendingSelection = (waiting.body["extension"] as Record<string, unknown>)[
       "selection"
     ] as Record<string, unknown>;
@@ -536,23 +410,21 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
 
     // 没有 409：此刻没有选定窗口，接入不需要确认。
     const back = windowClient(test, PAIRED_SESSION);
-    const attached = await back.call(
+    const attached = await expectStatus(back.call(
       "POST",
       "/local-blender/v1/extension/attach",
       attachBody(test, PAIRED_SESSION, exerciseDocument(exercisePath)),
-    );
-    expect(attached.status).toBe(200);
+    ), 200);
     expect((attached.body["selected"] as Record<string, unknown>)["sessionId"]).toBe(
       PAIRED_SESSION,
     );
 
-    const restored = await test.browser.call("GET", "/local-blender/v1/status");
+    const restored = await getStatus(test.browser);
     const selection = (restored.body["extension"] as Record<string, unknown>)[
       "selection"
     ] as Record<string, unknown>;
     expect(selection["state"]).toBe("selected_online");
-    const attempt = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
-    expect(attempt.status).toBe(200);
+    const attempt = await expectStatus(test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`), 200);
     expect((attempt.body["problem"] as unknown) ?? null).toBeNull();
   });
 
@@ -565,37 +437,21 @@ describe("选定窗口与本机登记 v0.2 第 9 节", () => {
     // 同一份凭据被一扇新窗口拿去轮询：不能按「旧单窗口」把课交给它。
     const modern = windowClient(test, QA);
     modern.bearer = test.extension.bearer;
-    const polled = await modern.call("POST", "/local-blender/v1/extension/poll", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      document: blankDocument,
-    });
-    expect(polled.status).toBe(200);
+    const polled = await expectStatus(pollExtension(modern, "0.2", test.instanceId, blankDocument), 200);
     expect(polled.body["command"]).toBeNull();
     expect(polled.body["superseded"]).toBe(false);
 
-    const opened = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(opened.status).toBe(409);
+    const opened = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 409);
     expect((opened.body["error"] as Record<string, unknown>)["code"]).toBe("selection_required");
 
     // 学生点了「接入此窗口」之后，配对切成有会话的那种，开练恢复。
-    const attached = await modern.call(
+    const attached = await expectStatus(modern.call(
       "POST",
       "/local-blender/v1/extension/attach",
       attachBody(test, QA, blankDocument, { confirm: true }),
-    );
-    expect(attached.status).toBe(200);
+    ), 200);
     modern.bearer = String(attached.body["accessToken"]);
-    const retried = await test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/commands`,
-      { commandId: nextId(), type: "open_exercise" },
-    );
-    expect(retried.status).toBe(202);
+    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "open_exercise"), 202);
   });
 
   it("启动写本机登记，退出只删自己写的那份", async () => {

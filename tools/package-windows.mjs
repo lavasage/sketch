@@ -149,7 +149,9 @@ async function copyConnector(root) {
   const source = join(repoRoot, "services/local-connector/src");
   const connector = join(root, "app/connector");
   const scoring = join(root, "app/scoring");
-  for (const name of ["score.mjs", "score-mesh.mjs", "score-placement.mjs"]) {
+  for (const name of [
+    "score.mjs", "score-geometry.mjs", "score-geometry-self-test.mjs", "score-mesh.mjs", "score-placement.mjs",
+  ]) {
     await copy(join(repoRoot, "docs/design/levels/tools", name), join(scoring, name));
   }
   const catalogs = ["modeling", "batch3", "batch4", "light-unit", "studio-frame"];
