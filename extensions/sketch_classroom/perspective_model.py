@@ -50,7 +50,7 @@ def _scale_board(scene):
 def prepare_table(scene):
     """Build the dedicated perspective template with a level, centered camera."""
     _scale_board(scene)
-    add_model(scene)
+    _select_model(add_model(scene))
     camera = scene.camera
     # The camera and orbit start face the model's front; leave changes alone on reopen.
     camera.location = (0, -0.56, 0.19)
@@ -87,14 +87,31 @@ def add_model(scene):
     return model
 
 
+def _select_model(model):
+    for obj in bpy.context.selected_objects:
+        if obj != model:
+            obj.select_set(False)
+    model.select_set(True)
+    bpy.context.view_layer.objects.active = model
+
+
+def right_wall(scene):
+    return scene.get(ROOM_OBJECTS_ATTR, {}).get("wall-right")
+
+
 def prepare_exercise(scene, lesson):
     model = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == MODEL_ROLE), None)
     if model is None:
         model = add_model(scene)
+    _select_model(model)
     previous = scene.get("sketch_lesson_id")
     if previous is None and lesson in ("perspective-03-pitch", "perspective-04-ortho"):
         model.rotation_euler.z = math.radians(45)
-    if lesson != "perspective-04-ortho":
+    if lesson == "perspective-04-ortho":
+        wall = right_wall(scene)
+        if wall is not None:
+            wall.hide_set(True)
+    else:
         for window in bpy.context.window_manager.windows:
             if window.scene == scene and window.screen:
                 for area in window.screen.areas:

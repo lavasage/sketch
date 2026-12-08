@@ -676,7 +676,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const eyebrow = `${String(unit.index + 1).padStart(2, "0")} ${unit.title}`;
 
   return (
-    <section className="udo-root" aria-label={`${unit.title} 分步实练`}>
+    <section className="udo-root" data-unit={unit.id} aria-label={`${unit.title} 分步实练`}>
       <aside className="udo-left">
         <header className="udo-task-head">
           <p className="udo-eyebrow">{eyebrow}</p>

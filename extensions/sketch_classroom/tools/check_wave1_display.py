@@ -15,6 +15,7 @@ from bpy_extras.object_utils import world_to_camera_view
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "extensions"))
 from sketch_classroom import guides_overlay, roles, student_objects as students, work_volume
+from sketch_classroom import SKETCH_OT_toggle_right_wall
 from sketch_classroom.perspective_model import MODEL_ROLE
 
 TEMPLATES = ROOT / "apps/web/public/blender-lessons"
@@ -110,6 +111,7 @@ for lesson in (roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION, roles.COMPOSI
 # Independent perspective template contains its model before the plugin opens the exercise.
 scene = load("perspective")
 cube = next(obj for obj in scene.objects if obj.get(students.ROLE_ATTR) == MODEL_ROLE)
+assert bpy.context.view_layer.objects.active == cube and bpy.context.selected_objects == [cube]
 assert set(scene.objects) - students.template_objects(scene) == {cube}
 assert not any(role.startswith("display-") for role in scene[students.ROOM_OBJECTS_ATTR])
 assert tuple(round(x, 4) for x in cube.location) == (0, 0, .07)
@@ -190,8 +192,21 @@ for mode in ("CAMERA", "PERSP", "ORTHO"):
 
 for lesson in (FACE, CORNER, PITCH, ORTHO):
     scene = load("perspective")
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = None
     start(scene, lesson)
     box = next(obj for obj in scene.objects if obj.get(students.ROLE_ATTR) == MODEL_ROLE)
+    assert bpy.context.view_layer.objects.active == box and bpy.context.selected_objects == [box]
+    wall = member(scene, "wall-right")
+    assert wall.hide_get() == (lesson == ORTHO)
+    assert SKETCH_OT_toggle_right_wall.poll(bpy.context)
+    bpy.utils.register_class(SKETCH_OT_toggle_right_wall)
+    try:
+        for hidden in (lesson != ORTHO, lesson == ORTHO):
+            assert bpy.ops.sketch.toggle_right_wall() == {"FINISHED"} and wall.hide_get() == hidden
+            assert not wall.hide_render
+    finally:
+        bpy.utils.unregister_class(SKETCH_OT_toggle_right_wall)
     assert_maquette(box)
     assert abs(math.degrees(box.rotation_euler.z) - (45 if lesson in (PITCH, ORTHO) else 0)) < 1e-4
     if lesson in (FACE, CORNER):

@@ -19,6 +19,7 @@ from creation_shelves import add_shelves
 from sketch_classroom.creation import CAMERA_LOCATION as CREATION_CAMERA_LOCATION
 from sketch_classroom.creation import CAMERA_TARGET as CREATION_CAMERA_TARGET
 from sketch_classroom.creation import CAMERA_LENS as CREATION_CAMERA_LENS
+from sketch_classroom.material_bench import DISPLAY_PROFILE, display_paper_mesh
 from sketch_classroom.perspective_model import prepare_table
 from sketch_classroom.student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, SETUP_ATTR
 
@@ -128,13 +129,7 @@ def display_stand(scene):
         edge = box(scene, "display-" + side, "陈列台侧沿", (0.014, 0.566, 0.007), (x, 0.03, 0.0035), rim)
         eased_edges(edge, 0.0013)
     # A folded sheet catches the key light gradually along the rear crease.
-    profile = [(-0.253, 0.00035), (0.23, 0.001), (0.265, 0.002), (0.285, 0.009), (0.30, 0.024),
-               (0.306, 0.045), (0.32, 0.36)]
-    vertices = [(x, y, z) for y, z in profile for x in (-0.424, 0.424)]
-    faces = [(i, i + 1, i + 3, i + 2) for i in range(0, len(vertices) - 2, 2)]
-    mesh = bpy.data.meshes.new("对折衬纸")
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
+    mesh = display_paper_mesh(.424, DISPLAY_PROFILE)
     link(scene, mesh, "陈列台后衬纸", "display-paper", paper, smooth=True)
 
 

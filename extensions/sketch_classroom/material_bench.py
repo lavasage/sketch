@@ -38,31 +38,48 @@ def _aim(obj, point):
     obj.rotation_euler = (point - obj.location).to_track_quat("-Z", "Y").to_euler()
 
 
-def _paint_back_wall(wall):
-    # Vertical window shadows are a paint pattern on the actual rear wall, 2.5 m behind the objects.
-    paint = _make_principled_material("后墙窗影", roughness=.94)
-    nodes, links = paint.node_tree.nodes, paint.node_tree.links
-    wave = nodes.new("ShaderNodeTexWave")
-    wave.bands_direction = "X"
-    wave.inputs["Scale"].default_value = 3.5
-    tones = nodes.new("ShaderNodeValToRGB")
-    for stop, position, value in zip(tones.color_ramp.elements, (.15, .85), (.22, .40)):
-        stop.position = position
-        stop.color = (value, value, value, 1)
-    links.new(wave.outputs["Fac"], tones.inputs["Fac"])
-    surface = next(node for node in nodes if node.type == "BSDF_PRINCIPLED")
-    links.new(tones.outputs["Color"], surface.inputs["Base Color"])
-    links.new(tones.outputs["Color"], surface.inputs["Emission Color"])
-    surface.inputs["Emission Strength"].default_value = .55
+PAPER_ROLE = "material-display-paper"
+
+
+def display_paper_mesh(half_width, profile):
+    mesh = bpy.data.meshes.new("弯折衬纸")
+    vertices = [(x, y, z) for y, z in profile for x in (-half_width, half_width)]
+    faces = [(i, i + 1, i + 3, i + 2) for i in range(0, len(vertices) - 2, 2)]
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    for face in mesh.polygons:
+        face.use_smooth = True
+    return mesh
+
+
+# Unit 02's matte sweep. Unit 06 keeps the working area level at the subjects' feet.
+DISPLAY_PROFILE = ((-.253, .00035), (.23, .001), (.265, .002), (.285, .009),
+                   (.30, .024), (.306, .045), (.32, .36))
+
+
+def _prepare_backdrop(scene, members):
+    if members.get(PAPER_ROLE):
+        return
+    # Older saved studies replaced the rear wall material with painted stripes.
+    wall = members["backdrop"]
     wall.data.materials.clear()
-    wall.data.materials.append(paint)
+    wall.data.materials.append(members["wall-left"].active_material)
+    # The wider three-object camera also sees farther down the table.
+    profile = [(-.52, 0), (.23, 0), *DISPLAY_PROFILE[2:]]
+    mesh = display_paper_mesh(.56, profile)
+    sheet = bpy.data.objects.new("静物台 · 弯折衬纸", mesh)
+    scene.collection.objects.link(sheet)
+    sheet[ROLE_ATTR] = PAPER_ROLE
+    sheet.hide_select = True
+    members[PAPER_ROLE] = sheet
+    mesh.materials.append(_make_principled_material(
+        "浅灰展品衬纸", base_color=(.59, .59, .59, 1), roughness=.93))
 
 
 def _frame(scene, subjects):
     members = scene[ROOM_OBJECTS_ATTR]
     members["drape"].hide_set(True)
     members["drape"].hide_render = True
-    _paint_back_wall(members["backdrop"])
     surface = members["support"]
     surface.data.materials.clear()
     surface.data.materials.append(_make_principled_material(
@@ -102,6 +119,7 @@ def prepare(scene, lesson):
     if old_card:
         del members["material-reference-card"]
         bpy.data.objects.remove(old_card, do_unlink=True)
+    _prepare_backdrop(scene, members)
     subjects = [_jar(scene, lesson)]
     if lesson == ASSIGN:
         ball = _spawn_subject(scene, "金属球", "middle", lambda: _uv_sphere_mesh("金属球网格", .068),

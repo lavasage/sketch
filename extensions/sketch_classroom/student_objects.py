@@ -99,6 +99,7 @@ def object_dimensions(obj, scale):
 FIXTURE_ROLES = {
     "ground",
     "backdrop",
+    "material-display-paper",
     "wall-left",
     "wall-right",
     "support",

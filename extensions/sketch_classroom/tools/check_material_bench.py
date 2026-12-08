@@ -47,6 +47,21 @@ def check_path():
         assert all("纸卡" not in obj.name for obj in scene.objects)
         members = scene["sketch_studio_objects"]
         assert members["drape"].hide_render and members["backdrop"].location.y > 2
+        assert members["backdrop"].active_material == members["wall-left"].active_material
+        assert not any(n.type == "TEX_WAVE" for n in members["backdrop"].active_material.node_tree.nodes)
+        sheet = members[material_bench.PAPER_ROLE]
+        assert sheet.name == "静物台 · 弯折衬纸" and sheet.active_material.name == "浅灰展品衬纸"
+        assert sheet.hide_select and student_objects.is_room_fixture(sheet)
+        flat = [v.co for v in sheet.data.vertices if abs(v.co.z) < 1e-6]
+        assert len(flat) == 4 and sheet.dimensions.z >= .35
+        for role in ("jar", "middle", "cup"):
+            if role not in objects:
+                continue
+            bounds = student_objects.object_world_bounds(objects[role])
+            for axis in (0, 1):
+                assert min(v[axis] for v in flat) < bounds["min"][axis]
+                assert max(v[axis] for v in flat) > bounds["max"][axis]
+            assert abs(bounds["min"][2]) < 1e-5, (role, bounds)
         if index == 4:
             jar_bounds, ball_bounds, cup_bounds = [student_objects.object_world_bounds(objects[role])
                                                    for role in ("jar", "middle", "cup")]
@@ -78,6 +93,8 @@ def check_path():
             for socket, value in settings.items():
                 shader.inputs[socket].default_value = value
         student_objects.ensure_requested_subjects(scene, lesson)
+        assert members[material_bench.PAPER_ROLE] == sheet
+        assert len([obj for obj in scene.objects if obj.get("sketch_role") == material_bench.PAPER_ROLE]) == 1
         assert next(obj for obj in scene.objects if obj.get("sketch_role") == "jar") == jar
         CASES.append((lesson, True, state()))
         if index == 4:

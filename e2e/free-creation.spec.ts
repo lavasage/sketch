@@ -19,7 +19,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
       if (path.endsWith("/status")) return reply({
         protocolVersion: "0.3", blender: { state: "running" },
         extension: { state: "online", protectsPersonalWork: true, selection: {
-          state: "selected_online", sessionId: "window", addonVersion: "0.2.49", captureView: true,
+          state: "selected_online", sessionId: "window", addonVersion: "0.2.50", captureView: true,
         } }, attempt: { state: "connected", attemptId, lessonId },
       });
       if (path.endsWith("/commands")) {

@@ -15,7 +15,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
-from . import api, classroom_view, goal_ghost, guide_hud, guides_overlay, roles, runner, still_life, updates
+from . import api, classroom_view, goal_ghost, guide_hud, guides_overlay, perspective_model, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
 ADDON_VERSION = api.ADDON_VERSION
@@ -567,6 +567,22 @@ class SKETCH_OT_toggle_guide(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SKETCH_OT_toggle_right_wall(bpy.types.Operator):
+    bl_idname = "sketch.toggle_right_wall"
+    bl_label = "隐藏/显示右墙"
+    bl_options = {"UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return (context.scene.get("sketch_unit") == "perspective"
+                and perspective_model.right_wall(context.scene) is not None)
+
+    def execute(self, context):
+        wall = perspective_model.right_wall(context.scene)
+        wall.hide_set(not wall.hide_get())
+        return {"FINISHED"}
+
+
 class SKETCH_PT_classroom(bpy.types.Panel):
     bl_label = "Sketch · 画室"
     bl_space_type = "VIEW_3D"
@@ -576,6 +592,11 @@ class SKETCH_PT_classroom(bpy.types.Panel):
     def draw(self, context):
         layout = self.layout
         guide_hud.draw_panel(layout, context)
+        if SKETCH_OT_toggle_right_wall.poll(context):
+            wall = perspective_model.right_wall(context.scene)
+            hidden = wall.hide_get()
+            layout.operator("sketch.toggle_right_wall", text="显示右墙" if hidden else "隐藏右墙",
+                            icon="HIDE_ON" if hidden else "HIDE_OFF")
         # 面板上直接写版本与会话：装上旧版时这里会显示旧号，一眼能看出没换成功；
         # 会话短号用来对照连接器 /status 里的目标窗口。
         layout.label(
@@ -644,8 +665,9 @@ class SKETCH_PT_classroom(bpy.types.Panel):
             identity = None
         if identity:
             layout.label(text="练习模板：%s v%s" % identity, icon="SCENE_DATA")
-            layout.label(text="在视口拖动移动工具的绿色 Y 箭头。")
-            layout.label(text="也可以按 N，打开「项目 → 变换 → 位置 Y」。")
+            if context.scene.get("sketch_unit") != "perspective":
+                layout.label(text="在视口拖动移动工具的绿色 Y 箭头。")
+                layout.label(text="也可以按 N，打开「条目 → 变换 → 位置 Y」。")
         else:
             layout.label(text="当前文件不是课堂练习", icon="INFO")
         if bpy.data.filepath:
@@ -708,6 +730,7 @@ CLASSES = (
     SKETCH_OT_add_still_life,
     SKETCH_OT_still_life_material,
     SKETCH_OT_toggle_guide,
+    SKETCH_OT_toggle_right_wall,
     SKETCH_PT_classroom,
     SKETCH_MT_classroom,
 )

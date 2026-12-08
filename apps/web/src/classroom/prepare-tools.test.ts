@@ -20,7 +20,7 @@ it.each([
   const html = renderToStaticMarkup(createElement(PrepareTools, { status }));
 
   expect(html).toContain("需要更新");
-  expect(html).toContain("当前插件 v0.2.48，请按右侧三步更新至 v0.2.49 或更高版本。");
+  expect(html).toContain("当前插件 v0.2.48，请按右侧三步更新至 v0.2.50 或更高版本。");
   expect(html).toMatch(/<button[^>]*class="game-primary"[^>]*>(重新启动|启动并连接) Blender<\/button>/);
   expect(html).toContain("覆盖安装课堂插件");
 });
@@ -36,14 +36,14 @@ it.each([
     extension: {
       state: "online",
       protectsPersonalWork: true,
-      target: { sessionId: "external", addonVersion: "0.2.49" },
+      target: { sessionId: "external", addonVersion: "0.2.50" },
     },
   };
   const html = renderToStaticMarkup(createElement(PrepareTools, { status }));
 
   expect(html).toContain('data-state="online"');
   expect(html).toContain("已接入当前 Blender 窗口（手动打开），可以直接去上课");
-  expect(html).toContain("已检测到课堂插件 v0.2.49");
+  expect(html).toContain("已检测到课堂插件 v0.2.50");
   expect(html).toContain(detection);
   expect(html).toContain("进入第一课");
   expect(html).not.toMatch(/未连接|请双击离线课堂文件夹/);

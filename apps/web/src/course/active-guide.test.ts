@@ -6,6 +6,21 @@ import { unifiedDoSteps } from "./unified-do-steps";
 
 vi.mock("../blender-classroom-live", () => ({ requestLocal: vi.fn() }));
 
+it("做书小窗写明各轴数值、选边视角和倒角顺序", () => {
+  const steps = unifiedDoSteps("structure");
+  const { tips } = guideForStep({ index: 3, title: "结构" }, steps[2]!, 2, steps.length);
+  const text = tips.join(" ");
+  expect(text).toMatch(/尺寸.*X 填 0\.16、Y 填 0\.22、Z 填 0\.03.*位置.*X 填 -0\.24、Y 填 0\.04、Z 填 0\.015/);
+  expect(text).toMatch(/Ctrl \+ A.*缩放.*Tab.*大键盘数字 2.*空白处.*小键盘 7.*左边那条最长边.*亮橙色.*Ctrl \+ B.*0\.006.*回车.*Tab.*检查/);
+});
+
+it("透视指导可以找回条目并在课堂侧栏重新隐藏右墙", () => {
+  const steps = unifiedDoSteps("perspective");
+  const guide = (i: number) => guideForStep({ index: 2, title: "透视" }, steps[i]!, i, steps.length).tips.join(" ");
+  expect(guide(0)).toMatch(/没看到「条目」.*左键点一下建筑方盒/);
+  expect(guide(3)).toMatch(/课堂.*显示右墙.*隐藏右墙/);
+});
+
 it("从当前步骤和风格变体同步完整的快捷键及示范图注", () => {
   const steps = unifiedDoSteps("composition");
   const step = steps[1]!;

@@ -69,11 +69,13 @@ def _one_line(text, limit, measure):
     return text.rstrip() + "…"
 
 
-def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
+def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, top_overlap=0):
     """Lay out complete tips, with a counted notice when the viewport runs out of room."""
     # The axis gizmo and its navigation buttons occupy the rightmost strip.
     right = width - sidebar - round(64 * scale)
-    top = height - round(48 * scale)
+    # Overlapping Blender headers also occupy pixels inside the WINDOW region.
+    margin = max(top_overlap, min(round(48 * scale), height // 6))
+    top = height - margin
     pad = round(14 * scale)
     preferred_width = round(420 * scale)
     card_width = min(preferred_width, right - pad)
@@ -124,7 +126,9 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
         return [(meta_size, line, TITLE, 18) for line in wrap(message, meta_size)]
 
     rows = header + [row for tip in tips for row in tip]
-    if inner - indent >= body_size and height_for(rows) <= max_height:
+    # Long instructions can extend down while leaving room below for the scene.
+    extended_height = top - max(round(96 * scale), height * .12) - bottom_pad
+    if inner - indent >= body_size and height_for(rows) <= max(max_height, extended_height):
         footer = [(meta_size, line, GRAPHITE, 18) for line in wrap(FOOTER, meta_size)]
         if height_for(rows + footer) <= max_height:
             rows += footer
@@ -137,10 +141,9 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False):
         else:
             # An unusually small viewport may only have room for the notice itself.
             bottom_pad = round(4 * scale)
-            top = height - bottom_pad
             for short in (False, True):
                 rows = notice(len(tips), short)
-                if height_for(rows) + 2 * bottom_pad <= height and all(
+                if height_for(rows) + bottom_pad <= top and all(
                     measure(size, line) <= inner for size, line, _, _ in rows
                 ):
                     break
@@ -225,8 +228,8 @@ def _rectangle(shader, box, color):
 
 
 @lru_cache(maxsize=12)
-def _layout(width, height, sidebar, scale, collapsed):
-    return hud_layout(_guide, width, height, sidebar, scale, _measure, collapsed)
+def _layout(width, height, sidebar, scale, collapsed, top_overlap):
+    return hud_layout(_guide, width, height, sidebar, scale, _measure, collapsed, top_overlap)
 
 
 def _draw():
@@ -239,8 +242,13 @@ def _draw():
         sidebar and sidebar.width > 1 and context.space_data.show_region_ui
     ) else 0
     _check_font()
+    region_top = region.y + region.height
+    top_overlap = max((region_top - bar.y for bar in context.area.regions
+                       if bar.type in {"HEADER", "TOOL_HEADER"} and bar.height > 1
+                       and bar.y >= region.y + region.height / 2
+                       and bar.y < region_top), default=0)
     layout = _layout(region.width, region.height, overlap, context.preferences.system.ui_scale,
-                     _mode == "collapsed")
+                     _mode == "collapsed", top_overlap)
     if layout is None:
         return
     (x, y, w, h), rows = layout

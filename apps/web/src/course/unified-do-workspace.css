@@ -241,6 +241,10 @@
   overflow: hidden;
 }
 
+.udo-root[data-unit="structure"] .udo-right {
+  grid-template-rows: 274px minmax(0, 1fr) 72px;
+}
+
 .udo-guide {
   box-sizing: border-box;
   display: grid;

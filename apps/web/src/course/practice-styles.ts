@@ -16,20 +16,20 @@ function framing(id: string, label: string, lens: number, observation: string): 
     id, label, intent: id, brief: observation, thumbnail: `02-2-${id}.jpg`,
     demoCaption: `${label}取景 · ${lens} mm`,
     walkthrough: [
-      { before: "在大纲点「主相机」，鼠标移回视口。若未见相机画框，按小键盘", kbd: ["0"], after: "进入相机视角。" },
-      { before: `在绿色相机图标「数据 → 镜头 → 焦距」填 ${lens} 毫米。${observation}点「检查这一步」留图。` },
+      { before: "在右上角列表点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
+      { before: `点绿色相机图标，打开「镜头」，把「焦距」填为 ${lens} 毫米。${observation}看清后点检查。` },
     ],
   };
 }
 
 function position(id: string, label: string, degrees: number, space: string): Option {
-  const brief = `让静物${label}，${space}边留出更多空白。上下仍留得一样宽。`;
+  const brief = `把方盒和球放在画面${label}的位置。${space}边多留一点空白，上下留得一样宽。`;
   return {
     id, label, intent: [id, "even"], brief, thumbnail: `02-3-${id}.jpg`,
     demoCaption: `静物${label} · ${space}侧留白（相机旋转 Z = ${degrees}°）`,
     walkthrough: [
-      { before: "在大纲点「主相机」，鼠标移回视口。若未见相机画框，按小键盘", kbd: ["0"], after: "进入相机视角。" },
-      { before: "按", kbd: ["N"], after: `在「条目 → 变换」填旋转 X=75.5°、Y=0°、Z=${degrees}°。${brief}点检查留图。` },
+      { before: "在右上角列表点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
+      { before: `按 N 打开「条目 → 变换」。在「旋转」里，X 填 75.5°、Y 填 0°、Z 填 ${degrees}°。看静物${space}边留出的空白，再看上下是否一样宽，然后检查。` },
     ],
   };
 }
@@ -39,8 +39,8 @@ const groups: Partial<Record<string, StyleGroup>> = {
     prompt: "我要保留的构图风格",
     options: [
       { id: "balanced", label: "均衡", intent: "balanced" },
-      framing("open", "疏朗", 42, "让方盒和球完整入框，合占画面约一成，四周留下大片空白。"),
-      framing("full", "饱满", 94, "让方盒和球合占画面约六成，靠近纸边，仍能看全轮廓。"),
+      framing("open", "疏朗", 42, "方盒和球看起来小了，两件加起来约占画面一成，四周留下大片空白。"),
+      framing("full", "饱满", 94, "方盒和球看起来大了，两件加起来约占画面六成，四边还能看到完整轮廓。"),
     ],
   },
   "composition-02-where": {
@@ -60,9 +60,9 @@ const groups: Partial<Record<string, StyleGroup>> = {
         demoCaption: "暖光台灯 · 点光 80 W，观察亮面和投影转向",
         brief: "从近处打来一束台灯暖光，看看方盒的受光面和投影转向哪一边。",
         walkthrough: [
-          { before: "在大纲点「主光」，鼠标移回视口，按", kbd: ["N"], after: "在「条目 → 变换」填位置 X=0.05、Y=-0.25、Z=0.47。" },
-          { before: "点绿色灯泡「数据」，选「点光」，功率填 80 瓦。点「颜色」选 RGB，填 R=1.00、G=0.85、B=0.65，调出台灯的暖色温。" },
-          { before: "若未见相机框，按小键盘", kbd: ["0"], after: "进入相机视角。观察亮面和投影换到了哪一侧，再点检查。" },
+          { before: "在右上角列表点「主光」。回视口按", kbd: ["N"], after: "打开「条目 → 变换」。在「位置」里，X 填 0.05、Y 填 -0.25、Z 填 0.47。" },
+          { before: "点绿色灯泡图标，选「点光」，功率填 80 瓦。点「颜色」选 RGB。R 填 1.00、G 填 0.85、B 填 0.65，灯光就带一点暖黄。" },
+          { before: "鼠标回到视口，没看到相机框就按小键盘 0。先找最亮的面，再看影子落在哪一边，点检查。" },
         ],
       },
     ],
@@ -76,8 +76,8 @@ const groups: Partial<Record<string, StyleGroup>> = {
         demoCaption: "主光 40 W · 辅光 6 W，观察背光面如何变暗",
         brief: "主光保持 40 瓦，减少辅光，看看背光面的反光还剩多少。",
         walkthrough: [
-          { before: "在大纲点「辅光」，点绿色灯泡「数据」。把「功率」填为 6 瓦（4～8 瓦均可），主光仍为 40 瓦。" },
-          { before: "若未见相机框，按小键盘", kbd: ["0"], after: "进入相机视角。盯住方盒背光面，看原先较亮的反光怎样沉下去，再点检查留图。" },
+          { before: "让主光保持 40 瓦。在右上角列表点「辅光」，点绿色灯泡图标，把「功率」填为 6 瓦，4～8 瓦都可以。" },
+          { before: "鼠标回到视口，没看到相机框就按", kbd: ["小键盘 0"], after: "。再看方盒背光的那一面，反光变弱后，和亮面的区别更明显。看清后检查。" },
         ],
       },
     ],
