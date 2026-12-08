@@ -44,7 +44,7 @@ const COPY: Record<string, Copy> = {
     brief: "点一件静物，找出它在大纲视图里的名字。",
     walkthrough: [
       { before: "在台上找一件静物，用", kbd: ["鼠标左键"], after: "点它。方体、球体、圆柱、圆锥都可以。" },
-      { before: "看右上角的物体列表（大纲视图）。读出亮起的名字，对得上就回网页点「检查这一步」。" },
+      { before: "看大纲视图（右上角那一列）。读出亮起的名字，对得上就回网页点「检查这一步」。" },
     ],
     thumbnail: "01-1.jpg",
     demoCaption: "点选球体",
