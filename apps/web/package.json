@@ -8,10 +8,6 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@sketch/api-client": "workspace:*",
-    "@sketch/editor-core": "workspace:*",
-    "@sketch/scene-schema": "workspace:*",
-    "@sketch/viewport": "workspace:*",
     "markdown-it": "^15.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"

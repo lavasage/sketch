@@ -38,11 +38,5 @@ export default defineConfig({
     host: "127.0.0.1",
     port: Number(process.env.SKETCH_WEB_PORT ?? "5189"),
     strictPort: true,
-    proxy: {
-      "/api": {
-        target: process.env.SKETCH_API_ORIGIN ?? "http://127.0.0.1:4000",
-        rewrite: (path) => path.slice("/api".length),
-      },
-    },
   },
 });

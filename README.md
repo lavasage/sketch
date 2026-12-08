@@ -15,7 +15,7 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-`pnpm check` 运行包级类型检查、ESLint、OpenAPI 检查、Prettier 格式检查和 Vitest。Playwright 项目已配置，垂直切片接通后补齐浏览器安装、启动入口和端到端测试。
+`pnpm check` 运行类型检查、ESLint、Prettier 格式检查和 Vitest。
 
 ## 本地环境准备
 
@@ -44,18 +44,11 @@ pnpm exec playwright install chromium
 
 Chromium 从 `storage.googleapis.com` 取包，该域名不可达时安装会超时。此时用 `pnpm exec playwright install --dry-run` 读出所需版本号，改从 `https://cdn.npmmirror.com/binaries/chrome-for-testing/<version>/win64/` 取 `chrome-win64.zip` 和 `chrome-headless-shell-win64.zip`，解压到 `%LOCALAPPDATA%\ms-playwright\chromium-<build>` 与 `chromium_headless_shell-<build>`，再在各自目录写入空的 `INSTALLATION_COMPLETE` 文件。`PLAYWRIGHT_DOWNLOAD_HOST` 只改写 `cdn.playwright.dev`，对 Chromium 的 CFT 包不起作用。
 
-仓库尚无 `e2e/` 用例，`pnpm test:e2e` 要等切片任务补齐用例后才能跑通。CI 只在检测到 `e2e/**/*.spec.ts` 时安装浏览器。
+`pnpm test:e2e` 构建课程网页、启动本地预览并运行 Playwright。设置 `SKETCH_WEB_ORIGIN` 可对已有的课程网页实例运行测试。
 
 Agent 从 [AGENTS.md](AGENTS.md) 和 [Phase 0 任务索引](TASKS.md) 接手。
 
-## 契约审阅
+## Phase 0 历史记录
 
-- [场景模型与迁移](packages/scene-schema/README.md)
-- [HTTP OpenAPI](contracts/openapi.json)
-- [Socket.IO 事件](contracts/websocket-events.json)
 - [待确认清单](docs/phase-0-confirmations.md)
 - [工作流任务单](docs/phase-0-tasks.md)
-
-三件套已经审阅并冻结为 v0.1。冻结后的共享契约变更通过 PR 提交，附变更和迁移说明，并通知受影响的工作流。
-
-场景结构调整后运行 `pnpm generate:scene-schema`，从 Zod 重新生成 OpenAPI 引用的 JSON Schema。`pnpm lint:openapi` 会检查生成结果是否一致。
