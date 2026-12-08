@@ -271,7 +271,7 @@
 .udo-guide-heading {
   grid-column: 1 / -1;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 16px;
 }
 
@@ -296,7 +296,7 @@
 
 .udo-root .udo-demo-zoom-btn {
   flex: none;
-  min-height: 32px;
+  min-height: 46px;
   padding: 4px 10px;
   border: 1px solid var(--pencil-2h);
   border-radius: var(--radius-cut);
