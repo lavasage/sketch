@@ -7,7 +7,7 @@
  */
 
 export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached" | "docked";
-export type ViewportSessionState =
+type ViewportSessionState =
   | "disconnected"
   | "connected"
   | "viewport_ready"
@@ -30,26 +30,15 @@ export interface ViewportSlot {
   height: number;
 }
 
-export interface ViewportPixelRect {
+interface ViewportPixelRect {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
-export interface ViewportDiagnostics {
-  hwnd: number;
-  hostHwnd: number;
-  hostClientRect: ViewportPixelRect | null;
-  dpi: number;
-  errorPx: number;
-  target: ViewportPixelRect | null;
-  actual: ViewportPixelRect | null;
-  actualRect: ViewportPixelRect | null;
-}
-
 /** 插件在自己进程里实测到的窗口状态（可见性、是否最小化、矩形、失败原因）。 */
-export interface ViewportDesktopView {
+interface ViewportDesktopView {
   revision?: number;
   hwnd: number;
   pid: number;
@@ -62,7 +51,7 @@ export interface ViewportDesktopView {
 }
 
 /** 失败码统一在这里翻成平实中文，网页不用自己拼句子。 */
-export const DESKTOP_FAILURE_TEXT: Record<string, string> = {
+const DESKTOP_FAILURE_TEXT: Record<string, string> = {
   blender_window_missing: "没找到 Blender 主窗口",
   window_minimized: "Blender 窗口还是最小化状态",
   window_hidden: "Blender 窗口被隐藏了",
@@ -71,7 +60,7 @@ export const DESKTOP_FAILURE_TEXT: Record<string, string> = {
   unsupported_platform: "这台机器不是 Windows，没法挪动原生窗口",
 };
 
-export interface ViewportSyncRequest {
+interface ViewportSyncRequest {
   mode: ViewportMode;
   slot?: ViewportSlot;
   rect?: ViewportRect;
@@ -79,7 +68,7 @@ export interface ViewportSyncRequest {
   focus?: boolean;
 }
 
-export interface ViewportSessionView {
+interface ViewportSessionView {
   supported: boolean;
   state: ViewportSessionState;
   mode: "detached";
@@ -100,7 +89,7 @@ export interface ViewportSessionView {
 }
 
 /** 连接器发给插件的视窗请求：插件据此把自己的独立窗口叫到前面。 */
-export interface ViewportHint {
+interface ViewportHint {
   revision: number;
   mode: "detached";
   focus: boolean;

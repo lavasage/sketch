@@ -8,7 +8,7 @@ import { unifiedDoSteps } from "./unified-do-steps";
  * - `observationQuestion`：单元学习页的观察题，按题目 ID 与正确答案取证。
  */
 
-export type EvidenceSource = {
+type EvidenceSource = {
   kind: "exerciseCriterion" | "observationQuestion" | string;
   levelId?: string;
   stepId?: string;
@@ -25,7 +25,7 @@ export type KnowledgePoint = {
   evidenceSources: EvidenceSource[];
 };
 
-export type KnowledgeUnit = {
+type KnowledgeUnit = {
   unitId: string;
   title: string;
   phase?: string;

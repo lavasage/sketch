@@ -8,7 +8,7 @@ const DEFAULT_LOCAL_CONNECTOR = "http://127.0.0.1:47821";
  * - 未来部署到光辉城市自有域名（如 https://sketch.sheencity.com）时，
  *   优先读取 ?connector= 或 localStorage，否则默认连本机 http://127.0.0.1:47821。
  */
-export function localConnectorOrigin(): string {
+function localConnectorOrigin(): string {
   if (typeof window === "undefined") return "";
   try {
     const query = new URLSearchParams(window.location.search).get("connector")?.trim();
@@ -30,11 +30,11 @@ export function localConnectorOrigin(): string {
   return DEFAULT_LOCAL_CONNECTOR;
 }
 
-export function localConnectorBase(): string {
+function localConnectorBase(): string {
   return `${localConnectorOrigin()}/local-blender/v1`;
 }
 
-export function localFetchCredentials(): RequestCredentials {
+function localFetchCredentials(): RequestCredentials {
   return localConnectorOrigin() ? "include" : "same-origin";
 }
 
@@ -181,7 +181,7 @@ export type HomeworkEntry = {
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */
-export type HomeworkTerm = { id: string; hit: number; weight?: number; label?: string; advice?: string };
+type HomeworkTerm = { id: string; hit: number; weight?: number; label?: string; advice?: string };
 
 export function archiveHomework(
   attemptId: string,
@@ -227,16 +227,16 @@ export async function listHomework(
   }
 }
 
-export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
-export type ViewportSessionState =
+type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
+type ViewportSessionState =
   "disconnected" | "connected" | "viewport_ready" | "input_active" | "fullscreen" | "released";
 
-export type ViewportSlot = { left: number; top: number; width: number; height: number };
+type ViewportSlot = { left: number; top: number; width: number; height: number };
 
 /** 宿主回报的落位诊断：句柄、客户区、目标与实际矩形、误差像素与 DPI。 */
-export type ViewportPixelRect = { x: number; y: number; w: number; h: number };
+type ViewportPixelRect = { x: number; y: number; w: number; h: number };
 
-export type ViewportDiagnostics = {
+type ViewportDiagnostics = {
   hwnd?: number;
   hostHwnd?: number;
   hostClientRect?: ViewportPixelRect | null;
@@ -247,7 +247,7 @@ export type ViewportDiagnostics = {
 };
 
 /** 0.2.28：插件实测的独立窗口状态，`desktopReady` 只在实测可用时为 true。 */
-export type ViewportDesktop = {
+type ViewportDesktop = {
   hwnd?: number;
   pid?: number;
   visible?: boolean;

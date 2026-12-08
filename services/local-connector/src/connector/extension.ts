@@ -44,7 +44,7 @@ import {
   samePath,
 } from "./types.ts";
 
-export function parseDocument(value: unknown): ExtensionDocument {
+function parseDocument(value: unknown): ExtensionDocument {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     fail(400, "invalid_request", "字段 document 必须是对象。");
   }
@@ -62,7 +62,7 @@ export function parseDocument(value: unknown): ExtensionDocument {
  * 没有选定窗口时新插件一律 `selection_required`，选了就从别的窗口 `session_not_target`。
  * 老插件（单窗口、没有会话）没有选定可核，按第 1–8 节放行。
  */
-export function requireTargetSession(
+function requireTargetSession(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
   what: string,
@@ -167,7 +167,7 @@ export async function poll(
  * 只记能力 ID、时间与操作段数，**不落任何场景内容**（姿态、坐标、画面都不上传）。
  * 要求当前文档就是这份练习，避免把 A 关的操作记到 B 关头上。
  */
-export async function receiveCapabilityEvents(
+async function receiveCapabilityEvents(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
 ): Promise<object> {
@@ -233,7 +233,7 @@ export async function receiveCapabilityEvents(
 }
 
 /** 提交只在文件真的落盘且非空后才成立，否则这一轮按失败处理。 */
-export async function saveSubmission(
+async function saveSubmission(
   ctx: ConnectorContext,
   command: CommandRecord,
   attempt: AttemptRecord,
@@ -291,7 +291,7 @@ export async function saveSubmission(
   await finishCommand(ctx, command.commandId, { submissionId, snapshot });
 }
 
-export async function receiveReceipt(
+async function receiveReceipt(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
 ): Promise<void> {

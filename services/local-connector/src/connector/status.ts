@@ -193,7 +193,7 @@ export function activeBlenderPid(ctx: ConnectorContext): number | null {
  * `addonVersion` 取最新报到的那扇窗口：网页据此能把「插件太旧」与「还没选窗口」
  * 一起说清楚；`captureView` 一律 false——没选窗口就没人可拍。
  */
-export function waitingSelection(ctx: ConnectorContext): SelectionView {
+function waitingSelection(ctx: ConnectorContext): SelectionView {
   const active = activeSessions(ctx);
   const newest = active.sort(
     (left, right) => Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt),
@@ -251,7 +251,7 @@ export function selectionView(
  *
  * 老插件的轮询记在 `legacy` 键下，不是会话 ID，不能混进来（状态 schema 要求 UUID）。
  */
-export function candidateViews(ctx: ConnectorContext): SelectionCandidateView[] {
+function candidateViews(ctx: ConnectorContext): SelectionCandidateView[] {
   const selected = ctx.store.read().pairing?.targetSession ?? null;
   return activeSessions(ctx)
     .filter((entry) => entry.session !== selected)

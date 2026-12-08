@@ -99,7 +99,7 @@ export async function startPicker(
  * `dist` 旁边；两处都看一眼，都没有就报首选路径——插件会以「清单读不到」提示，
  * 比悄悄不给更新更容易查。
  */
-export function updatesDirectory(ctx: ConnectorContext): string {
+function updatesDirectory(ctx: ConnectorContext): string {
   if (ctx.options.updatesDir) return ctx.options.updatesDir;
   const preferred = join(ctx.options.webRoot, "downloads");
   if (existsSync(join(preferred, "sketch_classroom-update.json"))) return preferred;
@@ -109,14 +109,14 @@ export function updatesDirectory(ctx: ConnectorContext): string {
 }
 
 /** 交给子进程的登记位置：profile 与目录都照连接器自己的来，插件才读得对。 */
-export function registryStartup(ctx: ConnectorContext): { profile?: string; registryDir?: string } {
+function registryStartup(ctx: ConnectorContext): { profile?: string; registryDir?: string } {
   return {
     ...(ctx.options.profile === undefined ? {} : { profile: ctx.options.profile }),
     ...(ctx.options.registryDir === undefined ? {} : { registryDir: ctx.options.registryDir }),
   };
 }
 
-export function trackLaunchedProcess(ctx: ConnectorContext, launched: LaunchedProcess): void {
+function trackLaunchedProcess(ctx: ConnectorContext, launched: LaunchedProcess): void {
   ctx.blender.process = { pid: launched.pid };
   ctx.blender.state = "running";
   ctx.blender.problem = null;
@@ -132,7 +132,7 @@ export function trackLaunchedProcess(ctx: ConnectorContext, launched: LaunchedPr
 }
 
 /** 发一个「只给这次启动用」的六位码；兑一次即废，120 秒过期。 */
-export async function issueLaunchCode(
+async function issueLaunchCode(
   ctx: ConnectorContext,
 ): Promise<{ code: string; expiresAt: string }> {
   const now = ctx.hooks.now();
@@ -144,7 +144,7 @@ export async function issueLaunchCode(
   return { code, expiresAt };
 }
 
-export async function dropLaunchCode(ctx: ConnectorContext, code: string): Promise<void> {
+async function dropLaunchCode(ctx: ConnectorContext, code: string): Promise<void> {
   await ctx.store.mutate((next) => {
     if (next.pendingLaunch?.code === code) next.pendingLaunch = null;
   });
@@ -156,7 +156,7 @@ export async function dropLaunchCode(ctx: ConnectorContext, code: string): Promi
  * 只对「有会话」的配对动：老插件单窗口没有选定这个概念，清 `targetSession`
  * 反而会让它多走一次判定。凭据不撤——旧窗口照常轮询，只是不再是选定窗口。
  */
-export async function dropSelectionForPendingLaunch(
+async function dropSelectionForPendingLaunch(
   ctx: ConnectorContext,
   code: string,
 ): Promise<void> {
@@ -216,7 +216,7 @@ export async function launchClassroomBlender(ctx: ConnectorContext): Promise<obj
   };
 }
 
-export async function setAttemptProblem(
+async function setAttemptProblem(
   ctx: ConnectorContext,
   attempt: AttemptRecord,
   problem: ProtocolErrorBody,

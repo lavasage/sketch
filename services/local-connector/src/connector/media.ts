@@ -32,7 +32,7 @@ export function renderPath(ctx: ConnectorContext, attemptId: string, commandId: 
 }
 
 /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
-export async function readPngSize(
+async function readPngSize(
   filePath: string,
 ): Promise<{ width: number; height: number } | null> {
   const file = await open(filePath, "r").catch(() => null);
@@ -239,7 +239,7 @@ export async function sendFrameFile(response: ServerResponse, filePath: string):
  * 作业图独立留在 `student-cache/homework/<attemptId>/<homeworkId>.png`，不参与检查图那 12 张的轮转。
  * 键用网页给的 `homeworkId`，同一 ID 重试覆盖同一份，不会堆出第二张。
  */
-export function homeworkImagePath(
+function homeworkImagePath(
   ctx: ConnectorContext,
   attemptId: string,
   homeworkId: string,
@@ -247,7 +247,7 @@ export function homeworkImagePath(
   return join(studentCacheDir(ctx), "homework", attemptId, `${homeworkId}.png`);
 }
 
-export function homeworkUsesOriginal(ctx: ConnectorContext, record: HomeworkRecord): boolean {
+function homeworkUsesOriginal(ctx: ConnectorContext, record: HomeworkRecord): boolean {
   // 已用 0.2.28 保存的作业没有标记，从同一次检查的回执识别。
   const receipt = ctx.store.read().commands[record.commandId]?.result;
   return record.originalOnly === true || parseFrameState(receipt?.["frameState"]) !== null;

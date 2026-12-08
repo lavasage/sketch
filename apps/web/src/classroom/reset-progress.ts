@@ -13,7 +13,7 @@ const PENDING_RESET_KEY = "sketch.progress.reset.pending";
 const KEEP_KEYS = new Set(["sketch.connector.origin", RESET_MARKER_KEY]);
 let pendingReset: string | undefined;
 
-export function clearSketchCourseStorage(storage: ResetableStorage): number {
+function clearSketchCourseStorage(storage: ResetableStorage): number {
   const keys: string[] = [];
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
@@ -105,7 +105,7 @@ export function subscribeToProgressReset(listener: () => void): () => void {
   };
 }
 
-export type ResetOutcome = {
+type ResetOutcome = {
   connectorOk: boolean;
   cleared: number;
   message: string;

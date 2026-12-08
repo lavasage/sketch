@@ -2,7 +2,7 @@ import { lessonPassed } from "./portfolio-records";
 import { listHomework, requestLocal } from "../blender-classroom-live";
 import { furthestStage, openDoLevels, openLessonIds, units } from "./course-data";
 
-export type LedgerEntry = {
+type LedgerEntry = {
   capabilityId: string;
   status: string;
   achievedAttempts?: number;

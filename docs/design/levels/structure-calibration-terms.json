@@ -380,7 +380,7 @@
     }
   ],
   "evidence": {
-    "views": "render_asset_views.py 的 front／side／three-quarter 口径复用，渲素材与渲样件同一套相机方向",
+    "views": "渲染素材和样件使用同一套正面、侧面和四分之三相机方向",
     "compare": "练习前后各存一份快照与视角图；作业重开、关间接续、上游作业摘要一并比对"
   },
   "openQuestions": [

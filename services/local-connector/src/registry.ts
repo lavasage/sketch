@@ -14,7 +14,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { PROTOCOL_VERSION } from "./protocol.ts";
 
-export interface RegistryRecord {
+interface RegistryRecord {
   profile: string;
   baseUrl: string;
   dataDir: string;
@@ -24,7 +24,7 @@ export interface RegistryRecord {
 }
 
 /** `student` 用默认文件名，其余 profile 各占一份，互不覆盖。 */
-export function registryFileName(profile: string): string {
+function registryFileName(profile: string): string {
   return profile === "student" ? "classroom.json" : `classroom-${profile}.json`;
 }
 
@@ -73,15 +73,4 @@ export async function removeOwnRegistry(dir: string, profile: string): Promise<v
     return;
   }
   await rm(target, { force: true });
-}
-
-/** 读登记；插件侧同口径，这里只给测试与诊断用。 */
-export async function readRegistry(dir: string, profile: string): Promise<RegistryRecord | null> {
-  const raw = await readFile(registryPath(dir, profile), "utf8").catch(() => null);
-  if (raw === null) return null;
-  try {
-    return JSON.parse(raw) as RegistryRecord;
-  } catch {
-    return null;
-  }
 }

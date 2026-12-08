@@ -82,14 +82,6 @@
 .blender-game .game-secondary:hover:not(:disabled) {
   background: var(--paper-shade);
 }
-.blender-game .game-text-button {
-  padding: 3px 1px;
-  min-height: 44px;
-  background: none;
-  border-color: transparent;
-  text-decoration: underline;
-  text-underline-offset: 0.23em;
-}
 .game-actions {
   display: flex;
   flex-wrap: wrap;
@@ -244,33 +236,6 @@
   }
 }
 
-/* P0-38 连接诊断与在线重配：四类原因分开，给出可执行下一步。 */
-.game-diagnosis {
-  margin-top: 14px;
-  padding: 12px 14px;
-  border-inline-start: 3px solid var(--vermilion);
-  background: var(--paper-shade);
-}
-.game-diagnosis[data-kind="limited"] {
-  border-inline-start-color: var(--pencil-hb);
-}
-.game-diagnosis[data-kind="healthy"] {
-  border-inline-start-color: var(--blue-pencil);
-}
-/* 未配对是正常起点：用蓝铅，不用红笔催。 */
-.game-diagnosis[data-kind="unpaired"] {
-  border-inline-start-color: var(--blue-pencil);
-}
-.game-diagnosis strong {
-  display: block;
-  font: 700 16px / 26px var(--font-body);
-  color: var(--pencil-8b);
-}
-.game-diagnosis p {
-  margin: 2px 0 6px;
-  font: 400 14px / 22px var(--font-body);
-  color: var(--pencil-2b);
-}
 .game-repair {
   margin-top: 12px;
   padding-top: 4px;

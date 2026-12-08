@@ -7,17 +7,15 @@ import skillsFile from "../../../../docs/design/course/skills.json";
  */
 
 export type Unit = (typeof manifest)["units"][number];
-export type Skill = (typeof skillsFile)["skills"][number];
+type Skill = (typeof skillsFile)["skills"][number];
 export type Reading = Unit["steps"]["learn"]["readings"][number];
 
 export const courseTitle = manifest.title;
 export const drawingStages = manifest.drawingStages;
 export const units = manifest.units;
 export const skills = skillsFile.skills;
-export const skillRules = skillsFile.rules;
 // 清单记的是仓库内路径，网页要的是 public 下的 URL。
-export const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "");
-export const librarySlides = manifest.library.slides;
+const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "");
 
 /**
  * 已开放的关卡：课程清单 `steps.practice` 里的就是开放的。
@@ -41,7 +39,7 @@ export function findSkill(id: string): Skill | undefined {
   return skillIndex.get(id);
 }
 
-export function stageOrder(stageId: string | null | undefined): number {
+function stageOrder(stageId: string | null | undefined): number {
   if (!stageId) return -1;
   return drawingStages.findIndex((stage) => stage.id === stageId);
 }
@@ -63,15 +61,11 @@ export function nextUnit(completedUnitIds: readonly string[]): Unit | undefined 
   return units.find((unit) => !completedUnitIds.includes(unit.id));
 }
 
-export function imageForSlide(image: string | null | undefined): string | undefined {
-  return image ? `${pptRoot}${image}` : undefined;
-}
-
 /**
  * P0-33 交付的关卡静态图。清单里只写原文件名，文件放在 public/blender-lessons/levels/。
  * 名单显式列出并在构建期对齐，避免把课件页图片错指到关卡目录。
  */
-export const levelAssetsRoot = "/blender-lessons/levels";
+const levelAssetsRoot = "/blender-lessons/levels";
 const levelAssetNames = new Set([
   "still-life-outline.jpg",
   "still-life-structure.jpg",

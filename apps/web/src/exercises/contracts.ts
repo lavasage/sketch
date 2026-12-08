@@ -42,7 +42,7 @@ export type StepCapture = {
 };
 
 /** 作业图：分数先回，图片异步渲染。 */
-export type ExerciseImage = {
+type ExerciseImage = {
   state: HomeworkImageState;
   url?: string;
 };

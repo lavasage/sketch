@@ -1,4 +1,4 @@
-export type PredictRecord = {
+type PredictRecord = {
   choice: number;
   option: string;
   at: string;

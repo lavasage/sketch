@@ -31,19 +31,9 @@
 
 能力账本沿用已有采样：`object.add`、`object.duplicate`、`mesh.editMode`。可读到 Blender 原生操作且网格确实变化时记挤出、环切、倒角、内插或合并；只确认网格发生变化时记 `mesh.edit`。
 
-## 基础候选 QA
+## 判分验证
 
-```powershell
-Set-Location E:/Sage/Sandbox/Worktrees/sketch/sketch-p0-local
-$run = 'E:/Sage/Sandbox/Verify/P0-55/qa-assets'
-$blender = 'E:/Sage/Environment/Sketch/Blender/blender-4.5.16-windows-x64/blender.exe'
-New-Item -ItemType Directory -Force "$run/user","$run/data" | Out-Null
-$env:BLENDER_USER_RESOURCES = "$run/user"
-$env:BLENDER_USER_CONFIG = "$run/user/config"
-$env:BLENDER_USER_SCRIPTS = "$run/user/scripts"
-$env:BLENDER_USER_EXTENSIONS = "$run/user/extensions"
-& $blender -b --factory-startup --offline-mode --disable-autoexec apps/web/public/blender-lessons/studio-room-structure.blend --python-exit-code 1 --python extensions/sketch_classroom/tools/check_still_life_assets.py
+```sh
+node docs/design/levels/tools/check-structure-samples.mjs
 node --test docs/design/levels/tools/score-studio-room.test.mjs
 ```
-
-第一条逐件确认许可标识、底面原点、材质切换、素材 ID 和网格读数。请 QA 另在独立窗口执行 Blender 原生挤出、环切、倒角、内插与合并，记录环境是否提供对应操作名，并确认收到的账本证据。

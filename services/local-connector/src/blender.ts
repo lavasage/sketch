@@ -14,7 +14,7 @@ import { access } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
 /** 课堂支持的 Blender 系列；补丁版本不限。 */
-export const SUPPORTED_BLENDER_SERIES = "4.5";
+const SUPPORTED_BLENDER_SERIES = "4.5";
 
 export interface LaunchedProcess {
   pid: number | null;

@@ -118,17 +118,13 @@
 ## 六、复测清单
 
 ```bash
-# 1) 后台无头核对（22 项）
-blender -b --factory-startup --python-exit-code 1 \
-  --python extensions/sketch_classroom/tools/check_viewport_capture.py
-
-# 2) 连接器单测（84 项，含视窗唤起与实机截图）
+# 连接器单测（含视窗唤起与实机截图）
 npx vitest run services/local-connector/src
 
-# 3) 参考判分（20 项）
+# 参考判分
 node docs/design/levels/tools/score-studio-room.test.mjs
 
-# 4) 真包烟测（包内 node + 包内连接器）
+# 真包烟测（包内 node + 包内连接器）
 node services/local-connector/scripts/package-smoke.mjs --package <课堂包根> --port 47839
 ```
 

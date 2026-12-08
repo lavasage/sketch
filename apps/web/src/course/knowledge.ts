@@ -6,9 +6,9 @@ import frameDoc from "../../../../docs/design/levels/studio-frame.levels.json";
 import { criteriaPointsForLesson, observationPointsForUnit } from "./knowledge-tree";
 
 /** 评分证据只取自归档作业。浏览器仅缓存观察题首答，供断线后补交。 */
-export type EvidenceKind = "score" | "answer";
+type EvidenceKind = "score" | "answer";
 
-export type CriterionEvidence = { id: string; hit: number; weight?: number };
+type CriterionEvidence = { id: string; hit: number; weight?: number };
 
 export type KnowledgeEvidence = {
   pointId: string;

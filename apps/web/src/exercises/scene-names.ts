@@ -8,7 +8,7 @@ function named(value: unknown): string | undefined {
   return typeof name === "string" && name.trim() ? name.trim() : undefined;
 }
 
-export type StudioObject = { role: string; name: string };
+type StudioObject = { role: string; name: string };
 
 export function layerNames(snapshot: unknown): string[] {
   if (!snapshot || typeof snapshot !== "object" || !("added" in snapshot) || !Array.isArray(snapshot.added)) return [];
@@ -20,7 +20,7 @@ export function layerNames(snapshot: unknown): string[] {
 }
 
 /** 认一认这一次检查读到的选中情况。 */
-export type Recognition = {
+type Recognition = {
   message: string;
   selected: boolean;
   names: string[];

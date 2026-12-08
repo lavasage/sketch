@@ -12,11 +12,11 @@
 import type { AttemptRecord } from "./store.ts";
 
 /** 三个不同实练用过 = 熟练。 */
-export const PROFICIENT_ATTEMPTS = 3;
+const PROFICIENT_ATTEMPTS = 3;
 
-export type CapabilityStatus = "seen" | "mastered" | "proficient";
+type CapabilityStatus = "seen" | "mastered" | "proficient";
 
-export interface CapabilityUsage {
+interface CapabilityUsage {
   capabilityId: string;
   /** 收到的事件条数。 */
   events: number;
@@ -26,14 +26,14 @@ export interface CapabilityUsage {
   lastAt: string;
 }
 
-export interface LedgerEntry extends CapabilityUsage {
+interface LedgerEntry extends CapabilityUsage {
   status: CapabilityStatus;
   /** 达成目标的实练数：0 说明只是用过，没做成。 */
   achievedAttempts: number;
 }
 
 /** 一份实练里用过的能力，按首次出现时间排序。 */
-export function attemptUsage(attempt: AttemptRecord): CapabilityUsage[] {
+function attemptUsage(attempt: AttemptRecord): CapabilityUsage[] {
   const usage = attempt.capabilityUsage ?? {};
   return Object.entries(usage)
     .map(([capabilityId, record]) => ({
@@ -46,7 +46,7 @@ export function attemptUsage(attempt: AttemptRecord): CapabilityUsage[] {
     .sort((left, right) => Date.parse(left.firstAt) - Date.parse(right.firstAt));
 }
 
-export interface AttemptCapabilityView {
+interface AttemptCapabilityView {
   attemptId: string;
   lessonId: string | null;
   achieved: boolean;

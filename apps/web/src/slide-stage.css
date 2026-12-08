@@ -557,11 +557,6 @@ body {
   box-sizing: border-box;
   box-shadow: var(--shadow-paper);
 }
-.slide-stage .lecture-observe,
-.slide-stage .lecture-quiz {
-  border: 0;
-  box-shadow: none;
-}
 .slide-stage .lecture-observe {
   display: flex;
   flex-direction: column;

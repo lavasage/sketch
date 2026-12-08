@@ -7,7 +7,7 @@ import { clearReconnect, rememberReconnect } from "./resume-page";
 
 const topbarRoot = "/blender-lessons/topbar";
 
-export type TopbarConnectionState = "checking" | "connected" | "disconnected";
+type TopbarConnectionState = "checking" | "connected" | "disconnected";
 
 /** The top bar, preparation page and practice workspace share one status response. */
 type ConnectionSnapshot = {

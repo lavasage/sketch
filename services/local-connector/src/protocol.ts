@@ -1,20 +1,19 @@
 /**
  * Sketch × Blender 本机协议的类型与校验。
  * v0.2 是现行传输版本，v0.3 的课程场景读数作为可选增量。
- * 机读定义见 docs/local-blender/schema-v0.2.json 与 schema-v0.3.json。
+ * 本文件的类型与解析器是连接器的运行时协议依据。
  */
 
 export const PROTOCOL_VERSION = "0.2" as const;
 /**
  * 旧扩展仍可能报告 0.1，已保存的旧数据和原有指令仍按兼容格式读取。
  */
-export const ACCEPTED_PROTOCOL_VERSIONS = ["0.1", "0.2"] as const;
-export type AcceptedProtocolVersion = (typeof ACCEPTED_PROTOCOL_VERSIONS)[number];
+const ACCEPTED_PROTOCOL_VERSIONS = ["0.1", "0.2"] as const;
+type AcceptedProtocolVersion = (typeof ACCEPTED_PROTOCOL_VERSIONS)[number];
 export const TEMPLATE_ID = "light" as const;
 export const TEMPLATE_VERSION = 1 as const;
-export const API_PREFIX = "/local-blender/v1";
 
-/** 连接器错误码，与现行机读定义的 error.code 枚举一致。 */
+/** 连接器与插件回执使用的错误码。 */
 export type ErrorCode =
   | "invalid_request"
   | "unsupported_command"
@@ -75,7 +74,7 @@ export type CommandState = "queued" | "running" | "succeeded" | "failed";
 export type BlenderState =
   "unconfigured" | "picking" | "ready" | "incompatible" | "starting" | "running";
 export type ExtensionState = "unpaired" | "online" | "offline" | "incompatible";
-export type RoleTag = "key-light" | "camera-main" | "shape-cube" | "shape-sphere";
+type RoleTag = "key-light" | "camera-main" | "shape-cube" | "shape-sphere";
 
 export interface ProtocolErrorBody {
   code: ErrorCode;
@@ -83,25 +82,25 @@ export interface ProtocolErrorBody {
 }
 
 /** 与 schema 一致：位置和缩放是三元数组，不是对象。 */
-export type Vec3 = [number, number, number];
+type Vec3 = [number, number, number];
 /** Blender 的 [w, x, y, z]，比较姿态时 q 与 -q 等价。 */
-export type Quaternion = [number, number, number, number];
+type Quaternion = [number, number, number, number];
 
-export interface WorldTransform {
+interface WorldTransform {
   location: Vec3;
   rotationQuaternion: Quaternion;
   scale: Vec3;
 }
 
 /** 相机景深读数（协议 v0.3 增量）。 */
-export interface CameraDofReadback {
+interface CameraDofReadback {
   enabled: boolean;
   focus: string | null;
   aperture: number;
 }
 
 /** 相机内参（协议 v0.2 增量）：判分用它把静物投到画框上，不靠渲染比对。 */
-export interface CameraIntrinsics {
+interface CameraIntrinsics {
   /** 焦距，毫米。 */
   lens: number;
   /** 传感器宽度，毫米；Blender 默认 36。 */
@@ -115,7 +114,7 @@ export interface CameraIntrinsics {
 }
 
 /** 灯光参数读数（协议 v0.3 增量）。 */
-export interface LightReadback {
+interface LightReadback {
   type: string;
   energy: number;
   color: Vec3;
@@ -125,7 +124,7 @@ export interface LightReadback {
 }
 
 /** 原理化材质四项教学旋钮（协议 v0.3 增量）。 */
-export interface MaterialReadback {
+interface MaterialReadback {
   /** 色彩选择器的线性 HSV 明度。 */
   value: number;
   roughness: number;
@@ -134,7 +133,7 @@ export interface MaterialReadback {
 }
 
 /** 物体的真实轴对齐包围盒（世界或相对台面坐标）。 */
-export interface BoundsReadback {
+interface BoundsReadback {
   min: Vec3;
   max: Vec3;
 }
@@ -184,7 +183,7 @@ interface StudioObservation {
 
 const primitives = ["cube", "uv_sphere", "cylinder", "cone", "unknown"] as const;
 type AddedPrimitive = (typeof primitives)[number] | `asset-${string}`;
-export interface AddedObject {
+interface AddedObject {
   name: string;
   primitive: AddedPrimitive;
   role: string | null;
@@ -225,18 +224,6 @@ export interface AttemptView {
   problem: ProtocolErrorBody | null;
   /** 这份练习里学生「拍一张」过的观察位置，按回执顺序；v0.2 起下发。 */
   views?: ViewRecord[];
-}
-
-export interface StatusView {
-  protocolVersion: typeof PROTOCOL_VERSION;
-  blender: { state: BlenderState; version: string | null; problem: ProtocolErrorBody | null };
-  extension: {
-    state: ExtensionState;
-    protectsPersonalWork?: boolean;
-    lastSeenAt: string | null;
-    problem: ProtocolErrorBody | null;
-  };
-  attempt: AttemptView | null;
 }
 
 export interface ExtensionDocument {
@@ -308,7 +295,7 @@ export interface ExtensionCommandView {
 }
 
 /** 扩展回报的一张视口图。连接器只认自己指定的那个路径。 */
-export interface FrameReport {
+interface FrameReport {
   path: string;
   width: number;
   height: number;
@@ -339,7 +326,7 @@ export interface FrameAnnotation {
   }>;
 }
 
-export function parseAnnotationRegions(value: unknown): AnnotationRegions | undefined {
+function parseAnnotationRegions(value: unknown): AnnotationRegions | undefined {
   if (!isPlainObject(value)) return undefined;
   const { columns, rows, tiles } = value;
   if (
@@ -358,11 +345,11 @@ export function parseStepId(value: unknown): string | undefined {
   return value;
 }
 
-export type FrameSource = "viewport_area" | "viewport_window_crop";
-export type FrameStatus = "ok" | "fallback" | "unavailable";
+type FrameSource = "viewport_area" | "viewport_window_crop";
+type FrameStatus = "ok" | "fallback" | "unavailable";
 
 /** 截图没能出图时的状态回执：网页据此显示「重新截图」，不静默丢图。 */
-export interface FrameState {
+interface FrameState {
   status: FrameStatus;
   reason: string | null;
   source?: FrameSource | null;
@@ -390,7 +377,7 @@ export function parseFrameState(value: unknown): FrameState | null {
 }
 
 /** 扩展心跳里带的窗口实测状态。字段缺一眼就当没报，不许猜。 */
-export interface WindowReport {
+interface WindowReport {
   revision?: number;
   hwnd: number;
   pid: number;
@@ -489,7 +476,7 @@ export function parseFrameReport(value: unknown): FrameReport {
  * 只描述观察位置，不带场景内容：`viewLocation` 是视口旋转中心，眼睛在它沿视图 +Z
  * 退 `viewDistance` 的位置——与 `tools/score-frame.mjs` 的 `viewEye` 同口径。
  */
-export interface ViewState {
+interface ViewState {
   viewRotation: Quaternion;
   viewLocation: Vec3;
   viewDistance: number;
@@ -540,13 +527,12 @@ const uuidPattern =
 const managedPathPattern = /^[A-Za-z]:[\\/].+\.blend$/;
 const versionPattern = /^[0-9]+\.[0-9]+\.[0-9]+$/;
 const isoDateTimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
-const pairingCodePattern = /^[0-9]{6}$/;
 
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && uuidPattern.test(value);
 }
 
-export function isManagedWindowsPath(value: unknown): value is string {
+function isManagedWindowsPath(value: unknown): value is string {
   if (typeof value !== "string") return false;
   if (value.length < 8 || value.length > 1024) return false;
   return managedPathPattern.test(value);
@@ -556,13 +542,9 @@ export function isSemanticVersion(value: unknown): value is string {
   return typeof value === "string" && versionPattern.test(value);
 }
 
-export function isIsoDateTime(value: unknown): value is string {
+function isIsoDateTime(value: unknown): value is string {
   if (typeof value !== "string" || !isoDateTimePattern.test(value)) return false;
   return !Number.isNaN(Date.parse(value));
-}
-
-export function isPairingCode(value: unknown): value is string {
-  return typeof value === "string" && pairingCodePattern.test(value);
 }
 
 // ----------------------------------------------------------------- 会话归属 v0.2 第 8 节
@@ -576,7 +558,7 @@ export function isPairingCode(value: unknown): value is string {
  *
  * 老插件两个都不发，连接器按旧协议单窗口解析（见 `layer` 的 null 分支）。
  */
-export interface ExtensionIdentity {
+interface ExtensionIdentity {
   extensionSession: string | null;
   addonVersion: string | null;
   hostPid?: number | null;
@@ -640,7 +622,7 @@ export interface SelectionCandidateView {
  * 与 `extension/pair` 的差别：没有短码，靠本机登记找到连接器；`extensionSession`
  * 与 `instanceId` 都必填——接入的前提是连接器能把这扇窗口认出来。
  */
-export interface AttachRequest {
+interface AttachRequest {
   instanceId: string;
   extensionSession: string;
   addonVersion: string | null;
@@ -721,12 +703,12 @@ export function parseExtensionDocument(value: unknown): ExtensionDocument {
 }
 
 /** 课堂支持的 Blender 系列；与 `blender.ts` 的探测口径一致。 */
-export function isSupportedBlenderSeries(version: string): boolean {
+function isSupportedBlenderSeries(version: string): boolean {
   return version.startsWith("4.5.");
 }
 
 /** 能用「拍一张」的最低插件版本；更老的窗口会被要求升级，而不是被当成可拍摄。 */
-export const CAPTURE_VIEW_MIN_VERSION = "0.2.2";
+const CAPTURE_VIEW_MIN_VERSION = "0.2.2";
 /** 比较 x.y.z；只认数字段，够用。 */
 export function compareVersions(left: string, right: string): number {
   const a = left.split(".").map((part) => Number(part));
@@ -752,7 +734,7 @@ export function asBody(value: unknown): Record<string, unknown> {
   return value;
 }
 
-export function requireUuid(body: Record<string, unknown>, field: string): string {
+function requireUuid(body: Record<string, unknown>, field: string): string {
   const value = body[field];
   if (!isUuid(value)) fail(400, "invalid_request", `字段 ${field} 必须是 UUID。`);
   return value;
@@ -766,25 +748,19 @@ export const BROWSER_COMMAND_TYPES: readonly BrowserCommandType[] = [
   "capture_view",
 ];
 
-const browserCommandTypes: readonly CommandType[] = BROWSER_COMMAND_TYPES;
-
 export function isBrowserCommandType(value: unknown): value is BrowserCommandType {
-  return typeof value === "string" && (browserCommandTypes as readonly string[]).includes(value);
-}
-
-export function isCommandType(value: unknown): value is CommandType {
-  return value === "save_submission" || isBrowserCommandType(value);
+  return typeof value === "string" && (BROWSER_COMMAND_TYPES as readonly string[]).includes(value);
 }
 
 /** 只有这些角色标签能出现在快照里。 */
-export const roleTags: readonly RoleTag[] = [
+const roleTags: readonly RoleTag[] = [
   "key-light",
   "camera-main",
   "shape-cube",
   "shape-sphere",
 ];
 
-export function isVec3(value: unknown): value is Vec3 {
+function isVec3(value: unknown): value is Vec3 {
   return (
     Array.isArray(value) &&
     value.length === 3 &&
@@ -792,7 +768,7 @@ export function isVec3(value: unknown): value is Vec3 {
   );
 }
 
-export function isQuaternion(value: unknown): value is Quaternion {
+function isQuaternion(value: unknown): value is Quaternion {
   return (
     Array.isArray(value) &&
     value.length === 4 &&
@@ -800,7 +776,7 @@ export function isQuaternion(value: unknown): value is Quaternion {
   );
 }
 
-export function isWorldTransform(value: unknown): value is WorldTransform {
+function isWorldTransform(value: unknown): value is WorldTransform {
   if (!isPlainObject(value)) return false;
   return (
     isVec3(value["location"]) && isVec3(value["scale"]) && isQuaternion(value["rotationQuaternion"])
@@ -1154,7 +1130,7 @@ function parseMeshReadback(value: unknown): AddedObject["mesh"] {
 }
 
 /** 快照里的相机内参：每个数都得是正数，判分要靠它们投画框。 */
-export function parseCameras(value: unknown): Record<string, CameraIntrinsics> | undefined {
+function parseCameras(value: unknown): Record<string, CameraIntrinsics> | undefined {
   if (value === undefined) return undefined;
   if (!isPlainObject(value)) fail(400, "invalid_request", "快照的 cameras 段必须是对象。");
   const cameras: Record<string, CameraIntrinsics> = {};
@@ -1204,36 +1180,6 @@ export function parseCameras(value: unknown): Record<string, CameraIntrinsics> |
   return cameras;
 }
 
-/** 错误码到 HTTP 状态的对照，供扩展与网页按同一口径恢复。 */
-export const statusByCode: Partial<Record<ErrorCode, number>> = {
-  invalid_request: 400,
-  unsupported_command: 400,
-  session_required: 401,
-  extension_unpaired: 401,
-  origin_forbidden: 403,
-  pairing_code_invalid: 403,
-  template_not_found: 404,
-  attempt_not_found: 404,
-  command_not_found: 404,
-  submission_not_found: 404,
-  homework_not_found: 404,
-  homework_image_not_found: 404,
-  session_not_target: 409,
-  target_ambiguous: 409,
-  target_offline: 409,
-  extension_outdated: 409,
-  selection_required: 409,
-  selection_in_use: 409,
-  request_conflict: 409,
-  extension_busy: 409,
-  attempt_not_connected: 409,
-  receipt_conflict: 409,
-  version_mismatch: 426,
-  rate_limited: 429,
-  blender_unavailable: 503,
-  storage_failed: 503,
-};
-
 // ----------------------------------------------------------------- 能力账本 v0.2
 
 /**
@@ -1242,7 +1188,7 @@ export const statusByCode: Partial<Record<ErrorCode, number>> = {
  * 只带能力 ID、时间与「是否开启一个操作段」，**不带任何场景内容**——
  * 姿态、坐标、画面都不上传，账本只回答「用过没有」。
  */
-export interface CapabilityEvent {
+interface CapabilityEvent {
   /** 去重用；扩展重发同一批时不会重复计数。 */
   eventId: string;
   capabilityId: string;
@@ -1254,9 +1200,9 @@ export interface CapabilityEvent {
  * 能力 ID 形如 `transform.move`、`transform.axisY`：点分小写开头，
  * 段内允许驼峰（轴向这类后缀带字母更清楚），与插件 detect.py 的取值一致。
  */
-export const capabilityIdPattern = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*$/;
+const capabilityIdPattern = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)*$/;
 /** 一批最多 200 条，超过说明扩展的缓冲逻辑失控。 */
-export const MAX_CAPABILITY_EVENTS = 200;
+const MAX_CAPABILITY_EVENTS = 200;
 
 export function isAcceptedProtocolVersion(value: unknown): value is AcceptedProtocolVersion {
   return (
@@ -1264,7 +1210,7 @@ export function isAcceptedProtocolVersion(value: unknown): value is AcceptedProt
   );
 }
 
-export function isCapabilityId(value: unknown): value is string {
+function isCapabilityId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && capabilityIdPattern.test(value);
 }
 
@@ -1459,7 +1405,7 @@ export function parseHomeworkBody(value: unknown): HomeworkBody {
  * 拒绝的口径（Leader 批准）：同一条作业内 ID 唯一；`hit` 是 0–1 的有限数；
  * `weight` 只是可选展示信息，若给就必须是非负数。
  */
-export function parseHomeworkTerms(value: unknown): HomeworkTerm[] | undefined {
+function parseHomeworkTerms(value: unknown): HomeworkTerm[] | undefined {
   if (value === undefined || value === null) return undefined;
   if (!Array.isArray(value)) fail(400, "invalid_request", "字段 terms 必须是数组。");
   if (value.length === 0) fail(400, "invalid_request", "字段 terms 给了就不能是空数组。");

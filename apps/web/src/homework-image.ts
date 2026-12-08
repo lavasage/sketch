@@ -72,7 +72,7 @@ export function savedNote(state: HomeworkImageState): string {
  * 实机视窗原图；正式渲染图只顶替 `image.url`，顶不掉原图。`available === false`
  * 表示这次没取到图（后台无头、窗口不在前台），要明说原因并让人重拍，不拿空图糊过去。
  */
-export type OriginalShot = { url?: string; state: HomeworkImageState; reason?: string };
+type OriginalShot = { url?: string; state: HomeworkImageState; reason?: string };
 
 type ShotEntry = ImageEntry & {
   frameUrl?: string | null;

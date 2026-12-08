@@ -49,7 +49,7 @@ import {
   studentCacheDir,
 } from "./types.ts";
 
-export function findDuplicateCommand(
+function findDuplicateCommand(
   ctx: ConnectorContext,
   commandId: string,
   attemptId: string,
@@ -73,7 +73,7 @@ export function findDuplicateCommand(
  * 拉起 Blender 只留在准备页的显式启动。旧插件单窗口没有选定，这里放行，
  * 仍按第 1–8 节在离线时拉起。
  */
-export function assertOpenExerciseTarget(ctx: ConnectorContext): void {
+function assertOpenExerciseTarget(ctx: ConnectorContext): void {
   const pairing = ctx.store.read().pairing;
   if (pairing?.selectionMode === "legacy" && !legacyWithModernWindow(ctx)) return;
   if (!pairing || pairing.targetSession === null) {
@@ -96,7 +96,7 @@ export function assertOpenExerciseTarget(ctx: ConnectorContext): void {
  * 插件版本。开练同样只发给选定且在线的窗口，不在离线时拉起新进程。
  * 老插件单窗口没有「选定」这个概念，仍按第 1–8 节继续，只是不认拍摄。
  */
-export function assertDispatchTarget(ctx: ConnectorContext, type: BrowserCommandType): void {
+function assertDispatchTarget(ctx: ConnectorContext, type: BrowserCommandType): void {
   if (type === "open_exercise") {
     assertOpenExerciseTarget(ctx);
     return;
@@ -147,7 +147,7 @@ export function assertDispatchTarget(ctx: ConnectorContext, type: BrowserCommand
  * 新插件走到这里时目标已经在线，直接返回。不再为开练发一次性码：
  * 那会让后启动的窗口接管选定，把「点打开练习」变成另一次隐式选窗。
  */
-export async function openExercise(ctx: ConnectorContext, attempt: AttemptRecord): Promise<void> {
+async function openExercise(ctx: ConnectorContext, attempt: AttemptRecord): Promise<void> {
   if (isExtensionOnline(ctx)) return;
   const pairing = ctx.store.read().pairing;
   if (pairing && pairing.selectionMode !== "legacy") return;
@@ -321,7 +321,7 @@ export async function enqueueSubmission(
   return command;
 }
 
-export function canDispatch(
+function canDispatch(
   command: CommandRecord,
   attempt: AttemptRecord,
   document: ExtensionDocument,

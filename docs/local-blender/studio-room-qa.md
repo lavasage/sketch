@@ -41,9 +41,7 @@ $tmp = Join-Path $verify ('qa-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $env:TEMP = $tmp
 $env:TMP = $tmp
-$env:SKETCH_PROTOCOL_PORT = '47830'
 $env:SKETCH_CONNECTOR_TEST_PORT = '47831'
-node services/local-connector/src/validate-protocol.ts
 pnpm exec vitest run --configLoader runner services/local-connector
 node --test docs/design/levels/tools/score-studio-room.test.mjs
 node docs/design/levels/tools/score.mjs --self-test

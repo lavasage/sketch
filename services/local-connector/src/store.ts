@@ -24,7 +24,7 @@ import {
   TEMPLATE_VERSION,
 } from "./protocol.ts";
 
-export interface SessionRecord {
+interface SessionRecord {
   createdAt: string;
   expiresAt: string;
 }
@@ -68,7 +68,7 @@ export interface AttemptRecord {
   launchStartedAt: string | null;
 }
 
-export interface CapabilityUsageRecord {
+interface CapabilityUsageRecord {
   events: number;
   steps: number;
   firstAt: string;
@@ -97,7 +97,7 @@ export interface FrameRecord {
   render?: { until: string | null };
 }
 
-export interface AttemptOutcome {
+interface AttemptOutcome {
   achieved: boolean;
   score: number | null;
   at: string;
@@ -149,7 +149,7 @@ export interface HomeworkRecord {
   render?: FrameRecord["render"];
 }
 
-export type ReflectionRecord = Extract<AnswerBody, { kind: "reflect" }> & { answeredAt: string };
+type ReflectionRecord = Extract<AnswerBody, { kind: "reflect" }> & { answeredAt: string };
 
 export type AnswerRecord = { answeredAt: string } & (
   | (Omit<Extract<AnswerBody, { answer: number }>, "kind"> & {
@@ -184,7 +184,7 @@ export interface CommandRecord {
   submissionId: string | null;
 }
 
-export interface SubmissionRecord {
+interface SubmissionRecord {
   submissionId: string;
   sessionId: string;
   attemptId: string;
@@ -198,7 +198,7 @@ export interface SubmissionRecord {
   artifactBytes: number;
 }
 
-export interface PairingCredentials {
+interface PairingCredentials {
   /** 只存 bearer 的 SHA-256，明文只在配对响应里出现一次。 */
   tokenHash: string;
   instanceId: string;
@@ -237,7 +237,7 @@ export interface PairingCredentials {
   trustedInstanceIds: string[];
 }
 
-export interface PendingPairing {
+interface PendingPairing {
   code: string;
   expiresAt: string;
   failedAttempts: number;
@@ -249,7 +249,7 @@ export interface PendingPairing {
  * 与 `pendingPairing` 分开：手动发码会撤销旧凭据并作废在途指令，是一次「重配」；
  * 显式启动只等新窗口带着这个码报到，不撤销还在用的旧窗口凭据。
  */
-export interface PendingLaunch {
+interface PendingLaunch {
   code: string;
   expiresAt: string;
   startedAt: string;
@@ -343,7 +343,7 @@ function isAlive(pid: number): boolean {
  * 状态目录：同一目录只能有一个连接器在写，否则同一练习会出现两份副本。
  * 端口独占是第一道锁，这个锁文件负责在端口被改动时仍然拦住第二个写者。
  */
-export async function acquireDataDir(dir: string): Promise<void> {
+async function acquireDataDir(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true });
   const lockPath = join(dir, lockFileName);
   const existing = await readFile(lockPath, "utf8").catch(() => null);
@@ -363,7 +363,7 @@ export async function acquireDataDir(dir: string): Promise<void> {
  * 老状态文件没有能力账本字段，直接读会得到 undefined，账本与判分会当场炸；
  * 这里统一补默认值，保证升级连接器不用清数据目录。
  */
-export function normalizeState(state: ConnectorState): ConnectorState {
+function normalizeState(state: ConnectorState): ConnectorState {
   // v0.2 之前把「槽」写成 `attemptByTemplate`：搬过来再删掉旧字段，
   // 已在做的练习升级后仍是当前练习。
   const legacy = state as ConnectorState & { attemptByTemplate?: Record<string, string> };

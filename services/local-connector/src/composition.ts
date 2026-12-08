@@ -2,10 +2,10 @@ import { fail, isPlainObject } from "./protocol.ts";
 
 export const COMPOSITION_ROOM = "studio-room-composition";
 export const PLACE = "composition-00-place";
-export const SIZE = "composition-01-how-big";
-export const POSITION = "composition-02-where";
-export const compositionLessons = [PLACE, SIZE, POSITION] as const;
-export type CompositionLesson = (typeof compositionLessons)[number];
+const SIZE = "composition-01-how-big";
+const POSITION = "composition-02-where";
+const compositionLessons = [PLACE, SIZE, POSITION] as const;
+type CompositionLesson = (typeof compositionLessons)[number];
 export type IntentId = string | string[];
 
 export interface CompositionCommand {

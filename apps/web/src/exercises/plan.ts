@@ -1,7 +1,7 @@
 import type { UnitId } from "./contracts";
 
 /** 每个单元的正式练习顺序、分步 ID 与作业展示用的判分项名称。 */
-export type ExercisePlan = {
+type ExercisePlan = {
   lessonId: string;
   unit: UnitId;
   title: string;

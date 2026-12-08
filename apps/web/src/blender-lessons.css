@@ -1,24 +1,10 @@
 .lecture-grid {
   display: grid;
-  grid-template-columns: minmax(0, 7.5fr) minmax(260px, 4.5fr);
-  gap: 17px;
 }
 .lecture-observe,
 .lecture-quiz {
   min-width: 0;
-  border: var(--line) solid var(--pencil-2h);
   background: var(--paper);
-  box-shadow: var(--shadow-paper);
-}
-.lecture-card-heading,
-.lecture-toggles {
-  padding-inline: 17px;
-}
-.lecture-card-heading {
-  padding-top: 17px;
-}
-.lecture-quiz h2 {
-  margin: 0 0 8px;
 }
 .lecture-card-heading p {
   margin: 0;
@@ -27,7 +13,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-  margin: 10px 0;
 }
 .lecture-toggles button {
   border-color: var(--pencil-2h);
@@ -42,7 +27,6 @@
   min-width: 0;
 }
 .lecture-canvas {
-  height: 410px;
   display: grid;
   place-items: center;
   padding: 12px;
@@ -58,10 +42,7 @@
 }
 .lecture-art img {
   display: block;
-  width: auto;
   max-width: 100%;
-  height: auto;
-  max-height: min(380px, calc(499px - 26px));
   object-fit: contain;
 }
 .lecture-region {
@@ -70,7 +51,6 @@
   pointer-events: none;
 }
 .lecture-observe figcaption {
-  margin: 7px 17px 0;
   font: 400 14px / 22px var(--font-body);
   color: var(--pencil-2b);
 }
@@ -79,20 +59,12 @@
   color: var(--blue-pencil);
   font: 400 18px / 1.7 var(--font-note);
 }
-.lecture-cue {
-  margin: 4px 17px 12px;
-}
 .lecture-quiz {
   display: flex;
   flex-direction: column;
-  padding: 18px;
-}
-.lecture-quiz h2 {
-  margin-bottom: 12px;
 }
 .lecture-quiz fieldset {
   display: grid;
-  gap: 7px;
   border: 0;
   margin: 0 0 13px;
   padding: 0;
@@ -100,8 +72,6 @@
 .lecture-choice {
   display: flex;
   gap: 9px;
-  align-items: baseline;
-  padding: 8px 10px;
   border: var(--line) solid var(--pencil-2h);
   cursor: pointer;
 }
@@ -116,7 +86,6 @@
 }
 .lecture-feedback {
   padding: 9px 11px;
-  margin-top: 12px;
   border-left: 2px solid var(--vermilion);
   color: var(--vermilion);
 }

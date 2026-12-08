@@ -144,29 +144,13 @@ body:has(.course-home) {
   opacity: 1;
 }
 
-.course-sheet {
-  border: var(--line) solid var(--pencil-2h);
-  box-shadow: var(--shadow-paper);
-  background: var(--paper);
-}
 .course-spread {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
-  gap: 64px;
-  max-width: 1472px;
-  margin: 46px auto 0;
-  padding: 0 48px;
-}
-.course-drawing h1 {
-  margin: 0;
-  font-size: 54px;
-  line-height: 1.15;
 }
 .course-actions {
   display: flex;
   align-items: center;
   gap: 28px;
-  margin-top: 24px;
 }
 .course-actions a {
   box-sizing: border-box;
@@ -207,20 +191,9 @@ body:has(.course-home) {
   border-bottom: var(--line) solid var(--pencil-8b);
   color: var(--pencil-8b);
 }
-.course-note {
-  margin: 20px 0 0;
-  color: var(--pencil-2b);
-  font: 400 15px / 26px var(--font-note);
-}
 
 .still-life-image {
   display: block;
-  width: 100%;
-  height: auto;
-  border-bottom: var(--line) solid var(--pencil-2h);
-}
-.course-directory h2 {
-  margin: 0 0 16px;
 }
 .course-unit-list {
   margin: 0;
@@ -239,7 +212,6 @@ body:has(.course-home) {
   grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 3px 10px;
-  padding: 12px 0;
 }
 .course-unit-list a.course-unit-entry {
   color: inherit;
@@ -264,7 +236,6 @@ body:has(.course-home) {
 .course-unit-question {
   grid-column: 2 / -1;
   color: var(--pencil-2b);
-  font-size: 15px;
 }
 .course-unit-list li[data-state="current"] {
   border-bottom-color: var(--blue-pencil);

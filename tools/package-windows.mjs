@@ -160,12 +160,7 @@ async function copyConnector(root) {
   const catalogImport = new RegExp(`(?:\\.\\.\\/)+docs/design/levels/(${catalogs.join("|")})\\.levels\\.json`, "g");
   // 发布目录独立于仓库，需要将判分脚本导入指向随包副本。
   for await (const file of files(source)) {
-    if (
-      !file.endsWith(".ts") ||
-      /\.test(?:-helpers)?\.ts$/.test(file) ||
-      file === "validate-protocol.ts"
-    )
-      continue;
+    if (!file.endsWith(".ts") || /\.test(?:-helpers)?\.ts$/.test(file)) continue;
     const target = join(connector, file);
     const specifier = relative(dirname(target), join(scoring, "score.mjs")).split(sep).join("/");
     const code = await readFile(join(source, file), "utf8");

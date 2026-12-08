@@ -11,7 +11,7 @@ export { studentCacheDir };
 
 const LEGACY_CACHE_DIRS = ["attempts", "frames", "renders", "homework", "submissions"] as const;
 
-export interface ResetProgressResult {
+interface ResetProgressResult {
   ok: true;
   cacheDir: string;
   cleanupPending?: true;

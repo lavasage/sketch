@@ -68,44 +68,15 @@
 | `sketch_template_version` | 场景 | `1`                                                         |
 | `sketch_role`             | 对象 | `key-light` / `camera-main` / `shape-cube` / `shape-sphere` |
 
-写标签用：
-
-```
-blender -b apps/web/public/blender-lessons/light.blend \
-  --python extensions/sketch_classroom/tools/tag_template.py
-```
-
-标签缺失报 `object_missing`，重复报 `duplicate_role`，模板身份不符报 `template_not_found`。
-改了显示名不影响识别——验收里专门有一条（`Key Light` 改成「主光」后仍能回读）。
-
-第一关专用场景由原光影模板和关卡配置生成：
-
-```
-blender -b apps/web/public/blender-lessons/light.blend --disable-autoexec --python-exit-code 1 \
-  --python extensions/sketch_classroom/tools/build_shadow_tile.py -- \
-  apps/web/src/light-unit.levels.json apps/web/public/blender-lessons/light-01-shadow-tile.blend
-```
+标签缺失报 `object_missing`，重复报 `duplicate_role`，模板身份不符报 `template_not_found`。对象改名后仍按标签识别。
 
 打开练习或点击「定位主光」后，会选中主光并激活 Blender 原生「移动」工具。拖动绿色 Y 箭头，或按 `N` 打开「项目 → 变换 → 位置 Y」，观察立方体的投影。鼠标位于 3D 视口内时，也可使用 `G`、`Y`。扩展加载课堂副本时保护固定物体，并按关卡范围限制主光平移。
 
-## 验收
+## 验证
 
-```
-blender -b --python extensions/sketch_classroom/tools/check_acceptance.py -- http://127.0.0.1:47831
-```
-
-跑之前先在干净的目录起连接器（验收会配对、建练习、提交，残留状态会挡住下一轮）：
-
-```
-node services/local-connector/src/main.ts --port 47831 --data-dir /tmp/accept-data
+```sh
+python -m unittest discover -s extensions/sketch_classroom/tests
+node services/local-connector/scripts/check-studio-room.mjs <blender.exe> <隔离验证目录>
 ```
 
-它覆盖 13 项：安装启用、面板注册、短码配对、在线心跳、打开托管副本、
-快照与实测一致、定位主光真的选中、改显示名仍可识别、切项目变 `different_project`、
-重新打开恢复 `connected`、提交副本落盘可取回。
-
-## 已知边界（最小可用版）
-
-- 只支持 Blender 4.5.x 与 `light` 模板 v1。
-- 首关场景包含固定对象保护与目标区域。后续关卡动态载入、角色状态持续推送、改动来源记录及细分命令白名单由 P0-24 继续推进。
-- 轮询间隔 1 秒，连接器侧心跳 8 秒判离线。
+画室验证步骤见 [画室模板验证](../../docs/local-blender/studio-room-qa.md)。插件支持 Blender 4.5.x。

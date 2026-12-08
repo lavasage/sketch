@@ -22,13 +22,13 @@ export type SetupItem = {
 
 export type SetupReport = { passed: boolean; items: SetupItem[] };
 
-export type AdjustIssue = {
+type AdjustIssue = {
   role: string;
   code: string;
   field?: string;
 };
 
-export type ScoredTerm = {
+type ScoredTerm = {
   id: string;
   hit: number;
   advice?: string;
@@ -56,15 +56,15 @@ export type IntentOption = {
   overrides?: Record<string, Record<string, unknown>>;
 };
 
-export type IntentGroup = { group?: string; prompt?: string; options: IntentOption[] };
+type IntentGroup = { group?: string; prompt?: string; options: IntentOption[] };
 
 /** 清单里意图有两种写法：单组对象，或多组数组（构图第二关）。 */
-export type IntentSpec =
+type IntentSpec =
   | { prompt?: string; options: IntentOption[]; groups?: IntentGroup[] }
   | { groups: IntentGroup[]; options?: undefined; prompt?: undefined }
   | IntentGroup[];
 
-export type SetupObject = {
+type SetupObject = {
   role: string;
   label?: string;
   primitive?: string;
@@ -130,7 +130,7 @@ const FIELD_NAME: Record<string, string> = {
   primitive: "类型",
 };
 
-export function roleLabel(level: GuideLevel, role: string): string {
+function roleLabel(level: GuideLevel, role: string): string {
   const objects = [
     ...(level.setup?.objects ?? []),
     ...(level.setup?.camera
@@ -143,14 +143,14 @@ export function roleLabel(level: GuideLevel, role: string): string {
   return objects.find((item) => item.role === role)?.label ?? role;
 }
 
-export function intentOptions(spec: IntentSpec | undefined): IntentGroup[] {
+function intentOptions(spec: IntentSpec | undefined): IntentGroup[] {
   if (!spec) return [];
   if (Array.isArray(spec)) return spec;
   if (spec.groups) return spec.groups;
   return [{ prompt: spec.prompt ?? "选一个做法", options: spec.options ?? [] }];
 }
 
-export function findIntent(
+function findIntent(
   spec: IntentSpec | undefined,
   id: string | undefined,
 ): IntentOption | undefined {
@@ -161,7 +161,7 @@ export function findIntent(
 }
 
 /** 把所选意图的 overrides 盖到判分项上，再交给 scoreLevel。 */
-export function applyIntent<
+function applyIntent<
   T extends { scoring?: { terms?: Array<{ id: string }> }; intents?: IntentSpec },
 >(level: T, intentIds: readonly string[]): T {
   const overrides = intentIds.flatMap((id) => {
@@ -206,19 +206,6 @@ export function scorePractice(
     ...(intentId ? { intentId } : {}),
     ...(stepId ? { stepId } : {}),
   }) as ScoreReport;
-}
-
-/** 步骤卡可以只查某几个字段；基本体类型始终保留。 */
-export function stepItems(
-  items: readonly SetupItem[],
-  roles: readonly string[] | undefined,
-  fields: readonly string[] | undefined,
-): SetupItem[] {
-  return items.filter((item) => {
-    if (roles && !roles.includes(item.role)) return false;
-    if (fields && item.field !== "primitive" && !fields.includes(item.field)) return false;
-    return true;
-  });
 }
 
 /**
@@ -306,186 +293,6 @@ export function setupGap(item: SetupItem, label: string): string | undefined {
   return `${name}的 ${axis}${field}差了 ${amount}${extra}`.replaceAll("  ", " ");
 }
 
-export type GuideStepEvaluation = {
-  passed: boolean;
-  gaps: string[];
-  pending: string[];
-  terms?: Array<{ id: string; hit: number }>;
-  score?: number;
-  stars?: number;
-  setupReport?: SetupReport;
-  scoreReport?: ScoreReport;
-};
-
-/** 一步一项地核对：同时支持判分项（terms）与摆放字段（setupFields）联合严查。 */
-export function evaluateGuideStep(
-  level: GuideLevel,
-  target: NonNullable<GuideLevel["steps"]>[number],
-  snapshot: unknown,
-  options?: {
-    initialSnapshot?: unknown;
-    selectedIds?: readonly string[];
-    catalog?: unknown;
-    basicPrimitiveCount?: (snap: unknown) => number;
-  },
-): GuideStepEvaluation {
-  const selectedIds = options?.selectedIds ?? [];
-  const hasSetup = Boolean(
-    level.setup && (level.setup.objects?.length || level.setup.camera || level.setup.light),
-  );
-  if (target.summary && !(target.terms?.length && level.scoring?.terms?.length)) {
-    const count = options?.basicPrimitiveCount ? options.basicPrimitiveCount(snapshot) : 0;
-    const gaps: string[] = [];
-    if (count < 1) gaps.push("还没有用来概括的新加基本体。");
-    if (count > 3) gaps.push(`新加的基本体有 ${count} 个，不能超过三个。`);
-    return { passed: gaps.length === 0, gaps, pending: [] };
-  }
-  if (target.imageCheck) {
-    return {
-      passed: false,
-      gaps: [],
-      pending: [target.pendingNote ?? "这一步要看图确认。"],
-    };
-  }
-  if (target.terms?.length && level.scoring?.terms?.length) {
-    const result = scorePractice(
-      level,
-      snapshot,
-      options?.initialSnapshot,
-      selectedIds,
-      options?.catalog,
-      target.id,
-    );
-    const scoped = result.terms.filter((term) => target.terms?.includes(term.id));
-    const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
-    const label = (id: string) =>
-      intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
-    const pending = [
-      ...scoped
-        .filter((term) => meta(term.id)?.imageOnly)
-        .map((term) => `${label(term.id)} · 待图证`),
-      ...(target.pendingNote ? [target.pendingNote] : []),
-    ];
-    const termMisses = scoped.flatMap((term) => {
-      if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
-      const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
-      return [
-        `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
-      ];
-    });
-    let setupReport: SetupReport | undefined;
-    const setupMisses: string[] = [];
-    if (hasSetup && target.setupFields?.length) {
-      setupReport = inspectSetup(level.setup, snapshot, {
-        ...(target.setupRoles ? { roles: target.setupRoles } : {}),
-        fields: target.setupFields,
-      });
-      const items = stepItems(setupReport.items, target.setupRoles, target.setupFields);
-      const hasDimensionTermMiss = scoped.some(
-        (term) => term.hit < 1 && term.id.includes("dimensions"),
-      );
-      for (const item of items) {
-        if (hasDimensionTermMiss && item.field === "dimensions") continue;
-        const text = setupGap(item, roleLabel(level, item.role));
-        if (text) setupMisses.push(text);
-      }
-    }
-    const gaps = [...termMisses, ...setupMisses];
-    return {
-      passed: gaps.length === 0,
-      gaps,
-      pending,
-      terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
-      score: result.score,
-      stars: result.stars,
-      ...(setupReport ? { setupReport } : {}),
-      scoreReport: result,
-    };
-  }
-  if (hasSetup && target.setupFields?.length) {
-    const report = inspectSetup(level.setup, snapshot, {
-      ...(target.setupRoles ? { roles: target.setupRoles } : {}),
-      ...(target.setupFields ? { fields: target.setupFields } : {}),
-    });
-    const items = stepItems(report.items, target.setupRoles, target.setupFields);
-    const misses = items.flatMap((item) => {
-      const text = setupGap(item, roleLabel(level, item.role));
-      return text ? [text] : [];
-    });
-    return {
-      passed: items.length > 0 && misses.length === 0,
-      gaps: misses,
-      pending: [],
-      setupReport: report,
-    };
-  }
-  if (target.pendingNote) {
-    return { passed: false, gaps: [], pending: [target.pendingNote] };
-  }
-  if (level.scoring?.terms?.length) {
-    const result = scorePractice(
-      level,
-      snapshot,
-      options?.initialSnapshot,
-      selectedIds,
-      options?.catalog,
-    );
-    const scoped = target.terms?.length
-      ? result.terms.filter((term) => target.terms?.includes(term.id))
-      : result.terms;
-    const meta = (id: string) => level.scoring?.terms?.find((item) => item.id === id);
-    const label = (id: string) =>
-      intentTermLabel(level, id, selectedIds) ?? meta(id)?.label ?? id;
-    const pending = scoped
-      .filter((term) => meta(term.id)?.imageOnly)
-      .map((term) => `${label(term.id)} · 待图证`);
-    const misses = scoped.flatMap((term) => {
-      if (meta(term.id)?.imageOnly || term.hit >= 1) return [];
-      const centimeters = typeof term.deltaCm === "number" ? ` · 超出 ${term.deltaCm} 厘米` : "";
-      return [
-        `${label(term.id)} · 命中度 ${Math.round(term.hit * 100)}%${centimeters}${term.advice ? ` · ${term.advice}` : ""}`,
-      ];
-    });
-    return {
-      passed: target.terms?.length ? misses.length === 0 : result.passed,
-      gaps: misses,
-      pending,
-      terms: result.terms.map((term) => ({ id: term.id, hit: term.hit })),
-      score: result.score,
-      stars: result.stars,
-      scoreReport: result,
-    };
-  }
-  return { passed: false, gaps: ["这一练还没有可核对的判分项。"], pending: [] };
-}
-
-export function rangeWarning(issue: AdjustIssue, label: string): string {
-  if (issue.code === "object_missing") return `还没有${label}`;
-  if (issue.code === "not_operable") return `${label}不该在这一步被改动`;
-  return `${label}移得太远了，超出了这一步允许的范围`;
-}
-
-export function limitSentence(
-  label: string,
-  limit: { maxOffset?: number; rotateDeg?: number; lens?: number[]; maxDimensionDelta?: number },
-): string {
-  const parts: string[] = [];
-  if (limit.maxOffset !== undefined) parts.push(`离摆放位置不超过 ${limit.maxOffset} 米`);
-  if (limit.rotateDeg !== undefined) parts.push(`转动不超过 ${limit.rotateDeg}°`);
-  if (limit.lens) parts.push(`焦距在 ${limit.lens[0]} 到 ${limit.lens[1]} 毫米`);
-  if (limit.maxDimensionDelta !== undefined)
-    parts.push(`尺寸变化不超过 ${limit.maxDimensionDelta}`);
-  return parts.length ? `${label}：${parts.join("，")}` : label;
-}
-
-function storage(): Storage | undefined {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 /** 过关句跟着所选意图，不用关卡里那句固定反馈。 */
 export function intentResultLine(
   level: GuideLevel,
@@ -519,20 +326,4 @@ export function intentTermLabel(
     if (option?.overrides?.[termId] && option.description) return option.description;
   }
   return undefined;
-}
-
-export function ghostKey(levelId: string) {
-  return `sketch.ghost.${levelId}`;
-}
-
-export function readGhost(levelId: string): boolean {
-  return storage()?.getItem(ghostKey(levelId)) !== "off";
-}
-
-export function writeGhost(levelId: string, on: boolean) {
-  try {
-    storage()?.setItem(ghostKey(levelId), on ? "on" : "off");
-  } catch {
-    // 同上。
-  }
 }

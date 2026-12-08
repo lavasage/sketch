@@ -34,7 +34,7 @@ export const MAX_VIEWS = 24;
 export const COOKIE_NAME = "sketch_local_session";
 export const COOKIE_PATH = "/local-blender/v1";
 export const API_PREFIX = "/local-blender/v1";
-export const STUDENT_CACHE_DIR = "student-cache";
+const STUDENT_CACHE_DIR = "student-cache";
 /** 老插件不报会话，所有轮询都记在这一个键下：只能按「单窗口」解析，分不出窗口数。 */
 export const LEGACY_SESSION_KEY = "legacy";
 

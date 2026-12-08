@@ -6,7 +6,7 @@
 
 import { CLASSROOM_ADDON_VERSION, compareVersions, isSemanticVersion, type AttemptView } from "../../../services/local-connector/src/protocol";
 
-export type ExtensionTarget = {
+type ExtensionTarget = {
   sessionId?: string;
   addonVersion?: string | null;
   lastSeenAt?: string | null;
@@ -15,9 +15,9 @@ export type ExtensionTarget = {
 };
 
 /** §9 选定窗口：谁在被使用只由学生动作决定。 */
-export type SelectionState = "waiting" | "selected_online" | "selected_offline";
+type SelectionState = "waiting" | "selected_online" | "selected_offline";
 
-export type ExtensionSelection = {
+type ExtensionSelection = {
   state: SelectionState;
   sessionId?: string | null;
   addonVersion?: string | null;
@@ -27,7 +27,7 @@ export type ExtensionSelection = {
 };
 
 /** §9 候选窗口：只作诊断，不能替学生选窗口。 */
-export type SelectionCandidate = {
+type SelectionCandidate = {
   sessionId: string;
   addonVersion?: string | null;
   lastSeenAt?: string | null;
@@ -59,7 +59,7 @@ export type ConnectionStatus = {
   attempt?: AttemptView | null;
 };
 
-export type DiagnosisKind =
+type DiagnosisKind =
   | "healthy"
   | "unpaired"
   | "connector_unsupported"
