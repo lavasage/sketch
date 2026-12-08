@@ -313,6 +313,64 @@ class RadialProfileTests(unittest.TestCase):
         self.assertFalse(mesh_analysis.has_left_spine(mesh((4, 5, 6, 7)), vertices))
         self.assertFalse(mesh_analysis.has_left_spine(mesh((0, 3, 7, 4)), vertices))
 
+    def test_spine_supports_multi_segment_bevel_and_rejects_other_edges(self):
+        import math
+
+        def beveled_box(segments, *, flip_x=False, flip_z=False, both_sides=False):
+            w = 0.006
+            loop = [(-0.08, -0.015), (0.08, -0.015)]
+            if both_sides:
+                for i in range(segments + 1):
+                    t = (math.pi / 2) * (i / segments)
+                    loop.append((0.08 - w + w * math.cos(t), 0.015 - w + w * math.sin(t)))
+            else:
+                loop.append((0.08, 0.015))
+            if segments > 0:
+                for i in range(segments + 1):
+                    t = (math.pi / 2) * (i / segments)
+                    loop.append((-0.08 + w - w * math.sin(t), 0.015 - w + w * math.cos(t)))
+            else:
+                loop.append((-0.08, 0.015))
+            sx = -1 if flip_x else 1
+            sz = -1 if flip_z else 1
+            loop = [(x * sx, z * sz) for x, z in loop]
+            if sx * sz < 0:
+                loop.reverse()
+            n = len(loop)
+            vertices = [(x, -0.11, z) for x, z in loop] + [(x, 0.11, z) for x, z in loop]
+            polygons = []
+            for i in range(n):
+                j = (i + 1) % n
+                dx = loop[j][0] - loop[i][0]
+                dz = loop[j][1] - loop[i][1]
+                edge_len = math.hypot(dx, dz)
+                polygons.append(
+                    SimpleNamespace(
+                        index=len(polygons),
+                        vertices=(i, j, j + n, i + n),
+                        normal=(dz / edge_len, 0.0, -dx / edge_len),
+                    )
+                )
+            polygons.append(SimpleNamespace(index=len(polygons), vertices=tuple(range(n)), normal=(0.0, -1.0, 0.0)))
+            polygons.append(SimpleNamespace(index=len(polygons), vertices=tuple(range(2 * n - 1, n - 1, -1)), normal=(0.0, 1.0, 0.0)))
+            return SimpleNamespace(polygons=polygons), vertices
+
+        for segs in (1, 2, 3, 4):
+            with self.subTest(segments=segs):
+                mesh, vertices = beveled_box(segs)
+                self.assertTrue(mesh_analysis.has_chamfer(mesh))
+                self.assertTrue(mesh_analysis.has_left_spine(mesh, vertices))
+
+        for name, kwargs in (
+            ("unbeveled", {"segments": 0}),
+            ("bottom_left", {"segments": 2, "flip_z": True}),
+            ("right_edge", {"segments": 2, "flip_x": True}),
+            ("whole_box_like", {"segments": 2, "both_sides": True}),
+        ):
+            with self.subTest(case=name):
+                mesh, vertices = beveled_box(**kwargs)
+                self.assertFalse(mesh_analysis.has_left_spine(mesh, vertices))
+
 
 class CapabilityDiffTests(unittest.TestCase):
     def setUp(self):

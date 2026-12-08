@@ -83,23 +83,78 @@ def has_chamfer(mesh, scale=(1.0, 1.0, 1.0)):
     return False
 
 
+def _face_normal(pts):
+    nx = ny = nz = 0.0
+    count = len(pts)
+    for i in range(count):
+        x1, y1, z1 = pts[i]
+        x2, y2, z2 = pts[(i + 1) % count]
+        nx += (y1 - y2) * (z1 + z2)
+        ny += (z1 - z2) * (x1 + x2)
+        nz += (x1 - x2) * (y1 + y2)
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    if length <= EPSILON:
+        return None
+    return (nx / length, ny / length, nz / length)
+
+
 def has_left_spine(mesh, vertices):
     """A slope along most of Y at the upper-left edge, with a visible cut into both faces."""
-    if not vertices:
+    if not vertices or not mesh.polygons:
         return False
     xs, ys, zs = zip(*vertices)
     left, top = min(xs), max(zs)
     length = max(ys) - min(ys)
     if length <= EPSILON:
         return False
-    for face in mesh.polygons:
-        x, y, z = zip(*(vertices[index] for index in face.vertices))
-        if max(y) - min(y) < 0.7 * length:
+
+    slanted = {}
+    edge_faces = defaultdict(list)
+    for idx, face in enumerate(mesh.polygons):
+        pts = [vertices[v] for v in face.vertices]
+        normal = _face_normal(pts)
+        if normal is None or max(abs(c) for c in normal) > 0.99:
             continue
-        if abs(min(x) - left) <= 0.0001 and abs(max(z) - top) <= 0.0001:
-            if 0.002 <= max(x) - min(x) <= 0.02 and 0.002 <= max(z) - min(z) <= 0.02:
-                return True
-    return False
+        fy = [p[1] for p in pts]
+        if max(fy) - min(fy) < 0.7 * length:
+            return False
+        slanted[idx] = pts
+        verts = tuple(face.vertices)
+        for a, b in zip(verts, verts[1:] + verts[:1]):
+            edge_faces[tuple(sorted((a, b)))].append(idx)
+
+    if not slanted:
+        return False
+
+    adjacent = defaultdict(set)
+    for faces in edge_faces.values():
+        if len(faces) == 2:
+            a, b = faces
+            adjacent[a].add(b)
+            adjacent[b].add(a)
+
+    # All slanted faces must form one connected bevel strip along the upper-left edge.
+    start = next(iter(slanted))
+    visited = {start}
+    pending = [start]
+    while pending:
+        curr = pending.pop()
+        for neighbor in adjacent[curr]:
+            if neighbor not in visited:
+                visited.add(neighbor)
+                pending.append(neighbor)
+    if len(visited) != len(slanted):
+        return False
+
+    strip_pts = [p for pts in slanted.values() for p in pts]
+    sx = [p[0] for p in strip_pts]
+    sz = [p[2] for p in strip_pts]
+    return (
+        abs(min(sx) - left) <= 0.0001
+        and abs(max(sz) - top) <= 0.0001
+        and 0.002 <= max(sx) - min(sx) <= 0.02
+        and 0.002 <= max(sz) - min(sz) <= 0.02
+    )
 
 
 def has_recessed_rim(vertices, profile):

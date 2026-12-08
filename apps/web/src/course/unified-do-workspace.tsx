@@ -761,7 +761,15 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             {current.demoCaption && (
               <p className="udo-demo-caption">
                 <span><strong>本步示范</strong> {current.demoCaption}</span>
-                <span className="udo-demo-zoom-hint">点左侧缩略图放大</span>
+                <button
+                  type="button"
+                  className="udo-demo-zoom-btn"
+                  onClick={(event) =>
+                    openZoom({ title: `第 ${stepIndex + 1} 步 · ${current.title}`, step: current }, event.currentTarget)
+                  }
+                >
+                  放大本步示范图
+                </button>
               </p>
             )}
           </div>

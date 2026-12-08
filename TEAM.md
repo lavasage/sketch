@@ -9,24 +9,21 @@
 | 角色 | 模型与运行框架 | 工作方式与目录 | 写权限 | 严禁操作 |
 | --- | --- | --- | --- | --- |
 | **Human（Sage）** | 人类负责人 | 日常仅对接 Lead；节点启动 EQA / PQA 与实机终验 | 全权裁决 | 不负责开发间传话 |
-| **Lead** | `Gemini 4 Neon` / `Orchestrator (Neon)` · `Antigravity` | 本地主线 `Projects/Sheencity/sketch`（`main`） | 方案、任务拆解、动态调度 Dev、合批打包、状态牌与 `原始需求记录.md` | 未经 Sage 下令推远端；**代替 EQA / PQA 宣布验收通过**；过滤原始需求 |
-| **Dev（动态子代理／弹性算力）** | 主路径：Antigravity 动态路由（`Gemini 4 Neon` / `Hydrogen` / `3.8 Flash`，配额可用时按需路由 `Claude 5.5`）；弹性外援：`DeepSeek-V4.1-Flash`（WorkBuddy，替代原 Grok，按需拉起不常驻） | 按任务动态创建、分配与回收；并行改动使用隔离工作树（`share` / `branch`） | Lead 当次派单授权的源码模块（如前端 `apps/web/`、后端 `extensions/` 与 `services/local-connector/`） | 越出当次任务范围；未经 Lead 验收直接向 QA 挂候选；碰 Sage 端口 |
-| **EQA（独立工程 QA）** | `GPT-6.2 Sol` · `Codex Desktop`（独立会话） | 只读测试树 `Sandbox/Worktrees/sketch/sketch-qa`（或直接验唯一离线包） | `Workspace/Reviews/Sketch/EQA-*.md`、`Sandbox/Verify/Sketch/EQA-*`、`团队动态.md` | 改任何业务代码；测未合批半成品；擅自加功能需求 |
-| **PQA（独立产品 QA）** | `GPT-6.2 Sol` · `Codex Desktop`（独立会话） | 只读验唯一离线包与设计规范、`原始需求记录.md` | `Workspace/Reviews/Sketch/PQA-*.md`、`Sandbox/Verify/Sketch/PQA-*`、`团队动态.md` | 改任何业务代码；测未合批半成品；擅自扩大验收范围 |
+| **Lead** | `Gemini 4 Hydrogen` / `Gemini 4 Neon` · `Antigravity` | 本地主线 `Projects/Sheencity/sketch`（`main`） | 方案、任务拆解、调度 Dev/Design/QA、合批打包、状态牌与 `原始需求记录.md` | 未经 Sage 下令推远端；**代替 EQA / PQA 宣布验收通过**；过滤原始需求；**用 Gemini 额度直接承担重度开发** |
+| **Dev** | `GPT-6.2 Sol`（`medium`，Codex CLI）／ `DeepSeek-V4.1-Flash`（WorkBuddy CLI） | 按任务动态调度（并行改动用隔离分支/工作树） | Lead 当次派单授权的源码模块（如前端 `apps/web/`、后端 `extensions/` 与 `services/local-connector/`） | 越出当次任务范围；未经 Lead 验收直接向 QA 挂候选；碰 Sage 端口 |
+| **Design** | `MiniMax M4`（`medium`，WorkBuddy CLI） | 只读源码、设计规范与 1920×1080 实测截图 | `Workspace/Reviews/Sketch/DESIGN-*.md`、`团队动态.md` | 改任何业务代码；擅自扩大需求 |
+| **EQA（独立工程 QA）** | `GPT-6.2 Sol`（`high`，Codex CLI / Desktop 独立会话） | 只读测试树或直接验唯一离线包 | `Workspace/Reviews/Sketch/EQA-*.md`、`Sandbox/Verify/Sketch/EQA-*`、`团队动态.md` | 改任何业务代码；测未合批半成品；擅自加功能需求 |
+| **PQA（独立产品 QA）** | `GPT-6.2 Astra`（`medium`，Codex CLI / Desktop 独立会话） | 只读验唯一离线包与设计规范、`原始需求记录.md` | `Workspace/Reviews/Sketch/PQA-*.md`、`Sandbox/Verify/Sketch/PQA-*`、`团队动态.md` | 改任何业务代码；测未合批半成品；擅自扩大验收范围 |
 
-## 二、Lead 动态调度与模型路由规范（Antigravity 实测能力）
+## 二、Lead 动态调度与模型路由规范（2026-12-08 更新）
 
-Lead 内部编排遵循「能用最轻工具就不铺重架构」，具体规则已沉淀为工作区技能 [sketch-lead-orchestration](../../../.agents/skills/sketch-lead-orchestration/SKILL.md)：
-
-1. **三种原生编排工具分工**：
-   - **单点／双线定向开发（默认首选）**：使用 `define_subagent` + `invoke_subagent`（`EnableWriteTools: true`，并行写代码用 `Workspace: "share"`），异步后台执行、完成后自动唤醒 Lead；返修直接 `send_message` 复用上下文，合批完成后 `manage_subagents(kill)` 回收。
-   - **多 Dev 并发且需指定具体模型／配额热切换**：使用 `swarm`（`workspace: "share"`，开工前先查 `swarm(action="models")` 配额；配额耗尽用 `swarm(action="model")` 原地换模型不丢上下文；合批后 `kill` 回收）。
-   - **多文件扇出巡检或固定多阶段流水线**：使用 `run_workflow`（`parallel` / `pipeline` / `phase` + 结构化输出）。
-2. **模型路由参考（先查实时配额，再选型）**：
-   - 复杂跨模块架构、连接器／插件底层与疑难定位：`gemini-4-neon-high` / `gemini-4-hydrogen-high`（配额充足时可选 `claude-opus-5-5-high`）。
-   - 常规前端组件、样式布局修复与单测补齐：`gemini-4-neon-medium` / `gemini-4-argon-high`（配额充足时可选 `claude-sonnet-5-5-high`）。
-   - 轻量脚本巡检、文档核对、高并发扇出：`gemini-3.8-flash-high` / `flash`。
-   - **弹性外部开发算力（`DeepSeek-V4.1-Flash` · WorkBuddy）**：Antigravity 内置模型池暂不含 DeepSeek；当 Antigravity 配额吃紧或需高吞吐并行写代码时，可由 Lead 出简明任务单请 Sage 在 WorkBuddy 拉起 `DeepSeek-V4.1-Flash` 临时协作（实测表现优于此前 Grok，任务完毕即回收，不维持常驻）。
+1. **席位模型严格分工（Lead 禁用 Gemini 额度做开发）**：
+   - **Lead**：`Gemini 4 Hydrogen` / `Gemini 4 Neon`（Antigravity），专注需求登记、调度、合批与门禁核对。
+   - **Dev**：`GPT-6.2 Sol`（`model_reasoning_effort="medium"`，Codex CLI）或 `DeepSeek-V4.1-Flash`（WorkBuddy CLI `-p -y`）。
+   - **EQA**：`GPT-6.2 Sol`（`model_reasoning_effort="high"`，Codex CLI / Desktop）。
+   - **PQA**：`GPT-6.2 Astra`（`model_reasoning_effort="medium"`，Codex CLI / Desktop）。
+   - **Design**：`MiniMax M4`（`medium`，WorkBuddy CLI `-p -y --model minimax-m4`）。
+   - 简报一律写成 UTF-8 文件再管道传入命令行工具，避免 `.cmd` 中文与换行转义问题。
 3. **版本与地盘纪律**：
    - Blender 插件版本号只升不降，每次修改 `extensions/` 须由 Lead 核对「源码 manifest、插件接口、下载清单与 ZIP 摘要」四处一致。
    - 共享提交钩子 `.git/hooks/pre-commit` 继续保护遗留专用分支，主线与动态隔离工作树由 Lead 合批前核对 `git diff --stat` 控制变更半径。

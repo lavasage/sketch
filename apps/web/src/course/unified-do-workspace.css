@@ -278,10 +278,11 @@
 .udo-demo-caption {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 2px 16px;
+  gap: 8px 16px;
+  min-width: 0;
   margin: 0;
   padding-left: 16px;
   border-left: 1px solid var(--pencil-2h);
@@ -293,8 +294,23 @@
   margin-right: 8px;
 }
 
-.udo-demo-zoom-hint {
+.udo-root .udo-demo-zoom-btn {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--pencil-2h);
+  border-radius: var(--radius-cut);
+  background: var(--paper);
   color: var(--pencil-4b);
+  font: 500 14px / 20px var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.udo-root .udo-demo-zoom-btn:hover {
+  border-color: var(--pencil-8b);
+  background: var(--paper-shade);
+  color: var(--pencil-8b);
 }
 
 .udo-practice-launch {
@@ -352,7 +368,7 @@
   border: 1.5px solid var(--pencil-8b);
   background: var(--paper);
   color: var(--pencil-8b);
-  font: 600 17px / 24px var(--font-body);
+  font: 500 17px / 24px var(--font-body);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -462,7 +478,7 @@
   border: 1px solid var(--pencil-hb);
   background: rgba(244, 239, 230, 0.94);
   color: var(--pencil-8b);
-  font: 600 11px / 14px var(--font-body);
+  font: 500 11px / 14px var(--font-body);
 }
 
 .udo-placeholder {
@@ -532,7 +548,7 @@
   border: 1px solid var(--pencil-2h);
   background: var(--paper);
   color: var(--pencil-2b);
-  font: 600 15px / 20px var(--font-body);
+  font: 500 15px / 20px var(--font-body);
   cursor: pointer;
 }
 
@@ -555,7 +571,7 @@
   background: none;
   color: var(--blue-pencil);
   min-height: 36px;
-  font: 600 15px / 20px var(--font-body);
+  font: 500 15px / 20px var(--font-body);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -688,7 +704,7 @@
   color: var(--pencil-8b);
   font: inherit;
 }
-.udo-creation-sheet label { font-weight: 600; }
+.udo-creation-sheet label { font-weight: 500; }
 .udo-reflection,
 .udo-reflection input { flex: 1; }
 .udo-reflection > span { white-space: nowrap; }

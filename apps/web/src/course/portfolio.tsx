@@ -145,12 +145,12 @@ function WorkEvidence({
     <aside className="album-evidence">
       <h3>素描心得</h3>
       {points.length ? (
-        <ul>
+        <ul className="album-evidence-list">
           {points.map(({ point, found }) => (
-            <li key={point.id}>
-              {point.title}
+            <li key={point.id} className="album-evidence-point">
+              <span className="album-evidence-title">{point.title}</span>
               {found.homeworkId ? (
-                <button onClick={() => select(found.homeworkId!)}>查看这次练习</button>
+                <button type="button" onClick={() => select(found.homeworkId!)}>查看这次练习</button>
               ) : (
                 <a href={resumeHash({ unitId: unit.id, step: "learn", page: unit.steps.learn.readings.length })}>课堂作答 · {workDate(found.at)}</a>
               )}
@@ -158,24 +158,24 @@ function WorkEvidence({
           ))}
         </ul>
       ) : (
-        <p>{album.answersOffline ? "暂时读不到作答记录" : "完成本课实练或观察题后，学到的知识点会列在这里。"}</p>
+        <p className="album-evidence-empty">{album.answersOffline ? "暂时读不到作答记录" : "完成本课实练或观察题后，学到的知识点会列在这里。"}</p>
       )}
       <h3>本次 Blender 实练</h3>
       {observations.length ? (
         <>
-          <ul>
+          <ul className="album-evidence-checks">
             {observations.slice(current * 5, current * 5 + 5).map((name) => (
               <li key={name}>{name}</li>
             ))}
           </ul>
           {pageCount > 1 && (
-            <button onClick={() => setPage((current + 1) % pageCount)}>
+            <button type="button" className="album-evidence-more" onClick={() => setPage((current + 1) % pageCount)}>
               更多实练记录 · {current + 1}/{pageCount}
             </button>
           )}
         </>
       ) : (
-        <p>{offline ? "暂时读不到工具记录" : "暂无可核对的操作记录"}</p>
+        <p className="album-evidence-empty">{offline ? "暂时读不到工具记录" : "暂无可核对的操作记录"}</p>
       )}
       <a className="album-review" href={`#/unit/${unit.id}/gain`}>
         回看本课
@@ -282,15 +282,15 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
                 </p>
               )}
               <h2>{row.creation?.theme || workTitle(row)}</h2>
-              <p>
+              <p className="album-date">
                 {final ? "" : row.frameUrl ? "过程原图 · " : ""}
                 {workDate(row.savedAt)}
               </p>
               {row.lessonId === "creation-01" &&
                 row.stepId === "submit" &&
                 row.passed &&
-                !final && <p>这次提交的成图或作品文件已缺失，请回到实练重新提交。</p>}
-              {!final && <p>
+                !final && <p className="album-missing">这次提交的成图或作品文件已缺失，请回到实练重新提交。</p>}
+              {!final && <p className="album-score">
                 {row.lessonId === "creation-01" ? "创作过程" : <>{row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分</>}
                 {row.lessonId !== "creation-01" && row.stars > 0 && (
                   <span aria-label={`${row.stars} 星`}>{"\u3000"}{"★".repeat(Math.min(3, row.stars))}</span>
@@ -304,8 +304,8 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
               ) : null}
             </div>
             <div className="album-history">
-              <label>
-                回看作业
+              <label className="album-history-field">
+                <span>回看作业</span>
                 <select value={row.homeworkId} onChange={(e) => select(e.target.value)}>
                   {rows.map((item, i) => (
                     <option key={item.homeworkId} value={item.homeworkId}>
@@ -314,7 +314,7 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
                   ))}
                 </select>
               </label>
-              <button type="button" aria-haspopup="dialog" onClick={(event) => {
+              <button type="button" className="album-compare-btn" aria-haspopup="dialog" onClick={(event) => {
                 comparisonButton.current = event.currentTarget;
                 setCompare(true);
               }}>{final ? "回看创作过程原图" : "回看前后原图"}</button>
@@ -411,23 +411,27 @@ export function Portfolio() {
     <main className="blender-course album">
       <CourseTopbarUnit />
       <div className="album-spread">
-        <header>
-          <h1>我的画册</h1>
-          <p>
-            {busy
-              ? "正在翻开画册…"
-              : recordsReady
-                ? `已完成 ${completed.length} / ${units.length} 个单元`
-                : "部分学习记录暂时读不到"}
-          </p>
-          {next && nextStep && (
-            <a href={practiceHash(next.id, nextStep.index)}>
-              下一项练习 · {next.title} · {nextStep.title}
-            </a>
-          )}
-          <button disabled={busy} onClick={() => setRevision((n) => n + 1)}>
-            重新读取
-          </button>
+        <header className="album-header">
+          <div className="album-header-title">
+            <h1>我的画册</h1>
+            <p className="album-progress-count">
+              {busy
+                ? "正在翻开画册…"
+                : recordsReady
+                  ? `已完成 ${completed.length} / ${units.length} 个单元`
+                  : "部分学习记录暂时读不到"}
+            </p>
+          </div>
+          <div className="album-header-actions">
+            {next && nextStep && (
+              <a className="album-next-link" href={practiceHash(next.id, nextStep.index)}>
+                下一项练习 · {next.title} · {nextStep.title}
+              </a>
+            )}
+            <button type="button" className="album-refresh" disabled={busy} onClick={() => setRevision((n) => n + 1)}>
+              重新读取
+            </button>
+          </div>
         </header>
         <nav className="album-index" aria-label="作品集单元">
           {units.map((chapter) => {

@@ -13,7 +13,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
       const text = page.locator(".udo-demo-caption");
       await expect(text).toBeVisible();
       await expect(text).toContainText(caption);
-      await expect(text).toContainText("点左侧缩略图放大");
+      await expect(text).toContainText("放大本步示范图");
       const thumbnail = page.locator(".udo-step-card.is-active .udo-step-thumb");
       const preview = thumbnail.locator("img");
       await expect(preview).toHaveAttribute("src", `/blender-lessons/levels/practice/${file}.jpg`);

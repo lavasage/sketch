@@ -11,9 +11,9 @@
   --vermilion: #c8402b;
   --accent-warm: #e05224;
   --blue-pencil: #36598c;
-  --font-display: "Noto Serif SC", "Source Han Serif SC", serif;
-  --font-body: "Noto Sans SC", "Source Han Sans SC", sans-serif;
-  --font-note: "LXGW WenKai", "Noto Serif SC", serif;
+  --font-display: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", serif;
+  --font-body: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", sans-serif;
+  --font-note: "LXGW WenKai", "Kaiti SC", "STKaiti", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --radius-0: 0;
   --radius-cut: 2px;
   --radius-dot: 50%;
