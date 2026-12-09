@@ -1,14 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import type { Connection } from "./classroom-helpers";
+import type { ConnectionStatus } from "../connection-diagnosis";
 import { PrepareTools } from "./prepare-tools";
 
 it.each([
   ["selected_offline", "offline"],
   ["selected_online", "online"],
 ] as const)("保留旧插件版本的窗口为 %s 时仍有网页启动入口", (state, extensionState) => {
-  const status: Connection = {
+  const status: ConnectionStatus = {
     protocolVersion: "0.2",
     blender: { state: "ready", version: "4.5.16" },
     extension: {
@@ -29,7 +29,7 @@ it.each([
   [{ state: "unconfigured" }, "已检测到当前使用的 Blender"],
   [{ state: "running", launchedByClassroom: false }, "已找到可用的 Blender"],
 ] as const)("外部 Blender 已接入时可直接上课（Blender 状态 %s）", (blender, detection) => {
-  const status: Connection = {
+  const status: ConnectionStatus = {
     protocolVersion: "0.2",
     blender,
     viewport: { state: "connected" },

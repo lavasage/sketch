@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { crc32, inflateSync } from "node:zlib";
 import { CREATION_ASSESSMENTS, fail, type HomeworkBody, type Snapshot } from "../protocol.ts";
 import type { CommandRecord, HomeworkRecord } from "../store.ts";
+import { streamFile } from "./http.ts";
 import { type ConnectorContext, studentCacheDir } from "./types.ts";
 
 type FinishFiles = { render: string; project: string };
@@ -44,6 +44,8 @@ async function readBounded(path: string, limit: number) {
   return readFile(path);
 }
 
+const pngChannels = new Map([[0, 1], [2, 3], [4, 2], [6, 4]]);
+
 /** Validate the grayscale, RGB and RGBA modes Blender offers in its PNG output settings. */
 export function validCreationPng(
   file: Buffer,
@@ -71,12 +73,7 @@ export function validCreationPng(
       if (offset !== 8 || length !== 13) return false;
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
-      const channels = new Map([
-        [0, 1],
-        [2, 3],
-        [4, 2],
-        [6, 4],
-      ]).get(data[9]!);
+      const channels = pngChannels.get(data[9]!);
       bytesPerPixel = channels && (data[8] === 8 || data[8] === 16) ? (channels * data[8]) / 8 : 0;
       if (
         !bytesPerPixel ||
@@ -258,23 +255,21 @@ async function intact(path: string, digest: string) {
   }
 }
 
+async function verifiedCreationPaths(ctx: ConnectorContext, record: HomeworkRecord) {
+  const files = record.creation?.files;
+  if (!files) return null;
+  const paths = creationPaths(ctx, record.attemptId, record.commandId);
+  const verified = await Promise.all([
+    intact(paths.creationRenderPath, files.render),
+    intact(paths.creationProjectPath, files.project),
+  ]);
+  return verified.every(Boolean) ? paths : null;
+}
+
 export async function creationView(ctx: ConnectorContext, record: HomeworkRecord) {
   const data = record.creation;
   if (!data) return {};
-  const { creationRenderPath, creationProjectPath } = creationPaths(
-    ctx,
-    record.attemptId,
-    record.commandId,
-  );
-  const files = data.files;
-  const valid =
-    files &&
-    (
-      await Promise.all([
-        intact(creationRenderPath, files.render),
-        intact(creationProjectPath, files.project),
-      ])
-    ).every(Boolean);
+  const valid = await verifiedCreationPaths(ctx, record);
   return {
     creation: {
       ...(data.selfAssessment && { selfAssessment: data.selfAssessment }),
@@ -296,25 +291,16 @@ export async function sendCreationFile(
   record: HomeworkRecord,
   name: string,
 ) {
-  const view = await creationView(ctx, record);
-  if (!view.creation?.renderUrl)
-    fail(404, "submission_not_found", "结业成图或作品文件已找不到，请重新提交。");
-  const paths = creationPaths(ctx, record.attemptId, record.commandId);
+  const paths = await verifiedCreationPaths(ctx, record);
+  if (!paths) fail(404, "submission_not_found", "结业成图或作品文件已找不到，请重新提交。");
   const png = name === "final.png";
   const file = png ? paths.creationRenderPath : paths.creationProjectPath;
   const info = await stat(file);
-  response.writeHead(200, {
-    "Content-Type": png ? "image/png" : "application/octet-stream",
-    "Content-Length": String(info.size),
+  streamFile(response, file, info.size, png ? "image/png" : "application/octet-stream", {
     "Content-Disposition":
       (png ? "inline" : "attachment") +
       '; filename="still-life-' +
       record.homeworkId +
       (png ? '.png"' : '.blend"'),
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
   });
-  createReadStream(file)
-    .on("error", () => response.destroy())
-    .pipe(response);
 }

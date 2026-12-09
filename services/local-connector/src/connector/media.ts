@@ -2,15 +2,15 @@
  * 检查画面、正式渲染、作业归档与提交文件下载。
  */
 
-import { createReadStream, existsSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, open, rm, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
-import { fail, parseFrameReport, parseFrameState, parseHomeworkBody, type Snapshot } from "../protocol.ts";
+import { fail, parseFrameReport, parseFrameState, parseHomeworkBody, type Snapshot, type AnnotationRegions, type FrameAnnotation } from "../protocol.ts";
 import type { AttemptRecord, FrameRecord, HomeworkRecord } from "../store.ts";
-import { annotationLabels, missingLabels, validateMarkRegions } from "./annotation.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { checkCreationHomework, creationView } from "./creation.ts";
+import { streamFile } from "./http.ts";
 import { reviewHomeworkScore } from "./homework-score.ts";
 import { homeworkLesson } from "./lessons.ts";
 import {
@@ -22,6 +22,45 @@ import {
   studentCacheDir,
 } from "./types.ts";
 
+const lightMarks = ["亮面", "灰面", "暗面", "投影"] as const;
+const spaceMarks = ["前景", "中景", "后景"] as const;
+
+export function annotationLabels(lessonId?: string, stepId?: string): readonly string[] | undefined {
+  if (lessonId === "light-04-three-planes" && stepId === "mark-planes") return lightMarks;
+  if (lessonId === "space-04-mark-layers" && stepId === lessonId) return spaceMarks;
+  return undefined;
+}
+
+function missingLabels(regions: AnnotationRegions | undefined, labels: readonly string[]): string[] {
+  return labels.filter((_, index) => !regions?.tiles.includes(String(index + 1)));
+}
+
+function validateMarkRegions(
+  regions: AnnotationRegions, labels: readonly string[], marks: FrameAnnotation["marks"],
+): void {
+  const points = labels.map((label) => {
+    const kind = label === "投影" ? "rect" : "point";
+    const mark = marks.find((item) => item.label === label && item.kind === kind);
+    if (!mark || marks.length !== labels.length) {
+      fail(422, "annotation_adjustment", `请对应画面标完「${labels.join("、")}」。`);
+    }
+    const [x, y] = mark.at;
+    return mark.size ? [x + mark.size[0] / 2, y + mark.size[1] / 2] : [x, y];
+  });
+  const misplaced = labels.filter((_, index) => {
+    const [x = 0, y = 0] = points[index] ?? [];
+    if (points.slice(0, index).some(([px, py]) => Math.hypot(x - (px ?? 0), y - (py ?? 0)) < 0.03)) {
+      fail(422, "annotation_adjustment", "有几处标记叠在一起。请分别点在对应的面或静物中央。");
+    }
+    const column = Math.min(regions.columns - 1, Math.floor(x * regions.columns));
+    const row = Math.min(regions.rows - 1, Math.floor(y * regions.rows));
+    return regions.tiles[row * regions.columns + column] !== String(index + 1);
+  });
+  if (misplaced.length) {
+    fail(422, "annotation_adjustment", `「${misplaced.join("、")}」位置还需调整。点下方标签，再点对应区域中央。`);
+  }
+}
+
 /** 视口图落在本机状态目录的 `student-cache/frames/<attemptId>/<commandId>.png`，扩展按这个路径写。 */
 export function framePath(ctx: ConnectorContext, attemptId: string, commandId: string): string {
   return join(studentCacheDir(ctx), "frames", attemptId, `${commandId}.png`);
@@ -29,6 +68,11 @@ export function framePath(ctx: ConnectorContext, attemptId: string, commandId: s
 
 export function renderPath(ctx: ConnectorContext, attemptId: string, commandId: string): string {
   return join(studentCacheDir(ctx), "renders", attemptId, `${commandId}.png`);
+}
+
+export async function fileInfo(path: string | null, allowEmpty = false) {
+  const info = path === null ? null : await stat(path).catch(() => null);
+  return info?.isFile() && (allowEmpty || info.size > 0) ? info : null;
 }
 
 /** 只按 PNG 的 IHDR 读尺寸，不信任扩回报的数字。 */
@@ -64,22 +108,23 @@ export async function picture(
   height?: number;
 }> {
   const read = async (path: string) => {
-    const info = await stat(path).catch(() => null);
-    if (!info?.isFile() || info.size === 0) return null;
+    const info = await fileInfo(path);
+    if (!info) return null;
     const size = await readPngSize(path);
     return size ? { ...size, bytes: info.size, path } : null;
   };
   if (render?.until) {
-    const path = renderPath(ctx, attemptId, commandId);
-    const finished = await read(path);
-    if (finished) return { state: "ready", ...finished };
-    const legacyPath = join(ctx.options.dataDir, "renders", attemptId, `${commandId}.png`);
-    const legacyFinished = await read(legacyPath);
-    if (legacyFinished) return { state: "ready", ...legacyFinished };
+    const paths = [
+      renderPath(ctx, attemptId, commandId),
+      join(ctx.options.dataDir, "renders", attemptId, `${commandId}.png`),
+    ];
+    for (const path of paths) {
+      const finished = await read(path);
+      if (finished) return { state: "ready", ...finished };
+    }
     if (
       Date.parse(render.until) > ctx.hooks.now().getTime() &&
-      !existsSync(path + ".failed") &&
-      !existsSync(legacyPath + ".failed")
+      paths.every((path) => !existsSync(path + ".failed"))
     ) {
       return { state: "rendering", path: null };
     }
@@ -170,9 +215,9 @@ export async function recordFrame(
   if (report && !samePath(report.path, expected)) {
     fail(400, "invalid_request", "视口图不在本次检查给定的路径上。");
   }
-  const info = await stat(expected).catch(() => null);
-  const size = info && info.isFile() ? await readPngSize(expected) : null;
-  const hasFile = info?.isFile() === true && info.size > 0 && size !== null;
+  const info = await fileInfo(expected, true);
+  const size = info ? await readPngSize(expected) : null;
+  const hasFile = !!info?.size && size !== null;
   if (!hasFile && renderRequested === undefined) {
     await markAttemptProblem(ctx, attempt.attemptId, {
       code: "storage_failed",
@@ -210,10 +255,8 @@ export async function recordFrame(
     const record = next.attempts[attempt.attemptId];
     if (!record) return;
     record.frames = [...record.frames, frame];
-    while (record.frames.length > MAX_FRAMES) {
-      const oldest = record.frames.shift();
-      if (oldest) dropped.push(oldest.filePath);
-    }
+    const overflow = record.frames.length - MAX_FRAMES;
+    if (overflow > 0) dropped.push(...record.frames.splice(0, overflow).map(({ filePath }) => filePath));
     record.problem = null;
     record.updatedAt = iso(ctx.hooks.now());
   });
@@ -226,15 +269,9 @@ async function sendPng(
   filePath: string | null,
   missing: { code: "frame_not_found" | "homework_image_not_found"; message: string },
 ): Promise<void> {
-  const info = filePath === null ? null : await stat(filePath).catch(() => null);
-  if (filePath === null || !info?.isFile() || info.size === 0) fail(404, missing.code, missing.message);
-  response.writeHead(200, {
-    "Content-Type": "image/png",
-    "Content-Length": String(info.size),
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-  });
-  createReadStream(filePath).pipe(response);
+  const info = await fileInfo(filePath);
+  if (filePath === null || !info) fail(404, missing.code, missing.message);
+  streamFile(response, filePath, info.size, "image/png");
 }
 
 export function sendFrameFile(response: ServerResponse, filePath: string): Promise<void> {
@@ -257,6 +294,17 @@ function homeworkUsesOriginal(ctx: ConnectorContext, record: HomeworkRecord): bo
   // 已用 0.2.28 保存的作业没有标记，从同一次检查的回执识别。
   const receipt = ctx.store.read().commands[record.commandId]?.result;
   return record.originalOnly === true || parseFrameState(receipt?.["frameState"]) !== null;
+}
+
+/** 作业图的当前状态：实机原图不退回渲染，其余按「渲染就绪→预览→缺图」解析。 */
+function homeworkPicture(ctx: ConnectorContext, record: HomeworkRecord) {
+  return picture(
+    ctx,
+    record.attemptId,
+    record.commandId,
+    record.imagePath,
+    homeworkUsesOriginal(ctx, record) ? undefined : record.render,
+  );
 }
 
 /** Two camera-view originals may differ in the one camera setting this composition card teaches. */
@@ -286,13 +334,7 @@ export async function homeworkView(
   record: HomeworkRecord,
 ): Promise<Record<string, unknown>> {
   const originalOnly = homeworkUsesOriginal(ctx, record);
-  const pic = await picture(
-    ctx,
-    record.attemptId,
-    record.commandId,
-    record.imagePath,
-    originalOnly ? undefined : record.render,
-  );
+  const pic = await homeworkPicture(ctx, record);
   const imageUrl = `/local-blender/v1/homework/${record.homeworkId}/image.png`;
   const cameraView = originalOnly && pic.path
     ? comparisonView(record, ctx.store.read().commands[record.commandId]?.result?.["snapshot"] as Snapshot | undefined)
@@ -499,15 +541,7 @@ export async function sendHomeworkFile(
   response: ServerResponse,
   record: HomeworkRecord,
 ): Promise<void> {
-  const filePath = (
-    await picture(
-      ctx,
-      record.attemptId,
-      record.commandId,
-      record.imagePath,
-      homeworkUsesOriginal(ctx, record) ? undefined : record.render,
-    )
-  ).path;
+  const filePath = (await homeworkPicture(ctx, record)).path;
   return sendPng(response, filePath, { code: "homework_image_not_found", message: "这条作业的画面已不在本机。" });
 }
 
@@ -518,14 +552,9 @@ export async function sendSubmissionFile(
 ): Promise<void> {
   const submission = ctx.store.read().submissions[submissionId];
   if (!submission) fail(404, "submission_not_found", "没有这份提交。");
-  const info = await stat(submission.artifactPath).catch(() => null);
-  if (info === null || !info.isFile()) fail(404, "submission_not_found", "提交文件已不在本机。");
-  response.writeHead(200, {
-    "Content-Type": "application/octet-stream",
-    "Content-Length": String(info.size),
+  const info = await fileInfo(submission.artifactPath, true);
+  if (!info) fail(404, "submission_not_found", "提交文件已不在本机。");
+  streamFile(response, submission.artifactPath, info.size, "application/octet-stream", {
     "Content-Disposition": `attachment; filename="sketch-${submissionId}.blend"`,
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
   });
-  createReadStream(submission.artifactPath).pipe(response);
 }

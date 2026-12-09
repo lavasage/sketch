@@ -301,25 +301,19 @@ def diff_capabilities(before, after):
                                                "deg": round(deg, 2)}))
         if scaled > SCALE_EPS:
             found.append(("transform.scale", {"object": name}))
-        if entry.get("light") and old.get("light"):
-            if _ratio(old["light"]["energy"], entry["light"]["energy"]) > PROP_RATIO:
-                found.append(("light.energy", {"object": name,
-                                               "value": entry["light"]["energy"]}))
-            if _ratio(old["light"]["size"], entry["light"]["size"]) > PROP_RATIO:
-                found.append(("light.size", {"object": name, "value": entry["light"]["size"]}))
-        if entry.get("camera") and old.get("camera"):
-            if _ratio(old["camera"]["lens"], entry["camera"]["lens"]) > PROP_RATIO:
-                found.append(("camera.lens", {"object": name, "value": entry["camera"]["lens"]}))
 
-    # 去重：同一能力一帧只报一次（选择与移动同一帧出现时保留两条不同能力）
-    seen, unique = set(), []
+        for section, fields in (("light", ("energy", "size")), ("camera", ("lens",))):
+            if entry.get(section) and old.get(section):
+                for field in fields:
+                    value = entry[section][field]
+                    if _ratio(old[section][field], value) > PROP_RATIO:
+                        found.append((f"{section}.{field}", {"object": name, "value": value}))
+
+    # 保留每项能力在本帧首次出现时的细节及顺序。
+    unique = {}
     for capability, detail in found:
-        if capability in seen:
-            continue
-        seen.add(capability)
-        unique.append((capability, detail))
-    return unique
-
+        unique.setdefault(capability, detail)
+    return list(unique.items())
 
 # 离散操作：切换一次就是一步（顶视图→侧视图是两次操作，不该被合并窗口吃掉）。
 # 连续操作（拖动、缩放、改数值）签名固定，只按时间窗口合并。
@@ -372,11 +366,9 @@ class Controller(object):
             last_at = self._last_step_at.get(capability)
             signature = _step_signature(capability, detail)
             changed = signature != self._last_signature.get(capability)
-            if last_at is None or changed or now - last_at > self.merge_gap:
-                self.steps += 1
-                event["startsStep"] = True
-            else:
-                event["startsStep"] = False
+            starts_step = last_at is None or changed or now - last_at > self.merge_gap
+            event["startsStep"] = starts_step
+            self.steps += int(starts_step)
             self._last_step_at[capability] = now
             self._last_signature[capability] = signature
             detected.append(event)
@@ -384,11 +376,7 @@ class Controller(object):
 
     def used(self):
         """本次实练真正用过的能力（按首次出现排序，去重）。"""
-        order = []
-        for event in self.events:
-            if event["capabilityId"] not in order:
-                order.append(event["capabilityId"])
-        return order
+        return list(dict.fromkeys(event["capabilityId"] for event in self.events))
 
     def report(self):
         return {

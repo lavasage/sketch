@@ -44,23 +44,18 @@ function namedStandIn(snapshot, role) {
     const name = String(object?.name ?? "").toLowerCase();
     return object?.role !== role && hints.some((hint) => name.includes(hint.toLowerCase()));
   };
-  const inside = (snapshot.added ?? []).find(match);
-  if (inside) return { object: inside, outOfBounds: false };
-  const outside = (snapshot.outside ?? []).find(match);
-  if (outside) return { object: outside, outOfBounds: true };
-  return undefined;
+  for (const [items, outOfBounds] of [[snapshot.added, false], [snapshot.outside, true]]) {
+    const object = items?.find(match);
+    if (object) return { object, outOfBounds };
+  }
 }
 
 function sizeNearTarget(dimensions, target) {
   if (!Array.isArray(dimensions) || !Array.isArray(target)) return false;
   return target.every((goal, index) => {
     const value = dimensions[index];
-    return (
-      Number.isFinite(value) &&
-      Number.isFinite(goal) &&
-      goal !== 0 &&
-      Math.abs(value - goal) / Math.abs(goal) <= 0.35
-    );
+    return Number.isFinite(value) && Number.isFinite(goal) && goal !== 0 &&
+      Math.abs(value - goal) / Math.abs(goal) <= 0.35;
   });
 }
 
@@ -77,11 +72,10 @@ export function snapshotObject(snapshot, role) {
 }
 
 function setupParameters(setup) {
-  return [
-    ...(setup.objects ?? []),
-    ...(setup.camera ? [{ ...setup.camera, role: "camera-main" }] : []),
-    ...(setup.light ? [{ ...setup.light, role: "key-light" }] : []),
-  ];
+  const parameters = [...(setup.objects ?? [])];
+  if (setup.camera) parameters.push({ ...setup.camera, role: "camera-main" });
+  if (setup.light) parameters.push({ ...setup.light, role: "key-light" });
+  return parameters;
 }
 
 function compare(row) {
@@ -132,29 +126,13 @@ export function checkSetup(setup, snapshot, { roles, fields } = {}) {
           ? (actual.rotationDeg ?? toEulerDeg(actual.rotationQuaternion))
           : actual?.[field];
       const tolerance = target.tolerance?.[field] ?? DEFAULT_TOLERANCE[field];
-      for (const [index, axis] of AXES.entries()) {
-        items.push(
-          compare({
-            role,
-            field,
-            axis,
-            value: values?.[index] ?? null,
-            target: target[field][index],
-            tolerance,
-          }),
-        );
-      }
+      items.push(...AXES.map((axis, index) => compare({
+        role, field, axis, value: values?.[index] ?? null, target: target[field][index], tolerance,
+      })));
     }
     if (target.lens !== undefined && (!fields || fields.includes("lens"))) {
-      items.push(
-        compare({
-          role,
-          field: "lens",
-          value: snapshot.cameras?.[role]?.lens ?? null,
-          target: target.lens,
-          tolerance: target.tolerance?.lens ?? DEFAULT_TOLERANCE.lens,
-        }),
-      );
+      items.push(compare({ role, field: "lens", value: snapshot.cameras?.[role]?.lens ?? null,
+        target: target.lens, tolerance: target.tolerance?.lens ?? DEFAULT_TOLERANCE.lens }));
     }
   }
   return { passed: items.every((item) => item.ok), items };
@@ -205,33 +183,22 @@ export function checkAdjust(level, snapshot, initialSnapshot) {
         });
       }
     }
-    if (limit.maxOffset !== undefined) {
-      const center = target?.location ?? initial?.location;
-      compareLimit(
-        "maxOffset",
-        center && Math.hypot(...center.map((value, i) => current.location[i] - value)),
-        limit.maxOffset,
-      );
-    }
-    if (limit.rotateDeg !== undefined) {
-      const rotation = target?.rotationDeg
-        ? fromEulerDeg(target.rotationDeg)
-        : initial?.rotationQuaternion;
-      compareLimit(
-        "rotateDeg",
-        rotation && rotationDistance(rotation, current.rotationQuaternion),
-        limit.rotateDeg,
-      );
-    }
-    if (limit.maxDimensionDelta !== undefined) {
-      const size = target?.dimensions ?? initial?.dimensions;
-      compareLimit(
-        "maxDimensionDelta",
-        size &&
-          current.dimensions &&
-          Math.max(...size.map((value, i) => Math.abs(current.dimensions[i] - value))),
-        limit.maxDimensionDelta,
-      );
+    const measurements = {
+      maxOffset: () => {
+        const center = target?.location ?? initial?.location;
+        return center && Math.hypot(...center.map((value, i) => current.location[i] - value));
+      },
+      rotateDeg: () => {
+        const rotation = target?.rotationDeg ? fromEulerDeg(target.rotationDeg) : initial?.rotationQuaternion;
+        return rotation && rotationDistance(rotation, current.rotationQuaternion);
+      },
+      maxDimensionDelta: () => {
+        const size = target?.dimensions ?? initial?.dimensions;
+        return size && current.dimensions && Math.max(...size.map((value, i) => Math.abs(current.dimensions[i] - value)));
+      },
+    };
+    for (const [field, measure] of Object.entries(measurements)) {
+      if (limit[field] !== undefined) compareLimit(field, measure(), limit[field]);
     }
     if (limit.lens)
       compareLimit("lens", snapshot.cameras?.[role]?.lens, limit.lens[1], limit.lens[0]);

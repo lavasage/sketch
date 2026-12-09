@@ -6,28 +6,48 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { registryPath, removeOwnRegistry, writeRegistry } from "./registry.ts";
 import { StateStore } from "./store.ts";
-import { expectStatus, createAttempt, getStatus, pairExtension, pollExtension, postReceipt, queueCommand, blankDocument, type Harness, HttpClient, cleanups, grayPng, harness, nextId, openConnectedExercise, openExercise, snapshotFor } from "./connector.test-helpers.ts";
+import {
+  PAIRED_SESSION,
+  pairTestWindow,
+  extensionOf,
+  archiveHomework,
+  pollCommand,
+  exerciseDocument,
+  expectErrorCode,
+  successfulReceipt,
+  expectStatus,
+  createAttempt,
+  getStatus,
+  pairExtension,
+  pollExtension,
+  postReceipt,
+  queueCommand,
+  blankDocument,
+  type Harness,
+  HttpClient,
+  windowClient,
+  cleanups,
+  grayPng,
+  harness,
+  nextId,
+  openConnectedExercise,
+  openExercise,
+  snapshotFor,
+  writeFrame,
+} from "./connector.test-helpers.ts";
 describe("会话归属与重配 v0.2 第 8 节", () => {
   const OTHER_SESSION = "bbbb0000-0000-4000-8000-00000000000b";
 
   function sibling(test: Harness, session: string, addonVersion = "0.2.4"): HttpClient {
-    const client = new HttpClient(test.base);
+    const client = windowClient(test, session, addonVersion);
     client.bearer = test.extension.bearer;
-    client.identity = { session, addonVersion };
     return client;
-  }
-
-  async function connect(
-    test: Harness,
-  ): Promise<{ sessionId: string; attemptId: string; exercisePath: string }> {
-    const opened = await openConnectedExercise(test);
-    return opened;
   }
 
   it("两扇窗口同时在线时，指令只发给配对的目标窗口", async () => {
     const test = await harness();
-    const { sessionId, attemptId, exercisePath } = await connect(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
+    const document = exerciseDocument(exercisePath, false);
     const other = sibling(test, OTHER_SESSION);
 
     await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
@@ -42,30 +62,33 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     expect((taken.body["command"] as Record<string, unknown>)["type"]).toBe("read_scene");
 
     const status = await getStatus(test.browser);
-    const extension = status.body["extension"] as Record<string, unknown>;
-    expect((extension["target"] as Record<string, unknown>)["sessionId"]).toBe(
-      "aaaa0000-0000-4000-8000-00000000000a",
-    );
-    expect((extension["conflict"] as Record<string, unknown>)["activeSessions"]).toBe(2);
+    const extension = extensionOf(status);
+    expect(extension).toMatchObject({
+      target: { sessionId: PAIRED_SESSION },
+      conflict: { activeSessions: 2 },
+    });
     expect(status.body["commands"]).toContain("capture_view");
 
     // 回执同样只认目标窗口。
     const command = taken.body["command"] as Record<string, unknown>;
-    const fromOther = await expectStatus(postReceipt(other, "0.2", test.instanceId, sessionId, attemptId, {
-      commandId: String(command["commandId"]),
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document,
-      outcome: "succeeded",
-      result: { snapshot: snapshotFor(sessionId, attemptId) },
-    }), 409);
-    expect((fromOther.body["error"] as Record<string, unknown>)["code"]).toBe("session_not_target");
+    const fromOther = await expectStatus(
+      postReceipt(other, "0.2", test.instanceId, sessionId, attemptId, {
+        commandId: String(command["commandId"]),
+        leaseId: String(command["leaseId"]),
+        type: "read_scene",
+        document,
+        outcome: "succeeded",
+        result: { snapshot: snapshotFor(sessionId, attemptId) },
+      }),
+      409,
+    );
+    expectErrorCode(fromOther, "session_not_target");
   });
 
   it("非目标窗口的心跳不会把目标点亮成在线", async () => {
     const test = await harness();
-    const { attemptId, exercisePath } = await connect(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const document = exerciseDocument(exercisePath, false);
     const other = sibling(test, OTHER_SESSION);
 
     // 目标不再轮询，另一扇窗口一直轮询。
@@ -74,13 +97,15 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
     expect(polled.body["superseded"]).toBe(true);
 
     const status = await getStatus(test.browser);
-    const extension = status.body["extension"] as Record<string, unknown>;
-    expect(extension["state"]).toBe("offline");
-    expect((extension["target"] as Record<string, unknown>)["online"]).toBe(false);
+    const extension = extensionOf(status);
+    expect(extension).toMatchObject({ state: "offline", target: { online: false } });
 
     // 目标掉线后再排指令会被挡住：要么「练习未连接」，要么「目标不在线」，
     // 都不会悄悄发给另一扇窗口。
-    const queued = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 409);
+    const queued = await expectStatus(
+      queueCommand(test.browser, attemptId, nextId(), "read_scene"),
+      409,
+    );
     expect(["target_offline", "attempt_not_connected"]).toContain(
       (queued.body["error"] as Record<string, unknown>)["code"],
     );
@@ -88,104 +113,102 @@ describe("会话归属与重配 v0.2 第 8 节", () => {
 
   it("在线发起重配：旧凭据立刻失效、旧指令作废，新窗口接管", async () => {
     const test = await harness();
-    const { attemptId, exercisePath } = await connect(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const document = exerciseDocument(exercisePath, false);
     const oldToken = test.extension.bearer as string;
 
     // 先排一条指令，重配时应当作废。
-    const queued = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
+    const queued = await expectStatus(
+      queueCommand(test.browser, attemptId, nextId(), "read_scene"),
+      202,
+    );
 
-    const code = await expectStatus(test.browser.call("POST", "/local-blender/v1/pairing-codes", {}), 200);
+    const code = await expectStatus(test.browser.post("/pairing-codes", {}), 200);
     expect(code.body["rotated"]).toBe(true);
 
     // 旧凭据当场失效。
     await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, document), 401);
 
     // 旧排队指令已作废，不会在新窗口里自动执行。
-    const failed = await test.browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${attemptId}/commands/${String((queued.body as Record<string, unknown>)["commandId"])}`,
+    const failed = await test.browser.get(
+      `/attempts/${attemptId}/commands/${String((queued.body as Record<string, unknown>)["commandId"])}`,
     );
-    expect((failed.body["error"] as Record<string, unknown>)["code"]).toBe("execution_unknown");
+    expectErrorCode(failed, "execution_unknown");
 
     // 新窗口兑换短码，成为新的目标。
     const other = sibling(test, OTHER_SESSION);
-    const paired = await expectStatus(pairExtension(other, "0.2", test.instanceId, String(code.body["code"])), 200);
+    const paired = await expectStatus(
+      pairExtension(other, "0.2", test.instanceId, String(code.body["code"])),
+      200,
+    );
     other.bearer = String(paired.body["accessToken"]);
 
     const polled = await pollExtension(other, "0.2", test.instanceId, document);
     expect(polled.body["superseded"]).toBe(false);
 
-    const status = await getStatus(test.browser);
-    const target = (status.body["extension"] as Record<string, unknown>)["target"] as Record<
-      string,
-      unknown
-    >;
-    expect(target["sessionId"]).toBe(OTHER_SESSION);
+    expect(extensionOf(await getStatus(test.browser))).toMatchObject({
+      target: { sessionId: OTHER_SESSION },
+    });
 
     // 旧窗口拿着旧令牌再来也不收。
-    await expectStatus(fetch(`${test.base}/local-blender/v1/extension/poll`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${oldToken}`,
-      },
-      body: JSON.stringify({
-        protocolVersion: "0.2",
-        instanceId: test.instanceId,
-        extensionSession: "aaaa0000-0000-4000-8000-00000000000a",
-        addonVersion: "0.2.4",
-        document,
+    await expectStatus(
+      fetch(`${test.base}/local-blender/v1/extension/poll`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${oldToken}`,
+        },
+        body: JSON.stringify({
+          protocolVersion: "0.2",
+          instanceId: test.instanceId,
+          extensionSession: PAIRED_SESSION,
+          addonVersion: "0.2.4",
+          document,
+        }),
       }),
-    }), 401);
-  });
-
-  it("拍一张要求目标上报过可核对的插件版本", async () => {
-    const test = await harness();
-    const { attemptId, exercisePath } = await connect(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
-
-    // 目标窗口报的是 0.2.1：不许拍，提示升级。
-    test.extension.identity = {
-      session: "aaaa0000-0000-4000-8000-00000000000a",
-      addonVersion: "0.2.1",
-    };
-    await pollExtension(test.extension, "0.2", test.instanceId, document);
-    const outdated = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 409);
-    expect((outdated.body["error"] as Record<string, unknown>)["code"]).toBe("extension_outdated");
-
-    const status = await getStatus(test.browser);
-    const target = (status.body["extension"] as Record<string, unknown>)["target"] as Record<
-      string,
-      unknown
-    >;
-    expect(target["addonVersion"]).toBe("0.2.1");
-    expect(target["captureView"]).toBe(false);
-  });
-
-  it("老插件不发会话：旧单窗口流程照常，但「拍一张」不认", async () => {
-    const test = await harness();
-    test.extension.identity = null;
-    const { attemptId } = await openConnectedExercise(test);
-
-    const status = await getStatus(test.browser);
-    const extension = status.body["extension"] as Record<string, unknown>;
-    expect(extension["legacy"]).toBe(true);
-    expect(extension["state"]).toBe("online");
-    expect((extension["target"] as Record<string, unknown>)["captureView"] as boolean).toBe(false);
-
-    // 旧流程：读场景照常。
-    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
-
-    // 拍摄不认，提示升级并重配。
-    const capture = await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 409);
-    expect((capture.body["error"] as Record<string, unknown>)["code"]).toBe("extension_outdated");
-    expect(String((capture.body["error"] as Record<string, unknown>)["message"])).toContain(
-      "0.2.4",
+      401,
     );
   });
-});
 
+  it.each([
+    { name: "插件版本过低", legacy: false },
+    { name: "旧插件没有会话身份", legacy: true },
+  ])("拒绝拍一张并提示升级：$name", async ({ legacy }) => {
+    const test = await harness();
+    if (legacy) test.extension.identity = null;
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    if (legacy) {
+      expect(extensionOf(await getStatus(test.browser))).toMatchObject({
+        legacy: true,
+        state: "online",
+        target: { captureView: false },
+      });
+      await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
+    } else {
+      test.extension.identity = { session: PAIRED_SESSION, addonVersion: "0.2.1" };
+      await pollExtension(
+        test.extension,
+        "0.2",
+        test.instanceId,
+        exerciseDocument(exercisePath, false),
+      );
+    }
+    const capture = await expectStatus(
+      queueCommand(test.browser, attemptId, nextId(), "capture_view"),
+      409,
+    );
+    expectErrorCode(capture, "extension_outdated");
+    if (legacy) {
+      expect(String((capture.body["error"] as Record<string, unknown>)["message"])).toContain(
+        "0.2.4",
+      );
+    } else {
+      expect(extensionOf(await getStatus(test.browser))).toMatchObject({
+        target: { addonVersion: "0.2.1", captureView: false },
+      });
+    }
+  });
+});
 
 describe("本机登记文件 v0.2 第 9.1 节", () => {
   it("开发 profile 另开一份文件，不碰学生那份，也不删别人的", async () => {
@@ -259,26 +282,23 @@ describe("状态写入失败后回滚", () => {
       }),
     ).rejects.toMatchObject({ code: "EPERM" });
     expect(store.read().commands[commandId]).toBeUndefined();
-    const during = JSON.parse(await readFile(file, "utf8")) as {
-      commands?: Record<string, unknown>;
+    const savedCommand = async () => {
+      const state = JSON.parse(await readFile(file, "utf8")) as {
+        commands?: Record<string, unknown>;
+      };
+      return state.commands?.[commandId];
     };
-    expect(during.commands?.[commandId]).toBeUndefined();
+    expect(await savedCommand()).toBeUndefined();
     reader.stdin?.end("\n");
     await exited;
     await store.mutate((state) => {
       state.attempts["qa-unrelated"] = { attemptId: "qa-unrelated" } as never;
     });
-    const afterUnrelated = JSON.parse(await readFile(file, "utf8")) as {
-      commands?: Record<string, unknown>;
-    };
-    expect(afterUnrelated.commands?.[commandId]).toBeUndefined();
+    expect(await savedCommand()).toBeUndefined();
     await store.mutate((state) => {
       state.commands[commandId] = { commandId, state: "queued", type: "read_scene" } as never;
     });
-    const retried = JSON.parse(await readFile(file, "utf8")) as {
-      commands?: Record<string, unknown>;
-    };
-    expect(retried.commands?.[commandId]).toMatchObject({ commandId });
+    expect(await savedCommand()).toMatchObject({ commandId });
     await store.release();
     await rm(dir, { recursive: true, force: true });
   });
@@ -292,27 +312,11 @@ describe("状态写入失败后回滚", () => {
  * 取不到图时如实报出来而不是静默丢图。
  */
 describe("实机截图 v0.2.28", () => {
-  async function openWithModernWindow(test: Harness): Promise<{
-    sessionId: string;
-    attemptId: string;
-    exercisePath: string;
-  }> {
+  async function openWithModernWindow(test: Harness) {
     // 复用 harness 的会话身份，只把插件版本抬到 0.2.28：检查要正式作品图那张租约。
-    test.extension.identity = {
-      session: "aaaa0000-0000-4000-8000-00000000000a",
-      addonVersion: "0.2.28",
-    };
+    test.extension.identity = { session: PAIRED_SESSION, addonVersion: "0.2.28" };
     await test.browser.bootstrap();
-    const pairing = await expectStatus(test.browser.call("POST", "/local-blender/v1/pairing-codes", {}), 200);
-    const paired = await expectStatus(test.extension.call("POST", "/local-blender/v1/extension/pair", {
-      protocolVersion: "0.2",
-      instanceId: test.instanceId,
-      code: String(pairing.body["code"]),
-      blenderVersion: "4.5.16",
-      addonVersion: "0.2.28",
-      hostPid: 4242,
-    }), 200);
-    test.extension.bearer = String(paired.body["accessToken"]);
+    await pairTestWindow(test, "0.2", { addonVersion: "0.2.28", hostPid: 4242 });
 
     const created = await expectStatus(createAttempt(test.browser), 200);
     const attemptId = String(created.body["attemptId"]);
@@ -329,49 +333,78 @@ describe("实机截图 v0.2.28", () => {
   async function checkInModernWindow() {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openWithModernWindow(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const document = exerciseDocument(exercisePath, false);
 
     await queueCommand(test.browser, attemptId, nextId(), "read_scene");
-    const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
-    const command = polled.body["command"] as Record<string, unknown>;
-    const readAck = () => test.browser.call(
-      "GET", `/local-blender/v1/attempts/${attemptId}/commands/${String(command["commandId"])}`,
-    );
-    return { test, sessionId, attemptId, document, command, readAck };
+    const command = await pollCommand(test, "0.2", document);
+    const frames = `/attempts/${attemptId}/frames`;
+    const readAck = () =>
+      test.browser.get(`/attempts/${attemptId}/commands/${String(command["commandId"])}`);
+    const imageUrl = `/local-blender/v1${frames}/${String(command["commandId"])}.png`;
+    const fetchImage = (path: string) =>
+      fetch(test.base + path, {
+        headers: { cookie: test.browser.cookie ?? "" },
+      });
+    const archive = (homeworkId: string) =>
+      expectStatus(
+        archiveHomework(test, attemptId, {
+          homeworkId,
+          commandId: command["commandId"],
+          lessonId: "light-01-shadow-tile",
+          score: 1,
+          passed: true,
+        }),
+        201,
+      );
+    const writeRender = async () => {
+      await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
+      const render = grayPng(1200, 900);
+      await writeFile(String(command["renderPath"]), render);
+      return render;
+    };
+    const receipt = (result: Record<string, unknown>) =>
+      expectStatus(
+        successfulReceipt(test, "0.2", { sessionId, attemptId }, command, "read_scene", document, {
+          snapshot: snapshotFor(sessionId, attemptId),
+          ...result,
+        }),
+        200,
+      );
+    return {
+      test,
+      attemptId,
+      command,
+      readAck,
+      frames,
+      imageUrl,
+      fetchImage,
+      archive,
+      writeRender,
+      receipt,
+    };
   }
 
   it("检查回执带截图来源与状态，正式渲染不会顶替实机原图", async () => {
-    const { test, sessionId, attemptId, document, command, readAck } = await checkInModernWindow();
+    const { test, command, readAck, imageUrl, fetchImage, archive, writeRender, receipt } =
+      await checkInModernWindow();
     // 检查仍然同时要正式作品图（作业归档用），这张不参与「我的画面」。
     expect(typeof command["renderPath"]).toBe("string");
-    const framePath = String(command["framePath"]);
-    const renderPath = String(command["renderPath"]);
-    const shot = grayPng(1280, 720);
-    await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
-    await writeFile(framePath, shot);
+    const { path: framePath, png: shot } = await writeFrame(command, 1280, 720);
 
-    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
-      commandId: String(command["commandId"]),
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document,
-      outcome: "succeeded",
-      result: {
-        snapshot: snapshotFor(sessionId, attemptId),
-        renderState: "rendering",
-        frame: {
-          path: framePath,
-          width: 1280,
-          height: 720,
-          bytes: shot.length,
-          captureMs: 42,
-          source: "viewport_area",
-          status: "ok",
-          viewport: { x: 320, y: 96, width: 1280, height: 720 },
-        },
-        frameState: { status: "ok", reason: null, source: "viewport_area" },
+    await receipt({
+      renderState: "rendering",
+      frame: {
+        path: framePath,
+        width: 1280,
+        height: 720,
+        bytes: shot.length,
+        captureMs: 42,
+        source: "viewport_area",
+        status: "ok",
+        viewport: { x: 320, y: 96, width: 1280, height: 720 },
       },
-    }), 200);
+      frameState: { status: "ok", reason: null, source: "viewport_area" },
+    });
 
     // 检查回执当场就能拿到「这一刻的原图」，不用再等一次轮询。
     const ack = await readAck();
@@ -384,88 +417,63 @@ describe("实机截图 v0.2.28", () => {
     expect(result["frameState"]).toMatchObject({ status: "ok", source: "viewport_area" });
 
     const homeworkId = nextId();
-    const saved = await expectStatus(test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
-      homeworkId,
-      commandId: command["commandId"],
-      lessonId: "light-01-shadow-tile",
-      score: 1,
-      passed: true,
-    }), 201);
-    expect(saved.body["imageState"]).toBe("ready");
+    expect((await archive(homeworkId)).body["imageState"]).toBe("ready");
 
     // 正式渲染就绪后，普通地址给作品图，`?image=frame` 仍给实机原图。
-    await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
-    const render = grayPng(1200, 900);
-    await writeFile(renderPath, render);
-    const url = `/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png`;
-    const pick = async (query: string) => {
-      const response = await expectStatus(fetch(`${test.base}${url}${query}`, {
-        headers: { cookie: test.browser.cookie ?? "" },
-      }), 200);
-      return Buffer.from(await response.arrayBuffer());
-    };
-    expect((await pick("")).equals(render)).toBe(true);
-    expect((await pick("?image=frame")).equals(shot)).toBe(true);
+    const render = await writeRender();
+    for (const [suffix, expected] of [
+      ["", render],
+      ["?image=frame", shot],
+    ] as const) {
+      const response = await expectStatus(fetchImage(imageUrl + suffix), 200);
+      expect(Buffer.from(await response.arrayBuffer()).equals(expected)).toBe(true);
+    }
 
-    const homework = await test.browser.call("GET", `/local-blender/v1/homework/${homeworkId}`);
+    const homework = await test.browser.get(`/homework/${homeworkId}`);
     const image = homework.body["image"] as Record<string, unknown>;
     expect(homework.body["frameUrl"]).toBe(image["url"]);
     expect(image).toMatchObject({ width: 1280, height: 720 });
-    const archivedImage = await fetch(test.base + String(image["url"]), {
-      headers: { cookie: test.browser.cookie ?? "" },
-    });
+    const archivedImage = await fetchImage(String(image["url"]));
     expect(Buffer.from(await archivedImage.arrayBuffer()).equals(shot)).toBe(true);
   });
 
   it("截图取不到时如实回 unavailable 并记一条问题，不假装有图", async () => {
-    const { test, sessionId, attemptId, document, command, readAck } = await checkInModernWindow();
-
-    const receipt = await postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
-      commandId: String(command["commandId"]),
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document,
-      outcome: "succeeded",
-      result: {
-        snapshot: snapshotFor(sessionId, attemptId),
-        renderState: "preview",
-        frameState: { status: "unavailable", reason: "headless_no_window" },
-      },
-    });
+    const {
+      test,
+      attemptId,
+      readAck,
+      frames,
+      imageUrl,
+      fetchImage,
+      archive,
+      writeRender,
+      receipt,
+    } = await checkInModernWindow();
     // 判分照常收下，只是这张图没有。
-    expect(receipt.status).toBe(200);
+    await receipt({
+      renderState: "preview",
+      frameState: { status: "unavailable", reason: "headless_no_window" },
+    });
     const ack = await readAck();
     expect((ack.body["result"] as Record<string, unknown>)["frameState"]).toMatchObject({
       status: "unavailable",
       reason: "headless_no_window",
     });
 
-    const attempt = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    const attempt = await test.browser.get(`/attempts/${attemptId}`);
     expect(attempt.body["problem"]).toMatchObject({ code: "frame_unavailable" });
     expect(String((attempt.body["problem"] as Record<string, unknown>)["message"])).toContain(
       "实机画面",
     );
 
     // 这张「回图」如实标成没有：不给地址、不报假尺寸，网页据此显示「重拍」。
-    const frames = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}/frames`);
-    const listed = frames.body["frames"] as Record<string, unknown>[];
+    const listed = (await test.browser.get(frames)).body["frames"] as Record<string, unknown>[];
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ available: false, status: "unavailable", bytes: 0 });
     expect(listed[0]?.["frameUrl"]).toBeUndefined();
-    await expectStatus(fetch(
-      `${test.base}/local-blender/v1/attempts/${attemptId}/frames/${String(command["commandId"])}.png?image=frame`,
-      { headers: { cookie: test.browser.cookie ?? "" } },
-    ), 404);
-    const renderPath = String(command["renderPath"]);
-    await mkdir(join(test.dataDir, "student-cache", "renders", attemptId), { recursive: true });
-    await writeFile(renderPath, grayPng(1200, 900));
-    const saved = await expectStatus(test.browser.call("POST", `/local-blender/v1/attempts/${attemptId}/homework`, {
-      homeworkId: nextId(),
-      commandId: command["commandId"],
-      lessonId: "light-01-shadow-tile",
-      score: 1,
-      passed: true,
-    }), 201);
+    await expectStatus(fetchImage(imageUrl + "?image=frame"), 404);
+    await writeRender();
+    const saved = await archive(nextId());
     expect(saved.body).toMatchObject({ available: false, imageState: "missing", image: null });
   });
 });

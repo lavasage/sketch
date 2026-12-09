@@ -131,16 +131,11 @@ const FIELD_NAME: Record<string, string> = {
 };
 
 function roleLabel(level: GuideLevel, role: string): string {
-  const objects = [
-    ...(level.setup?.objects ?? []),
-    ...(level.setup?.camera
-      ? [{ ...level.setup.camera, role: "camera-main", label: level.setup.camera.label ?? "相机" }]
-      : []),
-    ...(level.setup?.light
-      ? [{ ...level.setup.light, role: "key-light", label: level.setup.light.label ?? "主光" }]
-      : []),
-  ];
-  return objects.find((item) => item.role === role)?.label ?? role;
+  const custom = level.setup?.objects?.find((item) => item.role === role);
+  if (custom) return custom.label ?? role;
+  if (role === "camera-main" && level.setup?.camera) return level.setup.camera.label ?? "相机";
+  if (role === "key-light" && level.setup?.light) return level.setup.light.label ?? "主光";
+  return role;
 }
 
 function intentOptions(spec: IntentSpec | undefined): IntentGroup[] {
@@ -150,24 +145,18 @@ function intentOptions(spec: IntentSpec | undefined): IntentGroup[] {
   return [{ prompt: spec.prompt ?? "选一个做法", options: spec.options ?? [] }];
 }
 
-function findIntent(
-  spec: IntentSpec | undefined,
-  id: string | undefined,
-): IntentOption | undefined {
-  if (!id) return undefined;
-  return intentOptions(spec)
-    .flatMap((group) => group.options)
-    .find((option) => option.id === id);
+function chosenIntents(spec: IntentSpec | undefined, ids: readonly string[]): IntentOption[] {
+  const options = intentOptions(spec).flatMap((group) => group.options);
+  return ids.flatMap((id) => (id && options.find((option) => option.id === id)) || []);
 }
 
 /** 把所选意图的 overrides 盖到判分项上，再交给 scoreLevel。 */
 function applyIntent<
   T extends { scoring?: { terms?: Array<{ id: string }> }; intents?: IntentSpec },
 >(level: T, intentIds: readonly string[]): T {
-  const overrides = intentIds.flatMap((id) => {
-    const option = findIntent(level.intents, id);
-    return option?.overrides ? [option.overrides] : [];
-  });
+  const overrides = chosenIntents(level.intents, intentIds).flatMap(
+    (option) => option.overrides ?? [],
+  );
   if (overrides.length === 0 || !level.scoring?.terms) return level;
   return {
     ...level,
@@ -299,9 +288,7 @@ export function intentResultLine(
   passed: boolean,
   intentIds: readonly string[],
 ): string | undefined {
-  const chosen = intentIds
-    .map((id) => findIntent(level.intents, id))
-    .filter((option): option is IntentOption => Boolean(option));
+  const chosen = chosenIntents(level.intents, intentIds);
   if (chosen.length === 0) return undefined;
   const names = chosen.map((option) => option.label).join("、");
   const detail = chosen
@@ -321,9 +308,7 @@ export function intentTermLabel(
   termId: string,
   intentIds: readonly string[],
 ): string | undefined {
-  for (const id of intentIds) {
-    const option = findIntent(level.intents, id);
-    if (option?.overrides?.[termId] && option.description) return option.description;
-  }
-  return undefined;
+  return chosenIntents(level.intents, intentIds).find(
+    (option) => option.overrides?.[termId] && option.description,
+  )?.description;
 }

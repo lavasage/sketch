@@ -8,9 +8,9 @@ import re
 
 import blf
 import bpy
-import gpu
-from gpu_extras.batch import batch_for_shader
 
+from .classroom_view import redraw
+from .overlay_draw import draw_batch, uniform_color
 from . import roles
 
 CHARCOAL = (.10, .10, .10, .94)
@@ -194,37 +194,25 @@ def _check_font():
         refresh_font()
 
 
-def _redraw():
-    wm = getattr(bpy.context, "window_manager", None)
-    if wm:
-        for window in wm.windows:
-            for area in window.screen.areas if window.screen else ():
-                if area.type == "VIEW_3D":
-                    area.tag_redraw()
-
-
 def set_guide(guide):
     global _guide
     if guide != _guide:
         _guide = guide
         _layout.cache_clear()
-        _redraw()
+        redraw()
 
 
 def toggle(collapse):
     global _mode
-    if collapse:
-        _mode = "expanded" if _mode == "collapsed" else "collapsed"
-    else:
-        _mode = "expanded" if _mode == "hidden" else "hidden"
-    _redraw()
+    target = "collapsed" if collapse else "hidden"
+    _mode = "expanded" if _mode == target else target
+    redraw()
 
 
 def _rectangle(shader, box, color):
     x, y, w, h = box
     shader.bind()
-    shader.uniform_float("color", color)
-    batch_for_shader(shader, "TRI_FAN", {"pos": ((x, y), (x+w, y), (x+w, y+h), (x, y+h))}).draw(shader)
+    draw_batch(shader, color, "TRI_FAN", ((x, y), (x+w, y), (x+w, y+h), (x, y+h)))
 
 
 @lru_cache(maxsize=12)
@@ -252,9 +240,7 @@ def _draw():
     if layout is None:
         return
     (x, y, w, h), rows = layout
-    gpu.state.blend_set("ALPHA")
-    try:
-        shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    with uniform_color() as shader:
         _rectangle(shader, (x, y, w, h), CHARCOAL)
         for border in ((x, y, w, 1), (x, y+h-1, w, 1), (x, y+1, 1, h-2),
                        (x+w-1, y+1, 1, h-2)):
@@ -268,8 +254,6 @@ def _draw():
             blf.color(font, *color)
             blf.position(font, tx, ty, 0)
             blf.draw(font, line)
-    finally:
-        gpu.state.blend_set("NONE")
 
 
 def draw_panel(layout, context):

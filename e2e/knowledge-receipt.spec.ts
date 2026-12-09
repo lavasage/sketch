@@ -1,33 +1,13 @@
 import { expect, test } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
+import { openClassroom, mockConnector, onlineStatus } from "./helpers";
 
 test("两点透视从未达成回到对应练步，失败、修正和重做均保留本次图证", async ({ page }) => {
   const lessonId = "perspective-02-corner";
   const rows: HomeworkEntry[] = [];
-  const status = {
-    protocolVersion: "0.3",
-    commands: ["read_scene", "open_exercise", "capture_view"],
-    blender: { state: "running" },
-    extension: {
-      protectsPersonalWork: true,
-      state: "online",
-      target: null,
-      legacy: false,
-      conflict: null,
-      selection: {
-        state: "selected_online",
-        sessionId: "window-1",
-        addonVersion: "0.2.51",
-        captureView: true,
-      },
-    },
-    attempt: { state: "connected", attemptId: "box", lessonId },
-  };
-  await page.route("**/local-blender/v1/**", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const path = url.pathname;
-    if (path.endsWith("/status")) return route.fulfill({ json: status });
+  const status = onlineStatus(lessonId, "box");
+  await mockConnector(page, (req, { pathname: path, searchParams }, route, json) => {
+    if (path.endsWith("/status")) return json(status);
     if (path.endsWith("/homework") && req.method() === "POST") {
       const posted = req.postDataJSON();
       expect(posted.lessonId).toBe(lessonId);
@@ -42,15 +22,15 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
         frameUrl: `/local-blender/v1/frames/proof-${n}`,
       };
       rows.unshift(row);
-      return route.fulfill({ json: row });
+      return json(row);
     }
     if (path.endsWith("/homework")) {
-      if (page.url().includes("/practice") && url.searchParams.get("lessonId") === lessonId) {
+      if (page.url().includes("/practice") && searchParams.get("lessonId") === lessonId) {
         // The archive POST succeeded, but the background list cannot supply the badge or its image.
         return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
       }
       return route.fulfill({
-        json: { homework: url.searchParams.get("lessonId") === lessonId ? rows : [] },
+        json: { homework: searchParams.get("lessonId") === lessonId ? rows : [] },
       });
     }
     if (path.includes("/frames/proof-")) {
@@ -69,13 +49,13 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
           rotationQuaternion: [Math.cos(angle / 2), 0, 0, Math.sin(angle / 2)],
         },
       };
-      return route.fulfill({ json: { state: "succeeded", result: { snapshot: { objects } } } });
+      return json({ state: "succeeded", result: { snapshot: { objects } } });
     }
-    if (path.endsWith("/frames")) return route.fulfill({ json: { frames: [] } });
-    if (path.endsWith("/answers")) return route.fulfill({ json: { answers: [] } });
-    return route.fulfill({ json: {} });
+    if (path.endsWith("/frames")) return json({ frames: [] });
+    if (path.endsWith("/answers")) return json({ answers: [] });
+    return json({});
   });
-  await page.goto("/blender#/unit/perspective/gain");
+  await openClassroom(page, "#/unit/perspective/gain");
   const point = page.getByRole("listitem").filter({ hasText: "两点透视与转角" });
   await point.getByRole("link", { name: "去练这一步" }).click();
   await expect(page.locator(".udo-step-copy[aria-current=step]")).toContainText("转到两点透视");
@@ -197,7 +177,7 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
       }
       return route.fulfill({ json: {} });
     });
-    await page.goto(`/blender#/unit/${unitId}/gain`);
+    await openClassroom(page, `#/unit/${unitId}/gain`);
     const badge = page.getByRole("button", { name: `✓ ${title}`, exact: true });
     await badge.click();
     const dialog = page.getByRole("dialog");

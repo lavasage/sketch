@@ -1,11 +1,11 @@
 import { classroomPluginNeedsUpdate, windowSelected } from "../connection-diagnosis";
-import type { Connection } from "./classroom-helpers";
+import type { ConnectionStatus } from "../connection-diagnosis";
 
 export function ConnectionLine({
   status,
   checking = false,
 }: {
-  status?: Connection | undefined;
+  status?: ConnectionStatus | undefined;
   checking?: boolean;
 }) {
   const connected = windowSelected(status);

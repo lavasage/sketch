@@ -4,6 +4,13 @@ import { join, resolve } from "node:path";
 import { expect, test } from "vitest";
 
 const root = resolve(import.meta.dirname, "../../..");
+const retiredScripts = new Set([
+  "docs/design/course/check.mjs",
+  "docs/design/levels/tools/score-structure-snapshots.mjs",
+  "extensions/sketch_classroom/tools/build_structure_samples.py",
+  "extensions/sketch_classroom/tools/check_studio_room.py",
+  "services/local-connector/scripts/check-studio-room.mjs",
+]);
 const retiredPath = /(?:^|[/\\])(?:packages[/\\]|services[/\\]api(?:[/\\]|$))|(?:^|[/\\])validate-protocol\.[cm]?[jt]s$/;
 const retiredReference =
   /(?:^|[\s'"\x60/\\])(?:packages[/\\]|services[/\\]api(?=[/\\\s'"\x60]|$))|(?:^|[/'"\x60\s])validate-protocol(?:\.[cm]?[jt]s)?(?=[\s'"\x60]|$)|@sketch\/(?:api(?:-client)?|editor-core|exporters|rules|scene-schema|ui|viewport)(?![\w-])/;
@@ -18,7 +25,7 @@ test("retired workspace packages and protocol validator stay removed", () => {
   for (const file of new Set(paths)) {
     const absolute = join(root, file);
     if (!file || !existsSync(absolute)) continue;
-    if (retiredPath.test(file)) {
+    if (retiredPath.test(file) || retiredScripts.has(file)) {
       violations.push(file);
       continue;
     }

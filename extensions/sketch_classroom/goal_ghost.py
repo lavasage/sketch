@@ -4,12 +4,12 @@ import json
 import math
 
 import bpy
-import gpu
-from gpu_extras.batch import batch_for_shader
 from mathutils import Euler, Vector
 from contextlib import contextmanager
 
 from . import work_volume
+from .classroom_view import redraw
+from .overlay_draw import draw_batch, uniform_color
 from .student_objects import SETUP_ATTR
 
 _handler = None
@@ -68,32 +68,13 @@ def draw():
     scene = bpy.context.scene
     if _hidden or scene is None or scene.as_pointer() != _scene or not (_guides or _bounds):
         return
-    gpu.state.blend_set("ALPHA")
-    gpu.state.depth_test_set("LESS_EQUAL")
-    gpu.state.line_width_set(2.0)
-    try:
-        shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    with uniform_color("LESS_EQUAL", initial_width=2.0) as shader:
         shader.bind()
         if _bounds:
-            shader.uniform_float("color", (0.48, 0.75, 0.86, 0.25))
-            batch_for_shader(shader, "LINES", {"pos": _bounds}).draw(shader)
+            draw_batch(shader, (0.48, 0.75, 0.86, 0.25), "LINES", _bounds)
         for coords, matched in _guides:
-            shader.uniform_float("color", (0.30, 0.86, 0.42, 0.72) if matched else (0.22, 0.60, 1.0, 0.64))
-            batch_for_shader(shader, "LINES", {"pos": coords}).draw(shader)
-    finally:
-        gpu.state.line_width_set(1.0)
-        gpu.state.depth_test_set("NONE")
-        gpu.state.blend_set("NONE")
-
-
-def redraw():
-    if bpy.context.window_manager is None:
-        return
-    for window in bpy.context.window_manager.windows:
-        if window.screen is not None:
-            for area in window.screen.areas:
-                if area.type == "VIEW_3D":
-                    area.tag_redraw()
+            color = (0.30, 0.86, 0.42, 0.72) if matched else (0.22, 0.60, 1.0, 0.64)
+            draw_batch(shader, color, "LINES", coords)
 
 
 def clear():

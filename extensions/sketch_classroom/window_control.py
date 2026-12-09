@@ -32,9 +32,7 @@ FAILURE_TEXT = {
     "unsupported_platform": "这台机器不是 Windows，没法挪动原生窗口",
 }
 
-SW_HIDE = 0
 SW_SHOWNORMAL = 1
-SW_SHOWNOACTIVATE = 4
 SW_RESTORE = 9
 
 GWL_STYLE = -16
@@ -92,8 +90,6 @@ def _user32():
         pointer = ctypes.POINTER
         signatures = {
             "GetWindowRect": (boolean, hwnd, pointer(RECT)),
-            "GetClientRect": (boolean, hwnd, pointer(RECT)),
-            "ClientToScreen": (boolean, hwnd, pointer(wintypes.POINT)),
             "IsWindow": (boolean, hwnd),
             "IsWindowVisible": (boolean, hwnd),
             "IsIconic": (boolean, hwnd),
@@ -124,6 +120,11 @@ def _user32():
 def _now():
     moment = datetime.datetime.now(datetime.timezone.utc)
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _window_rect(user32, hwnd):
+    rect = RECT()
+    return rect if user32.GetWindowRect(hwnd, ctypes.byref(rect)) else None
 
 
 def _rect_payload(rect):
@@ -234,8 +235,8 @@ def find_main_window(pid=None):
         owner = user32.GetWindow(hwnd, 4) or 0  # GW_OWNER：属主弹窗不算主窗口
         if owner != 0 and not is_ghost:
             continue
-        rect = RECT()
-        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        rect = _window_rect(user32, hwnd)
+        if rect is None:
             continue
         area = max(1, rect.right - rect.left) * max(1, rect.bottom - rect.top)
         score = area
@@ -262,8 +263,8 @@ def describe(hwnd=None, pid=None):
             handle = find_main_window(pid)
         if not handle or not user32.IsWindow(handle):
             return _report(None, pid, failure="blender_window_missing")
-        rect = RECT()
-        if not user32.GetWindowRect(handle, ctypes.byref(rect)):
+        rect = _window_rect(user32, handle)
+        if rect is None:
             return _report(None, pid, failure="blender_window_missing")
         payload = _rect_payload(rect)
         work = _work_area(handle)
@@ -272,13 +273,11 @@ def describe(hwnd=None, pid=None):
         foreground = user32.GetForegroundWindow() == handle
         ratio = visible_ratio(payload, work)
         on_screen = ratio >= _ON_SCREEN_MIN_VISIBLE
-        failure = None
-        if minimized:
-            failure = "window_minimized"
-        elif not visible:
-            failure = "window_hidden"
-        elif not on_screen:
-            failure = "window_offscreen"
+        failure = next((code for failed, code in (
+            (minimized, "window_minimized"),
+            (not visible, "window_hidden"),
+            (not on_screen, "window_offscreen"),
+        ) if failed), None)
         return _report(
             handle,
             pid,
@@ -386,8 +385,8 @@ def reveal(pid=None, focus=True, restore_frame=True):
         elif not user32.IsWindowVisible(hwnd):
             user32.ShowWindow(hwnd, SW_SHOWNORMAL)
 
-        rect = RECT()
-        if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        rect = _window_rect(user32, hwnd)
+        if rect is not None:
             clamp_into_work_area(hwnd, _rect_payload(rect))
         if focus:
             got_focus = _focus(hwnd)

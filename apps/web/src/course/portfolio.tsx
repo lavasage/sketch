@@ -230,7 +230,9 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
     setChosen(id);
     setCompare(false);
   }
+  const creating = row?.lessonId === "creation-01";
   const final = row && graduation(row) ? row.creation : undefined;
+  const missingFiles = creating && row?.stepId === "submit" && row.passed && !final;
   const process = row && processOf(row, rows);
   const frame = process && checkFrame(process);
   const before = frame && earlierFrame(frame, rows.map(checkFrame));
@@ -288,16 +290,24 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
                 {final ? "" : row.frameUrl ? "过程原图 · " : ""}
                 {workDate(row.savedAt)}
               </p>
-              {row.lessonId === "creation-01" &&
-                row.stepId === "submit" &&
-                row.passed &&
-                !final && <p className="album-missing">这次提交的成图或作品文件已缺失，请回到实练重新提交。</p>}
-              {!final && <p className="album-score">
-                {row.lessonId === "creation-01" ? "创作过程" : <>{row.passed ? "已通过" : "继续练习"} · {Math.round(row.score * 100)} 分</>}
-                {row.lessonId !== "creation-01" && row.stars > 0 && (
-                  <span aria-label={`${row.stars} 星`}>{"\u3000"}{"★".repeat(Math.min(3, row.stars))}</span>
-                )}
-              </p>}
+              {missingFiles && (
+                <p className="album-missing">
+                  这次提交的成图或作品文件已缺失，请回到实练重新提交。
+                </p>
+              )}
+              {!final && (
+                <p className="album-score">
+                  {creating
+                    ? "创作过程"
+                    : `${row.passed ? "已通过" : "继续练习"} · ${Math.round(row.score * 100)} 分`}
+                  {!creating && row.stars > 0 && (
+                    <span aria-label={`${row.stars} 星`}>
+                      {"\u3000"}
+                      {"★".repeat(Math.min(3, row.stars))}
+                    </span>
+                  )}
+                </p>
+              )}
               {final?.reflection && <ArtistNote key={row.homeworkId} text={final.reflection} />}
               {final?.selfAssessment?.length ? (
                 <ul className="album-assessment" aria-label="我的素描自评">
@@ -325,8 +335,14 @@ function AlbumPage({ unit, album }: { unit: Unit; album: Album }) {
               )}
               {final && (
                 <div className="album-downloads">
-                  <Download url={final.renderUrl!} name="我的结业作品.png">保存渲染 PNG</Download>
-                  <Download url={final.projectUrl!} name="我的结业作品.blend">保存可重开的 .blend 工程</Download>
+                  {[
+                    [final.renderUrl!, "我的结业作品.png", "保存渲染 PNG"],
+                    [final.projectUrl!, "我的结业作品.blend", "保存可重开的 .blend 工程"],
+                  ].map(([url, name, title]) => (
+                    <Download key={name} url={url!} name={name!}>
+                      {title!}
+                    </Download>
+                  ))}
                 </div>
               )}
             </div>

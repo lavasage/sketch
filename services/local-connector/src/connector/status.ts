@@ -18,7 +18,7 @@ import {
   TEMPLATE_VERSION,
   supportsCaptureView,
 } from "../protocol.ts";
-import type { AnswerRecord, AttemptRecord, CommandRecord } from "../store.ts";
+import type { AnswerRecord, AttemptRecord, CommandRecord, ConnectorState } from "../store.ts";
 import { attemptForSlot, isSpaceLesson, lessonTemplates, resolveLesson } from "./lessons.ts";
 import {
   HEARTBEAT_TIMEOUT_MS,
@@ -52,7 +52,7 @@ function withinHeartbeat(now: number, lastSeenAt: string): boolean {
  * 老插件的轮询记在 `legacy` 键下，不是会话 ID：既不能当候选窗口（状态里要求 UUID），
  * 也数不出几扇窗口，所以这里一律排除，另看 `extension.lastSeenAt`。
  */
-export function activeSessions(ctx: ConnectorContext): {
+function activeSessions(ctx: ConnectorContext): {
   session: string;
   addonVersion: string | null;
   lastSeenAt: string;
@@ -89,7 +89,7 @@ export function targetAddonVersion(ctx: ConnectorContext): string | null {
   return ctx.extension.sessions[pairing.targetSession]?.addonVersion ?? pairing.addonVersion;
 }
 
-export function extensionState(ctx: ConnectorContext): ExtensionState {
+function extensionState(ctx: ConnectorContext): ExtensionState {
   const pairing = ctx.store.read().pairing;
   if (!pairing) return "unpaired";
   if (ctx.extension.problem) return "incompatible";
@@ -187,11 +187,12 @@ export function activeBlenderPid(ctx: ConnectorContext): number | null {
  * `addonVersion` 取最新报到的那扇窗口：网页据此能把「插件太旧」与「还没选窗口」
  * 一起说清楚；`captureView` 一律 false——没选窗口就没人可拍。
  */
+function byLastSeen(left: { lastSeenAt: string }, right: { lastSeenAt: string }): number {
+  return Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt);
+}
+
 function waitingSelection(ctx: ConnectorContext): SelectionView {
-  const active = activeSessions(ctx);
-  const newest = active.sort(
-    (left, right) => Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt),
-  )[0];
+  const newest = activeSessions(ctx).sort(byLastSeen)[0];
   return {
     state: "waiting",
     sessionId: null,
@@ -249,7 +250,7 @@ function candidateViews(ctx: ConnectorContext): SelectionCandidateView[] {
   const selected = ctx.store.read().pairing?.targetSession ?? null;
   return activeSessions(ctx)
     .filter((entry) => entry.session !== selected)
-    .sort((left, right) => Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt))
+    .sort(byLastSeen)
     .slice(0, 16)
     .map((entry) => {
       const document = ctx.extension.sessions[entry.session]?.document ?? null;
@@ -271,19 +272,20 @@ export function statusView(
   const state = ctx.store.read();
   const pairing = state.pairing;
   const active = activeSessions(ctx);
+  const addonVersion = targetAddonVersion(ctx);
   const target =
     pairing === null
       ? null
       : {
           // `null` 表示配对来自不发会话的老插件，只能按单窗口解析。
           sessionId: pairing.targetSession,
-          addonVersion: targetAddonVersion(ctx),
+          addonVersion,
           lastSeenAt:
             pairing.targetSession === null
               ? ctx.extension.lastSeenAt
               : (ctx.extension.sessions[pairing.targetSession]?.lastSeenAt ?? null),
           online: isExtensionOnline(ctx),
-          captureView: supportsCaptureView(targetAddonVersion(ctx)),
+          captureView: supportsCaptureView(addonVersion),
         };
   return {
     protocolVersion: PROTOCOL_VERSION,
@@ -346,6 +348,15 @@ export function commandView(ctx: ConnectorContext, command: CommandRecord): obje
   return base;
 }
 
+export function submissionView(
+  submission: ConnectorState["submissions"][string], sessionId = submission.sessionId,
+) {
+  const { attemptId, templateId, templateVersion, submissionId, savedAt,
+    explanation, initialSnapshot, finalSnapshot } = submission;
+  return { sessionId, attemptId, templateId, templateVersion, submissionId, savedAt,
+    explanation, initialSnapshot, finalSnapshot };
+}
+
 export function submissionList(ctx: ConnectorContext, lessonId: string | null): object {
   const state = ctx.store.read();
   const submissions = Object.values(state.submissions)
@@ -361,17 +372,7 @@ export function submissionList(ctx: ConnectorContext, lessonId: string | null): 
       );
     })
     .sort((left, right) => Date.parse(right.savedAt) - Date.parse(left.savedAt))
-    .map((submission) => ({
-      sessionId: submission.sessionId,
-      attemptId: submission.attemptId,
-      templateId: submission.templateId,
-      templateVersion: submission.templateVersion,
-      submissionId: submission.submissionId,
-      savedAt: submission.savedAt,
-      explanation: submission.explanation,
-      initialSnapshot: submission.initialSnapshot,
-      finalSnapshot: submission.finalSnapshot,
-    }));
+    .map((submission) => submissionView(submission));
   return { submissions };
 }
 

@@ -13,7 +13,6 @@ export type Reading = Unit["steps"]["learn"]["readings"][number];
 export const courseTitle = manifest.title;
 export const drawingStages = manifest.drawingStages;
 export const units = manifest.units;
-export const skills = skillsFile.skills;
 // 清单记的是仓库内路径，网页要的是 public 下的 URL。
 const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "");
 
@@ -29,7 +28,7 @@ export const openLessonIds: readonly string[] = units.flatMap((unit) => openDoLe
 
 
 const unitIndex = new Map(units.map((unit) => [unit.id, unit]));
-const skillIndex = new Map(skills.map((skill) => [skill.id, skill]));
+const skillIndex = new Map(skillsFile.skills.map((skill) => [skill.id, skill]));
 
 export function findUnit(id: string | undefined): Unit | undefined {
   return id ? unitIndex.get(id) : undefined;

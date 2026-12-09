@@ -249,12 +249,8 @@ interface PendingPairing {
  * 与 `pendingPairing` 分开：手动发码会撤销旧凭据并作废在途指令，是一次「重配」；
  * 显式启动只等新窗口带着这个码报到，不撤销还在用的旧窗口凭据。
  */
-interface PendingLaunch {
-  code: string;
-  expiresAt: string;
+interface PendingLaunch extends PendingPairing {
   startedAt: string;
-  /** 和手动短码同口径地数错次数：一次性码也只能错几次。 */
-  failedAttempts: number;
 }
 
 export interface ConnectorState {
@@ -369,29 +365,26 @@ function normalizeState(state: ConnectorState): ConnectorState {
   const legacy = state as ConnectorState & { attemptByTemplate?: Record<string, string> };
   if (!state.attemptBySlot) state.attemptBySlot = legacy.attemptByTemplate ?? {};
   delete legacy.attemptByTemplate;
-  if (!state.homework) state.homework = {};
-  if (!state.answers) state.answers = {};
-  if (state.pendingLaunch === undefined) state.pendingLaunch = null;
+  state.homework ||= {};
+  state.answers ||= {};
+  state.pendingLaunch ??= null;
   // 第 8 节之前写下的配对没有目标会话与插件版本：按老插件处理，单窗口照常上课。
-  if (state.pairing) {
-    if (state.pairing.targetSession === undefined) state.pairing.targetSession = null;
-    if (state.pairing.addonVersion === undefined) state.pairing.addonVersion = null;
-    // 第 9 节之前没有这个标记：老状态只可能来自不发会话的插件（新插件一定带目标）。
-    if (state.pairing.selectionMode === undefined) {
-      state.pairing.selectionMode = state.pairing.targetSession === null ? "legacy" : "session";
+  const pairing = state.pairing;
+  if (pairing) {
+    pairing.targetSession ??= null;
+    pairing.addonVersion ??= null;
+    // 第 9 节之前的状态只可能来自不发会话的旧插件。
+    if (pairing.selectionMode === undefined) {
+      pairing.selectionMode = pairing.targetSession === null ? "legacy" : "session";
     }
-    if (state.pairing.retiredTokenHashes === undefined) state.pairing.retiredTokenHashes = [];
-    if (state.pairing.trustedInstanceIds === undefined) {
-      state.pairing.trustedInstanceIds = [state.pairing.instanceId];
-    }
+    if (pairing.retiredTokenHashes === undefined) pairing.retiredTokenHashes = [];
+    if (pairing.trustedInstanceIds === undefined) pairing.trustedInstanceIds = [pairing.instanceId];
   }
   for (const attempt of Object.values(state.attempts ?? {})) {
-    if (!attempt.capabilityUsage) attempt.capabilityUsage = {};
-    if (!attempt.capabilityEventIds) attempt.capabilityEventIds = [];
-    if (attempt.achievedAt === undefined) attempt.achievedAt = null;
-    if (!attempt.outcomes) attempt.outcomes = [];
-    if (!attempt.frames) attempt.frames = [];
-    if (!attempt.views) attempt.views = [];
+    attempt.capabilityUsage ||= {};
+    attempt.capabilityEventIds ||= [];
+    attempt.achievedAt ??= null;
+    for (const field of ["outcomes", "frames", "views"] as const) attempt[field] ||= [];
   }
   return state;
 }

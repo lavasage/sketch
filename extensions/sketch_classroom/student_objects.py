@@ -22,23 +22,22 @@ PRIMITIVE_TOPOLOGY = {
     33: ("cone", {3: 32, 32: 1}),
 }
 
-# 名字和标准拓扑都算数。默认中文名优先，英文名作补充。
-NAME_HINTS = (
-    ("立方体", "cube"),
-    ("cube", "cube"),
-    ("球体", "uv_sphere"),
-    ("sphere", "uv_sphere"),
-    ("圆柱", "cylinder"),
-    ("cylinder", "cylinder"),
-    ("圆锥", "cone"),
-    ("cone", "cone"),
+# 名称 → 基本体：`contains` 用于改过名但保留关键词的对象，`exact` 用于默认名与去序号后的精确匹配。
+_PRIMITIVE_HINTS = (
+    ("cube", ("立方体", "cube"), ("cube", "立方体")),
+    ("uv_sphere", ("球体", "sphere"), ("uv sphere", "uv球体", "sphere", "球体")),
+    ("cylinder", ("圆柱", "cylinder"), ("cylinder", "柱体", "圆柱", "圆柱体")),
+    ("cone", ("圆锥", "cone"), ("cone", "锥体", "圆锥", "圆锥体")),
 )
+
+
 def primitive_from_name(name):
     lowered = str(name).casefold()
-    for hint, primitive in NAME_HINTS:
-        if hint.casefold() in lowered:
-            return primitive
-    return None
+    return next(
+        (primitive for primitive, contains, _ in _PRIMITIVE_HINTS
+         if any(hint in lowered for hint in contains)),
+        None,
+    )
 
 
 def template_objects(scene):
@@ -51,22 +50,7 @@ def template_objects(scene):
 def named_primitive(name):
     """Blender 中文界面的默认名，以及 Cube.001 这种带序号的名字。"""
     base = re.sub(r"\.\d+$", "", name).strip().lower()
-    named = {
-        "cube": "cube",
-        "立方体": "cube",
-        "uv sphere": "uv_sphere",
-        "uv球体": "uv_sphere",
-        "球体": "uv_sphere",
-        "cylinder": "cylinder",
-        "柱体": "cylinder",
-        "圆柱": "cylinder",
-        "圆柱体": "cylinder",
-        "cone": "cone",
-        "锥体": "cone",
-        "圆锥": "cone",
-        "圆锥体": "cone",
-    }
-    return named.get(base)
+    return next((primitive for primitive, _, exact in _PRIMITIVE_HINTS if base in exact), None)
 
 
 def primitive_type(obj):
@@ -134,6 +118,14 @@ def is_room_fixture(obj):
     return isinstance(role, str) and role in FIXTURE_ROLES
 
 
+_BASE_COLOR = ("Base Color",)
+_MATERIAL_INPUTS = {
+    "roughness": ("Roughness",),
+    "metallic": ("Metallic",),
+    "transmission": ("Transmission Weight", "Transmission"),
+}
+
+
 def _input(node, names):
     for name in names:
         if name in node.inputs:
@@ -173,22 +165,15 @@ def material_readback(obj, primary=False):
     bsdf = surface.links[0].from_node
     if bsdf.type != "BSDF_PRINCIPLED":
         return None
-    color = _input(bsdf, ("Base Color",))
-    rough = _input(bsdf, ("Roughness",))
-    metal = _input(bsdf, ("Metallic",))
-    transmission = _input(bsdf, ("Transmission Weight", "Transmission"))
-    if color is None or rough is None or metal is None or transmission is None:
-        return None
-    if any(slot.is_linked for slot in (color, rough, metal, transmission)):
+    color = _input(bsdf, _BASE_COLOR)
+    inputs = {key: _input(bsdf, names) for key, names in _MATERIAL_INPUTS.items()}
+    if any(socket is None or socket.is_linked for socket in (color, *inputs.values())):
         return None
     rgb = [float(color.default_value[channel]) for channel in range(3)]
     return {
         "value": round(max(rgb), 4),
-        "roughness": round(float(rough.default_value), 4),
-        "metallic": round(float(metal.default_value), 4),
-        "transmission": round(float(transmission.default_value), 4),
+        **{key: round(float(socket.default_value), 4) for key, socket in inputs.items()},
     }
-
 
 def cube_edges(obj):
     """立方体的棱，世界坐标，供网页把延长线投到回图上。编辑过、棱超过 24 条的就不算方盒。"""
@@ -315,18 +300,14 @@ def _make_principled_material(
         None,
     )
     if bsdf is not None:
-        color = _input(bsdf, ("Base Color",))
-        if color is not None:
-            color.default_value = tuple(base_color)
-        rough = _input(bsdf, ("Roughness",))
-        if rough is not None:
-            rough.default_value = float(roughness)
-        metal = _input(bsdf, ("Metallic",))
-        if metal is not None:
-            metal.default_value = float(metallic)
-        trans = _input(bsdf, ("Transmission Weight", "Transmission"))
-        if trans is not None:
-            trans.default_value = float(transmission)
+        values = {"roughness": roughness, "metallic": metallic, "transmission": transmission}
+        for names, value in (
+            (_BASE_COLOR, tuple(base_color)),
+            *((names, float(values[key])) for key, names in _MATERIAL_INPUTS.items()),
+        ):
+            socket = _input(bsdf, names)
+            if socket is not None:
+                socket.default_value = value
     return material
 
 
@@ -341,20 +322,18 @@ def _ensure_object_material(obj, name, **kwargs):
 
 
 def _spawn_subject(scene, name, role, mesh, location, material_kwargs=None):
-    existing = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == role), None)
-    if existing is not None:
-        existing.hide_set(False)
-        existing.hide_render = False
+    obj = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == role), None)
+    if obj is not None:
+        obj.hide_set(False)
+        obj.hide_render = False
         # 自动创建的默认名（如 Cylinder.001 / 圆柱）统一改成教材中文名，避免学生在大纲视图里找不到「陶罐」。
-        if named_primitive(existing.name) is not None or primitive_from_name(existing.name) is not None:
-            existing.name = name
-        if material_kwargs is not None:
-            _ensure_object_material(existing, "%s材质" % name, **material_kwargs)
-        return existing
-    obj = bpy.data.objects.new(name, mesh() if callable(mesh) else mesh)
-    scene.collection.objects.link(obj)
-    obj[ROLE_ATTR] = role
-    _place_on_table(scene, obj, location)
+        if named_primitive(obj.name) is not None or primitive_from_name(obj.name) is not None:
+            obj.name = name
+    else:
+        obj = bpy.data.objects.new(name, mesh() if callable(mesh) else mesh)
+        scene.collection.objects.link(obj)
+        obj[ROLE_ATTR] = role
+        _place_on_table(scene, obj, location)
     if material_kwargs is not None:
         _ensure_object_material(obj, "%s材质" % name, **material_kwargs)
     return obj
@@ -449,14 +428,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
     if lesson_id == "structure-04-bull":
         from .still_life import ASSET_ATTR
 
-        vase = next(
-            (
-                obj
-                for obj in scene.objects
-                if obj.get(ROLE_ATTR) == "asset-vase"
-            ),
-            None,
-        )
+        vase = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == "asset-vase"), None)
         position = (0.68, 0.14, 0.10)
         if vase is None:
             vase = _spawn_subject(
@@ -494,13 +466,7 @@ def ensure_requested_subjects(scene, lesson_id=None):
         space_still_life.prepare(scene, lesson_id)
         return
 
-    raw = scene.get(SETUP_ATTR)
-    if not isinstance(raw, str) or not raw:
-        return
-    try:
-        requirements = json.loads(raw).get("objects", [])
-    except (TypeError, ValueError):
-        return
+    requirements = _setup(scene).get("objects", [])
     if not isinstance(requirements, list):
         return
     wanted = next(
@@ -534,15 +500,19 @@ def ensure_requested_subjects(scene, lesson_id=None):
         _place_on_table(scene, subject, location)
 
 
+def _setup(scene):
+    raw = scene.get(SETUP_ATTR)
+    if isinstance(raw, str) and raw:
+        try:
+            return json.loads(raw)
+        except (TypeError, ValueError):
+            pass
+    return {}
+
+
 def apply_isolate(scene):
     """单变量练习只留名单里的学生物体，其余学生件藏起来，不删。房间和灯不动。"""
-    raw = scene.get(SETUP_ATTR)
-    if not isinstance(raw, str) or not raw:
-        return
-    try:
-        keep = json.loads(raw).get("isolate")
-    except (TypeError, ValueError):
-        return
+    keep = _setup(scene).get("isolate")
     if not isinstance(keep, list) or not keep:
         return
     keep = {role for role in keep if isinstance(role, str)}
@@ -555,6 +525,16 @@ def apply_isolate(scene):
             continue
         obj.hide_set(True)
         obj.hide_render = True
+
+
+def mesh_transform_readback(obj, location, rotation, scale):
+    return {
+        "location": [round(float(value), 9) for value in location],
+        "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
+        "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
+        "bounds": object_world_bounds(obj),
+        "renderVisible": not obj.hide_render and obj.visible_get(),
+    }
 
 
 def added_objects(scene, included, excluded):
@@ -650,11 +630,7 @@ def added_objects(scene, included, excluded):
             "primitive": primitive,
             "role": assigned.get(obj),
             "parent": assigned.get(parent) if parent is not None else None,
-            "location": [round(float(value), 9) for value in location],
-            "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
-            "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
-            "bounds": object_world_bounds(obj),
-            "renderVisible": not obj.hide_render and obj.visible_get(),
+            **mesh_transform_readback(obj, location, rotation, scale),
             "mesh": mesh_readback(obj, scale),
         }
         material = material_readback(obj, primary=scene.get("sketch_practice_lesson") == "creation-01")

@@ -1,7 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { expectStatus, getStatus, pollExtension, postReceipt, queueCommand, type Harness, type Result, grayPng, harness, nextId, openAnotherExercise, openConnectedExercise, snapshotFor } from "./connector.test-helpers.ts";
+import { checkScene, pollCommand, exerciseDocument, expectErrorCode, successfulReceipt, expectStatus, getStatus, pollExtension, postReceipt, queueCommand, type Harness, type Result, grayPng, harness, nextId, openAnotherExercise, openConnectedExercise, snapshotFor, writeFrame } from "./connector.test-helpers.ts";
 function capabilityEvent(
   capabilityId: string,
   at: string,
@@ -16,7 +16,7 @@ async function postEvents(
   events: Record<string, unknown>[],
   protocolVersion = "0.2",
 ): Promise<Result> {
-  return test.extension.call("POST", "/local-blender/v1/extension/capability-events", {
+  return test.extension.post("/extension/capability-events", {
     protocolVersion,
     instanceId: test.instanceId,
     attemptId,
@@ -40,10 +40,7 @@ describe("能力账本 v0.2", () => {
     expect(posted.body["accepted"]).toBe(4);
     expect(posted.body["duplicates"]).toBe(0);
 
-    const view = await expectStatus(test.browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${attemptId}/capabilities`,
-    ), 200);
+    const view = await expectStatus(test.browser.get(`/attempts/${attemptId}/capabilities`), 200);
     expect(view.body["steps"]).toBe(1);
     const capabilities = view.body["capabilities"] as Record<string, unknown>[];
     expect(capabilities.map((item) => item["capabilityId"])).toEqual([
@@ -74,12 +71,9 @@ describe("能力账本 v0.2", () => {
     // 空批被拒：没有事件就不该写账本。
     await expectStatus(postEvents(test, attemptId, []), 400);
 
-    const view = await test.browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${attemptId}/capabilities`,
-    );
+    const view = await test.browser.get(`/attempts/${attemptId}/capabilities`);
     expect((view.body["capabilities"] as unknown[]).length).toBe(0);
-    const ledger = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const ledger = await test.browser.get("/capabilities");
     expect((ledger.body["capabilities"] as unknown[]).length).toBe(0);
   });
 
@@ -90,19 +84,17 @@ describe("能力账本 v0.2", () => {
       capabilityEvent("transform.move", "2026-11-17T09:00:03.000Z", true),
     ]);
 
-    const before = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const before = await test.browser.get("/capabilities");
     const [seen] = before.body["capabilities"] as Record<string, unknown>[];
     expect(seen?.["status"]).toBe("seen");
     expect(seen?.["achievedAttempts"]).toBe(0);
 
-    const outcome = await expectStatus(test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${attemptId}/outcome`,
+    const outcome = await expectStatus(test.browser.post(`/attempts/${attemptId}/outcome`,
       { achieved: true, score: 3 },
     ), 200);
     expect(outcome.body["achieved"]).toBe(true);
 
-    const after = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const after = await test.browser.get("/capabilities");
     const [mastered] = after.body["capabilities"] as Record<string, unknown>[];
     expect(mastered?.["status"]).toBe("mastered");
     expect(mastered?.["achievedAttempts"]).toBe(1);
@@ -131,14 +123,12 @@ describe("能力账本 v0.2", () => {
       await expectStatus(postEvents(test, attempt.attemptId, [
         capabilityEvent("select.light", "2026-11-17T09:00:04.000Z", true),
       ]), 200);
-      await expectStatus(test.browser.call(
-        "POST",
-        `/local-blender/v1/attempts/${attempt.attemptId}/outcome`,
+      await expectStatus(test.browser.post(`/attempts/${attempt.attemptId}/outcome`,
         { achieved: true, score: 3 },
       ), 200);
     }
 
-    const ledger = await test.browser.call("GET", "/local-blender/v1/capabilities");
+    const ledger = await test.browser.get("/capabilities");
     const entry = (ledger.body["capabilities"] as Record<string, unknown>[]).find(
       (item) => item["capabilityId"] === "select.light",
     );
@@ -155,9 +145,7 @@ describe("能力账本 v0.2", () => {
     const rejected = await expectStatus(postEvents(test, first.attemptId, [
       capabilityEvent("transform.move", "2026-11-17T09:00:05.000Z", true),
     ]), 409);
-    expect((rejected.body["error"] as Record<string, unknown>)["code"]).toBe(
-      "attempt_not_connected",
-    );
+    expectErrorCode(rejected, "attempt_not_connected");
   });
 
   it("v0.1 扩展照旧可用，能力事件也接受 0.1 客户端", async () => {
@@ -185,8 +173,7 @@ describe("检查画面回传 v0.2", () => {
     test.extension.identity!.addonVersion = "0.2.7";
     const { attemptId, exercisePath } = await openConnectedExercise(test);
     await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
-    const polled = await pollExtension(test.extension, "0.2", test.instanceId, { path: exercisePath, template: { templateId: "light", templateVersion: 1 } });
-    const command = polled.body["command"] as Record<string, unknown>;
+    const command = await pollCommand(test, "0.2", exerciseDocument(exercisePath, false));
     expect(Date.parse(String(command["leaseExpiresAt"])) - test.clock.current.getTime()).toBe(
       50_000,
     );
@@ -196,30 +183,13 @@ describe("检查画面回传 v0.2", () => {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
 
-    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
+    const document = exerciseDocument(exercisePath, false);
+    const { bytes } = await checkScene(test, { sessionId, attemptId, document }, {
+      captureMs: 240,
+      verifyPaths: (_id, framePath) => expect(framePath.endsWith(".png")).toBe(true),
+    });
 
-    const polled = await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, { path: exercisePath, template: { templateId: "light", templateVersion: 1 } }), 200);
-    const command = polled.body["command"] as Record<string, unknown>;
-    const framePath = String(command["framePath"]);
-    expect(framePath.endsWith(".png")).toBe(true);
-
-    const png = grayPng(1200, 900);
-    await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
-    await writeFile(framePath, png);
-
-    await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
-      commandId: String(command["commandId"]),
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
-      outcome: "succeeded",
-      result: {
-        snapshot: snapshotFor(sessionId, attemptId),
-        frame: { path: framePath, width: 1200, height: 900, bytes: png.length, captureMs: 240 },
-      },
-    }), 200);
-
-    const listed = await expectStatus(test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}/frames`), 200);
+    const listed = await expectStatus(test.browser.get(`/attempts/${attemptId}/frames`), 200);
     const frames = listed.body["frames"] as Record<string, unknown>[];
     expect(frames).toHaveLength(1);
     expect(frames[0]?.["width"]).toBe(1200);
@@ -229,33 +199,22 @@ describe("检查画面回传 v0.2", () => {
       headers: { cookie: test.browser.cookie ?? "" },
     }), 200);
     expect(image.headers.get("content-type")).toBe("image/png");
-    expect((await image.arrayBuffer()).byteLength).toBe(png.length);
+    expect((await image.arrayBuffer()).byteLength).toBe(bytes);
   });
 
   it("「拍一张」回执带本次视口状态与同一次的画面，重发同一回执只留一条", async () => {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
-    const document = { path: exercisePath, template: { templateId: "light", templateVersion: 1 } };
+    const document = exerciseDocument(exercisePath, false);
 
     async function capture(view: Record<string, unknown>): Promise<Record<string, unknown>> {
       await expectStatus(queueCommand(test.browser, attemptId, nextId(), "capture_view"), 202);
-      const polled = await pollExtension(test.extension, "0.2", test.instanceId, document);
-      const command = polled.body["command"] as Record<string, unknown>;
-      const framePath = String(command["framePath"]);
-      const png = grayPng(1200, 900);
-      await mkdir(join(test.dataDir, "student-cache", "frames", attemptId), { recursive: true });
-      await writeFile(framePath, png);
-      const receipt = await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
-        commandId: String(command["commandId"]),
-        leaseId: String(command["leaseId"]),
-        type: "capture_view",
-        document,
-        outcome: "succeeded",
-        result: {
+      const command = await pollCommand(test, "0.2", document);
+      const { path: framePath, png } = await writeFrame(command);
+      const receipt = await expectStatus(successfulReceipt(test, "0.2", { sessionId, attemptId }, command, "capture_view", document, {
           view,
           frame: { path: framePath, width: 1200, height: 900, bytes: png.length, captureMs: 180 },
-        },
-      }), 200);
+        }), 200);
       return { commandId: String(command["commandId"]), receipt };
     }
 
@@ -266,7 +225,7 @@ describe("检查画面回传 v0.2", () => {
       viewPerspective: "PERSP",
     });
 
-    const attempt = await expectStatus(test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`), 200);
+    const attempt = await expectStatus(test.browser.get(`/attempts/${attemptId}`), 200);
     const views = attempt.body["views"] as Record<string, unknown>[];
     expect(views).toHaveLength(1);
     expect(views[0]?.["commandId"]).toBe(front.commandId);
@@ -274,10 +233,7 @@ describe("检查画面回传 v0.2", () => {
     expect(views[0]?.["viewRotation"]).toEqual([0.80229, 0.59693, 0, 0]);
 
     // 回执里带回这一张画面的可取地址，网页不用再猜是哪一张。
-    const command = await test.browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${attemptId}/commands/${front.commandId}`,
-    );
+    const command = await test.browser.get(`/attempts/${attemptId}/commands/${front.commandId}`);
     const frame = (command.body["result"] as Record<string, unknown>)["frame"] as Record<
       string,
       unknown
@@ -297,7 +253,7 @@ describe("检查画面回传 v0.2", () => {
         view: { viewRotation: [0.5, 0.5, 0.5, 0.5], viewLocation: [0, 0, 0], viewDistance: 5 },
       },
     }), 200);
-    const after = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}`);
+    const after = await test.browser.get(`/attempts/${attemptId}`);
     expect((after.body["views"] as unknown[]).length).toBe(1);
 
     // 第二个位置另记一条，画面按回执可取。
@@ -306,7 +262,7 @@ describe("检查画面回传 v0.2", () => {
       viewLocation: [-0.725, 0.425, 0.9],
       viewDistance: 7.3082,
     });
-    const listed = await test.browser.call("GET", `/local-blender/v1/attempts/${attemptId}/frames`);
+    const listed = await test.browser.get(`/attempts/${attemptId}/frames`);
     const frames = listed.body["frames"] as Record<string, unknown>[];
     expect(frames).toHaveLength(2);
     const image = await expectStatus(fetch(`${test.base}${String(frames[1]?.["url"])}`, {
@@ -322,23 +278,15 @@ describe("检查画面回传 v0.2", () => {
     const test = await harness();
     const { sessionId, attemptId, exercisePath } = await openConnectedExercise(test);
     await queueCommand(test.browser, attemptId, nextId(), "read_scene");
-    const polled = await pollExtension(test.extension, "0.2", test.instanceId, { path: exercisePath, template: { templateId: "light", templateVersion: 1 } });
-    const command = polled.body["command"] as Record<string, unknown>;
+    const command = await pollCommand(test, "0.2", exerciseDocument(exercisePath, false));
     const elsewhere = join(test.dataDir, "elsewhere.png");
     await writeFile(elsewhere, grayPng(1200, 900));
 
-    const receipt = await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, sessionId, attemptId, {
-      commandId: String(command["commandId"]),
-      leaseId: String(command["leaseId"]),
-      type: "read_scene",
-      document: { path: exercisePath, template: { templateId: "light", templateVersion: 1 } },
-      outcome: "succeeded",
-      result: {
+    const receipt = await expectStatus(successfulReceipt(test, "0.2", { sessionId, attemptId }, command, "read_scene", exerciseDocument(exercisePath, false), {
         snapshot: snapshotFor(sessionId, attemptId),
         frame: { path: elsewhere, width: 1200, height: 900, bytes: 45, captureMs: 200 },
-      },
-    }), 400);
-    expect((receipt.body["error"] as Record<string, unknown>)["code"]).toBe("invalid_request");
+      }), 400);
+    expectErrorCode(receipt, "invalid_request");
   });
 });
 

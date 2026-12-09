@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ChoiceResult } from "./choice-result";
+import { LessonChoices, readLessonAnswer, writeLessonAnswer } from "./lesson-choices";
 import { ArtworkZoom } from "./artwork-dialog";
 import { recordAnswerEvidence } from "./knowledge";
 import { UnitGain } from "./unit-gain";
-import { isReferenceId, referenceCaption, referenceImage } from "./classroom-references";
+import { isReferenceId, referencePlate } from "./classroom-references";
 import { courseTitle, imageForCourseImage, type Unit } from "./course-data";
 import { CourseFooter } from "./course-footer";
 import { UnifiedDoWorkspace } from "./unified-do-workspace";
@@ -65,14 +65,7 @@ function ReadingSlide({ page }: { page: Extract<LearnPage, { kind: "reading" }> 
   const { item } = page;
   const plates: Plate[] = item.plates.flatMap<Plate>((plate) => {
     if ("reference" in plate && plate.reference && isReferenceId(plate.reference)) {
-      return [
-        {
-          src: referenceImage(plate.reference),
-          alt: plate.caption,
-          caption: plate.caption,
-          credit: referenceCaption(plate.reference),
-        },
-      ];
+      return [{ ...referencePlate(plate.reference), alt: plate.caption, caption: plate.caption }];
     }
     const src = imageForCourseImage("image" in plate ? plate.image : undefined);
     return src ? [{ src, alt: plate.caption, caption: plate.caption }] : [];
@@ -99,27 +92,7 @@ function ReadingSlide({ page }: { page: Extract<LearnPage, { kind: "reading" }> 
   );
 }
 
-/** 课件主观察题的作答留存：题目标识用 unit.id，切步骤／回首页／刷新后一致（P0-32 验收）。 */
 type LookAnswer = { choice: number; checked: boolean };
-const lookStorageKey = (unitId: string) => `sketch.look.${unitId}`;
-function readLookAnswer(unitId: string): LookAnswer | undefined {
-  try {
-    const raw = window.localStorage.getItem(lookStorageKey(unitId));
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as Partial<LookAnswer>;
-    if (typeof parsed.choice !== "number" || typeof parsed.checked !== "boolean") return undefined;
-    return { choice: parsed.choice, checked: parsed.checked };
-  } catch {
-    return undefined;
-  }
-}
-function writeLookAnswer(unitId: string, answer: LookAnswer) {
-  try {
-    window.localStorage.setItem(lookStorageKey(unitId), JSON.stringify(answer));
-  } catch {
-    // 隐私模式或存储被禁用时只丢持久化，不影响当次作答。
-  }
-}
 
 function PredictStep({ unit }: { unit: Unit }) {
   const predict = predictOf(unit);
@@ -135,21 +108,14 @@ function PredictStep({ unit }: { unit: Unit }) {
       <h1 className="slide-title slide-question-title">{predict.prompt}</h1>
       <fieldset className="unit-choices">
         <legend>你的猜测</legend>
-        {predict.options.map((option, index) => (
-          <label key={option} data-selected={saved?.choice === index || undefined}>
-            <input
-              type="radio"
-              name={`predict-${unit.id}`}
-              checked={saved?.choice === index}
-              disabled={saved !== undefined}
-              onChange={() => {
-                if (saved) return;
-                setSaved(savePredictFirst(unit.id, index, option));
-              }}
-            />
-            {option}
-          </label>
-        ))}
+        <LessonChoices
+          plain
+          name={`predict-${unit.id}`}
+          options={predict.options}
+          choice={saved?.choice}
+          locked={saved !== undefined}
+          onChoose={(index, option) => setSaved(savePredictFirst(unit.id, index, option))}
+        />
       </fieldset>
       <div className="slide-answer">
         <p className="unit-feedback" role="status" data-pending={!saved || undefined}>
@@ -164,12 +130,13 @@ function PredictStep({ unit }: { unit: Unit }) {
 
 function QuestionSlide({ unit }: { unit: Unit }) {
   const question = unit.steps.learn.question;
-  const [saved, setSaved] = useState<LookAnswer | undefined>(() => readLookAnswer(unit.id));
+  const key = `sketch.look.${unit.id}`;
+  const [saved, setSaved] = useState(() => readLessonAnswer(key));
   const choice = saved?.choice;
   const checked = saved?.checked ?? false;
   const update = (answer: LookAnswer) => {
     setSaved(answer);
-    writeLookAnswer(unit.id, answer);
+    writeLessonAnswer(key, answer);
   };
   const images =
     "images" in question ? (question.images ?? []) : question.image ? [question.image] : [];
@@ -185,22 +152,14 @@ function QuestionSlide({ unit }: { unit: Unit }) {
       <h1 className="slide-title slide-question-title">{question.prompt}</h1>
       <fieldset className="unit-choices">
         <legend>你的判断</legend>
-        {question.options.map((option, index) => (
-          <label key={option} data-selected={choice === index || undefined}>
-            <input
-              type="radio"
-              name={`look-${unit.id}`}
-              checked={choice === index}
-              disabled={checked}
-              onChange={() => {
-                // 揭晓后锁定选项：刷新后仍锁定，证据只记首答。
-                if (!checked) update({ choice: index, checked: false });
-              }}
-            />
-            <span>{option}</span>
-            {checked && <ChoiceResult index={index} chosen={choice} correct={question.answer} />}
-          </label>
-        ))}
+        <LessonChoices
+          name={`look-${unit.id}`}
+          options={question.options}
+          choice={choice}
+          locked={checked}
+          correct={question.answer}
+          onChoose={(index) => update({ choice: index, checked: false })}
+        />
       </fieldset>
       <div className="slide-answer">
         <button

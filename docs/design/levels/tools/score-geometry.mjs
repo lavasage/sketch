@@ -29,6 +29,8 @@ export const halfExtents = (bounds) => bounds?.radius !== undefined
   : bounds?.halfExtents ?? [0.5, 0.5, 0.5];
 
 export const planarDistance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const signs = [-1, 1];
+const cornerSigns = signs.flatMap((x) => signs.flatMap((y) => signs.map((z) => [x, y, z])));
 
 /**
  * 由快照变换 + 关卡配置里声明的本地包围盒，算世界坐标 8 角。
@@ -39,14 +41,15 @@ export function worldCorners(object, bounds) {
   const half =
     object.dimensions?.map((value) => value / 2) ??
     halfExtents(bounds);
-  const out = [];
-  for (const sx of [-1, 1])
-    for (const sy of [-1, 1])
-      for (const sz of [-1, 1]) {
-        const local = [sx * half[0] * scale[0], sy * half[1] * scale[1], sz * half[2] * scale[2]];
-        out.push(add(location, rotate(q, local)));
-      }
-  return out;
+  return cornerSigns.map((sign) =>
+    add(
+      location,
+      rotate(
+        q,
+        sign.map((side, axis) => side * half[axis] * scale[axis]),
+      ),
+    ),
+  );
 }
 
 /** ---------- 投影与影子 ---------- */
@@ -82,23 +85,22 @@ export function convexHull(points) {
   return chain(pts).concat(chain(pts.reverse()));
 }
 
+function shadowPoints(object, bounds, lightPosition, planeZ) {
+  return worldCorners(object, bounds).map(corner => projectToPlane(corner, lightPosition, planeZ)).filter(Boolean);
+}
+
 /** 几何影子多边形：包围盒 8 角投影后的凸包。 */
 export function shadowPolygon(object, bounds, lightPosition, planeZ = 0) {
-  const projected = worldCorners(object, bounds)
-    .map((c) => projectToPlane(c, lightPosition, planeZ))
-    .filter(Boolean);
-  return convexHull(projected);
+  return convexHull(shadowPoints(object, bounds, lightPosition, planeZ));
 }
 
 /** 影子尖端：投影点中距物体底面中心最远者，与学生眼里的「影子最远点」一致。 */
 export function shadowTip(object, bounds, lightPosition, planeZ = 0) {
-  const base = [object.location[0], object.location[1]];
+  const base = object.location;
   let best = null;
   let bestD = -1;
-  for (const c of worldCorners(object, bounds)) {
-    const p = projectToPlane(c, lightPosition, planeZ);
-    if (!p) continue;
-    const d = Math.hypot(p[0] - base[0], p[1] - base[1]);
+  for (const p of shadowPoints(object, bounds, lightPosition, planeZ)) {
+    const d = planarDistance(p, base);
     if (d > bestD) {
       bestD = d;
       best = p;
@@ -117,35 +119,29 @@ export function polygonArea(poly) {
   return Math.abs(a) / 2;
 }
 
-const cutX = (a, b, x) => [x, a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1])];
-const cutY = (a, b, y) => [a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]), y];
+function intersectEdge(a, b, axis, boundary) {
+  const other = 1 - axis;
+  const cross = a[other] + ((boundary - a[axis]) / (b[axis] - a[axis])) * (b[other] - a[other]);
+  return axis === 0 ? [boundary, cross] : [cross, boundary];
+}
 
 /** Sutherland–Hodgman：凸多边形裁到轴对齐矩形。 */
 export function clipToRect(poly, rect) {
   const [cx, cy] = rect.center;
   const hw = rect.size[0] / 2;
   const hh = rect.size[1] / 2;
-  const edges = [
-    { inside: (p) => p[0] >= cx - hw, cut: (a, b) => cutX(a, b, cx - hw) },
-    { inside: (p) => p[0] <= cx + hw, cut: (a, b) => cutX(a, b, cx + hw) },
-    { inside: (p) => p[1] >= cy - hh, cut: (a, b) => cutY(a, b, cy - hh) },
-    { inside: (p) => p[1] <= cy + hh, cut: (a, b) => cutY(a, b, cy + hh) },
-  ];
+  const edges = [[0, cx - hw, true], [0, cx + hw, false], [1, cy - hh, true], [1, cy + hh, false]];
   let out = poly.slice();
-  for (const edge of edges) {
+  for (const [axis, boundary, lower] of edges) {
+    const inside = point => lower ? point[axis] >= boundary : point[axis] <= boundary;
     const input = out;
     out = [];
     for (let i = 0; i < input.length; i += 1) {
       const cur = input[i];
       const prev = input[(i + input.length - 1) % input.length];
-      const curIn = edge.inside(cur);
-      const prevIn = edge.inside(prev);
-      if (curIn) {
-        if (!prevIn) out.push(edge.cut(prev, cur));
-        out.push(cur);
-      } else if (prevIn) {
-        out.push(edge.cut(prev, cur));
-      }
+      const curIn = inside(cur);
+      if (curIn !== inside(prev)) out.push(intersectEdge(prev, cur, axis, boundary));
+      if (curIn) out.push(cur);
     }
     if (out.length === 0) return [];
   }

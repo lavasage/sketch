@@ -1,5 +1,5 @@
 /** 课堂实练通过本机连接器开练、读取当前步骤的实机画面并归档检查结果。 */
-import { archiveHomework, requestLocal } from "../blender-classroom-live";
+import { archiveHomework, isGraduationWork, requestLocal } from "../blender-classroom-live";
 import { receiptError } from "../connection-diagnosis";
 import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
 import { setupGap, type SetupItem } from "../course/practice-score";
@@ -9,7 +9,6 @@ import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
 import modeling from "../../../../docs/design/levels/modeling.levels.json";
 import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
-import { isGraduationWork } from "./creation";
 import { layerNames, recognizeSelection } from "./scene-names";
 import type {
   AttemptRef,
@@ -37,6 +36,13 @@ type CommandFrame = {
 };
 
 type CommandResult = { snapshot?: unknown; frame?: CommandFrame; pointShadowCommandId?: string };
+type CommandReceipt = {
+  state: string;
+  error?: { code?: string; message?: string };
+  result?: CommandResult;
+};
+
+const attemptPath = (attemptId: string) => `/attempts/${encodeURIComponent(attemptId)}`;
 
 function toStepCapture(request: StepCaptureRequest, frame: CommandFrame | undefined): StepCapture | undefined {
   if (!frame?.available || !frame.frameUrl || !frame.commandId ||
@@ -57,28 +63,24 @@ async function waitForCommand(
   timeoutMs = 20_000,
 ): Promise<CommandResult> {
   const deadline = Date.now() + timeoutMs;
-  let receipt = await requestLocal<{
-    state: string;
-    error?: { code?: string; message?: string };
-    result?: CommandResult;
-  }>(`/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`);
+  const path = `${attemptPath(attemptId)}/commands/${encodeURIComponent(commandId)}`;
+  let receipt = await requestLocal<CommandReceipt>(path);
   while (receipt.state === "queued" || receipt.state === "running") {
     if (Date.now() >= deadline) throw new Error("仍在等待 Blender。请查看 Blender 窗口后重试。");
     await wait(400);
-    receipt = await requestLocal(
-      `/attempts/${encodeURIComponent(attemptId)}/commands/${encodeURIComponent(commandId)}`,
-    );
+    receipt = await requestLocal<CommandReceipt>(path);
   }
   if (receipt.state !== "succeeded") throw receiptError(receipt.error, "Blender 未完成这次操作。");
   return receipt.result ?? {};
 }
 
 async function requestStepCommand(
-  request: Pick<CheckRequest, "attemptId" | "lessonId" | "stepId" | "intentId">,
-  type: "read_scene" | "capture_view",
+  request: Pick<CheckRequest, "attemptId" | "lessonId"> &
+    Partial<Pick<CheckRequest, "stepId" | "intentId">>,
+  type: "read_scene" | "capture_view" | "open_exercise",
 ) {
   const commandId = crypto.randomUUID();
-  await requestLocal(`/attempts/${encodeURIComponent(request.attemptId)}/commands`, {
+  await requestLocal(`${attemptPath(request.attemptId)}/commands`, {
     type,
     commandId,
     lessonId: request.lessonId,
@@ -160,6 +162,23 @@ export function placementFeedback(failed: SetupItem[]) {
   });
 }
 
+/** 归档分数以连接器回执为准；各检查只补自己的分项和证据。 */
+function savedResult(
+  saved: Awaited<ReturnType<typeof archiveHomework>>,
+  terms = saved.terms ?? [],
+  extra: Partial<CheckResult> = {},
+): CheckResult {
+  const image = originalShotOf(saved);
+  return {
+    homework: saved,
+    homeworkId: saved.homeworkId,
+    checkedAt: saved.savedAt,
+    score: { score: saved.score, stars: saved.stars, passed: saved.passed, terms },
+    image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
+    ...extra,
+  };
+}
+
 function buildTermAdvice(
   spec: LevelTermSpec | undefined,
   rawTerm: { id: string; hit: number; advice?: string; value?: unknown },
@@ -216,12 +235,10 @@ export function createLiveBackend(): ExerciseBackend {
         templateId: "light",
         lessonId,
       });
-      const commandId = crypto.randomUUID();
-      await requestLocal(`/attempts/${encodeURIComponent(attempt.attemptId)}/commands`, {
-        type: "open_exercise",
-        commandId,
-        lessonId,
-      });
+      const commandId = await requestStepCommand(
+        { attemptId: attempt.attemptId, lessonId },
+        "open_exercise",
+      );
       const opened = await waitForCommand(attempt.attemptId, commandId);
       const seedSnapshot = attempt.initialSnapshot ?? opened.snapshot;
       if (seedSnapshot) initialSnapshots.set(attempt.attemptId, seedSnapshot);
@@ -238,7 +255,7 @@ export function createLiveBackend(): ExerciseBackend {
       return capture ?? { attemptId: request.attemptId, commandId, image: { state: "missing" } };
     },
     async restoreCapture(request: StepCaptureRequest): Promise<StepCapture | undefined> {
-      const suffix = `/attempts/${encodeURIComponent(request.attemptId)}/frames?lessonId=${encodeURIComponent(request.lessonId)}`;
+      const suffix = `${attemptPath(request.attemptId)}/frames?lessonId=${encodeURIComponent(request.lessonId)}`;
       const { frames } = await requestLocal<{ frames: CommandFrame[] }>(suffix);
       return frames.map((frame) => toStepCapture(request, frame)).filter(Boolean).at(-1);
     },
@@ -248,6 +265,12 @@ export function createLiveBackend(): ExerciseBackend {
       const finalRender = creation && request.stepId === "submit";
       const { snapshot, frame, pointShadowCommandId } = await waitForCommand(request.attemptId, commandId, finalRender ? 300_000 : 20_000);
       if (!snapshot) throw new Error("Blender 没有读到本步练习，请重新检查。");
+      const archive = {
+        homeworkId: commandId,
+        commandId,
+        lessonId: request.lessonId,
+        stepId: request.stepId,
+      };
       if (request.annotation && (!frame?.available || frame.frameId !== request.annotation.frameId ||
           frame.lessonId !== request.lessonId || frame.stepId !== request.stepId)) {
         throw new Error("这张画面不属于当前练习，请重新读取本步画面。");
@@ -255,18 +278,16 @@ export function createLiveBackend(): ExerciseBackend {
       if (creation) {
         if (!request.creation) throw new Error("请先为作品选一个主题。");
         const saved = await archiveHomework(request.attemptId, {
-          homeworkId: commandId, commandId, lessonId: request.lessonId, stepId: request.stepId,
-          score: 1, stars: 0, passed: true, creation: request.creation,
+          ...archive,
+          score: 1,
+          stars: 0,
+          passed: true,
+          creation: request.creation,
         });
         if (finalRender && !isGraduationWork(saved)) {
           throw new Error("成图或创作文件未保存完整，请回到这份作品重新提交。");
         }
-        const image = originalShotOf(saved);
-        return {
-          homework: saved, homeworkId: saved.homeworkId, checkedAt: saved.savedAt,
-          score: { score: saved.score, stars: saved.stars, passed: saved.passed, terms: saved.terms ?? [] },
-          image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
-        };
+        return savedResult(saved);
       }
       const level = lessonLevel(request.lessonId);
       if (!level) throw new Error("暂时无法检查这一关，请把关卡名称告诉老师。");
@@ -277,32 +298,21 @@ export function createLiveBackend(): ExerciseBackend {
         const recognition = recognizeSelection(snapshot);
         const hit = Number(recognition.selected);
         const saved = await archiveHomework(request.attemptId, {
-          homeworkId: commandId,
-          commandId,
-          lessonId: request.lessonId,
+          ...archive,
           score: hit,
           stars: 0,
           passed: recognition.selected,
           terms: [{ id: "names", hit, label: "当前选中", ...(hit ? {} : { advice: recognition.message }) }],
-          stepId: "select",
         });
-        const image = originalShotOf(saved);
-        return {
-          homework: saved,
-          homeworkId: saved.homeworkId,
-          checkedAt: saved.savedAt,
-          score: {
-            score: saved.score,
-            passed: saved.passed,
-            stars: saved.stars,
-            terms: (saved.terms ?? []).map((term) => ({
-              ...term, label: "当前选中", advice: recognition.message,
-            })),
-          },
-          names: recognition.names,
-          recognition,
-          image: { state: image.state, ...(image.url ? { url: image.url } : {}) },
-        };
+        return savedResult(
+          saved,
+          (saved.terms ?? []).map((term) => ({
+            ...term,
+            label: "当前选中",
+            advice: recognition.message,
+          })),
+          { names: recognition.names, recognition },
+        );
       }
       // 摆静物（composition-00-place）走 setup 参数摆放核对，不再误报缺判分配置。
       const isSetupOnly =
@@ -314,7 +324,7 @@ export function createLiveBackend(): ExerciseBackend {
       let initialSnapshot = initialSnapshots.get(request.attemptId);
       if (!initialSnapshot) {
         const fetched = await requestLocal<{ initialSnapshot?: unknown }>(
-          `/attempts/${encodeURIComponent(request.attemptId)}`,
+          attemptPath(request.attemptId),
         ).catch(() => undefined);
         if (fetched?.initialSnapshot) {
           initialSnapshot = fetched.initialSnapshot;
@@ -373,9 +383,7 @@ export function createLiveBackend(): ExerciseBackend {
         throw new Error("请在当前画面上标完对应位置，再点检查。");
       }
       const saved = await archiveHomework(request.attemptId, {
-        homeworkId: commandId,
-        commandId,
-        lessonId: request.lessonId,
+        ...archive,
         score: score.score,
         stars: score.passed ? score.stars : 0,
         passed: score.passed,
@@ -383,30 +391,18 @@ export function createLiveBackend(): ExerciseBackend {
           id, hit, ...(label ? { label } : {}), ...(advice ? { advice } : {}),
         })),
         ...(request.intentId ? { intentId: request.intentId } : {}),
-        stepId: request.stepId,
         ...(request.annotation ? {
           annotation: { frameId: request.annotation.frameId, marks: request.annotation.marks },
         } : {}),
       });
-      const image = originalShotOf(saved);
-      const archivedScore = {
-        score: saved.score, stars: saved.stars, passed: saved.passed,
-        terms: (saved.terms ?? []).map((term) => ({
-          ...enrichedTerms.find((item) => item.id === term.id), ...term,
-        })),
-      };
-      return {
-        homework: saved,
-        homeworkId: saved.homeworkId,
-        checkedAt: saved.savedAt,
-        score: archivedScore,
+      const archivedTerms = (saved.terms ?? []).map((term) => ({
+        ...enrichedTerms.find((item) => item.id === term.id),
+        ...term,
+      }));
+      return savedResult(saved, archivedTerms, {
         ...(request.lessonId.startsWith("space-") ? { layerNames: layerNames(snapshot) } : {}),
         ...(saved.annotation ? { annotation: saved.annotation } : {}),
-        image: {
-          state: image.state,
-          ...(image.url ? { url: image.url } : {}),
-        },
-      };
+      });
     },
   };
 }

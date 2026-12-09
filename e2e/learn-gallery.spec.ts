@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { openClassroom } from "./helpers";
 import manifest from "../docs/design/course/course.manifest.json" with { type: "json" };
 
 async function displayedImageSize(image: Locator) {
@@ -11,7 +12,7 @@ async function displayedImageSize(image: Locator) {
 }
 
 test("构图名作可用键盘放大，保持原图与焦点，弹窗内方向键不会翻页", async ({ page }) => {
-  await page.goto("/blender#/unit/composition/learn");
+  await openClassroom(page, "#/unit/composition/learn");
   const plate = page.locator("figure button:has(img)").first();
   const image = plate.getByRole("img");
   const source = await image.getAttribute("src");
@@ -42,7 +43,7 @@ for (const [unit, caption] of [
 ] as const) {
   test(`1366×768 下${caption}默认放大细节，可滚动、适应整图及返回原图`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
-    await page.goto(`/blender#/unit/${unit}/learn/sheet-2`);
+    await openClassroom(page, `#/unit/${unit}/learn/sheet-2`);
     const plate = page.getByRole("button", { name: new RegExp(`放大查看：${caption}`) });
     const thumbnail = await displayedImageSize(plate.getByRole("img"));
     await plate.click();
@@ -95,7 +96,7 @@ test("从旧观察书签进入仍可留存首答和预测，减弱动效时选�
     return route.fulfill({ json: {} });
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/blender#/unit/studio/look");
+  await openClassroom(page, "#/unit/studio/look");
   await expect(page.getByRole("heading", { name: question.prompt })).toBeVisible();
   const wrongIndex = (question.answer + 1) % question.options.length;
   const answer = page.getByRole("radio", { name: question.options[wrongIndex] });

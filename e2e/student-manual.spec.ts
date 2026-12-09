@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { currentAddonVersion, openClassroom } from "./helpers";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -14,7 +15,11 @@ const statuses = [
   {
     label: "已连接",
     state: "online",
-    selection: { state: "selected_online", sessionId: "classroom", addonVersion: "0.2.51" },
+    selection: {
+      state: "selected_online",
+      sessionId: "classroom",
+      addonVersion: currentAddonVersion,
+    },
   },
 ];
 
@@ -32,7 +37,7 @@ async function openPrepare(page: Page, status = statuses[0]!) {
       },
     }),
   );
-  await page.goto("/blender#prepare");
+  await openClassroom(page, "#prepare");
   const card = page.getByRole("region", { name: "连接 Blender" });
   await expect(card.getByText(status.label, { exact: true })).toBeVisible();
   if (status.state === "offline") {

@@ -30,7 +30,9 @@ import "./slide-stage.css";
  */
 
 const loadClassroom = () =>
-  import("./blender-classroom").then(({ BlenderClassroom }) => ({ default: BlenderClassroom }));
+  import("./classroom/prepare-tools").then(({ BlenderClassroom }) => ({
+    default: BlenderClassroom,
+  }));
 const BlenderClassroom = lazy(loadClassroom);
 const loadPortfolio = () =>
   import("./course/portfolio").then(({ Portfolio }) => ({ default: Portfolio }));

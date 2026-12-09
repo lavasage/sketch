@@ -15,7 +15,9 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Quaternion, Vector
 
 from . import work_volume
-from .student_objects import RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, template_objects
+from .student_objects import (
+    RESERVED_ROLES as ROLE_KEYS, ROLE_ATTR, added_objects, mesh_transform_readback, primitive_type, template_objects,
+)
 
 TEMPLATE_ID_ATTR = "sketch_template_id"
 TEMPLATE_VERSION_ATTR = "sketch_template_version"
@@ -49,7 +51,7 @@ class RoleError(Exception):
     """角色定位失败，code 直接进回执的 error.code。"""
 
     def __init__(self, code, message):
-        Exception.__init__(self, message)
+        super().__init__(message)
         self.code = code
         self.message = message
 
@@ -63,39 +65,42 @@ def template_identity():
     scene = _scene()
     if scene is None:
         return None
-    template_id = scene.get(TEMPLATE_ID_ATTR)
-    version = scene.get(TEMPLATE_VERSION_ATTR)
-    if template_id != TEMPLATE_ID or version != TEMPLATE_VERSION:
-        return None
-    return (TEMPLATE_ID, TEMPLATE_VERSION)
+    identity = scene.get(TEMPLATE_ID_ATTR), scene.get(TEMPLATE_VERSION_ATTR)
+    expected = TEMPLATE_ID, TEMPLATE_VERSION
+    return expected if identity == expected else None
 
 
 def template_document():
     """协议里的 `document.template`：身份对不上就报 null，别把错的场景当课堂。"""
     identity = template_identity()
-    if identity is None:
-        return None
+    return _identity_fields(identity) if identity is not None else None
+
+
+def _identity_fields(identity):
     return {"templateId": identity[0], "templateVersion": identity[1]}
 
 
 def role_index():
     """一次遍历拿到所有标签；重复标签立刻报错，避免"猜一个用"。"""
-    found = {}
-    duplicates = set()
     scene = _scene()
-    members = template_objects(scene) if scene else None
-    for obj in scene.objects if scene else []:
-        if members is not None and obj not in members:
-            continue
+    return _index_roles(scene.objects, template_objects(scene)) if scene else {}
+
+
+def _template_members(objects, members):
+    return objects if members is None else (obj for obj in objects if obj in members)
+
+
+def _index_roles(objects, members):
+    found, duplicates = {}, set()
+    for obj in _template_members(objects, members):
         role = obj.get(ROLE_ATTR)
-        if not isinstance(role, str) or role not in ROLE_KEYS:
-            continue
-        if role in found:
-            duplicates.add(role)
-        else:
+        if isinstance(role, str) and role in ROLE_KEYS:
+            if role in found:
+                duplicates.add(role)
             found[role] = obj
     if duplicates:
-        raise RoleError("duplicate_role", "场景里角色标签重复：%s。" % "、".join(sorted(duplicates)))
+        names = "、".join(sorted(duplicates))
+        raise RoleError("duplicate_role", f"场景里角色标签重复：{names}。")
     return found
 
 
@@ -110,44 +115,41 @@ ROLE_LABELS = {
 }
 
 
-def _role_label(role):
-    return ROLE_LABELS.get(role, role)
+def _required_role(role, obj, suffix=""):
+    if obj is None:
+        label = ROLE_LABELS.get(role, role)
+        raise RoleError("object_missing", f"场景里找不到{label}{suffix}。")
+    return obj
 
 
 def find_role(role):
-    index = role_index()
-    obj = index.get(role)
-    if obj is None:
-        raise RoleError("object_missing", "场景里找不到%s，请确认打开的是课堂练习文件。" % _role_label(role))
-    return obj
+    return _required_role(role, role_index().get(role), "，请确认打开的是课堂练习文件")
 
 
 def current_path():
     """协议要求：空白未保存项目报 null，其余报 Windows 绝对路径。"""
     path = bpy.data.filepath
-    if not path:
-        return None
-    return os.path.abspath(path).replace("/", "\\")
+    return os.path.abspath(path).replace("/", "\\") if path else None
 
 
 def document():
     return {"path": current_path(), "template": template_document(), "protectsPersonalWork": True}
 
 
-def _vec(values):
-    return [round(float(value), 9) for value in values]
+def _vec(values, digits=9):
+    return [round(float(value), digits) for value in values]
+
+
+def _relative(values, origin, digits=6):
+    """把世界坐标换成相对台面原点的坐标。"""
+    return [round(float(value) - origin[axis], digits) for axis, value in enumerate(values)]
 
 
 def world_transform(obj):
     location, rotation, scale = obj.matrix_world.decompose()
     return {
         "location": _vec(location),
-        "rotationQuaternion": [
-            round(float(rotation.w), 9),
-            round(float(rotation.x), 9),
-            round(float(rotation.y), 9),
-            round(float(rotation.z), 9),
-        ],
+        "rotationQuaternion": _vec((rotation.w, rotation.x, rotation.y, rotation.z)),
         "scale": _vec(scale),
     }
 
@@ -167,11 +169,15 @@ def _camera_intrinsics():
         return {}
     render = scene.render
     scale = max(1, render.resolution_percentage) / 100.0
-    width = max(1.0, render.resolution_x * scale)
-    height = max(1.0, render.resolution_y * scale)
+    width, height = (max(1.0, size * scale) for size in (render.resolution_x, render.resolution_y))
     role = camera.get(ROLE_ATTR)
-    key = "camera-main" if scene.get(PRACTICE_LESSON_ATTR) == "creation-01" else role or camera.name
+    key = role or camera.name
+    if scene.get(PRACTICE_LESSON_ATTR) == "creation-01":
+        key = "camera-main"
     data = camera.data
+    dof = data.dof
+    focus = dof.focus_object
+    focus_role = focus.get(ROLE_ATTR) if focus is not None else None
     projection = {}
     if data.type in ("PERSP", "ORTHO"):
         # 直接读取 Blender 的取景框，兼容竖幅、感光元件适配、镜头偏移与像素宽高比。
@@ -183,23 +189,14 @@ def _camera_intrinsics():
         }}
     return {
         key: {
-            "lens": round(float(camera.data.lens), 6),
-            "sensorWidth": round(float(camera.data.sensor_width), 6),
+            "lens": round(float(data.lens), 6),
+            "sensorWidth": round(float(data.sensor_width), 6),
             "aspect": round(width * render.pixel_aspect_x / (height * render.pixel_aspect_y), 6),
             **projection,
             "dof": {
-                "enabled": bool(camera.data.dof.use_dof),
-                "focus": (
-                    camera.data.dof.focus_object.get("sketch_role")
-                    if camera.data.dof.focus_object is not None
-                    and isinstance(camera.data.dof.focus_object.get("sketch_role"), str)
-                    else (
-                        camera.data.dof.focus_object.name
-                        if camera.data.dof.focus_object is not None
-                        else None
-                    )
-                ),
-                "aperture": round(float(camera.data.dof.aperture_fstop), 3),
+                "enabled": bool(dof.use_dof),
+                "focus": focus_role if isinstance(focus_role, str) else (focus.name if focus is not None else None),
+                "aperture": round(float(dof.aperture_fstop), 3),
             },
         }
     }
@@ -211,7 +208,7 @@ def snapshot(session_id, attempt_id):
         raise RoleError("template_not_found", "当前文件不是光影课堂模板，读不到练习身份。")
     scene = _scene()
     members = template_objects(scene)
-    index = role_index()
+    index = _index_roles(scene.objects, members) if scene else {}
     if members is not None:
         for obj in scene.objects:
             if obj.type == "MESH" and obj.mode == "EDIT":
@@ -223,15 +220,14 @@ def snapshot(session_id, attempt_id):
     objects = {}
     for role in ROLE_KEYS:
         obj = index.get(role)
+        if members is None or role == "camera-main" or (role == LIGHT_ROLE and not free_creation):
+            _required_role(role, obj)
         if obj is not None:
             objects[role] = world_transform(obj)
-        elif members is None or role == "camera-main" or (role == "key-light" and not free_creation):
-            raise RoleError("object_missing", "场景里找不到%s。" % _role_label(role))
     result = {
         "sessionId": str(uuid.UUID(session_id)),
         "attemptId": str(uuid.UUID(attempt_id)),
-        "templateId": identity[0],
-        "templateVersion": identity[1],
+        **_identity_fields(identity),
         "capturedAt": _now(),
         "objects": objects,
         "cameras": _camera_intrinsics(),
@@ -263,25 +259,17 @@ def snapshot(session_id, attempt_id):
         volume = work_volume.read(scene)
         if volume is not None:
             low, high = volume["min"], volume["max"]
-            # 台面中心在工作区底面。学生物体的世界坐标减去它，才对得上标定里的相对位置。
-            result["tableOrigin"] = [
-                round((low[0] + high[0]) / 2, 6),
-                round((low[1] + high[1]) / 2, 6),
-                round(low[2], 6),
+            # 工作区底面的中心是台面相对坐标原点。
+            origin = result["tableOrigin"] = [
+                round(value, 6) for value in ((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2])
             ]
-            origin = result["tableOrigin"]
             for item in result["added"]:
-                item["tableLocation"] = [
-                    round(item["location"][axis] - origin[axis], 9) for axis in range(3)
-                ]
+                item["tableLocation"] = _relative(item["location"], origin, 9)
                 if "bounds" in item:
                     item["tableBounds"] = {
-                        "min": [round(item["bounds"]["min"][axis] - origin[axis], 6) for axis in range(3)],
-                        "max": [round(item["bounds"]["max"][axis] - origin[axis], 6) for axis in range(3)],
+                        key: _relative(item["bounds"][key], origin) for key in ("min", "max")
                     }
-            from .student_objects import object_dimensions, object_world_bounds, primitive_type
-
-            result["outside"] = []
+            outside_readbacks = result["outside"] = []
             for obj in outside:
                 _location, rotation, scale = obj.matrix_world.decompose()
                 world = _vec(obj.matrix_world.translation)
@@ -289,18 +277,13 @@ def snapshot(session_id, attempt_id):
                     "name": obj.name,
                     "location": world,
                     "primitive": primitive_type(obj),
-                    "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
-                    "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
-                    "bounds": object_world_bounds(obj),
-                    "renderVisible": not obj.hide_render and obj.visible_get(),
-                    "tableLocation": [
-                        round(world[axis] - origin[axis], 9) for axis in range(3)
-                    ],
+                    **mesh_transform_readback(obj, obj.matrix_world.translation, rotation, scale),
+                    "tableLocation": _relative(world, origin, 9),
                 }
                 role = obj.get(ROLE_ATTR)
                 if isinstance(role, str) or role is None:
                     item["role"] = role
-                result["outside"].append(item)
+                outside_readbacks.append(item)
     lights = {}
     for obj in scene.objects:
         if obj.type != "LIGHT" or obj.data is None:
@@ -311,16 +294,14 @@ def snapshot(session_id, attempt_id):
         lights[key] = {
             "type": str(obj.data.type),
             "energy": round(float(obj.data.energy), 4),
-            "color": [round(float(color[channel]), 4) for channel in range(3)],
+            "color": _vec((color[channel] for channel in range(3)), 4),
             "size": round(float(obj.data.size if obj.data.type == "AREA"
                                 else getattr(obj.data, "shadow_soft_size", 0.0)), 4),
             "location": _vec(obj.matrix_world.translation),
             "direction": _vec(obj.matrix_world.to_quaternion() @ Vector((0.0, 0.0, -1.0))),
         }
-    if not free_creation and "key-light" in lights and "fill-light" not in lights:
-        extras = [name for name in lights if name != "key-light"]
-        if len(extras) == 1:
-            lights["fill-light"] = dict(lights[extras[0]])
+    if not free_creation and len(lights) == 2 and LIGHT_ROLE in lights and "fill-light" not in lights:
+        lights["fill-light"] = next(dict(light) for role, light in lights.items() if role != LIGHT_ROLE)
     if lights:
         result["lights"] = lights
     try:
@@ -328,37 +309,31 @@ def snapshot(session_id, attempt_id):
     except Exception:
         view = None
     if view is not None:
-        result["viewport"] = view["view"]["viewPerspective"]
-        result["viewportRotation"] = view["view"]["viewRotation"]
-        result["viewportCardinal"] = _view_cardinal(view["view"]["viewRotation"])
+        rotation = view["view"]["viewRotation"]
+        result.update(
+            viewport=view["view"]["viewPerspective"],
+            viewportRotation=rotation,
+            viewportCardinal=_view_cardinal(rotation),
+        )
         if "orthographicSubjectVisible" in view:
             result["orthographicSubjectVisible"] = view["orthographicSubjectVisible"]
         camera = scene.camera
         if camera is not None and camera.type == "CAMERA":
-            result["cameraAlignDeg"] = _align_degrees(camera, view["view"]["viewRotation"])
+            result["cameraAlignDeg"] = _align_degrees(camera, rotation)
     return result
 
 
 def _view_cardinal(rotation):
     """视口朝向是否接近前、右、顶。小键盘 1、3、7。"""
-    from mathutils import Quaternion, Vector
-
     quat = Quaternion(tuple(rotation))
     forward = quat @ Vector((0.0, 0.0, -1.0))
     aligned = 0.996  # 数字键视图应在标准轴向约 5° 内。
-    if forward.z < -aligned:
-        return "top"
-    if forward.y > aligned:
-        return "front"
-    if forward.x < -aligned:
-        return "side"
-    return "other"
+    axes = ((-forward.z, "top"), (forward.y, "front"), (-forward.x, "side"))
+    return next((cardinal for component, cardinal in axes if component > aligned), "other")
 
 
 def _align_degrees(camera, rotation):
     """相机相对当前视口偏了多少度。对齐当前视角之后应接近 0。"""
-    import math
-
     view = Quaternion(tuple(rotation))
     dot = min(1.0, abs(float(camera.matrix_world.to_quaternion().dot(view))))
     return round(math.degrees(2 * math.acos(dot)), 3)
@@ -382,9 +357,9 @@ def expose_rotation_degrees(obj):
 
 
 def same_path(left, right):
-    if not left or not right:
-        return False
-    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
+    return bool(left and right) and os.path.normcase(os.path.abspath(left)) == os.path.normcase(
+        os.path.abspath(right)
+    )
 
 
 def select(role):
@@ -396,6 +371,11 @@ def select(role):
     obj.select_set(True)
     view_layer.objects.active = obj
     return obj
+
+
+def _view_areas(window):
+    if window.screen is not None:
+        yield from (area for area in window.screen.areas if area.type == "VIEW_3D")
 
 
 def capture_view_state():
@@ -420,8 +400,8 @@ def capture_view_state():
         windows.remove(active)
         windows.insert(0, active)
     for window in windows:
-        for area in window.screen.areas:
-            if area.type != "VIEW_3D" or area.height <= 0:
+        for area in _view_areas(window):
+            if area.height <= 0:
                 continue
             space = area.spaces.active
             view = space.region_3d
@@ -431,17 +411,8 @@ def capture_view_state():
             location = view.view_location
             result = {
                 "view": {
-                    "viewRotation": [
-                        round(float(rotation.w), 6),
-                        round(float(rotation.x), 6),
-                        round(float(rotation.y), 6),
-                        round(float(rotation.z), 6),
-                    ],
-                    "viewLocation": [
-                        round(float(location.x), 6),
-                        round(float(location.y), 6),
-                        round(float(location.z), 6),
-                    ],
+                    "viewRotation": _vec((rotation.w, rotation.x, rotation.y, rotation.z), 6),
+                    "viewLocation": _vec((location.x, location.y, location.z), 6),
                     "viewDistance": round(float(view.view_distance), 6),
                     "viewPerspective": str(view.view_perspective),
                 },
@@ -527,19 +498,14 @@ def present_key_light():
                 obj.select_set(False, view_layer=view_layer)
             key_light.select_set(True, view_layer=view_layer)
             view_layer.objects.active = key_light
-        if window.screen is None:
-            continue
-        for area in window.screen.areas:
-            if area.type != "VIEW_3D":
-                continue
+        for area in _view_areas(window):
             region = next((item for item in area.regions if item.type == "WINDOW"), None)
             if region is None:
                 continue
             space = area.spaces.active
             space.overlay.show_overlays = True
-            space.show_gizmo = True
-            space.show_gizmo_context = True
-            space.show_gizmo_tool = True
+            for flag in ("show_gizmo", "show_gizmo_context", "show_gizmo_tool"):
+                setattr(space, flag, True)
             with context.temp_override(window=window, area=area, region=region):
                 _frame_key_light(space, region, key_light, context.scene)
                 if bpy.ops.wm.tool_set_by_id.poll():
@@ -559,10 +525,8 @@ def _apply_bounds(obj, bounds=None):
     constraint.use_transform_limit = True
     for axis in ("x", "y", "z"):
         low, high = ranges[axis]
-        setattr(constraint, "use_min_%s" % axis, True)
-        setattr(constraint, "use_max_%s" % axis, True)
-        setattr(constraint, "min_%s" % axis, low)
-        setattr(constraint, "max_%s" % axis, high)
+        for side, limit in (("use_min", True), ("use_max", True), ("min", low), ("max", high)):
+            setattr(constraint, f"{side}_{axis}", limit)
     return constraint
 
 
@@ -590,11 +554,9 @@ def guard_spec():
     practice = scene.get(PRACTICE_LESSON_ATTR)
     if practice in OBSERVE_LESSONS:
         spec["operable"] = [{"role": role} for role in STUDIO_STILL_LIFE]
-    elif practice == "creation-01":
-        spec["operable"] = [{"role": role, "translate": True, "rotate": True}
-                            for role in ("camera-main", "key-light", "fill-light")]
-    elif practice == "space-05-finish":
-        spec["operable"] = [{"role": "camera-main", "translate": True, "rotate": True}]
+    elif practice in ("creation-01", "space-05-finish"):
+        roles = ("camera-main", LIGHT_ROLE, "fill-light") if practice == "creation-01" else ("camera-main",)
+        spec["operable"] = [dict(role=role, translate=True, rotate=True) for role in roles]
     elif scene.get(COMPOSITION_CAMERA_ATTR) is not None:
         spec["operable"] = [{
             "role": "camera-main",
@@ -630,9 +592,8 @@ def activate_composition_lesson(lesson):
 
 
 def _lock_transforms(obj, rule):
-    obj.lock_location = (not rule.get("translate"),) * 3
-    obj.lock_rotation = (not rule.get("rotate"),) * 3
-    obj.lock_scale = (not rule.get("scale"),) * 3
+    for field, operation in (("location", "translate"), ("rotation", "rotate"), ("scale", "scale")):
+        setattr(obj, f"lock_{field}", (not rule.get(operation),) * 3)
 
 
 def ensure_level_guards():
@@ -675,16 +636,13 @@ def _apply_spec_guards(spec):
     """单元副本的边界：逐个角色照 `operable` 放开，其余锁死。"""
     scene = _scene()
     _clear_camera_clamp()
-    operable = {}
-    for item in spec.get("operable", []):
-        if isinstance(item, dict) and isinstance(item.get("role"), str):
-            operable[item["role"]] = item
+    operable = {
+        item["role"]: item for item in spec.get("operable", [])
+        if isinstance(item, dict) and isinstance(item.get("role"), str)
+    }
     locked = 0
     unlocked = []
-    members = template_objects(scene)
-    for obj in scene.objects:
-        if members is not None and obj not in members:
-            continue
+    for obj in _template_members(scene.objects, template_objects(scene)):
         role = obj.get(ROLE_ATTR)
         rule = operable.get(role) if isinstance(role, str) else None
         _lock_transforms(obj, rule or {})
@@ -713,15 +671,11 @@ _camera_clamp = {"object": None, "scene": None, "bounds": None, "busy": False}
 
 
 def _set_camera_clamp(obj, bounds):
-    _camera_clamp["object"] = obj
-    _camera_clamp["scene"] = _scene()
-    _camera_clamp["bounds"] = bounds
+    _camera_clamp.update(object=obj, scene=_scene(), bounds=bounds)
 
 
 def _clear_camera_clamp():
-    _camera_clamp["object"] = None
-    _camera_clamp["scene"] = None
-    _camera_clamp["bounds"] = None
+    _camera_clamp.update(object=None, scene=None, bounds=None)
 
 
 def clamp_camera():
@@ -763,11 +717,7 @@ def clamp_camera():
         center_y + ny * radius,
         z,
     )
-    if (
-        abs(target[0] - float(location.x)) < 1e-6
-        and abs(target[1] - float(location.y)) < 1e-6
-        and abs(target[2] - float(location.z)) < 1e-6
-    ):
+    if all(abs(goal - float(current)) < 1e-6 for goal, current in zip(target, location)):
         return
     state["busy"] = True
     try:

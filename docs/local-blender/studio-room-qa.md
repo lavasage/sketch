@@ -31,11 +31,11 @@
 
 ## QA 脚本
 
-在工作树根目录运行。先查 47830、47831、47832、47850 是否有监听实例，有占用时在分配范围内换空闲端口。每次真实 Blender 验证都会在指定目录下创建独立的状态、登记和 Blender 用户目录。
+在工作树根目录运行。先查 47831、47832、47850 是否有监听实例，有占用时在分配范围内换空闲端口。
 
 ```powershell
 Set-Location E:/Sage/Sandbox/Worktrees/sketch/sketch-p0-local
-Get-NetTCPConnection -State Listen -LocalPort 47830,47831,47832,47850 -ErrorAction SilentlyContinue
+Get-NetTCPConnection -State Listen -LocalPort 47831,47832,47850 -ErrorAction SilentlyContinue
 $verify = 'E:/Sage/Sandbox/Verify/P0-48'
 $tmp = Join-Path $verify ('qa-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $tmp | Out-Null
@@ -50,13 +50,13 @@ $env:SKETCH_CONNECTOR_TEST_PORT = '47832'
 pnpm check
 ```
 
+离线包的关卡和模板加载由 [离线包烟测](../../services/local-connector/scripts/package-smoke.mjs) 验证。指向待验离线包根目录，并传入本轮专用的状态和登记目录。
+
 ```powershell
-Set-Location E:/Sage/Sandbox/Worktrees/sketch/sketch-p0-local
-$blender = 'E:/Sage/Environment/Sketch/Blender/blender-4.5.16-windows-x64/blender.exe'
-node services/local-connector/scripts/check-studio-room.mjs $blender E:/Sage/Sandbox/Verify/P0-48 47850
+node services/local-connector/scripts/package-smoke.mjs --package $packageRoot --port 47850 --data-dir (Join-Path $tmp 'data') --registry (Join-Path $tmp 'registry')
 ```
 
-预期空台面回 `added: []`；方体 X 故意偏 0.05 米 时返回数值差；到位后通过摆放；球改名和移动 0.3125 米后仍属原角色且这一项为 0 分；移回到限制内后构图过关。输出目录内有 `result.json` 保存每阶段回读和判分。此脚本用真实 Blender 的后台模式及回执验证数值，画面回传沿用课堂发布流程。
+烟测使用包内 Node 和连接器，核对 01–08 的关键练习以及插件下载清单。真实 Blender 的视角、摆放与操作效果按下节复核。
 
 ## 交给 Leader 组织的真人复核
 

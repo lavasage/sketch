@@ -54,6 +54,11 @@ export async function createOrReuseAttempt(
     const previousAttempt = state.attempts[previousRequest.attemptId];
     if (previousAttempt) return attemptView(ctx, previousAttempt, sessionId, lesson.lessonId);
   }
+  const requestEntry = {
+    templateId: TEMPLATE_ID,
+    ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
+    ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
+  };
   const existing = attemptForSlot(ctx, lesson.slot);
   if (
     restartFromAttemptId !== undefined &&
@@ -63,11 +68,7 @@ export async function createOrReuseAttempt(
   }
   if (existing && restartFromAttemptId === undefined) {
     await ctx.store.mutate((next) => {
-      next.requestIds[requestId] = {
-        templateId: TEMPLATE_ID,
-        attemptId: existing.attemptId,
-        ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
-      };
+      next.requestIds[requestId] = { ...requestEntry, attemptId: existing.attemptId };
     }, { verify: "full" });
     return attemptView(ctx, existing, sessionId, lesson.lessonId);
   }
@@ -124,12 +125,7 @@ export async function createOrReuseAttempt(
   await ctx.store.mutate((next) => {
     next.attempts[attemptId] = record;
     next.attemptBySlot[lesson.slot] = attemptId;
-    next.requestIds[requestId] = {
-      templateId: TEMPLATE_ID,
-      attemptId,
-      ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
-      ...(lesson.lessonId === null ? {} : { lessonId: lesson.lessonId }),
-    };
+    next.requestIds[requestId] = { ...requestEntry, attemptId };
   }, { verify: "full" });
   return attemptView(ctx, record, sessionId, lesson.lessonId);
 }

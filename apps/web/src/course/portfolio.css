@@ -2,7 +2,6 @@
  * 我的画册（Portfolio）：一本会动的素描本 · 展览对开布局。
  * 固定 1920×1080 画布（SlideStage）内零内滚、y <= 1000、直角画框与 2px 裁纸控件。
  */
-
 .album-spread {
   --album-paper-light: color-mix(in srgb, var(--paper) 45%, white);
   box-sizing: border-box;
@@ -17,9 +16,7 @@
   color: var(--pencil-8b);
   font-family: var(--font-body);
 }
-
 /* ---------- 页首：标题、进度计数、续练入口与刷新 ---------- */
-
 .album-header {
   grid-column: 1 / -1;
   display: flex;
@@ -29,20 +26,17 @@
   padding-bottom: 14px;
   border-bottom: 1.5px solid var(--pencil-2h);
 }
-
 .album-header-title {
   display: flex;
   align-items: baseline;
   gap: 18px;
   min-width: 0;
 }
-
 .album-spread h1 {
   margin: 0;
   color: var(--pencil-8b);
   font: 700 44px / 52px var(--font-display);
 }
-
 .album-progress-count {
   margin: 0;
   padding: 3px 10px;
@@ -54,14 +48,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
 .album-header-actions {
   display: flex;
   align-items: center;
   gap: 12px;
   flex: none;
 }
-
 .album-next-link {
   box-sizing: border-box;
   display: inline-flex;
@@ -76,36 +68,39 @@
   text-decoration: none;
   white-space: nowrap;
 }
-
 .album-next-link:hover,
 .album-spread .album-final .album-artist-note button:hover {
   border-color: var(--pencil-8b);
   background: var(--paper-shade);
 }
-
 .album-spread .album-refresh {
   min-height: 44px;
   padding: 8px 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.album-spread .album-refresh:hover:not(:disabled),
+.album-spread .album-compare-btn:hover:not(:disabled),
+.album-spread .album-downloads > button:hover:not(:disabled),
+.album-review:hover {
+  background: var(--paper-shade);
+}
+.album a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+.album-spread .album-refresh,
+.album-empty a,
+.album-spread .album-compare-btn,
+.album-spread .album-downloads > button,
+.album-review {
   border: 1.5px solid var(--pencil-8b);
   border-radius: var(--radius-cut);
   background: var(--paper);
   color: var(--pencil-8b);
   font: 500 15px / 22px var(--font-body);
-  white-space: nowrap;
-  cursor: pointer;
 }
-
-.album-spread .album-refresh:hover:not(:disabled) {
-  background: var(--paper-shade);
-}
-
-.album a {
-  color: inherit;
-  text-underline-offset: 4px;
-}
-
 /* ---------- 左栏：作品集单元目录 01..08 ---------- */
-
 .album-index {
   display: flex;
   flex-direction: column;
@@ -113,7 +108,6 @@
   min-height: 0;
   border-top: 2px solid var(--pencil-8b);
 }
-
 .album-spread .album-index button {
   display: flex;
   align-items: center;
@@ -129,16 +123,13 @@
   text-align: left;
   cursor: pointer;
 }
-
 .album-spread .album-index button:hover:not([aria-pressed="true"]) {
   background: var(--album-paper-light);
 }
-
 .album-spread .album-index button[aria-pressed="true"] {
   background: var(--paper-shade);
   box-shadow: inset 3px 0 0 var(--pencil-8b);
 }
-
 .album-index button > small {
   flex: none;
   min-width: 22px;
@@ -146,7 +137,6 @@
   font: 500 14px / 1 var(--font-body);
   font-variant-numeric: tabular-nums;
 }
-
 .album-thumb {
   flex: none;
   width: 48px;
@@ -156,12 +146,10 @@
   border-radius: var(--radius-0);
   background: var(--paper-shade);
 }
-
 .album-index strong {
   color: var(--pencil-8b);
   font: 700 21px / 28px var(--font-display);
 }
-
 .album-index-status {
   display: grid;
   gap: 2px;
@@ -171,21 +159,17 @@
   color: var(--pencil-2b);
   font: 500 14px / 18px var(--font-body);
 }
-
 .album-index-status small {
   color: var(--pencil-hb);
   font: 400 13px / 16px var(--font-body);
   font-variant-numeric: tabular-nums;
 }
-
 /* ---------- 中栏：画框展示 + 作品铭牌 / 结业落款 ---------- */
-
 .album-work,
 .album-evidence,
 .album-history {
   min-width: 0;
 }
-
 .album-work {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -193,7 +177,6 @@
   height: 100%;
   min-height: 0;
 }
-
 .album-mat {
   box-sizing: border-box;
   display: flex;
@@ -211,11 +194,9 @@
   background: var(--album-paper-light);
   box-shadow: var(--shadow-paper);
 }
-
 .album-mat:has(.album-empty) {
   width: 100%;
 }
-
 .album-spread .album-zoom {
   display: flex;
   align-items: center;
@@ -230,12 +211,10 @@
   background: var(--pencil-8b);
   cursor: zoom-in;
 }
-
 .album-spread .album-zoom:hover:not(:disabled) {
   border-color: var(--pencil-8b);
   background: var(--pencil-8b);
 }
-
 .album-zoom img {
   display: block;
   width: auto;
@@ -244,7 +223,6 @@
   max-height: 100%;
   object-fit: contain;
 }
-
 .album-empty {
   display: grid;
   align-content: center;
@@ -255,29 +233,20 @@
   border: 1px dashed var(--pencil-hb);
   background: var(--paper-shade);
 }
-
 .album-empty strong {
   color: var(--pencil-8b);
   font: 700 28px / 36px var(--font-display);
 }
-
 .album-empty a {
   display: inline-flex;
   align-items: center;
   min-height: 40px;
   padding: 6px 16px;
-  border: 1.5px solid var(--pencil-8b);
-  border-radius: var(--radius-cut);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: 500 15px / 22px var(--font-body);
   text-decoration: none;
 }
-
 .album-empty a:hover {
   background: var(--album-paper-light);
 }
-
 .album-caption {
   flex: none;
   display: grid;
@@ -292,18 +261,15 @@
   box-shadow: var(--shadow-paper);
   overflow-wrap: anywhere;
 }
-
 .album-caption h2 {
   margin: 0;
   color: var(--pencil-8b);
   font: 700 26px / 34px var(--font-display);
   overflow-wrap: anywhere;
 }
-
 .album-caption .album-theme-title {
   font-family: var(--font-body);
 }
-
 .album-date,
 .album-score,
 .album-missing {
@@ -312,12 +278,10 @@
   font: 400 15px / 22px var(--font-body);
   font-variant-numeric: tabular-nums;
 }
-
 .album-score {
   color: var(--pencil-4b);
   font-weight: 500;
 }
-
 .album-final .album-graduation {
   display: inline-flex;
   align-items: center;
@@ -330,7 +294,6 @@
   color: var(--vermilion);
   font: 500 14px / 20px var(--font-body);
 }
-
 .album-final .album-artist-note {
   margin: 12px 0 0;
   padding: 10px 14px;
@@ -339,12 +302,10 @@
   color: var(--pencil-4b);
   font: 400 19px / 1.65 var(--font-note);
 }
-
 .album-final .album-artist-note p {
   margin: 0;
   font: inherit;
 }
-
 .album-spread .album-final .album-artist-note button {
   min-height: 30px;
   margin-top: 6px;
@@ -356,8 +317,6 @@
   font: 500 14px / 20px var(--font-body);
   cursor: pointer;
 }
-
-
 .album-assessment {
   display: flex;
   flex-wrap: wrap;
@@ -366,7 +325,6 @@
   padding: 0;
   list-style: none;
 }
-
 .album-assessment li {
   padding: 3px 10px;
   border: 1px solid var(--pencil-2h);
@@ -375,22 +333,18 @@
   color: var(--pencil-4b);
   font: 400 14px / 20px var(--font-body);
 }
-
 /* ---------- 作品操作与回看 ---------- */
-
 .album-history {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-
 .album-history-field {
   display: grid;
   gap: 4px;
   color: var(--pencil-2b);
   font: 500 14px / 20px var(--font-body);
 }
-
 .album-history select {
   box-sizing: border-box;
   display: block;
@@ -403,61 +357,40 @@
   color: var(--pencil-8b);
   font: 400 15px / 22px var(--font-body);
 }
-
 .album-history select:focus-visible {
   border-color: var(--blue-pencil);
 }
-
 .album-history small {
   margin: 2px 0 0;
   color: var(--pencil-2b);
   font: 400 13px / 19px var(--font-body);
 }
-
 .album-spread .album-compare-btn,
 .album-spread .album-downloads > button {
   width: 100%;
   min-height: 40px;
   padding: 7px 12px;
-  border: 1.5px solid var(--pencil-8b);
-  border-radius: var(--radius-cut);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: 500 15px / 22px var(--font-body);
   cursor: pointer;
 }
-
-.album-spread .album-compare-btn:hover:not(:disabled),
-.album-spread .album-downloads > button:hover:not(:disabled) {
-  background: var(--paper-shade);
-}
-
 .album-downloads {
   display: grid;
   gap: 8px;
   margin-top: 2px;
 }
-
-
-
 .album-spread .album-downloads > button:first-child {
   border-color: var(--pencil-8b);
   background: var(--pencil-8b);
   color: var(--paper);
   box-shadow: var(--shadow-paper);
 }
-
 .album-spread .album-downloads > button:first-child:hover:not(:disabled) {
   background: var(--pencil-4b);
 }
-
 .album-spread .album-downloads > button:first-child:active:not(:disabled) {
   transform: translate(2px, 2px);
   box-shadow: 2px 2px 0 var(--paper-shade);
 }
-
 /* ---------- 右栏：素描心得与实练清单 ---------- */
-
 .album-evidence {
   display: flex;
   flex-direction: column;
@@ -465,25 +398,21 @@
   padding: 2px 0 0 28px;
   border-left: 1px solid var(--pencil-2h);
 }
-
 .album-evidence h3 {
   margin: 0 0 12px;
   color: var(--pencil-8b);
   font: 700 22px / 30px var(--font-display);
 }
-
 .album-evidence h3:not(:first-child) {
   margin-top: 22px;
   padding-top: 18px;
   border-top: 1px solid var(--pencil-2h);
 }
-
 .album-evidence-empty {
   margin: 0;
   color: var(--pencil-2b);
   font: 400 15px / 24px var(--font-body);
 }
-
 .album-evidence-list {
   display: grid;
   gap: 8px;
@@ -491,7 +420,6 @@
   padding: 0;
   list-style: none;
 }
-
 .album-evidence-point {
   padding: 10px 12px;
   border: 1px solid var(--pencil-2h);
@@ -499,13 +427,11 @@
   border-radius: var(--radius-0);
   background: var(--album-paper-light);
 }
-
 .album-evidence-title {
   display: block;
   color: var(--pencil-8b);
   font: 500 15px / 22px var(--font-body);
 }
-
 .album-spread .album-evidence-point button,
 .album-evidence-point a {
   display: inline-flex;
@@ -523,20 +449,17 @@
   text-decoration: none;
   cursor: pointer;
 }
-
 .album-spread .album-evidence-point button:hover,
 .album-evidence-point a:hover {
   border-bottom-color: var(--pencil-8b);
   background: transparent;
   color: var(--pencil-8b);
 }
-
 .album-evidence-checks {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-
 .album-evidence-checks li {
   position: relative;
   padding: 8px 0 8px 20px;
@@ -544,7 +467,6 @@
   color: var(--pencil-4b);
   font: 400 15px / 22px var(--font-body);
 }
-
 .album-evidence-checks li::before {
   content: "✓";
   position: absolute;
@@ -553,7 +475,6 @@
   color: var(--pencil-8b);
   font-weight: 700;
 }
-
 .album-spread .album-evidence-more {
   align-self: flex-start;
   min-height: 32px;
@@ -567,12 +488,10 @@
   font: 500 14px / 20px var(--font-body);
   cursor: pointer;
 }
-
 .album-spread .album-evidence-more:hover {
   background: transparent;
   color: var(--pencil-4b);
 }
-
 .album-review {
   box-sizing: border-box;
   display: inline-flex;
@@ -582,18 +501,8 @@
   min-height: 40px;
   margin-top: auto;
   padding: 6px 14px;
-  border: 1.5px solid var(--pencil-8b);
-  border-radius: var(--radius-cut);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: 500 15px / 22px var(--font-body);
   text-decoration: none;
 }
-
-.album-review:hover {
-  background: var(--paper-shade);
-}
-
 .album-offline {
   grid-column: 2 / -1;
   align-self: center;

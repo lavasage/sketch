@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
+import { openClassroom, viewports } from "./helpers";
 
 const cards = [
   { file: "03-2", unit: "perspective", step: 1, caption: "建筑方盒转 45° · 两组水平棱分向左右" },
   { file: "05-3", unit: "light", step: 2, caption: "图例：● 亮面 · ◆ 灰面 · □ 暗面 · △ 投影" },
 ] as const;
 
-for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const) {
+for (const [width, height] of viewports) {
   test(`${width}×${height} 列表态图注字号足够、文字完整且无需内滚`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     for (const { file, unit, step, caption } of cards) {
-      await page.goto(`/blender#/unit/${unit}/practice?step=${step}`);
+      await openClassroom(page, `#/unit/${unit}/practice?step=${step}`);
       const text = page.locator(".udo-demo-caption");
       await expect(text).toBeVisible();
       await expect(text).toContainText(caption);

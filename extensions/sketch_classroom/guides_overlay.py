@@ -21,12 +21,12 @@ import traceback
 
 import blf
 import bpy
-import gpu
 from bpy_extras.view3d_utils import location_3d_to_region_2d
-from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
 from . import guide_hud, work_volume
+from .classroom_view import redraw
+from .overlay_draw import draw_batch, draw_lines, uniform_color
 from .perspective_model import MODEL_ROLE
 from .student_objects import ROLE_ATTR, is_room_fixture, primitive_from_name, primitive_type, template_objects
 
@@ -172,6 +172,13 @@ def _table_plane_z(scene):
     return 0.0
 
 
+def _box_geometry(obj):
+    corners = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
+    if len(corners) == 8:
+        return corners, sum(corners, Vector((0.0, 0.0, 0.0))) / 8.0
+    return None, None
+
+
 def _default_camera_pose(scene, target):
     """无 RegionView3D 时（如无头单元测试）从场景相机或默认正面高位机位推导视点。"""
     camera = getattr(scene, "camera", None) if scene is not None else None
@@ -202,22 +209,12 @@ def _classify_cube_edges(corners, center, cam_loc, cam_fwd=None, is_perspective=
             view_vec = -(cam_fwd if cam_fwd is not None else (center - cam_loc))
         face_visible.append(normal.dot(view_vec) > 1e-6)
 
-    visible_edges = []
-    hidden_edges = []
-    if any(face_visible) and not all(face_visible):
-        for edge in _ALL_EDGES:
-            f0, f1 = _EDGE_ADJACENT_FACES[edge]
-            if face_visible[f0] or face_visible[f1]:
-                visible_edges.append(edge)
-            else:
-                hidden_edges.append(edge)
-    else:
-        for edge in _ALL_EDGES:
-            if farthest_idx in edge:
-                hidden_edges.append(edge)
-            else:
-                visible_edges.append(edge)
-
+    visible_edges, hidden_edges = [], []
+    use_faces = any(face_visible) and not all(face_visible)
+    for edge in _ALL_EDGES:
+        visible = (any(face_visible[i] for i in _EDGE_ADJACENT_FACES[edge])
+                   if use_faces else farthest_idx not in edge)
+        (visible_edges if visible else hidden_edges).append(edge)
     return visible_edges, hidden_edges, farthest_idx
 
 
@@ -239,11 +236,10 @@ def compute_perspective_geometry(scene, cam_loc=None, cam_fwd=None, is_perspecti
     box = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == MODEL_ROLE and _is_visible(obj)), None)
     if box is None:
         return None
-    corners = [box.matrix_world @ Vector(corner) for corner in box.bound_box]
-    if len(corners) != 8:
+    corners, center = _box_geometry(box)
+    if corners is None:
         return None
 
-    center = sum(corners, Vector((0.0, 0.0, 0.0))) / 8.0
     if cam_loc is None or cam_fwd is None:
         default_loc, default_fwd = _default_camera_pose(scene, center)
         cam_loc = default_loc if cam_loc is None else Vector(cam_loc)
@@ -313,10 +309,9 @@ def compute_light_lines(scene):
         return []
 
     light_pos = light.matrix_world.translation.copy()
-    corners = [subject.matrix_world @ Vector(corner) for corner in subject.bound_box]
-    if len(corners) != 8:
+    corners, center = _box_geometry(subject)
+    if corners is None:
         return []
-    center = sum(corners, Vector((0.0, 0.0, 0.0))) / 8.0
     ray = center - light_pos
     distance = ray.length
     if distance < 1e-4:
@@ -333,18 +328,12 @@ def compute_light_lines(scene):
     arrow_len = min(0.14, max(0.05, distance * 0.08))
     arrow_w = arrow_len * 0.45
 
-    main_ray_coords = [
-        tuple(light_pos),
-        tuple(arrow_tip),
-        tuple(arrow_tip),
-        tuple(arrow_tip - ray_dir * arrow_len + u_axis * arrow_w),
-        tuple(arrow_tip),
-        tuple(arrow_tip - ray_dir * arrow_len - u_axis * arrow_w),
-        tuple(arrow_tip),
-        tuple(arrow_tip - ray_dir * arrow_len + v_axis * arrow_w),
-        tuple(arrow_tip),
-        tuple(arrow_tip - ray_dir * arrow_len - v_axis * arrow_w),
-    ]
+    main_ray_coords = [tuple(light_pos), tuple(arrow_tip)]
+    arrow_base = arrow_tip - ray_dir * arrow_len
+    for axis in (u_axis, v_axis):
+        wing = axis * arrow_w
+        main_ray_coords.extend((tuple(arrow_tip), tuple(arrow_base + wing),
+                                tuple(arrow_tip), tuple(arrow_base - wing)))
 
     # 光锥辅助线：从主光发出的 6 条外包射线 + 主体周边一圈柔和光环
     cone_coords = []
@@ -355,11 +344,9 @@ def compute_light_lines(scene):
         ring_pt = center + (u_axis * math.cos(angle) + v_axis * math.sin(angle)) * radius
         ring_points.append(ring_pt)
         if index % 2 == 0:
-            cone_coords.append(tuple(light_pos))
-            cone_coords.append(tuple(ring_pt))
+            cone_coords.extend((tuple(light_pos), tuple(ring_pt)))
     for index in range(ring_steps):
-        cone_coords.append(tuple(ring_points[index]))
-        cone_coords.append(tuple(ring_points[(index + 1) % ring_steps]))
+        cone_coords.extend((tuple(ring_points[index]), tuple(ring_points[(index + 1) % ring_steps])))
 
     # 背光侧投影延伸方向引导线
     plane_z = _table_plane_z(scene)
@@ -429,18 +416,14 @@ def _clip_segment_2d(p0, p1, width, height, pad=0.0):
         if abs(p) < 1e-9:
             if q < 0.0:
                 return None
+            continue
+        ratio = q / p
+        if p < 0.0:
+            t0 = max(t0, ratio)
         else:
-            r = q / p
-            if p < 0.0:
-                if r > t1:
-                    return None
-                if r > t0:
-                    t0 = r
-            else:
-                if r < t0:
-                    return None
-                if r < t1:
-                    t1 = r
+            t1 = min(t1, ratio)
+        if t0 > t1:
+            return None
     return ((x0 + t0 * dx, y0 + t0 * dy), (x0 + t1 * dx, y0 + t1 * dy))
 
 
@@ -477,14 +460,6 @@ def _dash_segment_2d(p0, p1, dash_len=7.0, gap_len=5.0):
     return coords
 
 
-def _draw_lines(shader, color, width, coords):
-    if not coords:
-        return
-    gpu.state.line_width_set(float(width))
-    shader.uniform_float("color", color)
-    batch_for_shader(shader, "LINES", {"pos": coords}).draw(shader)
-
-
 def _draw_vp_marker_2d(shader, pt, radius=4.5, with_crosshair=True):
     """绘制古典素描朱红消失点圆点 + 纸白细边 + 十字准星。"""
     cx, cy = pt
@@ -496,7 +471,7 @@ def _draw_vp_marker_2d(shader, pt, radius=4.5, with_crosshair=True):
             (cx - arm, cy), (cx + arm, cy),
             (cx, cy - arm), (cx, cy + arm),
         ]
-        _draw_lines(shader, COLOR_VP_CROSS, 1.1, cross_coords)
+        draw_lines(shader, COLOR_VP_CROSS, 1.1, cross_coords)
 
     # 先画纸白外环，再画朱红填色。
     for ring, color in ((radius + 1.4, COLOR_VP_HALO), (radius, COLOR_VP_MARKER)):
@@ -504,8 +479,7 @@ def _draw_vp_marker_2d(shader, pt, radius=4.5, with_crosshair=True):
         for i in range(segments + 1):
             ang = math.tau * i / segments
             fan.append((cx + math.cos(ang) * ring, cy + math.sin(ang) * ring))
-        shader.uniform_float("color", color)
-        batch_for_shader(shader, "TRI_FAN", {"pos": fan}).draw(shader)
+        draw_batch(shader, color, "TRI_FAN", fan)
 
 
 def _draw_label_pill_2d(shader, text, x, y, width, height, font_size=12, align="left"):
@@ -537,8 +511,7 @@ def _draw_label_pill_2d(shader, text, x, y, width, height, font_size=12, align="
         (bx, by), (bx + box_w, by + box_h), (bx, by + box_h),
     ]
     shader.bind()
-    shader.uniform_float("color", COLOR_LABEL_BG)
-    batch_for_shader(shader, "TRIS", {"pos": rect_tris}).draw(shader)
+    draw_batch(shader, COLOR_LABEL_BG, "TRIS", rect_tris)
 
     # 细边框
     border_lines = [
@@ -547,7 +520,7 @@ def _draw_label_pill_2d(shader, text, x, y, width, height, font_size=12, align="
         (bx + box_w, by + box_h), (bx, by + box_h),
         (bx, by + box_h), (bx, by),
     ]
-    _draw_lines(shader, COLOR_LABEL_BORDER, 1.0, border_lines)
+    draw_lines(shader, COLOR_LABEL_BORDER, 1.0, border_lines)
 
     # blf 文字（blf 内部会切换 shader，绘制完后调用方如需继续用 shader 会重新 bind）
     blf.color(font_id, *COLOR_LABEL_TEXT)
@@ -555,26 +528,24 @@ def _draw_label_pill_2d(shader, text, x, y, width, height, font_size=12, align="
     blf.draw(font_id, text)
 
 
+def _draws_on(scene, mode):
+    return (scene is not None and _mode == mode
+            and (_scene_ptr is None or scene.as_pointer() == _scene_ptr))
+
+
 def _draw_view():
     """SpaceView3D POST_VIEW 回调（仅主线程执行，负责光影关卡 3D 引导线）。"""
     scene = getattr(bpy.context, "scene", None)
-    if scene is None or _mode != MODE_LIGHT or (_scene_ptr is not None and scene.as_pointer() != _scene_ptr):
+    if not _draws_on(scene, MODE_LIGHT):
         return
     try:
         batches = compute_light_lines(scene)
         if not batches:
             return
-        gpu.state.blend_set("ALPHA")
-        gpu.state.depth_test_set("LESS_EQUAL")
-        try:
-            shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+        with uniform_color("LESS_EQUAL") as shader:
             shader.bind()
             for color, width, coords in batches:
-                _draw_lines(shader, color, width, coords)
-        finally:
-            gpu.state.line_width_set(1.0)
-            gpu.state.depth_test_set("NONE")
-            gpu.state.blend_set("NONE")
+                draw_lines(shader, color, width, coords)
     except Exception:
         traceback.print_exc()
 
@@ -582,7 +553,7 @@ def _draw_view():
 def _draw_pixel():
     """SpaceView3D POST_PIXEL 回调（仅主线程执行，负责透视关卡古典素描动态构造线与标签）。"""
     scene = getattr(bpy.context, "scene", None)
-    if scene is None or _mode != MODE_PERSPECTIVE or (_scene_ptr is not None and scene.as_pointer() != _scene_ptr):
+    if not _draws_on(scene, MODE_PERSPECTIVE):
         return
     region = getattr(bpy.context, "region", None)
     rv3d = getattr(bpy.context, "region_data", None)
@@ -731,20 +702,17 @@ def _draw_pixel():
             (corners_2d[i], corners_2d[j]) for i, j in geom["visible_edges"])
 
         # 5. 按层级绘制（底层辅助线 → 内部结构 → 可见轮廓 → 消失点标记 → 文字标签）
-        gpu.state.blend_set("ALPHA")
-        gpu.state.depth_test_set("NONE")
-        try:
-            shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+        with uniform_color("NONE") as shader:
             shader.bind()
 
             if horizon_seg is not None:
-                _draw_lines(shader, COLOR_HORIZON, 1.5, [horizon_seg[0], horizon_seg[1]])
+                draw_lines(shader, COLOR_HORIZON, 1.5, [horizon_seg[0], horizon_seg[1]])
 
-            _draw_lines(shader, COLOR_CONVERGING, 1.1, converging_coords)
-            _draw_lines(shader, COLOR_PARALLEL_TICK, 1.0, parallel_tick_coords)
-            _draw_lines(shader, COLOR_BLUE_PENCIL, 1.2, blue_dash_coords)
-            _draw_lines(shader, COLOR_HIDDEN_EDGE, 1.2, hidden_dash_coords)
-            _draw_lines(shader, COLOR_VISIBLE_EDGE, 2.2, visible_solid_coords)
+            draw_lines(shader, COLOR_CONVERGING, 1.1, converging_coords)
+            draw_lines(shader, COLOR_PARALLEL_TICK, 1.0, parallel_tick_coords)
+            draw_lines(shader, COLOR_BLUE_PENCIL, 1.2, blue_dash_coords)
+            draw_lines(shader, COLOR_HIDDEN_EDGE, 1.2, hidden_dash_coords)
+            draw_lines(shader, COLOR_VISIBLE_EDGE, 2.2, visible_solid_coords)
 
             for pt, on_screen, _, _ in vp_markers:
                 _draw_vp_marker_2d(shader, pt, radius=4.5 if on_screen else 3.8, with_crosshair=on_screen)
@@ -763,24 +731,8 @@ def _draw_pixel():
                     lx = pt[0] + (10.0 if align == "left" else -10.0)
                     ly = pt[1] - 28.0
                 _draw_label_pill_2d(shader, label_text, lx, ly, width, height, font_size=12, align=align)
-        finally:
-            gpu.state.line_width_set(1.0)
-            gpu.state.depth_test_set("NONE")
-            gpu.state.blend_set("NONE")
     except Exception:
         traceback.print_exc()
-
-
-def _redraw():
-    wm = getattr(bpy.context, "window_manager", None)
-    if wm is None:
-        return
-    for window in wm.windows:
-        if window.screen is None:
-            continue
-        for area in window.screen.areas:
-            if area.type == "VIEW_3D":
-                area.tag_redraw()
 
 
 def _remove_handler(handle):
@@ -796,7 +748,7 @@ def clear():
     global _handler, _scene_ptr, _mode
     _remove_handler(_handler)
     _handler = _scene_ptr = _mode = None
-    _redraw()
+    redraw()
 
 
 deactivate = clear
@@ -823,5 +775,5 @@ def activate(lesson_id, scene=None):
             draw, phase = (_draw_pixel, "POST_PIXEL") if mode == MODE_PERSPECTIVE else (_draw_view, "POST_VIEW")
             _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", phase)
         guide_hud.above_scene_overlays()
-    _redraw()
+    redraw()
     return mode

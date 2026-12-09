@@ -2,6 +2,9 @@
  * HTTP 外壳、同源/CORS 校验、请求体读取与会话/扩展凭据校验。
  */
 
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { extname, join, normalize, resolve, sep } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { type ErrorCode, HttpError, ProtocolError, asBody, fail } from "../protocol.ts";
 import {
@@ -24,6 +27,24 @@ export function sendJson(response: ServerResponse, status: number, body: unknown
     "X-Content-Type-Options": "nosniff",
   });
   response.end(text);
+}
+
+/** 把本机文件按下载流送出；`headers` 用于补 Content-Disposition 这类附加项。 */
+export function streamFile(
+  response: ServerResponse,
+  filePath: string,
+  size: number,
+  contentType: string,
+  headers: Record<string, string> = {},
+): void {
+  response.writeHead(200, {
+    "Content-Type": contentType,
+    "Content-Length": String(size),
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    ...headers,
+  });
+  createReadStream(filePath).on("error", () => response.destroy()).pipe(response);
 }
 
 export function writeError(response: ServerResponse, error: unknown): void {
@@ -174,4 +195,64 @@ export function requireKnownInstance(ctx: ConnectorContext, value: unknown): str
 
 export async function readObjectBody(request: IncomingMessage): Promise<Record<string, unknown>> {
   return asBody(await readBody(request));
+}
+
+const contentTypes: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".blend": "application/octet-stream",
+  ".wasm": "application/wasm",
+};
+
+function contentType(path: string): string {
+  return contentTypes[extname(path).toLowerCase()] ?? "application/octet-stream";
+}
+
+async function sendFile(
+  root: string,
+  filePath: string,
+  response: ServerResponse,
+): Promise<boolean> {
+  const info = await stat(filePath).catch(() => null);
+  if (info === null || !info.isFile()) return false;
+  const relative = filePath.slice(root.length).replaceAll(sep, "/");
+  const immutable = relative.startsWith("/assets/");
+  const headers = immutable ? { "Cache-Control": "public, max-age=31536000, immutable" } : {};
+  streamFile(response, filePath, info.size, contentType(filePath), headers);
+  return true;
+}
+
+/**
+ * 返回 true 表示已经响应。路径越出静态目录一律 404，不做目录列举。
+ */
+export async function serveStatic(
+  root: string,
+  pathname: string,
+  response: ServerResponse,
+): Promise<boolean> {
+  const absoluteRoot = resolve(root);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  if (decoded.includes("\0")) return false;
+  const candidate = resolve(join(absoluteRoot, normalize(decoded)));
+  if (candidate !== absoluteRoot && !candidate.startsWith(`${absoluteRoot}${sep}`)) return false;
+
+  if (await sendFile(absoluteRoot, candidate, response)) return true;
+  if (extname(decoded) !== "") return false;
+  return sendFile(absoluteRoot, join(absoluteRoot, "index.html"), response);
 }

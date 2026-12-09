@@ -4,49 +4,22 @@ export const TEMPLATE_ID = "light" as const;
 
 export const TEMPLATE_VERSION = 1 as const;
 
-/** 连接器与插件回执使用的错误码。 */
-export type ErrorCode =
-  | "invalid_request"
-  | "unsupported_command"
-  | "session_required"
-  | "origin_forbidden"
-  | "extension_unpaired"
-  | "pairing_code_invalid"
-  | "template_not_found"
-  | "attempt_not_found"
-  | "command_not_found"
-  | "submission_not_found"
-  | "frame_not_found"
-  | "homework_not_found"
-  | "homework_image_not_found"
-  | "session_not_target"
-  | "target_ambiguous"
-  | "target_offline"
-  | "extension_outdated"
-  | "selection_required"
-  | "selection_in_use"
-  | "request_conflict"
-  | "extension_busy"
-  | "attempt_not_connected"
-  | "receipt_conflict"
-  | "version_mismatch"
-  | "rate_limited"
-  | "blender_unavailable"
-  | "storage_failed"
-  | "different_project"
-  | "object_missing"
-  | "duplicate_role"
-  | "edit_in_progress"
-  | "unsaved_changes"
-  | "execution_unknown"
-  | "save_failed"
-  | "viewport_missing"
-  | "answer_not_found"
-  | "frame_unavailable"
-  | "creation_adjustment"
-  | "annotation_adjustment"
-  | "annotation_frame_expired"
-  | "startup_timeout";
+/** 连接器与插件回执使用的错误码；数组本身也是运行时白名单。 */
+export const ERROR_CODES = [
+  "invalid_request", "unsupported_command", "session_required", "origin_forbidden",
+  "extension_unpaired", "pairing_code_invalid", "template_not_found", "attempt_not_found",
+  "command_not_found", "submission_not_found", "frame_not_found", "homework_not_found",
+  "homework_image_not_found", "session_not_target", "target_ambiguous", "target_offline",
+  "extension_outdated", "selection_required", "selection_in_use", "request_conflict",
+  "extension_busy", "attempt_not_connected", "receipt_conflict", "version_mismatch",
+  "rate_limited", "blender_unavailable", "storage_failed", "different_project",
+  "object_missing", "duplicate_role", "edit_in_progress", "unsaved_changes",
+  "execution_unknown", "save_failed", "viewport_missing", "answer_not_found",
+  "frame_unavailable", "creation_adjustment", "annotation_adjustment",
+  "annotation_frame_expired", "startup_timeout",
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
 
 export type BrowserCommandType =
   "open_exercise" | "select_key_light" | "read_scene" | "capture_view";
@@ -70,6 +43,16 @@ export type BlenderState =
 export type ExtensionState = "unpaired" | "online" | "offline" | "incompatible";
 
 export type RoleTag = "key-light" | "camera-main" | "shape-cube" | "shape-sphere";
+
+interface TemplateIdentity {
+  templateId: typeof TEMPLATE_ID;
+  templateVersion: typeof TEMPLATE_VERSION;
+}
+
+interface AttemptIdentity extends TemplateIdentity {
+  sessionId: string;
+  attemptId: string;
+}
 
 export interface ProtocolErrorBody {
   code: ErrorCode;
@@ -134,33 +117,22 @@ export interface BoundsReadback {
   max: Vec3;
 }
 
-export interface Snapshot {
-  sessionId: string;
-  attemptId: string;
-  templateId: typeof TEMPLATE_ID;
-  templateVersion: typeof TEMPLATE_VERSION;
+export interface Snapshot extends AttemptIdentity {
   capturedAt: string;
   objects: Record<"camera-main", WorldTransform> &
     Partial<Record<"key-light" | "shape-cube" | "shape-sphere", WorldTransform>>;
   /** 场景相机的内参；v0.2 起随快照下发，老快照没有这一段。 */
   cameras?: Record<string, CameraIntrinsics>;
   added?: AddedObject[];
-  outside?: Array<{
-    name: string;
-    location: Vec3;
-    primitive?: string;
-    dimensions?: Vec3;
-    bounds?: BoundsReadback;
-    renderVisible?: boolean;
-    tableLocation?: Vec3;
-    role?: string | null;
-  }>;
+  outside?: Array<Pick<AddedObject, "name" | "location" | "bounds" | "renderVisible" | "tableLocation">
+    & Partial<Pick<AddedObject, "dimensions" | "role">>
+    & { primitive?: string }>;
   /** 台面中心（工作区底面）。学生物体的相对坐标 = 世界坐标 − 这个原点。 */
   tableOrigin?: Vec3;
   /** 场景灯光参数（按角色或灯光名索引）。 */
   lights?: Record<string, LightReadback>;
   /** 当前 3D 视口投影模式（PERSP／ORTHO／CAMERA）。 */
-  viewport?: "PERSP" | "ORTHO" | "CAMERA";
+  viewport?: NonNullable<ViewState["viewPerspective"]>;
   /** 当前 3D 视口朝向四元数。 */
   viewportRotation?: Quaternion;
   /** 当前 3D 视口是否接近前／右／顶视图。 */
@@ -207,11 +179,7 @@ export interface AddedObject {
   edges?: Array<[Vec3, Vec3]>;
 }
 
-export interface AttemptView {
-  sessionId: string;
-  attemptId: string;
-  templateId: typeof TEMPLATE_ID;
-  templateVersion: typeof TEMPLATE_VERSION;
+export interface AttemptView extends AttemptIdentity {
   /** 请求里给的关卡 ID；省略时不下发。 */
   lessonId?: string;
   /** 这份副本属于哪个单元。三份老副本的 `templateId` 都是 `light`，靠它区分。 */
@@ -229,15 +197,11 @@ export interface ExtensionDocument {
   protectsPersonalWork?: boolean;
   /** 当前实际打开的 .blend 绝对路径；未保存的空白项目为 null。 */
   path: string | null;
-  template: { templateId: typeof TEMPLATE_ID; templateVersion: typeof TEMPLATE_VERSION } | null;
+  template: TemplateIdentity | null;
 }
 
 /** 扩展实际收到的指令形状。保存提交带托管制品路径，检查带视口图落盘路径。 */
-export interface ExtensionCommandView {
-  sessionId: string;
-  attemptId: string;
-  templateId: typeof TEMPLATE_ID;
-  templateVersion: typeof TEMPLATE_VERSION;
+export interface ExtensionCommandView extends AttemptIdentity {
   commandId: string;
   leaseId: string;
   leaseExpiresAt: string;
@@ -385,11 +349,9 @@ export interface SelectionCandidateView {
  * 与 `extension/pair` 的差别：没有短码，靠本机登记找到连接器；`extensionSession`
  * 与 `instanceId` 都必填——接入的前提是连接器能把这扇窗口认出来。
  */
-export interface AttachRequest {
+export interface AttachRequest extends ExtensionIdentity {
   instanceId: string;
   extensionSession: string;
-  addonVersion: string | null;
-  hostPid?: number | null;
   blenderVersion: string;
   document: ExtensionDocument;
   confirm: boolean;

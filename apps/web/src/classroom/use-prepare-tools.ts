@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { requestLocal } from "../blender-classroom-live";
 import { refreshBlenderConnection } from "../course/topbar";
 import { practiceWindow, statusAfterLaunch } from "../prepare-launch";
-import type { Connection, PairCode } from "./classroom-helpers";
+import type { ConnectionStatus } from "../connection-diagnosis";
+
+type PairCode = { code: string; expiresAt: string; rotated?: boolean };
 
 export const PLUGIN_FILENAME = "sketch_classroom.zip";
 export const PLUGIN_DOWNLOAD = `/downloads/${PLUGIN_FILENAME}`;
 
-export function usePrepareTools(status: Connection | undefined, checkingStatus: boolean) {
+export function usePrepareTools(status: ConnectionStatus | undefined, checkingStatus: boolean) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; offlineOnly?: boolean }>();
   const [pair, setPair] = useState<PairCode>();

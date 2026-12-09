@@ -12,9 +12,9 @@ import {
   type ProtocolErrorBody,
   PROTOCOL_VERSION,
   fail,
-  isAcceptedProtocolVersion,
+  requireExtensionProtocol,
   isSemanticVersion,
-  isUuid,
+  requireUuid,
   parseAttachRequest,
   parseExtensionIdentity,
 } from "../protocol.ts";
@@ -140,15 +140,29 @@ function trackLaunchedProcess(ctx: ConnectorContext, launched: LaunchedProcess):
   });
 }
 
+function newChallenge(now: Date) {
+  return {
+    code: String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0"),
+    expiresAt: iso(new Date(now.getTime() + PAIRING_CODE_TTL_MS)),
+    failedAttempts: 0,
+  };
+}
+
+function clearExtensionConnection(ctx: ConnectorContext) {
+  Object.assign(ctx.extension, {
+    lastSeenAt: null, document: null, problem: null, inFlight: null, sessions: {},
+  });
+}
+
 /** 发一个「只给这次启动用」的六位码；兑一次即废，120 秒过期。 */
 async function issueLaunchCode(
   ctx: ConnectorContext,
 ): Promise<{ code: string; expiresAt: string }> {
   const now = ctx.hooks.now();
-  const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
-  const expiresAt = iso(new Date(now.getTime() + PAIRING_CODE_TTL_MS));
+  const challenge = newChallenge(now);
+  const { code, expiresAt } = challenge;
   await ctx.store.mutate((next) => {
-    next.pendingLaunch = { code, expiresAt, startedAt: iso(now), failedAttempts: 0 };
+    next.pendingLaunch = { ...challenge, startedAt: iso(now) };
   });
   return { code, expiresAt };
 }
@@ -278,8 +292,8 @@ export async function issuePairingCode(
   const state = ctx.store.read();
   const rotated = state.pairing !== null;
   const now = ctx.hooks.now();
-  const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
-  const expiresAt = iso(new Date(now.getTime() + PAIRING_CODE_TTL_MS));
+  const challenge = newChallenge(now);
+  const { code, expiresAt } = challenge;
   await ctx.store.mutate((next) => {
     if (next.pairing) next.pairing = null;
     // 排队与在途的指令一并作废：旧窗口的指令不能在新窗口里自动执行。
@@ -291,15 +305,11 @@ export async function issuePairingCode(
         message: "配对已切换，这条指令不再执行；请在新窗口里重新发起。",
       };
     }
-    next.pendingPairing = { code, expiresAt, failedAttempts: 0 };
+    next.pendingPairing = challenge;
     // 上一次显式启动留下的一次性码也跟着作废：它通向的是被撤销的那套凭据。
     next.pendingLaunch = null;
   });
-  ctx.extension.lastSeenAt = null;
-  ctx.extension.document = null;
-  ctx.extension.problem = null;
-  ctx.extension.inFlight = null;
-  ctx.extension.sessions = {};
+  clearExtensionConnection(ctx);
   return { code, expiresAt, rotated };
 }
 
@@ -307,11 +317,8 @@ export async function pairExtension(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
 ): Promise<object> {
-  if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
-    fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
-  }
-  const instanceId = body["instanceId"];
-  if (!isUuid(instanceId)) fail(400, "invalid_request", "字段 instanceId 必须是 UUID。");
+  requireExtensionProtocol(body);
+  const instanceId = requireUuid(body, "instanceId");
   const code = body["code"];
   if (typeof code !== "string") fail(400, "invalid_request", "字段 code 必须是六位短码。");
   const blenderVersion = body["blenderVersion"];
@@ -383,11 +390,7 @@ export async function pairExtension(
   if (invalidCode === "wrong-code") {
     fail(403, "pairing_code_invalid", "配对短码不对，请核对 Blender 面板里的六位数字。");
   }
-  ctx.extension.lastSeenAt = null;
-  ctx.extension.document = null;
-  ctx.extension.problem = null;
-  ctx.extension.inFlight = null;
-  ctx.extension.sessions = {};
+  clearExtensionConnection(ctx);
   return { protocolVersion: PROTOCOL_VERSION, accessToken: token };
 }
 

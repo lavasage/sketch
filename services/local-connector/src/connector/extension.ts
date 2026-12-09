@@ -2,21 +2,19 @@
  * 扩展接口路由、轮询心跳、能力事件接收与回执落库。
  */
 
-import { stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { attemptCapabilityView as viewAttemptCapabilities } from "../capability-ledger.ts";
 import {
   type ErrorCode,
-  type ExtensionDocument,
   type Snapshot,
   type ViewRecord,
   PROTOCOL_VERSION,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
   fail,
-  isAcceptedProtocolVersion,
+  requireExtensionProtocol,
   parseExtensionDocument,
-  isUuid,
+  requireUuid,
   parseCapabilityEvents,
   parseExtensionIdentity,
   parseFrameReport,
@@ -25,12 +23,12 @@ import {
   parseViewState,
   parseWindowReport,
 } from "../protocol.ts";
-import type { AttemptRecord, CommandRecord } from "../store.ts";
+import type { AttemptRecord, CommandRecord, FrameRecord } from "../store.ts";
 import { guideDelta } from "./active-guide.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { dispatch, failCommand, finishCommand, latestPointShadowCommand, sweep } from "./commands.ts";
 import { readObjectBody, requireExtensionToken, requireKnownInstance, sendJson } from "./http.ts";
-import { frameView, recordFrame } from "./media.ts";
+import { fileInfo, frameView, recordFrame } from "./media.ts";
 import { attachWindow, pairExtension } from "./pairing.ts";
 import { queueProgressWrite } from "./reset.ts";
 import { legacyWithModernWindow } from "./status.ts";
@@ -42,17 +40,6 @@ import {
   iso,
   samePath,
 } from "./types.ts";
-
-function parseDocument(value: unknown): ExtensionDocument {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    fail(400, "invalid_request", "字段 document 必须是对象。");
-  }
-  const record = value as Record<string, unknown>;
-  if (!("path" in record) || !("template" in record)) {
-    fail(400, "invalid_request", "document 缺少文件路径或模板信息。");
-  }
-  return parseExtensionDocument(record);
-}
 
 /**
  * 回执与能力事件必须来自**选定窗口**。
@@ -86,26 +73,65 @@ function requireTargetSession(
   }
 }
 
-export async function poll(
+function requireExtensionRequest(ctx: ConnectorContext, body: Record<string, unknown>): void {
+  requireExtensionProtocol(body);
+  requireKnownInstance(ctx, body["instanceId"]);
+}
+
+function reportedFrame(result: Record<string, unknown>) {
+  return result["frame"] === undefined ? null : parseFrameReport(result["frame"]);
+}
+
+async function receiptFrame(
+  ctx: ConnectorContext, attemptId: string, frame: FrameRecord | null,
+  frameState: ReturnType<typeof parseFrameState>,
+) {
+  return {
+    ...(frame === null ? {} : { frame: await frameView(ctx, attemptId, frame) }),
+    ...(frameState === null ? {} : { frameState }),
+  };
+}
+
+async function rejectWrongDocument(ctx: ConnectorContext, command: CommandRecord, message: string) {
+  const code = "different_project";
+  await markAttemptProblem(ctx, command.attemptId, {
+    code, message: "Blender 当前打开的不是这份练习，请切回个人副本。",
+  });
+  await failCommand(ctx, command.commandId, { code, message });
+}
+
+/** 检查与「拍一张」共同的落图逻辑：扩展给了图，或本次要求了渲染，才写 FrameRecord。 */
+async function captureFrame(
+  ctx: ConnectorContext,
+  attempt: AttemptRecord,
+  commandId: string,
+  command: CommandRecord,
+  result: Record<string, unknown>,
+  frame: ReturnType<typeof parseFrameReport> | null,
+): Promise<FrameRecord | null> {
+  if (!frame && !command.renderRequested) return null;
+  return recordFrame(
+    ctx, attempt, commandId, frame,
+    command.renderRequested ? result["renderState"] === "rendering" : undefined,
+    command.lessonId ?? command.composition?.lessonId ?? attempt.lessonId,
+  );
+}
+
+async function poll(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
 ): Promise<object> {
-  if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
-    fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
-  }
-  requireKnownInstance(ctx, body["instanceId"]);
+  requireExtensionRequest(ctx, body);
   const identity = parseExtensionIdentity(body);
-  const document = parseDocument(body["document"]);
+  const document = parseExtensionDocument(body["document"], true);
   const sessionKey = identity.extensionSession ?? LEGACY_SESSION_KEY;
   const now = iso(ctx.hooks.now());
+  const previous = ctx.extension.sessions[sessionKey];
+  const hostPid = identity.hostPid ?? previous?.hostPid;
   ctx.extension.sessions[sessionKey] = {
     lastSeenAt: now,
-    addonVersion: identity.addonVersion ?? ctx.extension.sessions[sessionKey]?.addonVersion ?? null,
-    ...(identity.hostPid
-      ? { hostPid: identity.hostPid }
-      : ctx.extension.sessions[sessionKey]?.hostPid
-        ? { hostPid: ctx.extension.sessions[sessionKey]!.hostPid }
-        : {}),
+    addonVersion: identity.addonVersion ?? previous?.addonVersion ?? null,
+    ...(hostPid ? { hostPid } : {}),
     document,
   };
 
@@ -116,28 +142,14 @@ export async function poll(
   const guideRevision = body["activeGuideRevision"];
 
   // 不是选定窗口的会话：照常 200，但拿不到指令，也不刷选定窗口的心跳。
-  if (targetSession !== null && identity.extensionSession !== targetSession) {
+  const superseded = targetSession !== null && identity.extensionSession !== targetSession;
+  // 新窗口要显式接入，即使本机仍保存旧版单窗口配对。
+  const waiting = targetSession === null && pairing !== null &&
+    (pairing.selectionMode === "session" ||
+      (pairing.selectionMode === "legacy" && identity.extensionSession !== null));
+  if (superseded || waiting) {
     await sweep(ctx);
-    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: true,
-      ...guideDelta(undefined, guideRevision) };
-  }
-  if (targetSession === null && pairing !== null && pairing.selectionMode === "session") {
-    // 插件会报会话但学生还没选窗口：谁都领不到指令，等面板或网页里选。
-    // 这也**不是**「被别的窗口接管」，面板别弹错提示。
-    await sweep(ctx);
-    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false,
-      ...guideDelta(undefined, guideRevision) };
-  }
-  if (
-    targetSession === null &&
-    identity.extensionSession !== null &&
-    pairing !== null &&
-    pairing.selectionMode === "legacy"
-  ) {
-    // 老配对（旧插件留下的凭据）遇到报会话的新窗口：不能按「旧单窗口」放它进来。
-    // 否则升了级、没点「接入此窗口」的窗口仍会凭报到顺序拿到指令——第 9 节堵的就是这个。
-    await sweep(ctx);
-    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded: false,
+    return { protocolVersion: PROTOCOL_VERSION, command: null, superseded,
       ...guideDelta(undefined, guideRevision) };
   }
 
@@ -170,13 +182,9 @@ async function receiveCapabilityEvents(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
 ): Promise<object> {
-  if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
-    fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
-  }
-  requireKnownInstance(ctx, body["instanceId"]);
+  requireExtensionRequest(ctx, body);
   requireTargetSession(ctx, body, "能力记录");
-  const attemptId = body["attemptId"];
-  if (!isUuid(attemptId)) fail(400, "invalid_request", "字段 attemptId 必须是 UUID。");
+  const attemptId = requireUuid(body, "attemptId");
   const attempt = ctx.store.read().attempts[attemptId];
   if (!attempt) fail(404, "attempt_not_found", "没有这份练习。");
   if (attempt.state === "submitted") {
@@ -247,8 +255,8 @@ async function saveSubmission(
     });
     return;
   }
-  const info = await stat(artifactPath).catch(() => null);
-  if (info === null || !info.isFile() || info.size === 0) {
+  const info = await fileInfo(artifactPath);
+  if (!info) {
     await ctx.store.mutate((state) => {
       state.quarantined.push({
         commandId: command.commandId,
@@ -294,17 +302,11 @@ async function receiveReceipt(
   ctx: ConnectorContext,
   body: Record<string, unknown>,
 ): Promise<void> {
-  if (!isAcceptedProtocolVersion(body["protocolVersion"])) {
-    fail(426, "version_mismatch", "扩展协议版本与本机连接器不一致。");
-  }
-  requireKnownInstance(ctx, body["instanceId"]);
+  requireExtensionRequest(ctx, body);
   requireTargetSession(ctx, body, "回执");
-  const commandId = body["commandId"];
-  if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
-  const attemptId = body["attemptId"];
-  if (!isUuid(attemptId)) fail(400, "invalid_request", "字段 attemptId 必须是 UUID。");
-  const leaseId = body["leaseId"];
-  if (!isUuid(leaseId)) fail(400, "invalid_request", "字段 leaseId 必须是 UUID。");
+  const commandId = requireUuid(body, "commandId");
+  const attemptId = requireUuid(body, "attemptId");
+  const leaseId = requireUuid(body, "leaseId");
   const outcome = body["outcome"];
   if (outcome !== "succeeded" && outcome !== "failed") {
     fail(400, "invalid_request", "字段 outcome 必须是 succeeded 或 failed。");
@@ -329,7 +331,7 @@ async function receiveReceipt(
     fail(409, "receipt_conflict", "租约已失效或被更新，回执不再接受。");
   }
 
-  const document = parseDocument(body["document"]);
+  const document = parseExtensionDocument(body["document"], true);
   ctx.extension.lastSeenAt = iso(ctx.hooks.now());
   ctx.extension.document = document;
   // 回执也会换文档（open_exercise 之后就是练习副本）：会话那份跟着更新，
@@ -380,19 +382,10 @@ async function receiveReceipt(
   if (command.type === "capture_view") {
     // 「拍一张」只交本次视口状态与这一次的画面；场景快照仍由 read_scene 交。
     if (!document.path || !samePath(document.path, attempt.exercisePath)) {
-      await markAttemptProblem(ctx, attempt.attemptId, {
-        code: "different_project",
-        message: "Blender 当前打开的不是这份练习，请切回个人副本。",
-      });
-      await failCommand(ctx, commandId, {
-        code: "different_project",
-        message: "回到这份练习再拍。",
-      });
-      return;
+      return rejectWrongDocument(ctx, command, "回到这份练习再拍。");
     }
     const view = parseViewState(resultRecord["view"]);
-    const frameReport = resultRecord["frame"];
-    const frame = frameReport === undefined ? null : parseFrameReport(frameReport);
+    const frame = reportedFrame(resultRecord);
     const record: ViewRecord = { commandId, capturedAt: iso(ctx.hooks.now()), ...view };
     if (!command.stepId) {
       await ctx.store.mutate((next) => {
@@ -406,30 +399,11 @@ async function receiveReceipt(
         current.updatedAt = iso(ctx.hooks.now());
       });
     }
-    if (frame || command.renderRequested) {
-      const stored = await recordFrame(
-        ctx,
-        attempt,
-        commandId,
-        frame,
-        command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
-        command.lessonId ?? command.composition?.lessonId ?? attempt.lessonId,
-      );
-      await finishCommand(ctx, commandId, {
-        view: record,
-        ...(stored === null ? {} : { frame: await frameView(ctx, attempt.attemptId, stored) }),
-        ...(parseFrameState(resultRecord["frameState"]) === null
-          ? {}
-          : { frameState: parseFrameState(resultRecord["frameState"]) }),
-      });
-      return;
-    }
-    const viewFrameState = parseFrameState(resultRecord["frameState"]);
-    await finishCommand(ctx, commandId, {
+    const stored = await captureFrame(ctx, attempt, commandId, command, resultRecord, frame);
+    return finishCommand(ctx, commandId, {
       view: record,
-      ...(viewFrameState === null ? {} : { frameState: viewFrameState }),
+      ...await receiptFrame(ctx, attempt.attemptId, stored, parseFrameState(resultRecord["frameState"])),
     });
-    return;
   }
 
   const snapshot = parseSnapshot(resultRecord["snapshot"], attempt.lessonId);
@@ -441,15 +415,7 @@ async function receiveReceipt(
     fail(409, "receipt_conflict", "快照身份与本次练习不一致。");
   }
   if (!document.path || !samePath(document.path, attempt.exercisePath)) {
-    await markAttemptProblem(ctx, attempt.attemptId, {
-      code: "different_project",
-      message: "Blender 当前打开的不是这份练习，请切回个人副本。",
-    });
-    await failCommand(ctx, commandId, {
-      code: "different_project",
-      message: "回执里的文档路径不是这份练习。",
-    });
-    return;
+    return rejectWrongDocument(ctx, command, "回执里的文档路径不是这份练习。");
   }
 
   if (command.type === "open_exercise") {
@@ -467,8 +433,7 @@ async function receiveReceipt(
   }
 
   if (command.type === "read_scene") {
-    const frameReport = resultRecord["frame"];
-    const frame = frameReport === undefined ? null : parseFrameReport(frameReport);
+    const frame = reportedFrame(resultRecord);
     const frameState = parseFrameState(resultRecord["frameState"]);
     await ctx.store.mutate((next) => {
       const record = next.attempts[attempt.attemptId];
@@ -477,17 +442,7 @@ async function receiveReceipt(
       record.updatedAt = iso(ctx.hooks.now());
     });
     const creationDigests = resultRecord["creationDigests"];
-    let stored = null;
-    if (frame || command.renderRequested) {
-      stored = await recordFrame(
-        ctx,
-        attempt,
-        commandId,
-        frame,
-        command.renderRequested ? resultRecord["renderState"] === "rendering" : undefined,
-        command.lessonId ?? command.composition?.lessonId ?? attempt.lessonId,
-      );
-    }
+    const stored = await captureFrame(ctx, attempt, commandId, command, resultRecord, frame);
     if (frame === null) {
       // 没取到实机画面：如实记一条（后台无头、窗口抓不到都走这里），别让网页
       // 以为「有图但没加载出来」。判分照常，学生再点一次检查就是重拍。
@@ -503,8 +458,7 @@ async function receiveReceipt(
     await finishCommand(ctx, commandId, {
       snapshot,
       ...(pointShadowCommandId ? { pointShadowCommandId } : {}),
-      ...(stored === null ? {} : { frame: await frameView(ctx, attempt.attemptId, stored) }),
-      ...(frameState === null ? {} : { frameState }),
+      ...await receiptFrame(ctx, attempt.attemptId, stored, frameState),
       ...(attempt.lessonId === "creation-01" && command.stepId === "submit" ? { creationDigests } : {}),
     });
     return;
@@ -512,6 +466,15 @@ async function receiveReceipt(
 
   await saveSubmission(ctx, command, attempt, snapshot);
 }
+
+/** 已配对的扩展端点；尚未拿到 bearer 的 pair/attach 在路由里单独放行。 */
+const extensionRoutes: Readonly<
+  Record<string, (ctx: ConnectorContext, body: Record<string, unknown>) => Promise<object | void>>
+> = {
+  "/extension/poll": poll,
+  "/extension/capability-events": receiveCapabilityEvents,
+  "/extension/receipts": receiveReceipt,
+};
 
 export async function handleExtension(
   ctx: ConnectorContext,
@@ -521,7 +484,7 @@ export async function handleExtension(
   method: string,
 ): Promise<void> {
   if (method !== "POST")
-    fail(405 as unknown as number, "invalid_request", "扩展接口只接受 POST。");
+    fail(405, "invalid_request", "扩展接口只接受 POST。");
   const progressRevision = ctx.progressRevision;
 
   if (path === "/extension/pair") {
@@ -537,13 +500,9 @@ export async function handleExtension(
   }
 
   requireExtensionToken(ctx, request);
-  const pairing = ctx.store.read().pairing;
-  if (!pairing) fail(401, "extension_unpaired", "本机尚未配对 Blender 扩展。");
 
-  const receive = path === "/extension/poll" ? poll
-    : path === "/extension/capability-events" ? receiveCapabilityEvents
-    : path === "/extension/receipts" ? receiveReceipt : null;
-  if (!receive) fail(404, "invalid_request", "?????????");
+  const receive = extensionRoutes[path];
+  if (!receive) fail(404, "invalid_request", "没有这个扩展接口。");
   const body = await readObjectBody(request);
   const result = await queueProgressWrite(ctx, async () => receive(ctx, body), progressRevision);
   sendJson(response, 200, path === "/extension/receipts" ? { accepted: true } : result);

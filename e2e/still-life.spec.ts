@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { openClassroom } from "./helpers";
 
 test("首页起稿保留露出的底边，圆锥止于方体、方体止于球面", async ({ page }) => {
-  await page.goto("/blender");
+  await openClassroom(page);
   const outline = page.getByRole("img", { name: /静物素描.*起稿/ });
   const samples = await outline.evaluate(async (image: HTMLImageElement) => {
     await image.decode();
@@ -29,7 +30,7 @@ test("首页起稿保留露出的底边，圆锥止于方体、方体止于球�
 });
 
 test("空间两张同机位示范中，书挡住罐腹并保留罐口", async ({ page }) => {
-  await page.goto("/blender#/unit/space/practice?step=1");
+  await openClassroom(page, "#/unit/space/practice?step=1");
   const choice = page.getByRole("combobox", { name: "我要保留的画面" });
   const thumbnail = page.getByRole("button", { name: "放大第 2 步参考示范图" });
   const urls: string[] = [];

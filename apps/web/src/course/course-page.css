@@ -1,31 +1,12 @@
 /* 课程主页与单元页：纸、铅笔、红笔。令牌沿用 sketch-paper.css。 */
-
-.blender-course.unit-page {
-  padding-bottom: 80px;
-}
-
 .blender-course.course-home {
   min-height: 1080px;
-  padding-bottom: 36px;
-  box-sizing: border-box;
 }
-
-body:has(.course-home) {
-  margin: 0;
-}
-
-.course-home .course-header {
-  min-height: 60px;
-  padding-inline: max(48px, calc((100% - 1472px) / 2));
-}
-
 .course-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  min-height: 76px;
-  padding: 0 max(48px, calc((1920px - 1200px) / 2));
   border-bottom: var(--line) solid var(--pencil-2h);
 }
 .course-brand {
@@ -144,7 +125,6 @@ body:has(.course-home) {
 .topbar-action-link[data-tip]:focus-visible::after {
   opacity: 1;
 }
-
 .course-spread {
   display: grid;
 }
@@ -192,7 +172,6 @@ body:has(.course-home) {
   border-bottom: var(--line) solid var(--pencil-8b);
   color: var(--pencil-8b);
 }
-
 .still-life-image {
   display: block;
 }
@@ -247,23 +226,12 @@ body:has(.course-home) {
     stroke-dashoffset: 0;
   }
 }
-.unit-body {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 36px 48px;
-}
 .unit-choices {
-  margin: 20px 0;
   padding: 0;
   border: 0;
 }
 .unit-choices legend {
   color: var(--pencil-2b);
-  font-size: 14px;
-}
-.unit-choices label {
-  display: block;
-  padding: 6px 0;
 }
 .unit-feedback {
   margin: 18px 0 0;
@@ -283,7 +251,6 @@ body:has(.course-home) {
 .observation .lecture-grid {
   margin: 0;
 }
-
 /* 单屏收获页：先回答单元问题，再并排核对练习、工具和知识证据。 */
 .gain-sheet {
   display: grid;
@@ -391,7 +358,6 @@ body:has(.course-home) {
   color: var(--pencil-4b);
   font: 400 16px / 1.7 var(--font-body);
 }
-
 .artwork-dialog {
   box-sizing: border-box;
   width: min(92vw, 1500px);
@@ -414,7 +380,6 @@ body:has(.course-home) {
   display: block;
   margin-left: auto;
 }
-
 .unit-page button.artwork-zoom {
   position: relative;
   min-width: 0;

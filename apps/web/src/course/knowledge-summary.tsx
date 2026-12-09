@@ -16,7 +16,7 @@ import {
   type KnowledgeEvidence,
 } from "./knowledge";
 import { findUnit, imageForCourseImage } from "./course-data";
-import { isReferenceId, referenceImage } from "./classroom-references";
+import { isReferenceId, referencePlate } from "./classroom-references";
 import { lessonIdsForUnit, knowledgeUnitFor, practiceIndexForPoint } from "./knowledge-tree";
 import { KnowledgeReceipt } from "./knowledge-receipt";
 import { practiceHash, resumeHash } from "./resume-page";
@@ -103,7 +103,7 @@ export function KnowledgeSummary({ unitId }: { unitId: string }) {
   const questionPage = learnPages(unit).findIndex((page) => page.kind === "question");
   const { points, example } = curriculum;
   const image = isReferenceId(example.image)
-    ? referenceImage(example.image)
+    ? referencePlate(example.image).src
     : imageForCourseImage(example.image);
 
   const formal = source.status === "ready" ? source.evidence : [];

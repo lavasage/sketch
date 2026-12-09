@@ -4,12 +4,14 @@
 
 import { request as httpRequest } from "node:http";
 import type { IncomingMessage } from "node:http";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, expect } from "vitest";
+import lightUnit from "../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
 import type { ClassroomStartup, LaunchedProcess } from "./blender.ts";
 import { Connector } from "./connector.ts";
+import type { ErrorCode } from "./protocol.ts";
 
 export const templateBytes = Buffer.from("BLENDER-v405-STUB-template-for-protocol-tests");
 export const courseTemplateBytes = Buffer.from("BLENDER-v405-STUB-course-template-shadow-tile");
@@ -93,7 +95,15 @@ export class HttpClient {
   }
 
   async bootstrap(): Promise<Result> {
-    return this.call("POST", "/local-blender/v1/browser/session", {});
+    return this.post("/browser/session", {});
+  }
+
+  get(path: string, headers?: Record<string, string>): Promise<Result> {
+    return this.call("GET", api + path, undefined, headers);
+  }
+
+  post(path: string, body?: unknown, headers?: Record<string, string>): Promise<Result> {
+    return this.call("POST", api + path, body, headers);
   }
 }
 
@@ -128,6 +138,39 @@ export async function expectStatus<T extends { status: number }>(request: Promis
   const result = await request;
   expect(result.status).toBe(status);
   return result;
+}
+
+export function expectErrorCode(result: Result, code: ErrorCode): void {
+  expect((result.body["error"] as Record<string, unknown>)["code"]).toBe(code);
+}
+
+export async function pollCommand(test: Harness, version: string, document: unknown) {
+  const response = await expectStatus(pollExtension(test.extension, version, test.instanceId, document), 200);
+  return response.body["command"] as Record<string, unknown>;
+}
+
+export async function pairTestWindow(
+  test: Harness,
+  protocolVersion = "0.1",
+  details: { addonVersion?: string; hostPid?: number } = {},
+): Promise<void> {
+  const issued = await expectStatus(test.browser.post("/pairing-codes", {}), 200);
+  const paired = await expectStatus(test.extension.post("/extension/pair", {
+    protocolVersion, instanceId: test.instanceId, code: String(issued.body["code"]),
+    blenderVersion: "4.5.16", ...details,
+  }), 200);
+  test.extension.bearer = String(paired.body["accessToken"]);
+}
+
+export function successfulReceipt(
+  test: Harness, version: string, attempt: { sessionId: string; attemptId: string },
+  command: Record<string, unknown>, type: string, document: unknown, result: unknown,
+): Promise<Result> {
+  return postReceipt(test.extension, version, test.instanceId, attempt.sessionId, attempt.attemptId, {
+    commandId: String(command["commandId"]),
+    leaseId: String(command["leaseId"]),
+    type, document, outcome: "succeeded", result,
+  });
 }
 
 export interface Harness {
@@ -184,20 +227,24 @@ export async function harness(options?: {
   await mkdir(templatesDir, { recursive: true });
   await writeFile(join(webRoot, "index.html"), "<!doctype html><title>课程</title>", "utf8");
   await writeFile(join(templatesDir, "light.blend"), templateBytes);
-  if (options?.withCourseTemplate === true) {
-    await writeFile(join(templatesDir, "light-01-shadow-tile.blend"), courseTemplateBytes);
-  }
-  if (options?.withCompositionTemplate === true) {
-    await writeFile(join(templatesDir, "studio-room-composition.blend"), "共享画室", "utf8");
-    await writeFile(join(templatesDir, "studio-room-perspective.blend"), "独立透视画室", "utf8");
-  }
-  if (options?.withStructureTemplates === true) {
-    await writeFile(join(templatesDir, "studio-room-structure.blend"), "预置结构台面", "utf8");
-    await writeFile(join(templatesDir, "studio-room-creation.blend"), "创作画室静物柜", "utf8");
-  }
-  if (options?.withRoomTemplates === true) {
-    await writeFile(join(templatesDir, "studio-room-shadow-tile.blend"), "画室光影台", "utf8");
-    await writeFile(join(templatesDir, "studio-room-walk-around.blend"), "画室环绕", "utf8");
+  const fixtureTemplates = {
+    withCourseTemplate: { "light-01-shadow-tile": courseTemplateBytes },
+    withCompositionTemplate: {
+      "studio-room-composition": "共享画室", "studio-room-perspective": "独立透视画室",
+    },
+    withStructureTemplates: {
+      "studio-room-structure": "预置结构台面", "studio-room-creation": "创作画室静物柜",
+    },
+    withRoomTemplates: {
+      "studio-room-shadow-tile": "画室光影台", "studio-room-walk-around": "画室环绕",
+    },
+  } as const;
+  for (const group of Object.keys(fixtureTemplates) as (keyof typeof fixtureTemplates)[]) {
+    if (options?.[group]) {
+      for (const [key, contents] of Object.entries(fixtureTemplates[group])) {
+        await writeFile(join(templatesDir, `${key}.blend`), contents);
+      }
+    }
   }
   if (options?.withUpdates === true) {
     await mkdir(updatesDir, { recursive: true });
@@ -355,11 +402,7 @@ export async function openConnectedExercise(
   lessonId: string | undefined;
 }> {
   await test.browser.bootstrap();
-  const pairing = await expectStatus(test.browser.call("POST", api + "/pairing-codes", {}), 200);
-  const code = String(pairing.body["code"]);
-
-  const paired = await expectStatus(pairExtension(test.extension, "0.1", test.instanceId, code), 200);
-  test.extension.bearer = String(paired.body["accessToken"]);
+  await pairTestWindow(test);
 
   const created = await expectStatus(createAttempt(test.browser,
     options?.lessonId === undefined ? {} : { lessonId: options.lessonId }), 200);
@@ -394,6 +437,217 @@ export function requestWithHost(base: string, path: string, host: string): Promi
     outgoing.on("error", () => resolve(0));
     outgoing.end();
   });
+}
+
+export type OpenedLesson = {
+  sessionId: string;
+  attemptId: string;
+  exercisePath: string;
+  document: ReturnType<typeof exerciseDocument>;
+};
+
+/** 第一关「影子进格」的满分快照。 */
+export function solvedShadow(opened: { sessionId: string; attemptId: string }) {
+  const level = lightUnit.levels[0]!;
+  const initial = snapshotFor(opened.sessionId, opened.attemptId);
+  const original = initial["objects"] as Record<string, object>;
+  const objects = Object.fromEntries(["key-light", "camera-main", "shape-cube", "shape-sphere"].map((role) => [
+    role, { ...original[role], ...Object.entries(level.scene.overrides).find(([id]) => id === role)?.[1] },
+  ]));
+  return { ...initial, objects: { ...objects, "key-light": { ...objects["key-light"], ...level.solution["key-light"] } } };
+}
+
+export const archiveHomework = (test: Harness, attemptId: string, body: Record<string, unknown>) =>
+  test.browser.post(`/attempts/${attemptId}/homework`, body);
+
+/** 打开指定关卡的练习副本，录制开练回执；`openAnother` 的共享版本。 */
+export async function openLessonExercise(
+  test: Harness,
+  lessonId: string,
+  restartFromAttemptId?: string,
+  version = "0.2",
+): Promise<OpenedLesson> {
+  if (test.browser.cookie === null) await test.browser.bootstrap();
+  if (test.extension.bearer === null) await pairTestWindow(test);
+  const created = await expectStatus(createAttempt(test.browser, {
+    lessonId,
+    ...(restartFromAttemptId === undefined ? {} : { restartFromAttemptId }),
+  }), 200);
+  const attemptId = String(created.body["attemptId"]);
+  const sessionId = String(created.body["sessionId"]);
+  if (test.extension.identity !== null) {
+    await expectStatus(pollExtension(test.extension, version, test.instanceId, blankDocument), 200);
+  }
+  const exercise = await openExercise(test, version, sessionId, attemptId, {
+    lessonId, protectsPersonalWork: false,
+  });
+  return { sessionId, attemptId, ...exercise };
+}
+
+export interface CheckSceneOptions {
+  width?: number;
+  height?: number;
+  captureMs?: number;
+  withFrame?: boolean;
+  stepId?: string;
+  lightType?: "POINT" | "AREA";
+  intentId?: string;
+  cameraLens?: number;
+  snapshot?: Record<string, unknown>;
+  regions?: { columns: number; rows: number; tiles: string };
+  verifyPaths?: (
+    commandId: string, framePath: string, renderPath: string, command: Record<string, unknown>,
+  ) => void;
+}
+
+/** 一次「检查」：排队 → 取指令 → 写图（可选）→ 回执。 */
+export async function checkScene(
+  test: Harness,
+  opened: Pick<OpenedLesson, "sessionId" | "attemptId" | "document">,
+  options: CheckSceneOptions = {},
+): Promise<{ commandId: string; bytes: number }> {
+  const width = options.width ?? 1200;
+  const height = options.height ?? 900;
+  const captureMs = options.captureMs ?? 180;
+  const commandId = nextId();
+  await expectStatus(queueCommand(test.browser, opened.attemptId, commandId, "read_scene", {
+    ...(options.stepId ? { stepId: options.stepId } : {}),
+    ...(options.intentId ? { intentId: options.intentId } : {}),
+  }), 202);
+  const command = await pollCommand(test, "0.2", opened.document);
+  if (options.regions) expect(command["annotationCapture"]).toBe(true);
+  options.verifyPaths?.(commandId, String(command["framePath"]), String(command["renderPath"]), command);
+  const png = grayPng(width, height);
+  let result: Record<string, unknown> = {
+    snapshot: {
+      ...(options.snapshot ?? snapshotFor(opened.sessionId, opened.attemptId)),
+      ...(options.cameraLens ? {
+        viewport: "CAMERA", cameras: { "camera-main": { aspect: 1, lens: options.cameraLens, sensorWidth: 36 } },
+      } : {}),
+      ...(options.lightType ? { lights: { "key-light": {
+        type: options.lightType, energy: 40, color: [1, 1, 1], size: options.lightType === "POINT" ? 0.005 : 0.35,
+      } } } : {}),
+    },
+  };
+  if (options.withFrame !== false) {
+    const { path: framePath } = await writeFrame(command, width, height);
+    result = {
+      ...result,
+      frame: {
+        path: framePath, width, height, bytes: png.length, captureMs,
+        ...(options.cameraLens ? { source: "viewport_area", status: "ok" } : {}),
+        ...(options.regions ? { source: "viewport_area", status: "ok", annotationRegions: options.regions } : {}),
+      },
+    };
+  }
+  await expectStatus(successfulReceipt(test, "0.2", opened, command, "read_scene", opened.document, result), 200);
+  return { commandId, bytes: png.length };
+}
+
+/** 桌面窗口「接入此窗口」并拿到新凭据。 */
+export async function attachWindow(
+  test: Harness,
+  session: string,
+  options: { addonVersion?: string; document?: unknown; hostPid?: number; confirm?: boolean } = {},
+): Promise<HttpClient> {
+  const client = windowClient(test, session, options.addonVersion);
+  const attached = await expectStatus(client.post("/extension/attach", attachBody(test, session,
+    options.document ?? blankDocument, {
+      ...(options.addonVersion ? { addonVersion: options.addonVersion } : {}),
+      ...(options.hostPid ? { hostPid: options.hostPid } : {}),
+      ...(options.confirm ? { confirm: true } : {}),
+    })), 200);
+  client.bearer = String(attached.body["accessToken"]);
+  return client;
+}
+
+/** 改写 state.json 再继续：旧存档兼容测试共用。 */
+export async function patchState(
+  test: Harness, mutate: (state: Record<string, unknown>) => void,
+): Promise<void> {
+  const path = join(test.dataDir, "state.json");
+  const state = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  mutate(state);
+  await writeFile(path, JSON.stringify(state, null, 2), "utf8");
+}
+
+export function submitRequest(
+  test: Harness, attemptId: string, explanation: string, commandId = nextId(),
+) {
+  return test.browser.post(`/attempts/${attemptId}/submissions`, { commandId, explanation });
+}
+
+const LEGACY_TIME = "2026-11-17T08:00:00.000Z";
+
+export function attemptRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    attemptId: String(overrides["attemptId"] ?? nextId()),
+    ownerSessionId: nextId(),
+    templateId: "light",
+    templateVersion: 1,
+    lessonId: "light-01-shadow-tile",
+    state: "created",
+    exercisePath: null,
+    templateDigest: "legacy-digest",
+    artifactPath: null,
+    initialSnapshot: null,
+    lastSnapshot: null,
+    submissionId: null,
+    problem: null,
+    commands: [],
+    capabilityUsage: {},
+    capabilityEventIds: [],
+    achievedAt: null,
+    outcomes: [],
+    frames: [],
+    views: [],
+    createdAt: LEGACY_TIME,
+    updatedAt: LEGACY_TIME,
+    launchStartedAt: null,
+    ...overrides,
+  };
+}
+
+export function commandRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    commandId: nextId(),
+    attemptId: "",
+    type: "read_scene",
+    composition: null,
+    explanation: null,
+    state: "succeeded",
+    queuedAt: LEGACY_TIME,
+    dispatchedAt: null,
+    leaseId: null,
+    leaseExpiresAt: null,
+    result: {},
+    error: null,
+    submissionId: null,
+    ...overrides,
+  };
+}
+
+export function homeworkRecord(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    homeworkId: nextId(),
+    attemptId: "",
+    lessonId: "light-01-shadow-tile",
+    commandId: nextId(),
+    score: 88,
+    stars: 4,
+    passed: true,
+    savedAt: "2026-11-17T08:05:00.000Z",
+    terms: null,
+    imagePath: "",
+    imageWidth: 120,
+    imageHeight: 90,
+    imageBytes: 45,
+    ...overrides,
+  };
+}
+
+export function frameRecord(commandId: string, filePath: string, bytes: number, capturedAt = LEGACY_TIME) {
+  return { commandId, filePath, width: 1, height: 1, bytes, captureMs: 10, capturedAt };
 }
 
 /** 再开一份练习（重启当前练习），用于「三个实练才算熟练」的累计。 */
@@ -442,6 +696,32 @@ export function grayPng(width: number, height: number): Buffer {
   const iend = Buffer.alloc(12);
   iend.write("IEND", 4, "ascii");
   return Buffer.concat([signature, ihdr, iend]);
+}
+
+/** 把一张灰度 PNG 写到指令给的 `framePath` 上，返回路径与字节。 */
+export async function writeFrame(
+  command: Record<string, unknown>,
+  width = 1200,
+  height = 900,
+): Promise<{ path: string; png: Buffer }> {
+  const path = String(command["framePath"]);
+  const png = grayPng(width, height);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, png);
+  return { path, png };
+}
+
+/** `GET /status` 的扩展段与选定窗口摘要。 */
+export function extensionOf(status: Result): Record<string, unknown> {
+  return status.body["extension"] as Record<string, unknown>;
+}
+
+export function selectionOf(status: Result): Record<string, unknown> {
+  return extensionOf(status)["selection"] as Record<string, unknown>;
+}
+
+export async function readState<T = Record<string, unknown>>(test: Harness): Promise<T> {
+  return JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as T;
 }
 
 export const DESKTOP_SESSION = "ccccccc3-0000-4000-8000-000000000003";

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
+import { openClassroom, mockConnector, onlineStatus, viewports } from "./helpers";
 
-for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
+for (const [width, height] of viewports) {
   test(`${width}×${height} 自主完成素描四步，结业画册保存主题和落款`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const lessonId = "creation-01";
@@ -11,17 +12,8 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
     const commands = new Map<string, { type: string; stepId: string; commandId: string }>();
     const records: HomeworkEntry[] = [];
     const demo = "/blender-lessons/levels/practice/08-4.jpg";
-    await page.route("**/local-blender/v1/**", async route => {
-      const request = route.request();
-      const url = new URL(request.url());
-      const path = url.pathname;
-      const reply = (json: unknown) => route.fulfill({ json });
-      if (path.endsWith("/status")) return reply({
-        protocolVersion: "0.3", blender: { state: "running" },
-        extension: { state: "online", protectsPersonalWork: true, selection: {
-          state: "selected_online", sessionId: "window", addonVersion: "0.2.51", captureView: true,
-        } }, attempt: { state: "connected", attemptId, lessonId },
-      });
+    await mockConnector(page, (request, { pathname: path, searchParams }, _route, reply) => {
+      if (path.endsWith("/status")) return reply(onlineStatus(lessonId, attemptId));
       if (path.endsWith("/commands")) {
         const command = request.postDataJSON();
         commands.set(command.commandId, command);
@@ -41,10 +33,11 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
         records.unshift(row);
         return reply(row);
       }
-      if (path.endsWith("/homework")) return reply({ homework: url.searchParams.get("lessonId") === lessonId ? records : [] });
+      if (path.endsWith("/homework"))
+        return reply({ homework: searchParams.get("lessonId") === lessonId ? records : [] });
       return reply({ answers: [], frames: [], capabilities: [], submissions: [] });
     });
-    await page.goto("/blender#/unit/creation/practice?step=0");
+    await openClassroom(page, "#/unit/creation/practice?step=0");
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
     const complete = page.getByRole("button", { name: /完成这一步/ });
     const submit = page.getByRole("button", { name: "提交结业作品", exact: true });
@@ -78,7 +71,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]]) {
     await submit.click();
     await expect.poll(() => records[0]?.stepId).toBe("submit");
     expect(records[0]?.creation).toMatchObject({ theme, reflection: statement, selfAssessment: ["贴合所选主题"] });
-    await page.goto("/blender#/portfolio");
+    await openClassroom(page, "#/portfolio");
     const placard = page.locator(".album-final");
     await expect(placard).toContainText(statement.slice(0, 120));
     await expect(placard).toContainText("3 星 · 完成结业创作");

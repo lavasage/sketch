@@ -19,19 +19,18 @@ import {
   fail,
   isBrowserCommandType,
   isSemanticVersion,
-  isUuid,
+  requireUuid,
   parseStepId,
   supportsCaptureView,
 } from "../protocol.ts";
 import type { AttemptRecord, CommandRecord, ConnectorState } from "../store.ts";
-import { annotationLabels } from "./annotation.ts";
 import {
   attemptUnit,
   isSpaceLesson,
   studioRoomSample,
 } from "./lessons.ts";
 import { creationPaths, requireCreationSteps } from "./creation.ts";
-import { framePath, renderPath } from "./media.ts";
+import { annotationLabels, framePath, renderPath } from "./media.ts";
 import { startBlender } from "./pairing.ts";
 import {
   attemptState,
@@ -139,17 +138,60 @@ async function openExercise(ctx: ConnectorContext, attempt: AttemptRecord): Prom
   });
 }
 
+const lightIntents: Record<string, { options: readonly string[]; message: string }> = {
+  "light-06-real-source": {
+    options: ["window", "desk-lamp"], message: "请选择侧窗冷光或台灯暖光。",
+  },
+  "light-07-contrast": {
+    options: ["soft", "strong"], message: "请选择柔和反光或高反差戏剧。",
+  },
+};
+
 function readLightIntent(lesson: string | null | undefined, value: unknown): CommandRecord["lightIntent"] {
-  if (value === undefined) return undefined;
-  if (lesson === "light-06-real-source") {
-    if (value === "window" || value === "desk-lamp") return value;
-    fail(400, "invalid_request", "请选择侧窗冷光或台灯暖光。");
+  if (value === undefined || !lesson || !Object.hasOwn(lightIntents, lesson)) return undefined;
+  const rule = lightIntents[lesson]!;
+  if (typeof value !== "string" || !rule.options.includes(value)) fail(400, "invalid_request", rule.message);
+  return value as CommandRecord["lightIntent"];
+}
+
+function queuedCommand(
+  ctx: ConnectorContext,
+  attemptId: string,
+  commandId: string,
+  fields: Pick<CommandRecord,
+    "type" | "explanation" | "submissionId" | "lessonId" | "stepId" | "composition" | "overlapIntent" | "lightIntent">,
+): CommandRecord {
+  return {
+    commandId, attemptId, ...fields,
+    state: "queued",
+    queuedAt: iso(ctx.hooks.now()),
+    dispatchedAt: null,
+    leaseId: null,
+    leaseExpiresAt: null,
+    result: null,
+    error: null,
+  };
+}
+
+async function storeQueuedCommand(
+  ctx: ConnectorContext, command: CommandRecord, updateAttempt: (attempt: AttemptRecord) => void,
+): Promise<void> {
+  await ctx.store.mutate((next) => {
+    next.commands[command.commandId] = command;
+    const attempt = next.attempts[command.attemptId];
+    if (!attempt) return;
+    attempt.commands.push(command.commandId);
+    updateAttempt(attempt);
+    attempt.updatedAt = command.queuedAt;
+  });
+}
+
+function requireConnectedAttempt(ctx: ConnectorContext, attempt: AttemptRecord, opening = false) {
+  const state = attemptState(ctx, attempt);
+  if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
+  if (!opening && state !== "connected") {
+    fail(409, "attempt_not_connected", "请先重新打开光影练习。");
   }
-  if (lesson === "light-07-contrast") {
-    if (value === "soft" || value === "strong") return value;
-    fail(400, "invalid_request", "请选择柔和反光或高反差戏剧。");
-  }
-  return undefined;
 }
 
 export async function enqueueCommand(
@@ -157,8 +199,7 @@ export async function enqueueCommand(
   attempt: AttemptRecord,
   body: Record<string, unknown>,
 ): Promise<CommandRecord> {
-  const commandId = body["commandId"];
-  if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
+  const commandId = requireUuid(body, "commandId");
   const type = body["type"];
   if (!isBrowserCommandType(type)) {
     fail(400, "unsupported_command", "该指令不在本地课堂白名单。");
@@ -206,16 +247,9 @@ export async function enqueueCommand(
   if (lessonId === "creation-01" && type === "read_scene" && stepId === "submit") {
     requireCreationSteps(ctx, attempt.attemptId);
   }
-  const state = attemptState(ctx, attempt);
-  if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
-  if (type !== "open_exercise" && state !== "connected") {
-    fail(409, "attempt_not_connected", "请先重新打开光影练习。");
-  }
+  requireConnectedAttempt(ctx, attempt, type === "open_exercise");
 
-  const now = ctx.hooks.now();
-  const command: CommandRecord = {
-    commandId,
-    attemptId: attempt.attemptId,
+  const command = queuedCommand(ctx, attempt.attemptId, commandId, {
     ...(lessonId ? { lessonId } : {}),
     ...(stepId ? { stepId } : {}),
     type,
@@ -223,23 +257,11 @@ export async function enqueueCommand(
     ...(overlapIntent ? { overlapIntent } : {}),
     ...(lightIntent ? { lightIntent } : {}),
     explanation: null,
-    state: "queued",
-    queuedAt: iso(now),
-    dispatchedAt: null,
-    leaseId: null,
-    leaseExpiresAt: null,
-    result: null,
-    error: null,
     submissionId: null,
-  };
-  await ctx.store.mutate((next) => {
-    next.commands[commandId] = command;
-    const record = next.attempts[attempt.attemptId];
-    if (!record) return;
-    record.commands.push(commandId);
+  });
+  await storeQueuedCommand(ctx, command, (record) => {
     record.problem = null;
     if (record.state === "error") record.state = "created";
-    record.updatedAt = iso(now);
   });
 
   // 启动进程不阻塞网页：202 表示指令已排队，进程状态由 /status 反映。
@@ -255,8 +277,7 @@ export async function enqueueSubmission(
   if (attempt.sharedComposition || attempt.sharedSpace) {
     fail(400, "invalid_request", "本单元各步共用工程，请归档当前操作卡的检查。");
   }
-  const commandId = body["commandId"];
-  if (!isUuid(commandId)) fail(400, "invalid_request", "字段 commandId 必须是 UUID。");
+  const commandId = requireUuid(body, "commandId");
   const explanation = typeof body["explanation"] === "string" ? body["explanation"].trim() : "";
   if (explanation.length === 0) fail(400, "invalid_request", "请写一句解释，说明投影方向。");
 
@@ -269,35 +290,14 @@ export async function enqueueSubmission(
   );
   if (duplicate) return duplicate;
 
-  const state = attemptState(ctx, attempt);
-  if (state === "submitted") fail(409, "attempt_not_connected", "这份练习已经提交。");
-  if (state !== "connected") fail(409, "attempt_not_connected", "请先重新打开光影练习。");
+  requireConnectedAttempt(ctx, attempt);
 
   const submissionId = ctx.hooks.newId();
   const artifactPath = join(studentCacheDir(ctx), "submissions", `${submissionId}.blend`);
   await mkdir(dirname(artifactPath), { recursive: true });
-  const now = ctx.hooks.now();
-  const command: CommandRecord = {
-    commandId,
-    attemptId: attempt.attemptId,
-    type: "save_submission",
-    explanation,
-    state: "queued",
-    queuedAt: iso(now),
-    dispatchedAt: null,
-    leaseId: null,
-    leaseExpiresAt: null,
-    result: null,
-    error: null,
-    submissionId,
-  };
-  await ctx.store.mutate((next) => {
-    next.commands[commandId] = command;
-    const record = next.attempts[attempt.attemptId];
-    if (!record) return;
-    record.commands.push(commandId);
+  const command = queuedCommand(ctx, attempt.attemptId, commandId, { type: "save_submission", explanation, submissionId });
+  await storeQueuedCommand(ctx, command, (record) => {
     record.artifactPath = artifactPath;
-    record.updatedAt = iso(now);
   });
   return command;
 }

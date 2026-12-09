@@ -8,9 +8,7 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
   const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true });
   await test.browser.bootstrap();
   const desktop = windowClient(test, DESKTOP, "0.2.12");
-  const attached = await expectStatus(desktop.call(
-    "POST",
-    "/local-blender/v1/extension/attach",
+  const attached = await expectStatus(desktop.post("/extension/attach",
     attachBody(test, DESKTOP, blankDocument, { addonVersion: "0.2.12" }),
   ), 200);
   desktop.bearer = String(attached.body["accessToken"]);
@@ -128,10 +126,7 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
 
   const another = new HttpClient(test.base);
   await another.bootstrap();
-  const list = await another.call(
-    "GET",
-    "/local-blender/v1/homework?lessonId=composition-02-where",
-  );
+  const list = await another.get("/homework?lessonId=composition-02-where");
   expect(list.body["homework"]).toMatchObject([
     {
       homeworkId: homework.homeworkId,

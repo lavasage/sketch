@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { mockConnector, openClassroom } from "./helpers";
 
 async function expectPage(track: Locator, current: number, total: number) {
   await expect(track).toHaveAttribute("aria-valuenow", String(current));
@@ -28,7 +29,7 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
   await page.route("**/homework?lessonId=studio-02-identify", (route) =>
     route.fulfill({ json: { homework: [] } }),
   );
-  await page.goto("/blender#/unit/studio/learn");
+  await openClassroom(page, "#/unit/studio/learn");
   const footer = page.getByRole("navigation", { name: "课件导航" });
   const track = footer.getByRole("progressbar", { name: "本课位置" });
   const stages = page.getByRole("navigation", { name: "课程环节" });
@@ -128,22 +129,19 @@ test("学、练、得共用真实页序，可跳段并用鼠标或方向键往�
 });
 
 test("实练勾选采用作业记录，直达得页不会补记学习", async ({ page }) => {
-  await page.route("**/local-blender/v1/**", (route) => {
-    const { pathname, searchParams } = new URL(route.request().url());
+  await mockConnector(page, (_request, { pathname, searchParams }, _route, reply) => {
     const lessonId = searchParams.get("lessonId");
     if (pathname.endsWith("/homework")) {
-      return route.fulfill({
-        json: {
-          homework:
-            lessonId === "studio-02-identify"
-              ? [{ homeworkId: "studio-pass", lessonId, passed: true }]
-              : [],
-        },
+      return reply({
+        homework:
+          lessonId === "studio-02-identify"
+            ? [{ homeworkId: "studio-pass", lessonId, passed: true }]
+            : [],
       });
     }
-    return route.fulfill({ json: {} });
+    return reply({});
   });
-  await page.goto("/blender#/unit/studio/gain");
+  await openClassroom(page, "#/unit/studio/gain");
   const stages = page.getByRole("navigation", { name: "课程环节" });
   await expect(stages.getByRole("img", { name: "已完成" })).toHaveCSS("color", "rgb(46, 113, 100)");
   await expect(stages.getByRole("link", { name: /^练/ })).toHaveAccessibleName(/练.*已完成/);
@@ -152,7 +150,7 @@ test("实练勾选采用作业记录，直达得页不会补记学习", async ({
 
 test("最后一课的得页进入作品集，减少动态效果时即时更新进度", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/blender#/unit/creation/gain");
+  await openClassroom(page, "#/unit/creation/gain");
   const footer = page.getByRole("navigation", { name: "课件导航" });
   await expect(footer.getByRole("progressbar").locator("span")).toHaveCSS(
     "transition-duration",
@@ -163,14 +161,11 @@ test("最后一课的得页进入作品集，减少动态效果时即时更新�
 });
 test("首次跳到第三单元的得，再回学的第二页，掌握数始终为零", async ({ page }) => {
   const writes: string[] = [];
-  await page.route("**/local-blender/v1/**", (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (route.request().method() !== "GET" && !path.endsWith("/browser/session")) writes.push(path);
-    return route.fulfill({
-      json: { homework: [], answers: [], capabilities: [], submissions: [] },
-    });
+  await mockConnector(page, (request, { pathname }, _route, reply) => {
+    if (request.method() !== "GET" && !pathname.endsWith("/browser/session")) writes.push(pathname);
+    return reply({ homework: [], answers: [], capabilities: [], submissions: [] });
   });
-  await page.goto("/blender#/unit/perspective/learn");
+  await openClassroom(page, "#/unit/perspective/learn");
   const directory = page.getByRole("navigation", { name: "课程单元目录" });
   await expect(directory.locator("[aria-current=page]")).toContainText("03");
   await expect(directory.locator("[aria-current=page]")).toContainText("透视");
@@ -195,8 +190,7 @@ test("首次跳到第三单元的得，再回学的第二页，掌握数始终�
 });
 
 test("只完成透视与结业创作时，画册逐课呈现真实进度并可直达待练的一步", async ({ page }) => {
-  await page.route("**/local-blender/v1/**", (route) => {
-    const { pathname, searchParams } = new URL(route.request().url());
+  await mockConnector(page, (_request, { pathname, searchParams }, _route, reply) => {
     const lessonId = searchParams.get("lessonId") ?? "";
     const row = {
       lessonId,
@@ -219,18 +213,18 @@ test("只完成透视与结业创作时，画册逐课呈现真实进度并可�
             },
           ]
         : [];
-    return route.fulfill({
-      json: pathname.endsWith("/homework")
+    return reply(
+      pathname.endsWith("/homework")
         ? { homework }
         : { answers: [], submissions: [], capabilities: [] },
-    });
+    );
   });
-  await page.goto("/blender#/unit/composition/learn");
+  await openClassroom(page, "#/unit/composition/learn");
   const directory = page.getByRole("navigation", { name: "课程单元目录" });
   await expect(directory.locator(".unit-progress-tick")).toHaveCount(2);
   await expect(directory.getByRole("link", { name: /03 透视/ })).toContainText("✓");
   await expect(directory.getByRole("link", { name: /08 创作/ })).toContainText("✓");
-  await page.goto("/blender#/portfolio");
+  await openClassroom(page, "#/portfolio");
   await expect(page.getByText("已完成 2 / 8 个单元")).toBeVisible();
   const index = page.getByRole("navigation", { name: "作品集单元" });
   await expect(index.getByRole("button", { name: /03.*透视/ })).toContainText("4 / 4");

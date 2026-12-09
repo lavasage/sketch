@@ -173,16 +173,15 @@ it("仅允许环境变量中精确的 HTTPS 源，且远程不会收到本机目
   expect(remote.body).not.toHaveProperty("dataDir");
   await expectStatus(client.call("GET", status, undefined, headers), 200);
   await expectStatus(client.call("OPTIONS", status, undefined, { origin: "https://course.sheencity.cn" }), 204);
-  for (const origin of [
-    "https://course.sheencity.com",
-    "https://evil.sheencity.com",
-    "https://*.sheencity.com",
-    "http://course.sheencity.com",
-    "https://paths.example",
-  ]) {
+  const deniedOrigins = [
+    "https://course.sheencity.com", "https://evil.sheencity.com",
+    "https://*.sheencity.com", "http://course.sheencity.com", "https://paths.example",
+  ];
+  for (const origin of deniedOrigins) {
     const denied = await expectStatus(client.call("OPTIONS", status, undefined, { origin }), 403);
-    expect(denied.headers.has("access-control-allow-origin")).toBe(false);
-    expect(denied.headers.has("access-control-allow-private-network")).toBe(false);
+    for (const header of ["access-control-allow-origin", "access-control-allow-private-network"]) {
+      expect(denied.headers.has(header), origin).toBe(false);
+    }
   }
 }, 12000);
 

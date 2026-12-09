@@ -1,9 +1,21 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from "react";
 import { CLASSROOM_ADDON_VERSION } from "../../../../services/local-connector/src/protocol";
-import { classroomAddonVersion, classroomPluginNeedsUpdate, windowSelected } from "../connection-diagnosis";
-import { placeFromHash, readReconnect, readResume, resumeHash, takeReconnect } from "../course/resume-page";
+import {
+  classroomAddonVersion,
+  classroomPluginNeedsUpdate,
+  windowSelected,
+  type ConnectionStatus,
+} from "../connection-diagnosis";
+import {
+  placeFromHash,
+  readReconnect,
+  readResume,
+  resumeHash,
+  takeReconnect,
+} from "../course/resume-page";
 import { blenderLaunchReady } from "../prepare-launch";
-import type { Connection } from "./classroom-helpers";
+import { courseTitle } from "../course/course-data";
+import { CourseTopbarUnit, useBlenderConnection } from "../course/topbar";
 import { ConnectionLine } from "./connection-status";
 import { resetProgress } from "./reset-progress";
 import { StudentManualDialog } from "./student-manual-dialog";
@@ -11,11 +23,18 @@ import { PLUGIN_DOWNLOAD, PLUGIN_FILENAME, usePrepareTools } from "./use-prepare
 
 const FIRST_LESSON = "#/unit/studio/learn";
 
+/** The button root and its ref stay the same across prepare states. */
+function Action({ primary = false, ...props }: ComponentProps<"button"> & { primary?: boolean }) {
+  return (
+    <button type="button" className={primary ? "game-primary" : "game-secondary"} {...props} />
+  );
+}
+
 export function PrepareTools({
   status,
   checkingStatus = false,
 }: {
-  status: Connection | undefined;
+  status: ConnectionStatus | undefined;
   checkingStatus?: boolean;
 }) {
   const {
@@ -179,20 +198,16 @@ export function PrepareTools({
             {resetStage === "confirm" ? (
               <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
                 <p>确认清空全部学习进度、答题记录与本机作业画面缓存吗？此操作无法撤销。</p>
-                <button
+                <Action
                   ref={resetButton}
-                  type="button"
-                  className="game-secondary"
                   onClick={() => {
                     restoreResetFocus.current = true;
                     setResetStage("idle");
                   }}
                 >
                   取消
-                </button>
-                <button type="button" className="game-secondary" onClick={() => void runReset()}>
-                  确认重置
-                </button>
+                </Action>
+                <Action onClick={() => void runReset()}>确认重置</Action>
               </div>
             ) : (
               <>
@@ -202,17 +217,15 @@ export function PrepareTools({
                       重置后从第一课重新开始。Blender
                       的安装路径、窗口连接和另存到其他位置的作品会保留。
                     </p>
-                    <button
+                    <Action
                       ref={resetButton}
-                      type="button"
-                      className="game-secondary"
                       onClick={() => {
                         restoreResetFocus.current = true;
                         setResetStage("confirm");
                       }}
                     >
                       重置学习进度
-                    </button>
+                    </Action>
                   </>
                 )}
                 {resetStage === "working" && <p role="status">正在重置学习进度……</p>}
@@ -221,14 +234,9 @@ export function PrepareTools({
                     <p role="alert" className="game-annotation game-error">
                       {resetMessage}
                     </p>
-                    <button
-                      ref={resetButton}
-                      type="button"
-                      className="game-secondary"
-                      onClick={() => void runReset()}
-                    >
+                    <Action ref={resetButton} onClick={() => void runReset()}>
                       重试重置
-                    </button>
+                    </Action>
                   </>
                 )}
                 {resetStage === "done" && (
@@ -253,14 +261,9 @@ export function PrepareTools({
           </p>
           <div className="game-actions">
             {!status ? (
-              <button
-                type="button"
-                className="game-primary"
-                disabled={checking}
-                onClick={() => void check()}
-              >
+              <Action primary disabled={checking} onClick={() => void check()}>
                 {checking ? "检测中…" : "检测连接"}
-              </button>
+              </Action>
             ) : canPractice ? (
               <a
                 className="game-primary"
@@ -270,23 +273,13 @@ export function PrepareTools({
                 {returnLabel ?? (saved || returnHash ? "继续上次" : "进入第一课")}
               </a>
             ) : !blenderReady ? (
-              <button
-                type="button"
-                className="game-primary"
-                disabled={checking || picking}
-                onClick={() => void chooseBlender()}
-              >
+              <Action primary disabled={checking || picking} onClick={() => void chooseBlender()}>
                 选择 Blender 路径
-              </button>
+              </Action>
             ) : (
-              <button
-                type="button"
-                className="game-primary"
-                disabled={pairing}
-                onClick={() => void launchFromClassroom()}
-              >
+              <Action primary disabled={pairing} onClick={() => void launchFromClassroom()}>
                 {pairing ? "正在连接…" : launchLabel}
-              </button>
+              </Action>
             )}
             {extensionDownload && (
               <a
@@ -298,14 +291,9 @@ export function PrepareTools({
               </a>
             )}
             {pluginNeedsUpdate && (
-              <button
-                type="button"
-                className="game-secondary"
-                disabled={pairing}
-                onClick={() => void check()}
-              >
+              <Action disabled={pairing} onClick={() => void check()}>
                 重新连接
-              </button>
+              </Action>
             )}
             {saved && !canPractice && resetStage !== "done" && (
               <a className="game-secondary" href={resumeHash(saved)} onClick={resumeClass}>
@@ -350,46 +338,25 @@ export function PrepareTools({
                 </li>
               </ol>
               {!pair && !confirmPair && !connected && (
-                <button
-                  type="button"
-                  className="game-secondary"
-                  disabled={checking}
-                  onClick={() => setConfirmPair(true)}
-                >
+                <Action disabled={checking} onClick={() => setConfirmPair(true)}>
                   无法接入？使用配对码
-                </button>
+                </Action>
               )}
               {confirmPair && !pair && (
                 <div className="game-repair-confirm">
                   <p>生成配对码会断开原来的课堂连接。</p>
-                  <button
-                    type="button"
-                    className="game-secondary"
-                    onClick={() => setConfirmPair(false)}
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    className="game-secondary"
-                    disabled={checking}
-                    onClick={() => void issuePairCode()}
-                  >
+                  <Action onClick={() => setConfirmPair(false)}>取消</Action>
+                  <Action disabled={checking} onClick={() => void issuePairCode()}>
                     生成配对码
-                  </button>
+                  </Action>
                 </div>
               )}
               {pair && (
                 <div className="game-pair-code" role="status">
                   {pairExpired ? (
-                    <button
-                      type="button"
-                      className="game-secondary"
-                      disabled={checking}
-                      onClick={() => void issuePairCode()}
-                    >
+                    <Action disabled={checking} onClick={() => void issuePairCode()}>
                       配对码已过期，重新获取
-                    </button>
+                    </Action>
                   ) : (
                     <>
                       在 Blender 的「课堂」面板输入 <strong>{pair.code}</strong>
@@ -403,30 +370,24 @@ export function PrepareTools({
             <details className="game-repair" name="prepare-connection-more">
               <summary>查看连接详情</summary>
               <dl className="game-status-list">
-                <div>
-                  <dt>Blender 版本</dt>
-                  <dd>{status.blender.version ?? "未知"}</dd>
-                </div>
-                <div>
-                  <dt>课堂插件版本</dt>
-                  <dd>
-                    {selection?.addonVersion ?? status.extension.target?.addonVersion ?? "未知"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>课堂窗口编号</dt>
-                  <dd>{selection?.sessionId?.slice(0, 8) ?? "尚未选定"}</dd>
-                </div>
+                {[
+                  ["Blender 版本", status.blender.version ?? "未知"],
+                  [
+                    "课堂插件版本",
+                    selection?.addonVersion ?? status.extension.target?.addonVersion ?? "未知",
+                  ],
+                  ["课堂窗口编号", selection?.sessionId?.slice(0, 8) ?? "尚未选定"],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
               </dl>
               {blenderReady && (
-                <button
-                  type="button"
-                  className="game-secondary"
-                  disabled={checking}
-                  onClick={() => void chooseBlender()}
-                >
+                <Action disabled={checking} onClick={() => void chooseBlender()}>
                   重新选择 Blender 路径
-                </button>
+                </Action>
               )}
             </details>
           )}
@@ -441,5 +402,22 @@ export function PrepareTools({
         />
       )}
     </>
+  );
+}
+
+export function BlenderClassroom() {
+  const connection = useBlenderConnection();
+
+  useEffect(() => {
+    document.title = `准备工具 · ${courseTitle}`;
+  }, []);
+
+  return (
+    <main className="blender-game blender-course">
+      <CourseTopbarUnit />
+      <div className="game-wrap game-main">
+        <PrepareTools status={connection.status} checkingStatus={connection.state === "checking"} />
+      </div>
+    </main>
   );
 }

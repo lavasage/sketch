@@ -3,13 +3,15 @@ import { request as httpRequest } from "node:http";
 import { mkdir, readdir, readFile, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { reopenBrowser, expectStatus, getStatus, pollExtension, postReceipt, queueCommand,
+import { submitRequest, attemptRecord, commandRecord, frameRecord, homeworkRecord, patchState, reopenBrowser, expectStatus, getStatus, pollExtension, postReceipt, queueCommand,
   exerciseDocument,
   grayPng,
   harness,
   nextId,
   openConnectedExercise,
+  readState,
   snapshotFor,
+  writeFrame,
 } from "./connector.test-helpers.ts";
 
 describe("学生缓存隔离与清空进度（REQ-012）", () => {
@@ -28,9 +30,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     const command = polled.body["command"] as Record<string, unknown>;
     const frameFile = String(command["framePath"]);
     verifyPaths?.(commandId, frameFile, String(command["renderPath"]));
-    const png = grayPng(640, 360);
-    await mkdir(dirname(frameFile), { recursive: true });
-    await writeFile(frameFile, png);
+    const { png } = await writeFrame(command, 640, 360);
     await expectStatus(postReceipt(test.extension, "0.2", test.instanceId, opened.sessionId, opened.attemptId, {
       commandId, leaseId: String(command["leaseId"]), type: "read_scene", document, outcome: "succeeded",
       result: {
@@ -63,9 +63,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
 
     // 归档作业，验证作业图落在 student-cache/homework/
     const homeworkId = nextId();
-    await expectStatus(test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${opened.attemptId}/homework`,
+    await expectStatus(test.browser.post(`/attempts/${opened.attemptId}/homework`,
       {
         homeworkId,
         lessonId: "light-01-shadow-tile",
@@ -79,11 +77,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
 
     // 提交练习，验证提交制品落在 student-cache/submissions/
     const submitCmdId = nextId();
-    await expectStatus(test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${opened.attemptId}/submissions`,
-      { commandId: submitCmdId, explanation: "主光在左上方，投影落在右下方。" },
-    ), 202);
+    await expectStatus(submitRequest(test, opened.attemptId, "主光在左上方，投影落在右下方。", submitCmdId), 202);
 
     const subPolled = await pollExtension(test.extension, "0.2", test.instanceId, exerciseDocument(opened.exercisePath));
     const subCommand = subPolled.body["command"] as Record<string, unknown>;
@@ -116,9 +110,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
 
     // 2. 归档作业
     const homeworkId = nextId();
-    await expectStatus(test.browser.call(
-      "POST",
-      `/local-blender/v1/attempts/${opened.attemptId}/homework`,
+    await expectStatus(test.browser.post(`/attempts/${opened.attemptId}/homework`,
       {
         homeworkId,
         lessonId: "light-01-shadow-tile",
@@ -129,7 +121,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     ), 201);
 
     // 3. 记录作答
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(test.browser.post("/answers", {
       questionId: "light:look",
       choice: 1,
       answer: 1,
@@ -137,10 +129,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
 
     // 4. 记录提交
     const submitCmdId = nextId();
-    await test.browser.call("POST", `/local-blender/v1/attempts/${opened.attemptId}/submissions`, {
-      commandId: submitCmdId,
-      explanation: "光源偏左，阴影偏右。",
-    });
+    await submitRequest(test, opened.attemptId, "光源偏左，阴影偏右。", submitCmdId);
     const subPolled = await pollExtension(test.extension, "0.2", test.instanceId, exerciseDocument(opened.exercisePath));
     const subCmd = subPolled.body["command"] as Record<string, unknown>;
     const artifactPath = String(subCmd["artifactPath"]);
@@ -162,7 +151,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     await writeFile(exported, "EXPORTED-BLEND");
 
     // 6. 执行清空进度
-    const reset = await expectStatus(test.browser.call("POST", "/local-blender/v1/progress/reset", {}), 200);
+    const reset = await expectStatus(test.browser.post("/progress/reset", {}), 200);
     expect(reset.body).toEqual({
       ok: true,
       cacheDir: cacheRoot,
@@ -180,10 +169,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     expect(await readFile(exported, "utf8")).toBe("EXPORTED-BLEND");
 
     // 8. state.json 验证：学习数据清空，Blender 配置、配对与会话完好保留
-    const state = JSON.parse(await readFile(join(test.dataDir, "state.json"), "utf8")) as Record<
-      string,
-      unknown
-    >;
+    const state = await readState(test);
     expect(state["attempts"]).toEqual({});
     expect(state["attemptBySlot"]).toEqual({});
     expect(state["commands"]).toEqual({});
@@ -205,16 +191,13 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     expect((status.body["extension"] as Record<string, unknown>)["state"]).toBe("online");
     expect(status.body["attempt"]).toBeNull();
 
-    const hwList = await expectStatus(test.browser.call(
-      "GET",
-      "/local-blender/v1/homework?lessonId=light-01-shadow-tile",
-    ), 200);
+    const hwList = await expectStatus(test.browser.get("/homework?lessonId=light-01-shadow-tile"), 200);
     expect(hwList.body["homework"]).toEqual([]);
 
-    const ansList = await expectStatus(test.browser.call("GET", "/local-blender/v1/answers"), 200);
+    const ansList = await expectStatus(test.browser.get("/answers"), 200);
     expect(ansList.body["answers"]).toEqual([]);
 
-    const subList = await expectStatus(test.browser.call("GET", "/local-blender/v1/submissions"), 200);
+    const subList = await expectStatus(test.browser.get("/submissions"), 200);
     expect(subList.body["submissions"]).toEqual([]);
 
     const pollAfterReset = await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, { path: null, template: null }), 200);
@@ -226,7 +209,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     await test.browser.bootstrap();
     const route = "/local-blender/v1/progress/reset";
     const body = { requestId: nextId() };
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(test.browser.post("/answers", {
           questionId: "light:look",
           choice: 1,
           answer: 1,
@@ -236,14 +219,14 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     await test.connector.close();
 
     const browser = await reopenBrowser(test, { viewportHostPath: null });
-    await expectStatus(browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(browser.post("/answers", {
           questionId: "light:look",
           choice: 2,
           answer: 2,
         }), 200);
     const retry = await browser.call("POST", route, body);
     expect(retry.body).toEqual(original.body);
-    const saved = await browser.call("GET", "/local-blender/v1/answers");
+    const saved = await browser.get("/answers");
     expect(saved.body["answers"]).toEqual([
       expect.objectContaining({ questionId: "light:look", choice: 2 }),
     ]);
@@ -252,7 +235,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
   it("重置未写入磁盘时保留课堂记录和文件，并允许再次重置", async () => {
     const test = await harness();
     await test.browser.bootstrap();
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/answers", {
+    await expectStatus(test.browser.post("/answers", {
           questionId: "light:look",
           choice: 1,
           answer: 1,
@@ -271,7 +254,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     } finally {
       await rmdir(temp);
     }
-    const saved = await test.browser.call("GET", "/local-blender/v1/answers");
+    const saved = await test.browser.get("/answers");
     expect(saved.body["answers"]).toHaveLength(1);
     expect((await test.browser.call("POST", route, body)).body["cleared"]).toMatchObject({
       answers: 1,
@@ -298,7 +281,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     await continued;
 
     try {
-      await expectStatus(test.browser.call("POST", "/local-blender/v1/progress/reset", {
+      await expectStatus(test.browser.post("/progress/reset", {
         requestId: nextId(),
       }), 200);
     } finally {
@@ -307,7 +290,7 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     const [reply] = await response;
     reply.resume();
     expect(reply.statusCode).toBe(409);
-    const answers = await test.browser.call("GET", "/local-blender/v1/answers");
+    const answers = await test.browser.get("/answers");
     expect(answers.body["answers"]).toEqual([]);
   });
 
@@ -315,13 +298,11 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     const test = await harness();
 
     // 未建立会话 -> 401
-    await expectStatus(test.browser.call("POST", "/local-blender/v1/progress/reset", {}), 401);
+    await expectStatus(test.browser.post("/progress/reset", {}), 401);
 
     // 建立会话后，错误 Origin -> 403
     await test.browser.bootstrap();
-    await expectStatus(test.browser.call(
-      "POST",
-      "/local-blender/v1/progress/reset",
+    await expectStatus(test.browser.post("/progress/reset",
       {},
       { origin: "https://evil.example" },
     ), 403);
@@ -343,56 +324,20 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     await test.connector.close();
 
     // 写入包含旧路径的 state.json
-    const statePath = join(test.dataDir, "state.json");
-    const existingState = JSON.parse(await readFile(statePath, "utf8")) as Record<string, unknown>;
-    existingState["attempts"] = {
-      [legacyAttemptId]: {
-        attemptId: legacyAttemptId,
-        ownerSessionId: nextId(),
-        templateId: "light",
-        templateVersion: 1,
-        lessonId: "light-01-shadow-tile",
-        state: "created",
-        exercisePath: legacyBlend,
-        templateDigest: "legacy-digest",
-        artifactPath: null,
-        initialSnapshot: null,
-        lastSnapshot: null,
-        submissionId: null,
-        problem: null,
-        commands: [],
-        capabilityUsage: {},
-        capabilityEventIds: [],
-        achievedAt: null,
-        outcomes: [],
-        frames: [],
-        views: [],
-        createdAt: "2026-11-17T08:00:00.000Z",
-        updatedAt: "2026-11-17T08:00:00.000Z",
-        launchStartedAt: null,
-      },
-    };
-    existingState["homework"] = {
-      [legacyHwId]: {
-        homeworkId: legacyHwId,
-        attemptId: legacyAttemptId,
-        lessonId: "light-01-shadow-tile",
-        commandId: legacyCmdId,
-        score: 88,
-        stars: 4,
-        passed: true,
-        savedAt: "2026-11-17T08:05:00.000Z",
-        terms: null,
-        imagePath: legacyImage,
-        imageWidth: 120,
-        imageHeight: 90,
-        imageBytes: 45,
-      },
-    };
-    await writeFile(statePath, JSON.stringify(existingState, null, 2), "utf8");
+    await patchState(test, (state) => {
+      state["attempts"] = {
+        [legacyAttemptId]: attemptRecord({ attemptId: legacyAttemptId, exercisePath: legacyBlend }),
+      };
+      state["homework"] = {
+        [legacyHwId]: homeworkRecord({
+          homeworkId: legacyHwId, attemptId: legacyAttemptId, commandId: legacyCmdId,
+          imagePath: legacyImage,
+        }),
+      };
+    });
 
     const browser = await reopenBrowser(test, { viewportHostPath: null });
-    const hw = await expectStatus(browser.call("GET", `/local-blender/v1/homework/${legacyHwId}`), 200);
+    const hw = await expectStatus(browser.get(`/homework/${legacyHwId}`), 200);
     expect(hw.body["imageState"]).toBe("ready");
 
     const imgResponse = await expectStatus(fetch(
@@ -418,112 +363,43 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
       await writeFile(join(legacyDir, `${cid}.png`), pngBytes);
     }
 
-    const statePath = join(test.dataDir, "state.json");
-    const existingState = JSON.parse(await readFile(statePath, "utf8")) as Record<string, unknown>;
-    existingState["attempts"] = {
-      [sharedAttemptId]: {
+    const commands = [cmdFirst, cmdSecond, cmdOrphan];
+    const times = ["08:00", "08:01", "08:02"].map((time) => `2026-11-24T${time}:00.000Z`);
+    await patchState(test, (state) => {
+      state["attempts"] = {
+        [sharedAttemptId]: attemptRecord({
+          attemptId: sharedAttemptId,
+          ownerSessionId: "session-legacy",
+          lessonId: "composition-00-place",
+          sharedComposition: true,
+          exercisePath: join(test.dataDir, "attempts", sharedAttemptId, "exercise.blend"),
+          templateDigest: "legacy-shared",
+          commands,
+          frames: commands.map((id, index) =>
+            frameRecord(id, join(legacyDir, `${id}.png`), pngBytes.length, times[index])),
+          createdAt: times[0],
+          updatedAt: times[2],
+        }),
+      };
+      state["commands"] = Object.fromEntries([
+        [cmdFirst, "composition-00-place"],
+        [cmdSecond, "composition-02-where"],
+      ].map(([id, lessonId], index) => [id, commandRecord({
+        commandId: id,
         attemptId: sharedAttemptId,
-        ownerSessionId: "session-legacy",
-        templateId: "light",
-        templateVersion: 1,
-        lessonId: "composition-00-place",
-        sharedComposition: true,
-        state: "created",
-        exercisePath: join(test.dataDir, "attempts", sharedAttemptId, "exercise.blend"),
-        templateDigest: "legacy-shared",
-        artifactPath: null,
-        initialSnapshot: null,
-        lastSnapshot: null,
-        submissionId: null,
-        problem: null,
-        commands: [cmdFirst, cmdSecond, cmdOrphan],
-        capabilityUsage: {},
-        capabilityEventIds: [],
-        achievedAt: null,
-        outcomes: [],
-        frames: [
-          {
-            commandId: cmdFirst,
-            filePath: join(legacyDir, `${cmdFirst}.png`),
-            width: 1,
-            height: 1,
-            bytes: pngBytes.length,
-            captureMs: 10,
-            capturedAt: "2026-11-24T08:00:00.000Z",
-          },
-          {
-            commandId: cmdSecond,
-            filePath: join(legacyDir, `${cmdSecond}.png`),
-            width: 1,
-            height: 1,
-            bytes: pngBytes.length,
-            captureMs: 10,
-            capturedAt: "2026-11-24T08:01:00.000Z",
-          },
-          {
-            commandId: cmdOrphan,
-            filePath: join(legacyDir, `${cmdOrphan}.png`),
-            width: 1,
-            height: 1,
-            bytes: pngBytes.length,
-            captureMs: 10,
-            capturedAt: "2026-11-24T08:02:00.000Z",
-          },
-        ],
-        views: [],
-        createdAt: "2026-11-24T08:00:00.000Z",
-        updatedAt: "2026-11-24T08:02:00.000Z",
-        launchStartedAt: null,
-      },
-    };
-    existingState["commands"] = {
-      [cmdFirst]: {
-        commandId: cmdFirst,
-        attemptId: sharedAttemptId,
-        type: "read_scene",
-        composition: { lessonId: "composition-00-place" },
-        explanation: null,
-        state: "succeeded",
-        queuedAt: "2026-11-24T08:00:00.000Z",
-        dispatchedAt: null,
-        leaseId: null,
-        leaseExpiresAt: null,
-        result: {},
-        error: null,
-        submissionId: null,
-      },
-      [cmdSecond]: {
-        commandId: cmdSecond,
-        attemptId: sharedAttemptId,
-        type: "read_scene",
-        composition: { lessonId: "composition-02-where" },
-        explanation: null,
-        state: "succeeded",
-        queuedAt: "2026-11-24T08:01:00.000Z",
-        dispatchedAt: null,
-        leaseId: null,
-        leaseExpiresAt: null,
-        result: {},
-        error: null,
-        submissionId: null,
-      },
-    };
-    await writeFile(statePath, JSON.stringify(existingState, null, 2), "utf8");
+        composition: { lessonId },
+        queuedAt: times[index],
+      })]));
+    });
 
     const browser = await reopenBrowser(test, { viewportHostPath: null });
 
-    const firstRes = await expectStatus(browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${sharedAttemptId}/frames?lessonId=composition-00-place`,
-    ), 200);
+    const firstRes = await expectStatus(browser.get(`/attempts/${sharedAttemptId}/frames?lessonId=composition-00-place`), 200);
     const firstFrames = firstRes.body["frames"] as Array<Record<string, unknown>>;
     expect(firstFrames.map((f) => f["commandId"])).toEqual([cmdFirst]);
     expect(firstFrames[0]?.["lessonId"]).toBe("composition-00-place");
 
-    const secondRes = await expectStatus(browser.call(
-      "GET",
-      `/local-blender/v1/attempts/${sharedAttemptId}/frames?lessonId=composition-02-where`,
-    ), 200);
+    const secondRes = await expectStatus(browser.get(`/attempts/${sharedAttemptId}/frames?lessonId=composition-02-where`), 200);
     const secondFrames = secondRes.body["frames"] as Array<Record<string, unknown>>;
     expect(secondFrames.map((f) => f["commandId"])).toEqual([cmdSecond]);
     expect(secondFrames[0]?.["lessonId"]).toBe("composition-02-where");

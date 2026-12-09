@@ -1,12 +1,11 @@
 import assets from "./reference-materials.json";
 
-export function referenceImage(id: keyof typeof assets) {
-  return `/blender-lessons/references/${assets[id].image}`;
-}
-
-export function referenceCaption(id: keyof typeof assets) {
-  const asset = assets[id];
-  return `${asset.title} · ${asset.creator} · ${asset.license}`;
+export function referencePlate(id: keyof typeof assets) {
+  const { image, title, creator, license } = assets[id];
+  return {
+    src: `/blender-lessons/references/${image}`,
+    credit: `${title} · ${creator} · ${license}`,
+  };
 }
 
 export function isReferenceId(id: string): id is keyof typeof assets {

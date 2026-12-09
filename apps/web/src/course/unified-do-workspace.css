@@ -3,7 +3,6 @@
  * 固定 1920×1080 画布内的「左 要求与步骤 / 右 作答与详解」两栏；
  * 左栏步骤卡必须在一次呈现内装下全部步骤，右栏只在作答框里换内容。
  */
-
 .udo-root {
   box-sizing: border-box;
   display: grid;
@@ -15,9 +14,7 @@
   color: var(--pencil-8b);
   font-family: var(--font-body);
 }
-
 /* ---------- 左栏：要求 + 每步参考小图 + 进度评价 ---------- */
-
 .udo-left {
   box-sizing: border-box;
   display: grid;
@@ -29,31 +26,26 @@
   border: 1.5px solid var(--pencil-2h);
   background: #fbf8f2;
 }
-
 .udo-task-head {
   padding-bottom: 8px;
   border-bottom: 1px solid var(--pencil-2h);
 }
-
 .udo-eyebrow {
   margin: 0 0 3px;
   color: var(--vermilion);
   font: 700 15px / 19px var(--font-body);
   letter-spacing: 0.04em;
 }
-
 .udo-title {
   margin: 0 0 3px;
   color: var(--pencil-8b);
   font: 700 24px / 30px var(--font-display);
 }
-
 .udo-goal {
   margin: 0;
   color: var(--pencil-2b);
   font: 400 16px / 21px var(--font-body);
 }
-
 .udo-steps {
   display: flex;
   flex-direction: column;
@@ -61,7 +53,6 @@
   min-height: 0;
   overflow: hidden;
 }
-
 .udo-step-card {
   box-sizing: border-box;
   display: grid;
@@ -74,22 +65,18 @@
   background: var(--paper);
   cursor: pointer;
 }
-
 .udo-step-card:hover {
   border-color: var(--pencil-hb);
 }
-
 .udo-step-card.is-active {
   border: 1.5px solid var(--blue-pencil);
   background: #fffdf9;
   box-shadow: inset 3px 0 0 var(--blue-pencil);
 }
-
 .udo-step-card.is-done {
   border-color: #c79887;
   background: #fcf4ed;
 }
-
 .udo-root .udo-step-copy {
   min-width: 0;
   padding: 0;
@@ -99,22 +86,18 @@
   text-align: left;
   cursor: pointer;
 }
-
 .udo-root .udo-step-copy:focus-visible {
   outline-offset: 2px;
 }
-
 .udo-root .udo-step-thumb:focus-visible {
   outline-offset: -3px;
 }
-
 .udo-step-meta {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-bottom: 2px;
 }
-
 .udo-step-num {
   display: inline-flex;
   flex: 0 0 19px;
@@ -127,29 +110,26 @@
   color: var(--pencil-8b);
   font: 700 13px / 1 var(--font-body);
 }
-
+.udo-step-card.is-active .udo-step-num,
+.udo-step-card.is-done .udo-step-num {
+  color: #fff;
+}
 .udo-step-card.is-active .udo-step-num {
   background: var(--blue-pencil);
-  color: #fff;
 }
-
 .udo-step-card.is-done .udo-step-num {
   background: var(--vermilion);
-  color: #fff;
 }
-
 .udo-step-name {
   color: var(--pencil-8b);
   font: 700 16px / 20px var(--font-body);
 }
-
 .udo-step-brief {
   display: block;
   margin: 0;
   color: var(--pencil-2b);
   font: 400 15px / 19px var(--font-body);
 }
-
 .udo-root .udo-step-thumb {
   position: relative;
   display: flex;
@@ -163,14 +143,13 @@
   background: var(--paper-shade);
   cursor: zoom-in;
 }
-
-.udo-step-thumb img {
+.udo-step-thumb img,
+.udo-lightbox-diagram img {
+  display: block;
   object-fit: contain;
   width: 100%;
   height: 100%;
-  display: block;
 }
-
 .udo-progress {
   display: flex;
   flex-direction: column;
@@ -178,7 +157,6 @@
   padding-top: 8px;
   border-top: 1px solid var(--pencil-2h);
 }
-
 .udo-progress-row {
   display: flex;
   align-items: center;
@@ -187,47 +165,39 @@
   color: var(--pencil-2b);
   font: 400 15px / 20px var(--font-body);
 }
-
 .udo-progress-row strong {
   color: var(--pencil-8b);
   font-weight: 700;
 }
-
 .udo-progress-track {
   height: 6px;
   overflow: hidden;
   background: var(--paper-shade);
 }
-
 .udo-progress-fill {
   height: 100%;
   background: var(--vermilion);
   transition: width 180ms ease;
 }
-
 .udo-eval {
   padding: 7px 9px;
   border-left: 3px solid var(--blue-pencil);
   background: var(--paper-shade);
 }
-
 .udo-eval.is-ok {
   border-left-color: var(--vermilion);
   background: #fcf0e9;
 }
-
 .udo-eval-title {
   margin: 0 0 2px;
   color: var(--pencil-8b);
   font: 700 15px / 20px var(--font-body);
 }
-
 .udo-eval-desc {
   margin: 0;
   color: var(--pencil-2b);
   font: 400 15px / 20px var(--font-body);
 }
-
 .udo-advice-next {
   padding: 0;
   margin-top: 3px;
@@ -238,9 +208,7 @@
   font: 400 15px / 20px var(--font-body);
   cursor: pointer;
 }
-
 /* ---------- 右栏：操作详解 + 作答框 + 操作条 ---------- */
-
 .udo-right {
   display: grid;
   grid-template-rows: 212px minmax(0, 1fr) 72px;
@@ -248,11 +216,9 @@
   min-height: 0;
   overflow: hidden;
 }
-
 .udo-root[data-unit="structure"] .udo-right {
   grid-template-rows: 274px minmax(0, 1fr) 72px;
 }
-
 .udo-guide {
   box-sizing: border-box;
   display: grid;
@@ -264,14 +230,12 @@
   border: 1.5px solid var(--pencil-2h);
   background: #fbf8f2;
 }
-
 .udo-guide-heading {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 16px;
 }
-
 .udo-demo-caption {
   display: flex;
   flex: 1;
@@ -286,11 +250,9 @@
   color: var(--pencil-8b);
   font: 400 18px / 25px var(--font-body);
 }
-
 .udo-demo-caption strong {
   margin-right: 8px;
 }
-
 .udo-root .udo-demo-zoom-btn {
   flex: none;
   min-height: 46px;
@@ -303,13 +265,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
-
 .udo-root .udo-demo-zoom-btn:hover {
   border-color: var(--pencil-8b);
   background: var(--paper-shade);
   color: var(--pencil-8b);
 }
-
 .udo-practice-launch {
   display: grid;
   gap: 6px;
@@ -317,7 +277,6 @@
   color: var(--pencil-2b);
   font: 400 16px / 22px var(--font-body);
 }
-
 .udo-guide-eyebrow {
   flex: none;
   margin: 0;
@@ -325,7 +284,6 @@
   font: 700 15px / 20px var(--font-body);
   letter-spacing: 0.05em;
 }
-
 .udo-guide-actions {
   display: flex;
   flex-wrap: wrap;
@@ -334,19 +292,16 @@
   color: var(--pencil-8b);
   font: 400 17px / 25px var(--font-body);
 }
-
 .udo-guide-action {
   min-width: 0;
   flex-basis: 100%;
   overflow-wrap: anywhere;
 }
-
 .udo-guide-action b {
   margin-right: 3px;
   color: var(--blue-pencil);
   font-weight: 700;
 }
-
 .udo-guide kbd {
   display: inline-block;
   margin: 0 3px;
@@ -358,28 +313,27 @@
   font: 700 15px / 21px var(--font-mono);
   vertical-align: baseline;
 }
-
+.udo-root .udo-primary,
 .udo-root .udo-secondary {
   min-height: 48px;
-  padding: 7px 12px;
   border: 1.5px solid var(--pencil-8b);
+  cursor: pointer;
+}
+.udo-root .udo-secondary {
+  padding: 7px 12px;
   background: var(--paper);
   color: var(--pencil-8b);
   font: 500 17px / 24px var(--font-body);
   white-space: nowrap;
-  cursor: pointer;
 }
-
 .udo-root .udo-secondary:hover:not(:disabled) {
   background: var(--paper-shade);
 }
-
 .udo-root .udo-secondary:disabled,
 .udo-root .udo-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-
 .udo-answer {
   box-sizing: border-box;
   display: grid;
@@ -392,7 +346,6 @@
   border: 1.5px solid var(--pencil-2h);
   background: #fbf8f2;
 }
-
 .udo-answer-head {
   display: flex;
   align-items: baseline;
@@ -401,27 +354,22 @@
   color: var(--pencil-2b);
   font: 400 16px / 21px var(--font-body);
 }
-
 .udo-layer-names {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-
 .udo-style-choice {
   flex-shrink: 0;
 }
-
 .udo-style-choice select {
   margin-left: 8px;
   padding: 3px 8px;
   font: inherit;
 }
-
 .udo-answer-head strong {
   color: var(--pencil-8b);
   font: 700 17px / 22px var(--font-body);
 }
-
 .udo-answer-slot {
   position: relative;
   display: flex;
@@ -432,13 +380,11 @@
   border: 1.5px dashed var(--pencil-hb);
   background: var(--paper-shade);
 }
-
 .udo-answer-slot.is-filled {
   border-style: solid;
   border-color: var(--pencil-hb);
   background: #23201d;
 }
-
 .udo-root .udo-answer-image {
   position: absolute;
   inset: 0;
@@ -452,21 +398,17 @@
   background: transparent;
   cursor: zoom-in;
 }
-
 .udo-answer-image.is-annotating {
   cursor: crosshair;
 }
-
 .udo-root .udo-answer-image:focus-visible {
   outline-offset: -4px;
 }
-
 .udo-answer-image img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
 }
-
 .udo-answer-zoom {
   position: absolute;
   right: 10px;
@@ -477,25 +419,21 @@
   color: var(--pencil-8b);
   font: 500 11px / 14px var(--font-body);
 }
-
 .udo-placeholder {
   max-width: 520px;
   padding: 16px;
   text-align: center;
 }
-
 .udo-placeholder h3 {
   margin: 0 0 5px;
   color: var(--pencil-8b);
   font: 700 22px / 29px var(--font-display);
 }
-
 .udo-placeholder p {
   margin: 0;
   color: var(--pencil-2b);
   font: 400 17px / 25px var(--font-body);
 }
-
 .udo-mark {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -506,14 +444,12 @@
   font: 700 11px / 14px var(--font-body);
   pointer-events: none;
 }
-
 .udo-mark[data-kind="rect"] {
   transform: none;
   border: 1.5px solid var(--vermilion);
   background: rgba(200, 64, 43, 0.18);
   color: var(--vermilion);
 }
-
 .udo-marks-bar {
   display: flex;
   flex-wrap: wrap;
@@ -526,19 +462,16 @@
   color: var(--pencil-8b);
   font: 400 16px / 22px var(--font-body);
 }
-
 .udo-marks-prompt {
   flex: 1 1 260px;
   color: var(--vermilion);
   font: 700 16px / 22px var(--font-body);
 }
-
 .udo-marks {
   display: flex;
   flex: 0 0 auto;
   gap: 5px;
 }
-
 .udo-root .udo-mark-chip {
   min-height: 36px;
   padding: 2px 8px;
@@ -548,20 +481,17 @@
   font: 500 15px / 20px var(--font-body);
   cursor: pointer;
 }
-
 .udo-mark-chip.is-active {
   border-color: var(--vermilion);
   background: #fdeee9;
   color: var(--vermilion);
   box-shadow: 0 0 0 1px var(--vermilion);
 }
-
 .udo-mark-chip[data-placed] {
   border-color: var(--blue-pencil);
   background: var(--paper-shade);
   color: var(--blue-pencil);
 }
-
 .udo-root .udo-link {
   padding: 0 2px;
   border: 0;
@@ -572,12 +502,10 @@
   text-decoration: underline;
   cursor: pointer;
 }
-
 .udo-link:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-
 .udo-actions {
   box-sizing: border-box;
   display: flex;
@@ -588,41 +516,31 @@
   border: 1.5px solid var(--pencil-2h);
   background: #fbf8f2;
 }
-
 .udo-status {
   min-width: 0;
   color: var(--pencil-2b);
   overflow-wrap: anywhere;
   font: 400 16px / 23px var(--font-body);
 }
-
 .udo-status[data-error] {
   color: var(--vermilion);
 }
-
 .udo-action-buttons {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
 }
-
 .udo-root .udo-primary {
-  min-height: 48px;
   padding: 8px 20px;
-  border: 1.5px solid var(--pencil-8b);
   background: var(--pencil-8b);
   color: var(--paper);
   font: 700 17px / 24px var(--font-body);
-  cursor: pointer;
 }
-
 .udo-root .udo-primary:hover:not(:disabled) {
   background: #3a352f;
 }
-
 /* ---------- 灯箱 ---------- */
-
 .udo-lightbox {
   position: fixed;
   z-index: 60;
@@ -632,7 +550,6 @@
   justify-content: center;
   background: rgba(24, 21, 18, 0.72);
 }
-
 .udo-lightbox-card {
   width: min(760px, 90vw);
   max-height: 88vh;
@@ -641,7 +558,6 @@
   border: 1px solid var(--pencil-hb);
   background: var(--paper);
 }
-
 .udo-lightbox-head {
   display: flex;
   align-items: center;
@@ -651,19 +567,10 @@
   color: var(--pencil-8b);
   font: 700 15px / 20px var(--font-body);
 }
-
 .udo-lightbox-diagram {
   aspect-ratio: 4 / 3;
   border: 1px solid var(--pencil-2h);
 }
-
-.udo-lightbox-diagram img {
-  object-fit: contain;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 .udo-lightbox-image {
   display: flex;
   align-items: center;
@@ -671,13 +578,11 @@
   min-height: 220px;
   background: #23201d;
 }
-
 .udo-lightbox-image img {
   max-width: 100%;
   max-height: 70vh;
   object-fit: contain;
 }
-
 .udo-creation-sheet,
 .udo-creation-sheet label {
   display: flex;
@@ -701,10 +606,16 @@
   color: var(--pencil-8b);
   font: inherit;
 }
-.udo-creation-sheet label { font-weight: 500; }
+.udo-creation-sheet label {
+  font-weight: 500;
+}
 .udo-reflection,
-.udo-reflection input { flex: 1; }
-.udo-reflection > span { white-space: nowrap; }
+.udo-reflection input {
+  flex: 1;
+}
+.udo-reflection > span {
+  white-space: nowrap;
+}
 .udo-assessment {
   display: flex;
   align-items: center;
@@ -717,4 +628,6 @@
   gap: 4px;
   cursor: pointer;
 }
-.udo-assessment input { accent-color: var(--pencil-8b); }
+.udo-assessment input {
+  accent-color: var(--pencil-8b);
+}

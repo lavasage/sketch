@@ -13,10 +13,17 @@ const perspectiveRoomTemplate = "studio-room-perspective";
 
 // 同一单元内从最近一步继续，首次进入单元使用本单元模板。
 const perspectiveLessons = ["perspective-01-face", "perspective-02-corner", "perspective-03-pitch", "perspective-04-ortho"];
-const lessonSequences = [
-  ["structure-01-lamp-frame", "structure-02-jar", "structure-03-book", "structure-04-bull"],
-  perspectiveLessons,
-];
+const structureLessons = {
+  "structure-01-lamp-frame": [
+    { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
+    { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
+    { role: "lamp-shade", primitive: "cone", location: [0, -0.12, 0.25] },
+  ],
+  "structure-02-jar": [{ role: "jar", primitive: "cylinder", location: [0.24, -0.04, 0.1] }],
+  "structure-03-book": [{ role: "book", primitive: "cube", location: [-0.24, 0.04, 0.015] }],
+  "structure-04-bull": [],
+};
+const lessonSequences = [Object.keys(structureLessons), perspectiveLessons];
 
 export function previousSteps(ctx: ConnectorContext, lessonId: string | null): AttemptRecord[] {
   if (!lessonId) return [];
@@ -88,31 +95,17 @@ export const lessonTemplates: Record<string, LessonTemplate> = {
   "composition-02-where": { template: "unit-composition-where", unit: "composition", slot: "composition-02-where" },
   [studioRoomSample]: { template: "studio-room-composition-sample", unit: "composition", slot: studioRoomSample },
   // 结构课共享静物台，每关只写自己的角色要求。
-  ...sameTemplate(structureRoomTemplate, "studio", ["structure-01-lamp-frame"], { setup: {
-    objects: [
-      { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
-      { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
-      { role: "lamp-shade", primitive: "cone", location: [0, -0.12, 0.25] },
-    ],
-  } }),
-  ...sameTemplate(structureRoomTemplate, "studio", ["structure-02-jar"], { setup: {
-    objects: [{ role: "jar", primitive: "cylinder", location: [0.24, -0.04, 0.1] }],
-  } }),
-  ...sameTemplate(structureRoomTemplate, "studio", ["structure-03-book"], { setup: {
-    objects: [{ role: "book", primitive: "cube", location: [-0.24, 0.04, 0.015] }],
-  } }),
-  ...sameTemplate(structureRoomTemplate, "studio", ["structure-04-bull"], { setup: { objects: [] } }),
+  ...Object.fromEntries(Object.entries(structureLessons).map(([slot, objects]) => [
+    slot, { template: structureRoomTemplate, unit: "studio", slot, setup: { objects } } as const,
+  ])),
   // 新静物台使用自己的练习槽，旧场景留在原作业中供回看。
   ...sameTemplate(perspectiveRoomTemplate, "perspective", perspectiveLessons, {
     slot: (lesson) => "studio-room-" + lesson,
     setup: { objects: [] },
   }),
-  ...sameTemplate(roomShadowTileTemplate, "light", ["light-04-three-planes"], { setup: lightSubject }),
-  ...sameTemplate(roomShadowTileTemplate, "light", ["light-04-kinds"], { setup: isolatedCube }),
-  ...sameTemplate(structureRoomTemplate, "material", ["material-01-value"], { setup: isolatedJar }),
-  ...sameTemplate(roomShadowTileTemplate, "light", ["light-06-real-source"], { setup: lightSubject }),
-  ...sameTemplate(roomShadowTileTemplate, "light", ["light-07-contrast"], { setup: isolatedCube }),
-  ...sameTemplate(structureRoomTemplate, "material", ["material-02-roughness", "material-03-metal"], { setup: isolatedJar }),
+  ...sameTemplate(roomShadowTileTemplate, "light", ["light-04-three-planes", "light-06-real-source"], { setup: lightSubject }),
+  ...sameTemplate(roomShadowTileTemplate, "light", ["light-04-kinds", "light-07-contrast"], { setup: isolatedCube }),
+  ...sameTemplate(structureRoomTemplate, "material", ["material-01-value", "material-02-roughness", "material-03-metal"], { setup: isolatedJar }),
   ...sameTemplate(structureRoomTemplate, "material", ["material-04-glass"], { setup: { objects: [], isolate: ["jar", "cup"] } }),
   ...sameTemplate(structureRoomTemplate, "material", ["material-05-assign"], { setup: { objects: [], isolate: ["jar", "middle", "cup"] } }),
   ...sameTemplate(structureRoomTemplate, "space", [

@@ -75,23 +75,21 @@ def _registry_path():
     return Path(local) / "Sketch" / name
 
 
-def _classroom_base_url():
-    """从本机登记里读课堂地址：学生不输入地址、也不记端口。
-
-    登记过期也不要紧：连接器没起来时请求会自己失败，面板会提示「先启动课堂」。
-    """
-    path = _registry_path()
+def _read_base_url(path):
     if path is None:
         return ""
     try:
-        with path.open("r", encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
         return ""
     address = str(data.get("baseUrl") or "").strip()
-    if not re.match(_LOOPBACK, address):
-        return ""
-    return address
+    return address if re.match(_LOOPBACK, address) else ""
+
+
+def _classroom_base_url():
+    """从本机登记读取课堂地址。"""
+    return _read_base_url(_registry_path())
 
 
 def _announced_base_url():
@@ -106,16 +104,7 @@ def _announced_base_url():
     local = os.environ.get("LOCALAPPDATA")
     if not local:
         return ""
-    path = os.path.join(local, "Sketch", "BlenderClassroom", "endpoint.json")
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
-    except (OSError, ValueError):
-        return ""
-    address = str(data.get("baseUrl") or "").strip()
-    if not re.match(_LOOPBACK, address):
-        return ""
-    return address
+    return _read_base_url(Path(local) / "Sketch" / "BlenderClassroom" / "endpoint.json")
 
 
 def _ensure_instance_id(prefs):
@@ -128,13 +117,11 @@ def _sync_runner(prefs):
     """把偏好里的连接参数同步给轮询线程，必要时起线程。"""
     if prefs is None:
         return
-    if _runner.configure(prefs.base_url, prefs.access_token, prefs.instance_id):
-        if prefs.access_token:
-            _runner.start()
-        else:
-            _runner.stop()
-    elif prefs.access_token and not _runner.running:
+    changed = _runner.configure(prefs.base_url, prefs.access_token, prefs.instance_id)
+    if prefs.access_token and (changed or not _runner.running):
         _runner.start()
+    elif changed and not prefs.access_token:
+        _runner.stop()
 
 
 # --------------------------------------------------------------------- 计时器
@@ -253,12 +240,6 @@ def _connect_from_classroom():
     return None
 
 
-def _attach_document():
-    """接入时报的当前文档：路径与课堂模板身份，别的都不传。"""
-    path = bpy.data.filepath or None
-    return {"path": path, "template": roles.template_document()}
-
-
 def _attach_window(prefs, address=None, confirm=False):
     """「接入此窗口」（协议第 9.3 节）：不输入地址、不输入配对码。
 
@@ -272,9 +253,8 @@ def _attach_window(prefs, address=None, confirm=False):
         return False, "连接器地址要以 http:// 开头。", False
     instance_id = _ensure_instance_id(prefs)
     try:
-        result = api.attach(
-            address, instance_id, _attach_document(), _version_string(), confirm,
-        )
+        document = {"path": bpy.data.filepath or None, "template": roles.template_document()}
+        result = api.attach(address, instance_id, document, _version_string(), confirm)
     except api.ApiError as exc:
         if exc.code == "selection_in_use":
             return False, str(exc), True
@@ -288,13 +268,6 @@ def _attach_window(prefs, address=None, confirm=False):
     _runner.superseded = False
     _sync_runner(prefs)
     return True, "已接入此窗口，课堂现在用这一扇。", False
-
-
-def _refresh_sidebar():
-    for window in bpy.context.window_manager.windows:
-        for area in window.screen.areas:
-            if area.type == "VIEW_3D":
-                area.tag_redraw()
 
 
 class SKETCH_OT_check_update(bpy.types.Operator):
@@ -313,7 +286,7 @@ class SKETCH_OT_check_update(bpy.types.Operator):
         except (OSError, ValueError) as exc:
             _update_ready = False
             _update_message = str(exc)
-        _refresh_sidebar()
+        classroom_view.redraw()
         self.report({"INFO"}, _update_message)
         return {"FINISHED"}
 
@@ -341,7 +314,7 @@ def _install_update():
     except (OSError, RuntimeError, ValueError) as exc:
         _update_message = str(exc)
     finally:
-        _refresh_sidebar()
+        classroom_view.redraw()
     return None
 
 
@@ -377,15 +350,10 @@ class SKETCH_OT_attach_window(bpy.types.Operator):
     def invoke(self, context, event):
         prefs = _prefs(context)
         if prefs is None:
-            self.report({"ERROR"}, "读不到扩展偏好设置。")
-            return {"CANCELLED"}
+            return _report_result(self, False, "读不到扩展偏好设置。")
         ok, message, need_confirm = _attach_window(prefs)
-        if ok:
-            self.report({"INFO"}, message)
-            return {"FINISHED"}
-        if not need_confirm:
-            self.report({"ERROR"}, message)
-            return {"CANCELLED"}
+        if ok or not need_confirm:
+            return _report_result(self, ok, message)
         global _attach_conflict
         _attach_conflict = message
         context.window_manager.invoke_props_dialog(self, width=460)
@@ -407,8 +375,7 @@ class SKETCH_OT_attach_window(bpy.types.Operator):
             return {"CANCELLED"}
         prefs = _prefs(context)
         if prefs is None:
-            self.report({"ERROR"}, "读不到扩展偏好设置。")
-            return {"CANCELLED"}
+            return _report_result(self, False, "读不到扩展偏好设置。")
         ok, message, _ = _attach_window(prefs, confirm=True)
         return _report_result(self, ok, message)
 
@@ -419,12 +386,15 @@ class SKETCH_OT_pair(bpy.types.Operator):
     bl_description = "用课程网页生成的六位短码配对这台 Blender"
 
     def execute(self, context):
-        prefs = _prefs(context)
-        if prefs is None:
-            self.report({"ERROR"}, "读不到扩展偏好设置。")
-            return {"CANCELLED"}
-        ok, message = _pair_with(prefs, prefs.base_url, prefs.pairing_code)
-        return _report_result(self, ok, message)
+        return _pair_operator(self, context)
+
+
+def _pair_operator(operator, context, *, dialog=False):
+    prefs = _prefs(context)
+    if prefs is None:
+        return _report_result(operator, False, "读不到扩展偏好设置。")
+    fields = operator if dialog else prefs
+    return _report_result(operator, *_pair_with(prefs, fields.base_url, fields.pairing_code))
 
 
 class SKETCH_OT_pair_dialog(bpy.types.Operator):
@@ -459,12 +429,7 @@ class SKETCH_OT_pair_dialog(bpy.types.Operator):
         box.label(text="先确认本机课堂已启动，网页能打开再配对。", icon="QUESTION")
 
     def execute(self, context):
-        prefs = _prefs(context)
-        if prefs is None:
-            self.report({"ERROR"}, "读不到扩展偏好设置。")
-            return {"CANCELLED"}
-        ok, message = _pair_with(prefs, self.base_url, self.pairing_code)
-        return _report_result(self, ok, message)
+        return _pair_operator(self, context, dialog=True)
 
 
 class SKETCH_OT_unpair(bpy.types.Operator):
@@ -748,22 +713,14 @@ def _autoshow_classroom_panel():
     不用抄码），所以不再弹框，只把入口摆在眼前。手填短码仍在侧栏和顶部菜单里。
     """
     global _autoshow_done
-    if _autoshow_done:
-        return None
-    _autoshow_done = True
-    if bpy.app.background:
-        return None
-    prefs = _prefs()
-    if prefs is None or prefs.access_token:
-        return None
-    for window in bpy.context.window_manager.windows:
-        for area in window.screen.areas:
-            if area.type != "VIEW_3D":
-                continue
-            for space in area.spaces:
-                if space.type == "VIEW_3D":
-                    space.show_region_ui = True
-    return None
+    if not _autoshow_done:
+        _autoshow_done = True
+        prefs = None if bpy.app.background else _prefs()
+        if prefs is not None and not prefs.access_token:
+            for area in classroom_view.window_areas("VIEW_3D"):
+                for space in area.spaces:
+                    if space.type == "VIEW_3D":
+                        space.show_region_ui = True
 
 
 def _restore_classroom_view():

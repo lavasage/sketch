@@ -4,7 +4,6 @@
  * 单图对开与多图横卷共用图注、文字和外框。
  * 单元课件不滚动；需要切换的内容只在预留的框里换字。
  */
-
 html,
 body {
   height: 100%;
@@ -12,14 +11,12 @@ body {
   overflow: hidden;
   background: #ede7da;
 }
-
 .slide-viewport {
   position: fixed;
   inset: 0;
   overflow: hidden;
   background: #ede7da;
 }
-
 .slide-stage {
   position: absolute;
   left: 50%;
@@ -30,7 +27,6 @@ body {
   transform: translate(-50%, -50%) scale(var(--stage-scale, 1));
   box-shadow: 0 0 0 1px var(--pencil-2h);
 }
-
 .slide-stage > :is(.blender-course, .blender-game) {
   box-sizing: border-box;
   display: grid;
@@ -42,9 +38,7 @@ body {
   overflow: hidden;
   font-size: 18px;
 }
-
 /* ---------- 顶栏 ---------- */
-
 .slide-stage .course-header {
   grid-row: 1;
   grid-column: 1;
@@ -59,30 +53,27 @@ body {
   align-items: center;
   gap: 16px;
 }
-.slide-stage .course-header-left {
+.slide-stage .course-header-left,
+.slide-stage .course-header-center,
+.slide-stage .course-header-right {
   display: flex;
   align-items: center;
+}
+.slide-stage .course-header-left {
   justify-content: flex-start;
 }
 .slide-stage .course-header-center {
-  display: flex;
-  align-items: center;
   justify-content: center;
   height: 100%;
   min-width: 0;
 }
 .slide-stage .course-header-right {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
 }
-
 /* ---------- 单元页骨架 ---------- */
-
 .slide-stage > .unit-page {
   grid-template-rows: 72px minmax(0, 1fr) 80px;
 }
-
 .slide-stage .unit-body {
   box-sizing: border-box;
   display: grid;
@@ -95,7 +86,6 @@ body {
   padding: 14px 160px 28px;
   overflow: hidden;
 }
-
 .slide-eyebrow {
   display: flex;
   align-items: center;
@@ -103,14 +93,12 @@ body {
   font: 500 18px / 1 var(--font-body);
   letter-spacing: 0.02em;
 }
-
 .slide-eyebrow::after {
   content: "";
   flex: 1;
   margin-left: 16px;
   border-top: 1px solid var(--pencil-2h);
 }
-
 .slide-unit-title {
   margin-right: 6px;
   padding-right: 22px;
@@ -118,7 +106,6 @@ body {
   color: var(--pencil-8b);
   font: 700 26px / 1.15 var(--font-display);
 }
-
 .unit-page .slide-eyebrow a {
   position: relative;
   box-sizing: border-box;
@@ -130,17 +117,14 @@ body {
   color: var(--pencil-2b);
   text-decoration: none;
 }
-
 .unit-page .slide-eyebrow a[aria-current] {
   border-bottom-color: var(--blue-pencil);
   color: var(--pencil-8b);
   font-weight: 700;
 }
-
 .unit-page .slide-eyebrow a:hover:not([aria-current]) {
   color: var(--blue-pencil);
 }
-
 .slide-stage-check {
   position: absolute;
   top: 1px;
@@ -148,7 +132,6 @@ body {
   color: #2e7164;
   font: 700 12px / 1 var(--font-body);
 }
-
 .slide-content {
   display: grid;
   min-height: 0;
@@ -157,7 +140,6 @@ body {
   min-height: 0;
   height: 100%;
 }
-
 /* 单图对开保留原作比例。横卷将多张图沿同一基线陈列，下方直接对照讲解。 */
 .slide-spread,
 .slide-band {
@@ -329,14 +311,17 @@ body {
   margin: 0;
 }
 /* Pair a full-height portrait with a landscape detail and an adjacent title. */
-.slide-band:has(.reading-heading):has(figure:first-child[data-orientation="portrait"] + figure:last-child[data-orientation="landscape"]) {
+.slide-band:has(.reading-heading):has(
+    figure:first-child[data-orientation="portrait"]
+      + figure:last-child[data-orientation="landscape"]
+  ) {
   grid-template-columns: minmax(0, 36fr) minmax(0, 35fr) minmax(0, 29fr);
   grid-template-rows: minmax(0, 1fr) auto auto;
   align-items: stretch;
-
   > .slide-plate,
-  > .slide-sheet { display: contents; }
-
+  > .slide-sheet {
+    display: contents;
+  }
   .slide-plate > figure {
     box-sizing: border-box;
     padding: 24px;
@@ -368,12 +353,14 @@ body {
     margin: 0 30px 28px;
   }
 }
-
 /* Wide diagram plates read as a horizontal sequence between heading and notes. */
-.slide-band:has(.reading-heading):has(figure:nth-child(3)):not(:has(figure[data-orientation="portrait"])) {
+.slide-band:has(.reading-heading):has(figure:nth-child(3)):not(
+    :has(figure[data-orientation="portrait"])
+  ) {
   grid-template-rows: auto minmax(0, 1fr) auto auto;
-
-  > .slide-sheet { display: contents; }
+  > .slide-sheet {
+    display: contents;
+  }
   .reading-heading {
     grid-area: 1 / 1;
     display: flex;
@@ -382,8 +369,12 @@ body {
     border: 0;
     padding: 28px 38px 24px;
   }
-  .reading-heading::before { display: none; }
-  .slide-lead { margin: 0; }
+  .reading-heading::before {
+    display: none;
+  }
+  .slide-lead {
+    margin: 0;
+  }
   .slide-plate {
     grid-area: 2 / 1;
     gap: 18px;
@@ -394,14 +385,17 @@ body {
     grid-area: 3 / 1;
     padding: 28px 38px 22px;
   }
-  .reading-sections h2 { font-size: 26px; }
-  .reading-sections p { font-size: 22px; }
+  .reading-sections h2 {
+    font-size: 26px;
+  }
+  .reading-sections p {
+    font-size: 22px;
+  }
   .reading-tip {
     grid-area: 4 / 1;
     margin: 0 38px 24px;
   }
 }
-
 .slide-stage .slide-question-title {
   margin-bottom: 26px;
   font-size: 38px;
@@ -414,7 +408,6 @@ body {
 }
 .slide-stage .slide-band:has(.unit-choices) {
   grid-template: minmax(0, 1fr) 326px / minmax(0, 1fr);
-
   .slide-plate {
     border: 0;
     border-bottom: 1px solid var(--pencil-2h);
@@ -444,20 +437,19 @@ body {
     min-height: 0;
     margin: 0;
   }
-  .slide-answer button { flex: none; }
-  .slide-answer .unit-feedback { margin: 0; }
+  .slide-answer button {
+    flex: none;
+  }
+  .slide-answer .unit-feedback {
+    margin: 0;
+  }
 }
-
 /* ---------- 作答：整块可点选项卡 + 蓝铅勾（P1-7） + 预留反馈位 ---------- */
-
 .slide-stage .unit-choices {
   margin: 0 0 24px;
-  padding: 0;
-  border: 0;
 }
 .slide-stage .unit-choices legend {
   margin-bottom: 10px;
-  color: var(--pencil-2b);
   font-size: 15px;
 }
 .slide-stage .unit-choices label {
@@ -511,7 +503,6 @@ body {
   margin: 0;
   pointer-events: none;
 }
-
 .slide-answer {
   margin-top: 20px;
 }
@@ -541,9 +532,7 @@ body {
   box-shadow: none;
   opacity: 1;
 }
-
 /* ---------- 学习页的画例观察 ---------- */
-
 .slide-stage .observation {
   height: 100%;
   margin: 0;
@@ -660,9 +649,7 @@ body {
   font: 500 16px / 22px var(--font-body);
   white-space: nowrap;
 }
-
 /* ---------- 首页：画为主，目录为辅 ---------- */
-
 .slide-stage .course-spread {
   box-sizing: border-box;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -751,9 +738,7 @@ body {
 .slide-stage .course-unit-question {
   font-size: 16px;
 }
-
 /* ---------- 准备工具页 ---------- */
-
 .slide-stage .game-wrap.game-main {
   box-sizing: border-box;
   display: grid;
@@ -829,7 +814,6 @@ body {
 .slide-stage .game-prepare > .game-preflight {
   padding-block: 28px;
 }
-
 /* Animated ink and paper states never change the stage or the text flow. */
 @media (prefers-reduced-motion: no-preference) {
   .unit-page .slide-eyebrow a,
@@ -838,7 +822,11 @@ body {
   .unit-page .lecture-choice,
   .unit-page .lecture-toggles button,
   .unit-page .artwork-zoom-mark {
-    transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+    transition:
+      color 150ms ease,
+      border-color 150ms ease,
+      background-color 150ms ease,
+      box-shadow 150ms ease;
   }
   .unit-page .reading-heading::before {
     animation: draw-reading-rule 260ms var(--ease-draw) both;
@@ -854,6 +842,10 @@ body {
   background: var(--pencil-4b);
 }
 @keyframes draw-reading-rule {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
 }

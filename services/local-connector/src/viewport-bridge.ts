@@ -1,3 +1,5 @@
+import type { WindowReport } from "./protocol-contract.ts";
+
 /**
  * 本机 Blender 独立窗口唤起与状态汇报桥。
  *
@@ -7,13 +9,7 @@
  */
 
 export type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached" | "docked";
-type ViewportSessionState =
-  | "disconnected"
-  | "connected"
-  | "viewport_ready"
-  | "input_active"
-  | "fullscreen"
-  | "released";
+type ViewportSessionState = "disconnected" | "connected";
 
 export interface ViewportRect {
   x: number;
@@ -28,26 +24,6 @@ export interface ViewportSlot {
   top: number;
   width: number;
   height: number;
-}
-
-interface ViewportPixelRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** 插件在自己进程里实测到的窗口状态（可见性、是否最小化、矩形、失败原因）。 */
-interface ViewportDesktopView {
-  revision?: number;
-  hwnd: number;
-  pid: number;
-  visible: boolean;
-  minimized: boolean;
-  foreground: boolean;
-  onScreen: boolean;
-  rect: ViewportPixelRect | null;
-  failure: string | null;
 }
 
 /** 失败码统一在这里翻成平实中文，网页不用自己拼句子。 */
@@ -83,7 +59,7 @@ interface ViewportSessionView {
   failure: string | null;
   /** 独立窗口模式下，插件实测「窗口可见且没最小化、在屏幕内」。 */
   desktopReady: boolean;
-  desktop: ViewportDesktopView | null;
+  desktop: WindowReport | null;
   fullscreenExitRequested: false;
   diagnostics: null;
 }
@@ -108,7 +84,7 @@ export function deriveViewportState(input: {
 export class ViewportBridge {
   private rect: ViewportRect | null = null;
   private slot: ViewportSlot | null = null;
-  private desktop: ViewportDesktopView | null = null;
+  private desktop: WindowReport | null = null;
   private hint: ViewportHint | null = null;
   private pendingFocus: number | null = null;
 
@@ -145,7 +121,7 @@ export class ViewportBridge {
   }
 
   /** 插件心跳里带的窗口实测状态。只收选定窗口的，别被别的窗口刷掉。 */
-  noteDesktop(report: ViewportDesktopView | null): void {
+  noteDesktop(report: WindowReport | null): void {
     if (this.pendingFocus !== null && report) {
       // 新插件明确应答本次请求；旧插件至少要实测到前台或给出失败原因。
       if (report.revision !== undefined && report.revision !== this.pendingFocus) return;
@@ -157,11 +133,6 @@ export class ViewportBridge {
   /** 给插件的下一次轮询带上的视窗请求；插件按 revision 去重。 */
   pendingHint(): ViewportHint | null {
     return this.hint;
-  }
-
-  private desktopFailure(): string | null {
-    if (this.pendingFocus !== null) return null;
-    return this.desktop?.failure ?? null;
   }
 
   private messageFor(state: ViewportSessionState, failure: string | null): string {
@@ -184,7 +155,8 @@ export class ViewportBridge {
 
   status(activePid: number | null): ViewportSessionView {
     const state = deriveViewportState({ activePid });
-    const failure = state === "disconnected" ? null : this.desktopFailure();
+    const connected = state === "connected";
+    const failure = connected && this.pendingFocus === null ? this.desktop?.failure ?? null : null;
     return {
       supported: false,
       state,
@@ -196,7 +168,7 @@ export class ViewportBridge {
       detail: state === "disconnected" ? "Blender 尚未连接" : state,
       message: this.messageFor(state, failure),
       failure,
-      desktopReady: state !== "disconnected" && this.desktopReady(),
+      desktopReady: connected && this.desktopReady(),
       desktop: this.desktop,
       fullscreenExitRequested: false,
       diagnostics: null,

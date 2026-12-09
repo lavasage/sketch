@@ -55,7 +55,7 @@ it("旧插件会看到更新提示，安装后重新接入同一练习可继续�
   await test.browser.bootstrap();
   async function connect(version: string) {
     const client = windowClient(test, DESKTOP_SESSION, version);
-    await expectStatus(client.call("POST", "/local-blender/v1/extension/attach",
+    await expectStatus(client.post("/extension/attach",
       attachBody(test, DESKTOP_SESSION, blankDocument, { addonVersion: version })), 200);
   }
   await connect("0.2.48");

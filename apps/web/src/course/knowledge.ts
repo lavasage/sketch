@@ -71,14 +71,9 @@ function write(evidence: KnowledgeEvidence[]) {
   }
 }
 
-const lessonTitles = new Map<string, string>([
-  ...(catalog.levels as Array<{ id: string; title: string }>).map(
-    (level) => [level.id, level.title] as const,
-  ),
-  ...(frameDoc.levels as Array<{ id: string; title: string }>).map(
-    (level) => [level.id, level.title] as const,
-  ),
-]);
+const lessonTitles = new Map(
+  [...catalog.levels, ...frameDoc.levels].map(({ id, title }) => [id, title]),
+);
 
 export function lessonTitle(lessonId: string) {
   return findPlan(lessonId)?.title ?? lessonTitles.get(lessonId) ?? "课堂练习";
@@ -235,10 +230,9 @@ export async function recordAnswerEvidence(input: {
 }) {
   // 本地缓存先写：页面当场就能显示，也保证只记首答的判断不被网络时序打乱。
   const first = writeAnswerCache(input);
-  const questionId = lookQuestionId(input.unitId);
   try {
     await requestLocal<AnswerRecord>("/answers", {
-      questionId,
+      questionId: lookQuestionId(input.unitId),
       unitId: input.unitId,
       choice: first.choice,
       answer: first.answer,

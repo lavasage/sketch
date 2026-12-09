@@ -1,15 +1,32 @@
 import { useEffect, useState } from "react";
 import {
   courseTitle,
+  drawingStages,
   findUnit,
+  imageForCourseImage,
   nextUnit,
   openDoLevels,
   units,
 } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
 import { readResume, resumeHash } from "./resume-page";
-import { StillLife } from "./still-life";
 import { CourseTopbarHome } from "./topbar";
+
+/** 新画纸和旧进度都从清单里的起稿图开始，只换当前阶段的图。 */
+function StillLife({ stageIndex }: { stageIndex: number }) {
+  const outline = drawingStages[1]!;
+  const stage = drawingStages[Math.max(stageIndex, 1)];
+  const drawing = stage?.image ? stage : outline;
+  return (
+    <figure className="still-life">
+      <img
+        className="still-life-image"
+        src={imageForCourseImage(drawing.image)}
+        alt={`静物素描 · 当前阶段：${drawing.title}`}
+      />
+    </figure>
+  );
+}
 
 export function CourseHome() {
   const [progress, setProgress] = useState<Progress | undefined>();

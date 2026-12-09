@@ -1,5 +1,4 @@
-import { isGraduationWork as graduation } from "../exercises/creation";
-import type { HomeworkEntry } from "../blender-classroom-live";
+import { isGraduationWork as graduation, type HomeworkEntry } from "../blender-classroom-live";
 import { findPlan } from "../exercises/plan";
 import { openDoLevels, type Unit } from "./course-data";
 import { lessonIdsForUnit } from "./knowledge-tree";

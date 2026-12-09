@@ -76,7 +76,6 @@
 
 ```sh
 python -m unittest discover -s extensions/sketch_classroom/tests
-node services/local-connector/scripts/check-studio-room.mjs <blender.exe> <隔离验证目录>
 ```
 
-画室验证步骤见 [画室模板验证](../../docs/local-blender/studio-room-qa.md)。插件支持 Blender 4.5.x。
+使用 [离线包烟测](../../services/local-connector/scripts/package-smoke.mjs) 核对随包关卡、模板加载及插件下载清单。隔离参数与真人复核步骤见 [画室模板验证](../../docs/local-blender/studio-room-qa.md)。插件支持 Blender 4.5.x。

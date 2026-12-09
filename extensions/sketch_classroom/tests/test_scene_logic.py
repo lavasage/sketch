@@ -2,7 +2,8 @@
 
 from copy import deepcopy
 from importlib import import_module
-from math import radians
+from itertools import pairwise, product
+from math import cos, hypot, pi, radians, sin
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
@@ -14,31 +15,24 @@ def load_plugin_modules():
     # Import the production submodules without starting the add-on's __init__.py.
     package = ModuleType("sketch_classroom_under_test")
     package.__path__ = [str(Path(__file__).resolve().parents[1])]
-    bpy = ModuleType("bpy")
-    bpy.context = SimpleNamespace(scene=None)
-    view = ModuleType("bpy_extras.view3d_utils")
-    view.location_3d_to_region_2d = None
-    mathutils = ModuleType("mathutils")
-    mathutils.Quaternion = mathutils.Vector = None
     stubs = {
-        package.__name__: package,
-        "bpy": bpy,
-        "bpy_extras": ModuleType("bpy_extras"),
-        view.__name__: view,
-        "mathutils": mathutils,
-        "numpy": ModuleType("numpy"),
-        "blf": ModuleType("blf"),
-        "gpu": ModuleType("gpu"),
-        "gpu_extras": ModuleType("gpu_extras"),
+        name: ModuleType(name)
+        for name in (
+            "bpy", "bpy_extras", "bpy_extras.view3d_utils", "mathutils",
+            "numpy", "blf", "gpu", "gpu_extras", "gpu_extras.batch",
+        )
     }
-    batch = ModuleType("gpu_extras.batch")
-    batch.batch_for_shader = None
-    stubs[batch.__name__] = batch
+    stubs[package.__name__] = package
+    stubs["bpy"].context = SimpleNamespace(scene=None)
+    stubs["bpy_extras.view3d_utils"].location_3d_to_region_2d = None
+    stubs["mathutils"].Quaternion = stubs["mathutils"].Vector = None
+    stubs["gpu_extras.batch"].batch_for_shader = None
+    names = (
+        "frame", "mesh_analysis", "detect", "roles", "student_objects",
+        "guide_hud", "material_bench", "perspective_model",
+    )
     with patch.dict(sys.modules, stubs):
-        modules = [import_module(f"{package.__name__}.{name}")
-                   for name in ("frame", "mesh_analysis", "detect", "roles", "student_objects", "guide_hud",
-                                "material_bench", "perspective_model")]
-    return modules
+        return [import_module(f"{package.__name__}.{name}") for name in names]
 
 
 frame, mesh_analysis, detect, roles, student_objects, guide_hud, material_bench, perspective_model = load_plugin_modules()
@@ -96,16 +90,18 @@ class MaterialNodesTests(unittest.TestCase):
         with patch.object(material_bench, "display_paper_mesh", return_value=mesh), \
              patch.object(material_bench.bpy, "data", SimpleNamespace(objects=objects), create=True), \
              patch.object(material_bench, "_make_principled_material", return_value=object()):
-            material_bench._prepare_backdrop(scene, members)
-            material_bench._prepare_backdrop(scene, members)
+            for _ in range(2):
+                material_bench._prepare_backdrop(scene, members)
         self.assertEqual(wall.data.materials, [plain])
         self.assertIs(members[material_bench.PAPER_ROLE], sheet)
         scene.collection.objects.link.assert_called_once_with(sheet)
 
     def test_reads_material_through_the_active_localized_output(self):
-        inputs = {name: SimpleNamespace(default_value=value, is_linked=False) for name, value in
-                  (("Base Color", (.3, .3, .3, 1)), ("Roughness", .75),
-                   ("Metallic", .25), ("Transmission Weight", .5))}
+        values = {
+            "Base Color": (.3, .3, .3, 1), "Roughness": .75,
+            "Metallic": .25, "Transmission Weight": .5,
+        }
+        inputs = {name: SimpleNamespace(default_value=value, is_linked=False) for name, value in values.items()}
         shader = SimpleNamespace(name="原理化 BSDF", type="BSDF_PRINCIPLED", inputs=inputs)
         inactive = SimpleNamespace(name="材质输出", type="OUTPUT_MATERIAL", is_active_output=False)
         socket = SimpleNamespace(is_linked=True, links=[SimpleNamespace(from_node=shader)])
@@ -163,13 +159,15 @@ class GuideHudTests(unittest.TestCase):
         self.assertGreater(guide_hud.BODY[0], guide_hud.GRAPHITE[0])
         self.assertGreater(guide_hud.GRAPHITE[0] - guide_hud.CHARCOAL[0], .5)
 
-    def test_wraps_chinese_without_orphaning_punctuation_or_shortcuts(self):
-        self.assertEqual(guide_hud.wrap_text("选中物体，按 Shift + D。", 12, len),
-                         ["选中物体，按", "Shift + D。"])
-        self.assertEqual(guide_hud.wrap_text("选中「陶罐」。", 5, len), ["选中「陶", "罐」。"])
-
-    def test_wraps_a_long_unbroken_token(self):
-        self.assertEqual(guide_hud.wrap_text("123456789", 4, len), ["1234", "5678", "9"])
+    def test_wraps_chinese_punctuation_shortcuts_and_long_tokens(self):
+        cases = (
+            ("选中物体，按 Shift + D。", 12, ["选中物体，按", "Shift + D。"]),
+            ("选中「陶罐」。", 5, ["选中「陶", "罐」。"]),
+            ("123456789", 4, ["1234", "5678", "9"]),
+        )
+        for text, width, expected in cases:
+            with self.subTest(text=text, width=width):
+                self.assertEqual(guide_hud.wrap_text(text, width, len), expected)
 
     def test_places_expanded_and_collapsed_guide_away_from_gizmo_and_sidebar(self):
         guide = {"unitTitle": "03 透视", "stepNumber": 2, "totalSteps": 4, "title": "转到两点透视",
@@ -187,34 +185,40 @@ class GuideHudTests(unittest.TestCase):
         self.assertIsNone(guide_hud.hud_layout(guide, 30, 20, 0, 1, measure))
 
     def test_required_material_and_structure_tips_fit_in_typical_viewports(self):
-        for guide in (self.material_guide, self.structure_guide):
-            for width, height, scale in ((1280, 720, 1), (1366, 768, 1), (1440, 900, 1),
-                                         (1920, 1080, 1), (1000, 540, 1), (1086, 590, 1.25)):
-                for sidebar in (0, 270):
-                    with self.subTest(unit=guide["unitTitle"], width=width, height=height, sidebar=sidebar):
-                        (x, y, w, h), rows = guide_hud.hud_layout(guide, width, height, sidebar, scale, self.measure)
-                        self.assert_complete_tips(rows, guide["tips"])
-                        self.assertGreaterEqual(y, height * .28)
-                        self.assertLess(x + w, width - sidebar)
-                        self.assertLess(y + h, height)
-                        self.assertFalse(any("还有" in row[3] for row in rows))
+        viewports = (
+            (1280, 720, 1), (1366, 768, 1), (1440, 900, 1),
+            (1920, 1080, 1), (1000, 540, 1), (1086, 590, 1.25),
+        )
+        guides = self.material_guide, self.structure_guide
+        for guide, (width, height, scale), sidebar in product(guides, viewports, (0, 270)):
+            with self.subTest(unit=guide["unitTitle"], width=width, height=height, sidebar=sidebar):
+                (x, y, w, h), rows = self.layout(guide, width, height, sidebar, scale)
+                self.assert_complete_tips(rows, guide["tips"])
+                self.assertGreaterEqual(y, height * .28)
+                self.assertLess(x + w, width - sidebar)
+                self.assertLess(y + h, height)
+                self.assertFalse(any("还有" in row[3] for row in rows))
+
+    def layout(self, guide, width, height, sidebar=0, scale=1, *, collapsed=False, overlap=0):
+        return guide_hud.hud_layout(
+            guide, width, height, sidebar, scale, self.measure, collapsed, overlap
+        )
 
     def test_short_viewport_counts_omitted_tips_and_never_draws_partial_tips(self):
-        for guide in (self.material_guide, self.structure_guide):
-            for height in (100, 300):
-                with self.subTest(unit=guide["unitTitle"], height=height):
-                    (x, y, w, h), rows = guide_hud.hud_layout(guide, 1366, height, 0, 1, self.measure)
-                    shown = sum(row[3].startswith("•  ") for row in rows)
-                    self.assertLess(shown, len(guide["tips"]))
-                    self.assert_complete_tips(rows, guide["tips"][:shown])
-                    text = "".join(row[3] for row in rows)
-                    self.assertIn(f"还有 {len(guide['tips']) - shown} 条必做项", text)
-                    self.assertIn("请按 N 在右侧『课堂』查看全部", text)
-                    self.assertGreaterEqual(y, 0)
-                    self.assertLess(y + h, height)
+        for guide, height in product((self.material_guide, self.structure_guide), (100, 300)):
+            with self.subTest(unit=guide["unitTitle"], height=height):
+                (_, y, _, h), rows = self.layout(guide, 1366, height)
+                shown = sum(row[3].startswith("•  ") for row in rows)
+                self.assertLess(shown, len(guide["tips"]))
+                self.assert_complete_tips(rows, guide["tips"][:shown])
+                text = "".join(row[3] for row in rows)
+                self.assertIn(f"还有 {len(guide['tips']) - shown} 条必做项", text)
+                self.assertIn("请按 N 在右侧『课堂』查看全部", text)
+                self.assertGreaterEqual(y, 0)
+                self.assertLess(y + h, height)
 
     def test_narrow_viewport_wraps_a_short_notice_with_count_and_shortcut(self):
-        (_, y, _, h), rows = guide_hud.hud_layout(self.structure_guide, 100, 72, 0, 1, self.measure)
+        (_, y, _, h), rows = self.layout(self.structure_guide, 100, 72)
         self.assert_complete_tips(rows, [])
         self.assertGreater(len(rows), 1)
         self.assertEqual("".join("".join(row[3].split()) for row in rows), "还有4条必做，按N查看")
@@ -223,21 +227,21 @@ class GuideHudTests(unittest.TestCase):
 
     def test_top_margin_survives_long_tips_and_notice_fallback(self):
         guide = dict(self.structure_guide, tips=["旋转并观察建筑方盒。" * 24] * 3)
-        for height in (72, 100, 260, 768, 1080):
-            for scale in (1, 1.25, 2):
-                for overlap in (0, 60):
-                    for collapsed in (False, True):
-                        layout = guide_hud.hud_layout(guide, 1080, height, 240, scale,
-                                                      self.measure, collapsed, overlap)
-                        if layout is None:
-                            self.assertLess(height - overlap, round(48 * scale) + 10)
-                            continue
-                        (_, bottom, _, card_height), rows = layout
-                        ceiling = height - max(overlap, min(round(48 * scale), height // 6))
-                        self.assertLessEqual(bottom + card_height, ceiling)
-                        self.assertGreaterEqual(bottom, 0)
-                        for _, baseline, size, _, _ in rows:
-                            self.assertLessEqual(baseline + size, ceiling)
+        viewports = product((72, 100, 260, 768, 1080), (1, 1.25, 2), (0, 60), (False, True))
+        for height, scale, overlap, collapsed in viewports:
+            with self.subTest(height=height, scale=scale, overlap=overlap, collapsed=collapsed):
+                layout = self.layout(
+                    guide, 1080, height, 240, scale, collapsed=collapsed, overlap=overlap
+                )
+                if layout is None:
+                    self.assertLess(height - overlap, round(48 * scale) + 10)
+                    continue
+                (_, bottom, _, card_height), rows = layout
+                ceiling = height - max(overlap, min(round(48 * scale), height // 6))
+                self.assertLessEqual(bottom + card_height, ceiling)
+                self.assertGreaterEqual(bottom, 0)
+                for _, baseline, size, _, _ in rows:
+                    self.assertLessEqual(baseline + size, ceiling)
 
     def test_restores_guidance_even_when_a_native_capture_fails(self):
         area = SimpleNamespace(tag_redraw=lambda: None)
@@ -249,17 +253,16 @@ class GuideHudTests(unittest.TestCase):
 
 
 class CropBoxTests(unittest.TestCase):
-    def test_scaled_region_in_pixel_coordinates(self):
-        self.assertEqual(
-            frame._crop_box((1600, 1200), (800, 600), (80, 40, 640, 480), (2, 2)),
-            {"x": 160, "y": 80, "w": 1280, "h": 960},
+    def test_scaled_and_clipped_pixel_coordinates(self):
+        cases = (
+            ((1600, 1200), (800, 600), (80, 40, 640, 480), (2, 2),
+             {"x": 160, "y": 80, "w": 1280, "h": 960}),
+            ((400, 300), (400, 300), (-10, 240, 450, 100), (1, 1),
+             {"x": 0, "y": 240, "w": 400, "h": 60}),
         )
-
-    def test_clips_at_image_boundaries(self):
-        self.assertEqual(
-            frame._crop_box((400, 300), (400, 300), (-10, 240, 450, 100), (1, 1)),
-            {"x": 0, "y": 240, "w": 400, "h": 60},
-        )
+        for image, window, area, scale, expected in cases:
+            with self.subTest(area=area, scale=scale):
+                self.assertEqual(frame._crop_box(image, window, area, scale), expected)
 
     def test_rejects_tiny_or_outside_rectangles(self):
         for area in ((0, 10, 0, 100), (40, 40, -150, 100), (350, 250, 100, 100),
@@ -286,9 +289,9 @@ class RadialProfileTests(unittest.TestCase):
         self.assertNotEqual(self.profile(1, 0), self.profile(1, 1))
 
     def test_empty_and_flat_meshes(self):
-        self.assertEqual(mesh_analysis.radial_profile([], []), [0.0] * 17)
-        self.assertEqual(mesh_analysis.radial_profile([(-1, 0, 2), (1, 0, 2)], [(0, 1)]),
-                         [1.0] * 17)
+        for vertices, edges, radius in (([], [], 0.0), ([(-1, 0, 2), (1, 0, 2)], [(0, 1)], 1.0)):
+            with self.subTest(radius=radius):
+                self.assertEqual(mesh_analysis.radial_profile(vertices, edges), [radius] * 17)
 
     def test_flat_cap_and_inset_only_have_no_recessed_rim(self):
         def ring(radius, height):
@@ -298,35 +301,31 @@ class RadialProfileTests(unittest.TestCase):
         outer = ring(.075, 0) + ring(.075, .20)
         inset = ring(.060, .20)
         profile = [.075] * 17
-        self.assertFalse(mesh_analysis.has_recessed_rim(outer, profile))
-        self.assertFalse(mesh_analysis.has_recessed_rim(outer + inset, profile))
-        self.assertTrue(mesh_analysis.has_recessed_rim(outer + inset + ring(.060, .18), profile))
+        for inner, recessed in (([], False), (inset, False), (inset + ring(.060, .18), True)):
+            with self.subTest(vertices=len(inner)):
+                self.assertEqual(mesh_analysis.has_recessed_rim(outer + inner, profile), recessed)
 
     def test_spine_only_detects_left_upper_long_bevel(self):
         left = [(-.08, -.11, .009), (-.08, .11, .009), (-.074, .11, .015), (-.074, -.11, .015)]
         right = [(-x, y, z) for x, y, z in left]
         vertices = left + right + [(-.08, -.11, -.015), (.08, .11, -.015)]
-        def mesh(indices):
-            return SimpleNamespace(polygons=[SimpleNamespace(vertices=indices)])
-
-        self.assertTrue(mesh_analysis.has_left_spine(mesh((0, 1, 2, 3)), vertices))
-        self.assertFalse(mesh_analysis.has_left_spine(mesh((4, 5, 6, 7)), vertices))
-        self.assertFalse(mesh_analysis.has_left_spine(mesh((0, 3, 7, 4)), vertices))
+        for indices, left_spine in (((0, 1, 2, 3), True), ((4, 5, 6, 7), False), ((0, 3, 7, 4), False)):
+            with self.subTest(indices=indices):
+                mesh = SimpleNamespace(polygons=[SimpleNamespace(vertices=indices)])
+                self.assertEqual(mesh_analysis.has_left_spine(mesh, vertices), left_spine)
 
     def test_spine_supports_multi_segment_bevel_and_rejects_other_edges(self):
-        import math
-
         def beveled_box(segments, *, flip_x=False, flip_z=False, with_bottom=False, all_edges=False):
             w = 0.006
             loop = []
             for corner in range(4):
-                start = math.pi * corner / 2
+                start = pi * corner / 2
                 x_sign, z_sign = ((1, 1), (-1, 1), (-1, -1), (1, -1))[corner]
                 if segments and (corner == 1 or (corner == 2 and with_bottom) or all_edges):
                     for i in range(segments + 1):
-                        t = start + math.pi * i / (2 * segments)
-                        loop.append((x_sign * (0.08 - w) + w * math.cos(t),
-                                     z_sign * (0.015 - w) + w * math.sin(t)))
+                        t = start + pi * i / (2 * segments)
+                        loop.append((x_sign * (0.08 - w) + w * cos(t),
+                                     z_sign * (0.015 - w) + w * sin(t)))
                 else:
                     loop.append((0.08 * x_sign, 0.015 * z_sign))
             sx = -1 if flip_x else 1
@@ -338,11 +337,10 @@ class RadialProfileTests(unittest.TestCase):
             y = 0.11 - w if all_edges else 0.11
             vertices = [(x, -y, z) for x, z in loop] + [(x, y, z) for x, z in loop]
             polygons = []
-            for i in range(n):
-                j = (i + 1) % n
-                dx = loop[j][0] - loop[i][0]
-                dz = loop[j][1] - loop[i][1]
-                edge_len = math.hypot(dx, dz)
+            edges = tuple(pairwise((*range(n), 0)))
+            for i, j in edges:
+                dx, dz = (end - start for start, end in zip(loop[i], loop[j]))
+                edge_len = hypot(dx, dz)
                 polygons.append(
                     SimpleNamespace(
                         index=len(polygons),
@@ -359,8 +357,7 @@ class RadialProfileTests(unittest.TestCase):
                         (0.08 - w, 0.015 - w), (-0.08 + w, 0.015 - w),
                         (-0.08 + w, -0.015 + w), (0.08 - w, -0.015 + w),
                     ))
-                    for i in range(n):
-                        j = (i + 1) % n
+                    for i, j in edges:
                         cap_i, cap_j = cap_start + i // 2, cap_start + j // 2
                         face = (side_start + i, side_start + j, cap_j)
                         if cap_i != cap_j:
@@ -372,13 +369,11 @@ class RadialProfileTests(unittest.TestCase):
                 polygons.append(SimpleNamespace(index=len(polygons), vertices=cap, normal=(0.0, sign, 0.0)))
             return SimpleNamespace(polygons=polygons), vertices
 
-        for segs in (1, 2, 3, 4):
-            with self.subTest(segments=segs):
-                mesh, vertices = beveled_box(segs)
-                self.assertTrue(mesh_analysis.has_chamfer(mesh))
-                self.assertTrue(mesh_analysis.has_left_spine(mesh, vertices))
-            with self.subTest(case="bottom_left_then_top_left", segments=segs):
-                mesh, vertices = beveled_box(segs, with_bottom=True)
+        for segments, bottom in product((1, 2, 3, 4), (False, True)):
+            with self.subTest(segments=segments, with_bottom=bottom):
+                mesh, vertices = beveled_box(segments, with_bottom=bottom)
+                if not bottom:
+                    self.assertTrue(mesh_analysis.has_chamfer(mesh))
                 self.assertTrue(mesh_analysis.has_left_spine(mesh, vertices))
 
         for name, kwargs in (
@@ -432,13 +427,10 @@ class CapabilityDiffTests(unittest.TestCase):
         ])
 
 
-class ObjectFixture:
+class RoleObject:
     def __init__(self, name, role):
         self.name = name
-        self.properties = {roles.ROLE_ATTR: role}
-
-    def get(self, key):
-        return self.properties.get(key)
+        self.get = {roles.ROLE_ATTR: role}.get
 
 
 class SceneFixture(dict):
@@ -449,9 +441,9 @@ class SceneFixture(dict):
 
 class RoleTests(unittest.TestCase):
     def test_uses_template_tag_and_ignores_duplicate_outside_membership(self):
-        key = ObjectFixture("我改过灯名", "key-light")
-        outsider = ObjectFixture("Key Light", "key-light")
-        untagged = ObjectFixture("Camera", None)
+        key = RoleObject("我改过灯名", "key-light")
+        outsider = RoleObject("Key Light", "key-light")
+        untagged = RoleObject("Camera", None)
         scene = SceneFixture([key, outsider, untagged], sketch_studio_objects={"main": key})
         with patch.object(roles.bpy.context, "scene", scene):
             self.assertIs(roles.find_role("key-light"), key)
@@ -460,11 +452,10 @@ class RoleTests(unittest.TestCase):
         self.assertEqual(missing.exception.code, "object_missing")
 
     def test_duplicate_reserved_role_is_rejected(self):
-        scene = SceneFixture([ObjectFixture("One", "key-light"), ObjectFixture("Two", "key-light")],
+        scene = SceneFixture([RoleObject("One", "key-light"), RoleObject("Two", "key-light")],
                              sketch_template_version=1)
-        with patch.object(roles.bpy.context, "scene", scene):
-            with self.assertRaises(roles.RoleError) as duplicate:
-                roles.role_index()
+        with patch.object(roles.bpy.context, "scene", scene), self.assertRaises(roles.RoleError) as duplicate:
+            roles.role_index()
         self.assertEqual(duplicate.exception.code, "duplicate_role")
 
     def test_template_identity_resolves_only_supported_version(self):
@@ -475,6 +466,11 @@ class RoleTests(unittest.TestCase):
             self.assertIsNone(roles.template_document())
 
     def test_student_primitive_name_resolution(self):
-        self.assertEqual(student_objects.named_primitive("圆柱体.002"), "cylinder")
-        self.assertEqual(student_objects.named_primitive("UV Sphere.001"), "uv_sphere")
-        self.assertIsNone(student_objects.named_primitive("Sphere Lamp"))
+        cases = (("圆柱体.002", "cylinder"), ("UV Sphere.001", "uv_sphere"), ("Sphere Lamp", None))
+        for name, primitive in cases:
+            with self.subTest(name=name):
+                result = student_objects.named_primitive(name)
+                if primitive is None:
+                    self.assertIsNone(result)
+                else:
+                    self.assertEqual(result, primitive)

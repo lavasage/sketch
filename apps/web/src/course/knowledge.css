@@ -160,6 +160,7 @@
 .receipt-terms p {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 12px;
 }
 .receipt-frame figcaption span,
@@ -209,11 +210,10 @@
   color: var(--blue-pencil);
   margin-inline-start: auto;
 }
-.receipt-frame figcaption, .receipt-terms p {
-  flex-wrap: wrap;
+.receipt-sheet select {
+  max-width: 100%;
+  font: inherit;
 }
-
-.receipt-sheet select { max-width: 100%; font: inherit; }
 .receipt-note {
   max-width: 38ch;
   padding: 12px;

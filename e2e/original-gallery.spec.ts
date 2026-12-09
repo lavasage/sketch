@@ -1,17 +1,5 @@
 ﻿import { expect, test, type Locator } from "@playwright/test";
-import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
-
-function row(
-  n: number, lessonId: string, stepId: string,
-  fields: Partial<HomeworkEntry> = {},
-): HomeworkEntry {
-  return {
-    homeworkId: `hw-${n}`, commandId: `check-${n}`, attemptId: lessonId,
-    lessonId, stepId, passed: true, score: 1, stars: 3,
-    savedAt: new Date(n * 1000).toISOString(), imageState: "ready", image: null,
-    frameUrl: `/local-blender/v1/frames/${n}`, ...fields,
-  };
-}
+import { openClassroom, homeworkRow as row, mockArchive, viewports } from "./helpers";
 
 async function fits(dialog: Locator) {
   const hidden = await dialog.evaluate((element) => {
@@ -27,7 +15,7 @@ async function fits(dialog: Locator) {
   expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 }
 
-for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const) {
+for (const [width, height] of viewports) {
   test(`${width}×${height} 得页与画册切换本人原图，回看独立创作过程`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const studio = "studio-02-identify";
@@ -45,21 +33,11 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
       } }),
       row(7, space, space),
     ];
-    await page.route("**/local-blender/v1/**", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.pathname.endsWith("/homework")) return route.fulfill({
-        json: { homework: archive.filter((item) => item.lessonId === url.searchParams.get("lessonId")) },
-      });
-      if (url.pathname.includes("/frames/")) return route.fulfill({
-        contentType: "image/svg+xml",
-        body: `<svg xmlns="http://www.w3.org/2000/svg" width="${400 + Number(url.pathname.split("/").at(-1))}" height="300"/>`,
-      });
-      return route.fulfill({ json: { answers: [], submissions: [], capabilities: [] } });
-    });
+    await mockArchive(page, archive);
 
     const dialog = page.getByRole("dialog");
     const widths = () => dialog.getByRole("img").evaluateAll((els) => els.map((el) => (el as HTMLImageElement).naturalWidth));
-    await page.goto("/blender#/unit/studio/gain");
+    await openClassroom(page, "#/unit/studio/gain");
     await page.getByRole("button", { name: "回看我的前后原图" }).click();
     await expect.poll(widths).toEqual([401, 402]);
     await fits(dialog);
@@ -74,7 +52,7 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
     await expect(dialog).toContainText("尚未留下这一步的实练记录");
     await page.keyboard.press("Escape");
 
-    await page.goto("/blender#/portfolio");
+    await openClassroom(page, "#/portfolio");
     await expect(page.locator(".album-final")).toContainText("我转动前景，让后面的瓶肩露出来。");
     await page.getByRole("button", { name: "回看创作过程原图" }).click();
     await expect.poll(widths).toEqual([405]);

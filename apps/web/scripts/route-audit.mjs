@@ -13,10 +13,19 @@ const viewports = [
   { width: 1366, height: 768 },
   { width: 1440, height: 900 },
 ];
-const units = ["studio", "composition", "perspective", "structure", "light", "material", "space", "creation"];
 const sections = ["learn", "practice", "gain"];
-const manifest = JSON.parse(readFileSync(new URL("../../../docs/design/course/course.manifest.json", import.meta.url)));
-const addonUpdate = JSON.parse(readFileSync(new URL("../public/downloads/sketch_classroom-update.json", import.meta.url)));
+const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
+const manifest = load("../../../docs/design/course/course.manifest.json");
+const addonUpdate = load("../public/downloads/sketch_classroom-update.json");
+const course = manifest.units;
+const chapterOf = new Map(course.flatMap(unit => unit.steps.practice.map(lesson => [lesson.level, unit])));
+const knowledge = load("../../../docs/design/course/knowledge-tree.json");
+const criteriaByLesson = new Map();
+for (const { levelId, criteria } of knowledge.units.flatMap(({ points }) =>
+  points.flatMap(({ evidenceSources }) => evidenceSources),
+)) {
+  criteriaByLesson.set(levelId, new Set([...(criteriaByLesson.get(levelId) ?? []), ...(criteria ?? [])]));
+}
 const leaked =
   /\b(?:subject-cube|subject-sphere|wall-right|lamp-base|lamp-rod|lamp-shade|stepId|groundPlaneZ|viewportCardinal|selected_online|window_focus_failed)\b|场景快照|回执|MCP/;
 const stageFrames = [".udo-left", ".udo-guide", ".udo-answer", ".udo-actions"];
@@ -39,47 +48,27 @@ async function open(page, hash, expected = hash) {
 async function inspect(page, where, failures) {
   const { issues, text } = await page.evaluate(() => {
     const stage = document.querySelector(".slide-stage");
-    const viewport = document.documentElement;
+    const { scrollWidth, clientWidth, scrollHeight, clientHeight } = document.documentElement;
     const issues = [];
     const bounds = stage.getBoundingClientRect();
+    const hasArea = (box) => box.width > 0 && box.height > 0;
+    const clips = ({ overflowX, overflowY }) => [overflowX, overflowY].includes("hidden");
     if (stage.clientWidth !== 1920 || stage.clientHeight !== 1080) issues.push("画布尺寸改变");
-    if (viewport.scrollWidth > viewport.clientWidth + 1 || viewport.scrollHeight > viewport.clientHeight + 1) {
-      issues.push("文档出现滚动");
-    }
-    if (
-      bounds.left < -1 ||
-      bounds.top < -1 ||
-      bounds.right > innerWidth + 1 ||
-      bounds.bottom > innerHeight + 1
-    ) {
-      issues.push("画布超出窗口");
-    }
+    if (scrollWidth > clientWidth + 1 || scrollHeight > clientHeight + 1) issues.push("文档出现滚动");
     const describe = (node) => (node.getAttribute("class") || node.tagName).slice(0, 70);
-    const inside = (inner, outer) =>
-      inner.left >= outer.left - 1 &&
-      inner.right <= outer.right + 1 &&
-      inner.top >= outer.top - 1 &&
-      inner.bottom <= outer.bottom + 1;
+    const inside = (inner, outer) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 &&
+      inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+    if (!inside(bounds, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) issues.push("画布超出窗口");
     for (const el of stage.querySelectorAll("*")) {
-      if (
-        !el.clientWidth ||
-        el.clientHeight <= 1 ||
-        !el.textContent?.trim() ||
-        el.closest("details:not([open])")
-      )
-        continue;
+      if (!el.clientWidth || el.clientHeight <= 1 || !el.textContent?.trim() ||
+          el.closest("details:not([open])")) continue;
       const style = getComputedStyle(el);
-      if (
-        ["auto", "scroll", "hidden"].includes(style.overflowY) &&
-        el.scrollHeight > el.clientHeight + 1
-      ) {
-        issues.push(`${describe(el)} 纵向裁切或滚动 ${el.scrollHeight}>${el.clientHeight}`);
-      }
-      if (
-        ["auto", "scroll", "hidden"].includes(style.overflowX) &&
-        el.scrollWidth > el.clientWidth + 1
-      ) {
-        issues.push(`${describe(el)} 横向裁切或滚动 ${el.scrollWidth}>${el.clientWidth}`);
+      for (const [dimension, axis] of [["Y", "纵"], ["X", "横"]]) {
+        const size = dimension === "Y" ? "Height" : "Width";
+        const scroll = el[`scroll${size}`], client = el[`client${size}`];
+        if (["auto", "scroll", "hidden"].includes(style[`overflow${dimension}`]) && scroll > client + 1) {
+          issues.push(`${describe(el)} ${axis}向裁切或滚动 ${scroll}>${client}`);
+        }
       }
     }
     const interactive = stage.querySelectorAll(
@@ -88,7 +77,7 @@ async function inspect(page, where, failures) {
     for (const el of interactive) {
       if (el.closest("details:not([open])") && !el.matches("summary")) continue;
       const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) continue;
+      if (!hasArea(rect)) continue;
       if (!inside(rect, bounds)) issues.push(`${describe(el)} 超出画布`);
       const inChrome = el.closest(
         ".course-header, .unit-directory-tabs, .course-footer, footer",
@@ -97,16 +86,8 @@ async function inspect(page, where, failures) {
         const end = ((rect.bottom - bounds.top) / bounds.height) * 1080;
         if (end > 1001) issues.push(`${describe(el)} 超出课堂内容区`);
       }
-      for (
-        let parent = el.parentElement;
-        parent && parent !== stage;
-        parent = parent.parentElement
-      ) {
-        const style = getComputedStyle(parent);
-        if (
-          (style.overflowX === "hidden" || style.overflowY === "hidden") &&
-          !inside(rect, parent.getBoundingClientRect())
-        ) {
+      for (let parent = el.parentElement; parent && parent !== stage; parent = parent.parentElement) {
+        if (clips(getComputedStyle(parent)) && !inside(rect, parent.getBoundingClientRect())) {
           issues.push(`${describe(el)} 被 ${describe(parent)} 裁掉`);
           break;
         }
@@ -126,7 +107,7 @@ async function inspect(page, where, failures) {
         const range = document.createRange();
         range.selectNodeContents(node);
         for (const line of range.getClientRects()) {
-          if (!line.width || !line.height) continue;
+          if (!hasArea(line)) continue;
           if (!inside(line, contentBounds)) {
             issues.push(`文字越出图文区：${node.textContent.slice(0, 18)}`);
             break;
@@ -140,27 +121,27 @@ async function inspect(page, where, failures) {
       }
       for (const image of learn.querySelectorAll("figure img")) {
         const rect = image.getBoundingClientRect();
-        if (!image.naturalWidth || !rect.width || !rect.height || !inside(rect, contentBounds)) {
+        if (!image.naturalWidth || !hasArea(rect) || !inside(rect, contentBounds)) {
           issues.push(`图版未完整显示：${image.alt}`);
         }
       }
     }
     if (stage.querySelector(".udo-root")) {
-      const slot = stage.querySelector(".udo-answer-slot").getBoundingClientRect();
-      const guide = stage.querySelector(".udo-guide").getBoundingClientRect();
-      const guideCopy = stage.querySelector(".udo-guide-copy").getBoundingClientRect();
+      const box = (selector) => stage.querySelector(selector).getBoundingClientRect();
+      const slot = box(".udo-answer-slot"), guide = box(".udo-guide"), copy = box(".udo-guide-copy");
       if (slot.width < 480 || slot.height < 230) issues.push("作答框过小");
-      if (!inside(guideCopy, guide)) issues.push("操作指导超出说明框");
+      if (!inside(copy, guide)) issues.push("操作指导超出说明框");
       const caption = stage.querySelector(".udo-demo-caption");
       if (caption) {
         const rect = caption.getBoundingClientRect();
-        const scale = bounds.width / stage.clientWidth;
-        if (!inside(rect, guide) || rect.bottom > guideCopy.top + 1) issues.push("示范图注超出说明框或遮挡操作指导");
-        if (parseFloat(getComputedStyle(caption).fontSize) * scale < 12) issues.push("示范图注显示字号不足 12px");
+        if (!inside(rect, guide) || rect.bottom > copy.top + 1) issues.push("示范图注超出说明框或遮挡操作指导");
+        if (parseFloat(getComputedStyle(caption).fontSize) * bounds.width / stage.clientWidth < 12) {
+          issues.push("示范图注显示字号不足 12px");
+        }
       }
       for (const button of stage.querySelectorAll(".udo-actions button, .udo-guide button")) {
-        const rect = button.getBoundingClientRect();
-        if (rect.height < 32 || rect.width < 64) issues.push(`${button.textContent} 点击区过小`);
+        const { height, width } = button.getBoundingClientRect();
+        if (height < 32 || width < 64) issues.push(`${button.textContent} 点击区过小`);
       }
     }
     return { issues, text: stage.innerText };
@@ -198,7 +179,7 @@ async function checkFocus(page, trigger, dialogSelector) {
         });
     });
     assert(await controlsFit(), "图版浏览区、图注与按钮完整显示在当前视窗");
-    const fit = dialog.getByRole("button", { name: "适应整图" });
+    const fit = button(dialog, "适应整图");
     if (await fit.count()) {
       await fit.click();
       await settled(page);
@@ -243,21 +224,16 @@ async function inspectPerspective(image, pitch) {
     }
     return (isPitch ? [275, 600, 635, 646] : [168, 180, 260]).map(edges);
   }, pitch);
-  for (const row of guides) {
-    for (const side of row) assert(Number.isInteger(side.first), "缺少透视标注线");
-  }
+  assert(guides.flat().every(({ first }) => Number.isInteger(first)), "缺少透视标注线");
   const [top, middle, lower, tip] = guides;
-  if (pitch) {
-    assert(top[0].last < middle[0].first && top[1].first > middle[1].last, "俯拍竖棱须向下收拢");
-    for (const side of [0, 1]) {
-      assert(lower[side].first < tip[side].first && lower[side].last > tip[side].last,
-        "箭头两翼须在朝下的箭尖上方");
-    }
-  } else {
-    assert(top[0].first > 470 && top[1].last < 490, "一点透视须在中心标记消失点");
-    for (const side of [0, 1]) {
-      const center = edge => (edge.first + edge.last) / 2;
-      const a = center(middle[side]), b = center(lower[side]);
+  const center = ({ first, last }) => (first + last) / 2;
+  if (pitch) assert(top[0].last < middle[0].first && top[1].first > middle[1].last, "俯拍竖棱须向下收拢");
+  else assert(top[0].first > 470 && top[1].last < 490, "一点透视须在中心标记消失点");
+  for (const [side, edge] of lower.entries()) {
+    if (pitch) {
+      assert(edge.first < tip[side].first && edge.last > tip[side].last, "箭头两翼须在朝下的箭尖上方");
+    } else {
+      const a = center(middle[side]), b = center(edge);
       const atHorizon = a + (168 - 180) * (b - a) / (260 - 180);
       assert(Math.abs(atHorizon - 480) < 8 && Math.abs(b - 480) > Math.abs(a - 480),
         "屋顶两条退深边的延长线须收束于同一消失点");
@@ -307,7 +283,7 @@ async function inspectLearn(page, where, failures, screenshotPrefix) {
   let revealed = null;
   if (await options.count()) {
     await options.first().click();
-    const reveal = content.getByRole("button", { name: /看解释|查看结果/ });
+    const reveal = button(content, /看解释|查看结果/);
     if (await reveal.count()) await reveal.click();
     await content.getByRole("status").filter({ hasText: /\S/ }).waitFor();
     assert(await options.first().getByRole("radio").isChecked(), "首答选择可辨认");
@@ -364,9 +340,15 @@ async function learningDensity(page) {
   });
 }
 
-async function clickLink(page, name, hash, scope = page, exact = undefined) {
+const waitForHash = (page, hash) => page.waitForURL((url) => url.hash === hash);
+const button = (scope, name) => scope.getByRole("button", { name });
+async function clickLink(page, name, hash, scope = page, exact) {
   await scope.getByRole("link", { name, exact }).click();
-  await page.waitForURL((url) => url.hash === hash);
+  await waitForHash(page, hash);
+}
+
+async function waitForText(page, ...messages) {
+  for (const message of messages) await page.getByText(message).waitFor();
 }
 
 async function linksAndHistory(page, report) {
@@ -393,18 +375,14 @@ async function linksAndHistory(page, report) {
   await open(page, "#/unit/creation/gain");
   await clickLink(page, /打开我的/, "#/portfolio", footer);
   await expect(page.locator(".album-index button")).toHaveCount(8);
-  for (const chapter of await page.locator(".album-index button").all()) {
-    await chapter.click();
-    await settled(page);
-    await report("画册 · " + await chapter.innerText());
-  }
+  await auditChapters(page, report, "画册 · ");
   await open(page, "#/unit/studio/learn");
   const secondSheet = "#/unit/studio/learn/sheet-2";
   await clickLink(page, "下一页", secondSheet, page, true);
   await page.goBack();
   await page.waitForURL(/#\/unit\/studio\/learn$/);
   await page.goForward();
-  await page.waitForURL((url) => url.hash === secondSheet);
+  await waitForHash(page, secondSheet);
   await clickLink(page, /准备 Blender/, "#prepare");
   await clickLink(page, /回到|继续上次|返回.*学习/, secondSheet);
   await clickLink(page, "返回素描工作室", "#/");
@@ -426,103 +404,56 @@ async function screenshot(page, name) {
   if (evidence) await page.screenshot({ path: join(evidence, name + ".png") });
 }
 
+const connector = "**/local-blender/v1/";
+const unavailable = { error: { code: "connector_unavailable" } };
+function mockConnector(page, handle) {
+  return page.route(connector + "**", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    return handle(request, url, (json, status = 200) => route.fulfill({ json, status }), route);
+  });
+}
+
+const grades = { score: 1, stars: 3, passed: true };
+const attemptPath = `/attempts/${auditAttempt}`;
+
 async function verifyProgressAndPicture(page, report) {
   let online = false;
-  let photo = "missing";
+  let ready = false;
   let retakeCommand;
   let retakeAvailable = true;
-  await page.route("**/local-blender/v1/**", async (route) => {
-    const request = route.request();
-    const { pathname, searchParams } = new URL(request.url());
-    if (!online) {
-      return route.fulfill({ status: 503, json: { error: { code: "connector_unavailable" } } });
-    }
-    if (pathname.endsWith("/homework") && searchParams.get("lessonId") === studioLesson) {
-      return route.fulfill({
-        json: {
-          homework: [
-            {
-              homeworkId: auditAttempt,
-              attemptId: auditAttempt,
-              commandId: auditAttempt,
-              lessonId: studioLesson,
-              stepId: "select",
-              savedAt: "2000-01-01T00:00:00.000Z",
-              passed: true,
-              score: 1,
-              stars: 3,
-              imageState: photo === "ready" ? "ready" : "missing",
-              available: photo === "ready",
-              ...(photo === "ready"
-                ? { frameUrl: studioFront }
-                : {}),
-            },
-          ],
-        },
-      });
-    }
-    if (
-      photo === "ready" &&
-      pathname.endsWith("/status") &&
-      (!searchParams.has("lessonId") || searchParams.get("lessonId") === studioLesson)
-    ) {
-      return route.fulfill({
-        json: {
-          protocolVersion: "0.2",
-          blender: { state: "running" },
-          attempt: {
-            attemptId: auditAttempt,
-            lessonId: studioLesson,
-            state: "connected",
-          },
-          extension: {
-            state: "online",
-            protectsPersonalWork: true,
-            selection: {
-              state: "selected_online",
-              sessionId: auditAttempt,
-              addonVersion: addonUpdate.version,
-            },
-          },
-        },
-      });
-    }
-    if (pathname.endsWith(`/attempts/${auditAttempt}/frames`)) {
-      return route.fulfill({ json: { frames: [] } });
-    }
-    if (pathname.endsWith(`/attempts/${auditAttempt}`)) {
-      return route.fulfill({ json: { attemptId: auditAttempt, commands: [] } });
-    }
-    if (pathname.endsWith(`/attempts/${auditAttempt}/commands`) && request.method() === "POST") {
+  await mockConnector(page, (request, { pathname, searchParams }, reply, route) => {
+    const at = path => pathname.endsWith(path);
+    const lesson = searchParams.get("lessonId");
+    if (!online) return reply(unavailable, 503);
+    if (at("/homework") && lesson === studioLesson) return reply({ homework: [{
+      ...grades, homeworkId: auditAttempt, attemptId: auditAttempt, commandId: auditAttempt,
+      lessonId: studioLesson, stepId: "select", savedAt: "2000-01-01T00:00:00.000Z",
+      imageState: ready ? "ready" : "missing", available: ready, ...(ready && { frameUrl: studioFront }),
+    }] });
+    if (ready && at("/status") && (lesson === null || lesson === studioLesson)) return reply({
+      protocolVersion: "0.2", blender: { state: "running" },
+      attempt: { attemptId: auditAttempt, lessonId: studioLesson, state: "connected" },
+      extension: { state: "online", protectsPersonalWork: true,
+        selection: { state: "selected_online", sessionId: auditAttempt, addonVersion: addonUpdate.version } },
+    });
+    if (at(attemptPath + "/frames")) return reply({ frames: [] });
+    if (at(attemptPath)) return reply({ attemptId: auditAttempt, commands: [] });
+    if (at(attemptPath + "/commands") && request.method() === "POST") {
       retakeCommand = request.postDataJSON();
-      return route.fulfill({ status: 201, json: { state: "queued" } });
+      return reply({ state: "queued" }, 201);
     }
-    if (retakeCommand && pathname.endsWith(`/commands/${retakeCommand.commandId}`)) {
-      return route.fulfill({
-        json: {
-          state: "succeeded",
-          result: {
-            frame: {
-              commandId: retakeCommand.commandId,
-              frameId: retakeCommand.commandId,
-              lessonId: studioLesson,
-              stepId: "select",
-              capturedAt: new Date().toISOString(),
-              currentWindow: true,
-              available: retakeAvailable,
-              ...(retakeAvailable
-                ? { frameUrl: "/blender-lessons/levels/studio-view-side.jpg" }
-                : {}),
-            },
-          },
-        },
-      });
-    }
-    await route.continue();
+    const commandId = retakeCommand?.commandId;
+    if (retakeCommand && at(`/commands/${commandId}`)) return reply({ state: "succeeded", result: { frame: {
+      commandId, frameId: commandId, lessonId: studioLesson, stepId: "select",
+      capturedAt: new Date().toISOString(), currentWindow: true, available: retakeAvailable,
+      ...(retakeAvailable && { frameUrl: "/blender-lessons/levels/studio-view-side.jpg" }),
+    } } });
+    return route.continue();
   });
   await open(page, "#/");
   await page.reload();
-  await page.getByText("暂时读不到学习进度。连接恢复后会自动更新。").waitFor();
+  await waitForText(page, "暂时读不到学习进度。连接恢复后会自动更新。");
   await report("首页离线");
   online = true;
   await page.locator(".course-unit-details").first().filter({ hasText: /练习/ }).waitFor();
@@ -530,36 +461,37 @@ async function verifyProgressAndPicture(page, report) {
   await open(page, "#/unit/studio/practice");
   await page.locator(".udo-step-copy").first().click();
   await page.locator(".udo-eval.is-ok").waitFor();
-  await page.getByText(/成绩已保存.*没取到画面/).waitFor();
+  await waitForText(page, /成绩已保存.*没取到画面/);
   await report("成绩已存、缺图");
   const before = await frames(page);
-  photo = "ready";
+  ready = true;
   await page.reload();
-  await page.locator(".udo-answer-slot img").waitFor();
+  const image = page.locator(".udo-answer-slot img");
+  const evaluation = page.locator(".udo-eval.is-ok");
+  await image.waitFor();
   await waitForImage(page, ".udo-answer-slot img");
   await report("成绩已存、有图");
   assert.deepEqual(await frames(page), before, "有图后作答框或操作条位移");
-  const retake = page.getByRole("button", { name: "重新读取画面" });
-  await retake.click();
-  await page
-    .locator(".udo-status")
-    .filter({ hasText: /已读取当前画面|上方显示刚拍的画面/ })
-    .waitFor({ timeout: 10000 })
-    .catch(async () => {
-      throw new Error(`重拍后未显示新图：${await page.locator(".udo-status").textContent()}`);
-    });
-  assert.equal(retakeCommand?.type, "capture_view");
-  assert.equal(retakeCommand?.stepId, "select");
-  const firstRetake = retakeCommand.commandId;
-  retakeAvailable = false;
-  await retake.click();
-  await page
-    .locator(".udo-status[data-error]")
-    .filter({ hasText: /这次没取到画面/ })
-    .waitFor();
-  assert.notEqual(retakeCommand.commandId, firstRetake);
-  assert(await page.locator(".udo-answer-slot img").isVisible(), "重拍失败保留上一次画面");
-  assert(await page.locator(".udo-eval.is-ok").isVisible(), "重拍失败保留已取得的成绩");
+  const status = page.locator(".udo-status");
+  const retake = button(page, "重新读取画面");
+  for (const available of [true, false]) {
+    retakeAvailable = available;
+    const previous = retakeCommand?.commandId;
+    await retake.click();
+    if (available) {
+      const latest = status.filter({ hasText: /已读取当前画面|上方显示刚拍的画面/ });
+      await latest.waitFor({ timeout: 10000 }).catch(async () => {
+        throw new Error(`重拍后未显示新图：${await status.textContent()}`);
+      });
+      assert.equal(retakeCommand?.type, "capture_view");
+      assert.equal(retakeCommand?.stepId, "select");
+    } else {
+      await page.locator(".udo-status[data-error]").filter({ hasText: /这次没取到画面/ }).waitFor();
+      assert.notEqual(retakeCommand.commandId, previous);
+      assert(await image.isVisible(), "重拍失败保留上一次画面");
+      assert(await evaluation.isVisible(), "重拍失败保留已取得的成绩");
+    }
+  }
   await report("重拍失败仍保留最近画面");
 }
 
@@ -583,24 +515,24 @@ async function auditViewport(browser, viewport) {
     // Each viewport owns its local answers while the three contexts share a package server.
     await page.route("**/local-blender/v1/answers", (route) => route.request().method() === "POST"
       ? route.fulfill({ json: {} }) : route.continue());
-    for (const hash of ["#/", "#prepare"]) {
+    for (const [hash, capture] of [["#/", "home"], ["#prepare"]]) {
       await open(page, hash);
       await report(hash);
-      if (hash === "#/") await screenshot(page, `${label}-home`);
+      if (capture) await screenshot(page, `${label}-${capture}`);
     }
-    for (const unit of units) {
+    for (const { id: unit, steps } of course) {
       const footer = page.locator(".course-footer");
       const stages = page.getByRole("navigation", { name: "课程环节" });
       await open(page, `#/unit/${unit}`, `#/unit/${unit}/learn`);
       const content = page.locator(".slide-content");
       const stageBox = await stages.boundingBox();
       const contentBox = await content.boundingBox();
-      const expectedReadings = manifest.units.find((item) => item.id === unit).steps.learn.readings.length;
+      const expectedReadings = steps.learn.readings.length;
       let pageNumber = 0;
       for (const section of sections) {
         const hash = `#/unit/${unit}/${section}`;
         await stages.locator(`[data-stage="${section}"]`).click();
-        await page.waitForURL((url) => url.hash === (section === "practice" ? hash + "?step=0" : hash));
+        await waitForHash(page, section === "practice" ? hash + "?step=0" : hash);
         await settled(page);
         assert.deepEqual(await stages.boundingBox(), stageBox, "环节导航的位置或高度改变");
         assert.deepEqual(await content.boundingBox(), contentBox, "主画布边界改变");
@@ -644,9 +576,12 @@ async function auditViewport(browser, viewport) {
             : section === "practice" ? "练 · 本课实操" : "得 · 本课收获";
           assert.equal(await footer.locator("[aria-live=polite]").innerText(), position);
           assert.equal(await bar.getAttribute("aria-valuetext"), `${position}，本课第 ${pageNumber} / ${total} 页`);
-          if (section === "gain") assert.equal(total, pageNumber);
+          if (section !== "learn") {
+            if (section === "gain") assert.equal(total, pageNumber);
+            break;
+          }
           const next = footer.getByRole("link", { name: "下一页", exact: true });
-          if (section !== "learn" || !(await next.getAttribute("href")).startsWith(hash + "/")) break;
+          if (!(await next.getAttribute("href")).startsWith(hash + "/")) break;
           await next.click();
           await page.waitForFunction((previous) => location.hash !== previous, current);
           await settled(page);
@@ -656,10 +591,7 @@ async function auditViewport(browser, viewport) {
     assert.equal(slides, 41, "八单元必须巡检全部 41 张课件");
     assert.equal(practiceSteps, 35, "八单元必须巡检全部 35 张实练卡");
     await linksAndHistory(page, report);
-    await verifyProgressAndPicture(page, async (state) => {
-      await report(state);
-      await screenshot(page, `${label}-${state}`);
-    });
+    await verifyProgressAndPicture(page, reportAndCapture(page, report, label));
     await verifyAlbumFixtures(page, report, label);
   } catch (error) {
     failures.push(`${label} ${page.url()} ${error.message}`);
@@ -669,76 +601,78 @@ async function auditViewport(browser, viewport) {
   return { label, slides, practiceSteps, readings, activities, failures };
 }
 
-/** Explicit fixtures for historical grades, a lost image, and a complete eight-chapter album. */
+async function auditChapters(page, report, prefix, full = false) {
+  for (const chapter of await page.locator(".album-index button").all()) {
+    await chapter.click();
+    if (full) await waitForImage(page, ".album-zoom img");
+    else await settled(page);
+    await report(prefix + await chapter.innerText());
+    if (full) await checkFocus(page, button(page, "放大这张作品"), ".artwork-dialog");
+  }
+}
+
+const reportAndCapture = (page, report, label) => async (state, name = state) => {
+  await report(state);
+  await screenshot(page, `${label}-${name}`);
+};
+
+/** Historical grades, a lost image, and a complete eight-chapter album. */
 async function verifyAlbumFixtures(page, report, label) {
-  const chapterOf = new Map(manifest.units.flatMap((u) => u.steps.practice.map((l) => [l.level, u])));
-  const knowledge = JSON.parse(readFileSync(new URL("../../../docs/design/course/knowledge-tree.json", import.meta.url)));
-  const sources = knowledge.units.flatMap((unit) => unit.points.flatMap((point) => point.evidenceSources));
   let mode = "offline";
   const image = studioFront;
-  await page.route("**/local-blender/v1/**", async (route) => {
-    const url = new URL(route.request().url());
-    const lessonId = url.searchParams.get("lessonId");
-    if (mode === "offline") return route.fulfill({ status: 503, json: {} });
-    if (/\/attempts\/sample-[^/]+\/capabilities$/.test(url.pathname)) {
-      return route.fulfill({ json: { attemptId: url.pathname.split("/").at(-2), capabilities: [] } });
+  await mockConnector(page, (_request, { pathname, searchParams }, reply, route) => {
+    const lessonId = searchParams.get("lessonId");
+    if (mode === "offline") return reply({}, 503);
+    if (/\/attempts\/sample-[^/]+\/capabilities$/.test(pathname)) {
+      return reply({ attemptId: pathname.split("/").at(-2), capabilities: [] });
     }
-    if (url.pathname.endsWith("/answers")) {
-      const unitId = url.searchParams.get("unitId");
-      const answer = manifest.units.find((unit) => unit.id === unitId)?.steps.learn.question.answer;
+    if (pathname.endsWith("/answers")) {
+      const unitId = searchParams.get("unitId");
+      const answer = course.find((unit) => unit.id === unitId)?.steps.learn.question.answer;
       const answers = mode === "full" ? [{
         questionId: unitId + ":look", unitId, choice: answer, answer, passed: true,
         answeredAt: "2001-01-01T10:00:00Z",
       }] : [];
-      return route.fulfill({ json: { answers } });
+      return reply({ answers });
     }
-    if (!url.pathname.endsWith("/homework")) return route.fallback();
+    if (!pathname.endsWith("/homework")) return route.fallback();
     const unit = chapterOf.get(lessonId);
-    if (!unit) return route.fulfill({ json: { homework: [] } });
+    if (!unit) return reply({ homework: [] });
     const creation = unit.id === "creation";
-    const criteria = new Set(sources.filter((source) => source.levelId === lessonId)
-      .flatMap((source) => source.criteria ?? []));
+    const criteria = criteriaByLesson.get(lessonId) ?? [];
     const row = { lessonId, attemptId: "sample-" + unit.id, commandId: lessonId,
-      homeworkId: lessonId, savedAt: "2001-01-01T10:00:00Z", score: 1, stars: 3, passed: true,
+      homeworkId: lessonId, savedAt: "2001-01-01T10:00:00Z", ...grades,
       terms: [...criteria].map((id) => ({ id, hit: 1 })), imageState: "ready", frameUrl: image,
       ...(creation ? { stepId: "submit", creation: {
         theme: "窗光下的午后静物".repeat(18).slice(0, 120),
         reflection: "我把静物聚在窗光下面，让午后显得更安静。".repeat(30).slice(0, 600),
         selfAssessment: ["构图主次明确", "光影层次清楚", "材质对比自然", "贴合所选主题"],
         renderUrl: image, projectUrl: "/fixture.blend" } } : {}) };
-    const missing = { ...row, homeworkId: lessonId + "-new", savedAt: "2001-01-02T10:00:00Z",
-      imageState: "missing", frameUrl: null };
-    const lost = { ...row, homeworkId: lessonId + "-lost", savedAt: "2001-01-03T10:00:00Z",
-      frameUrl: "/audit-undecodable.jpg" };
-    const homework = mode === "empty" ? [] : mode === "legacy" ? (unit.id === "studio" ? [missing] : []) :
-      unit.id === "studio" ? [lost, missing, row] : [row];
-    return route.fulfill({ json: { homework } });
+    const archive = (suffix, day, frameUrl, imageState = row.imageState) => ({
+      ...row, homeworkId: lessonId + suffix, savedAt: `2001-01-0${day}T10:00:00Z`, frameUrl, imageState,
+    });
+    if (mode === "empty") return reply({ homework: [] });
+    if (unit.id !== "studio") return reply({ homework: mode === "full" ? [row] : [] });
+    const missing = archive("-new", 2, null, "missing");
+    return reply({ homework: mode === "legacy" ? [missing] : [archive("-lost", 3, "/audit-undecodable.jpg"), missing, row] });
   });
   await page.route("**/audit-undecodable.jpg", (route) => route.fulfill({ contentType: "image/jpeg", body: "lost image" }));
   await open(page, "#/portfolio");
-  await page.getByText(/暂时读不到本课作业/).waitFor();
-  for (mode of ["empty", "legacy", "full"]) {
-    await page.getByRole("button", { name: "重新读取" }).click();
-    if (mode === "empty") {
-      await page.getByText("已完成 0 / 8 个单元").waitFor();
-      await page.getByText("这一页等你的作品").waitFor();
-    } else if (mode === "legacy") {
-      await page.locator(".album-index button").filter({ hasText: "走进画室" }).click();
-      await page.getByText("成绩已存，尚缺画面").waitFor();
-    } else {
-      await page.getByText("已完成 8 / 8 个单元").waitFor();
-      await page.getByText(/展示较早的合格作品/).waitFor();
-      for (const button of await page.locator(".album-index button").all()) {
-        await button.click();
-        await waitForImage(page, ".album-zoom img");
-        await report("八课画册样本 · " + await button.innerText());
-        await checkFocus(page, page.getByRole("button", { name: "放大这张作品" }), ".artwork-dialog");
-      }
-    }
-    await report("画册 " + mode);
-    await screenshot(page, label + "-画册校样-" + mode);
+  await waitForText(page, /暂时读不到本课作业/);
+  const capture = reportAndCapture(page, report, label);
+  for (const [state, ...messages] of [
+    ["empty", "已完成 0 / 8 个单元", "这一页等你的作品"],
+    ["legacy", "成绩已存，尚缺画面"],
+    ["full", "已完成 8 / 8 个单元", /展示较早的合格作品/],
+  ]) {
+    mode = state;
+    await button(page, "重新读取").click();
+    if (state === "legacy") await page.locator(".album-index button").filter({ hasText: "走进画室" }).click();
+    await waitForText(page, ...messages);
+    if (state === "full") await auditChapters(page, report, "八课画册样本 · ", true);
+    await capture("画册 " + state, "画册校样-" + state);
   }
-  for (const unit of manifest.units) {
+  for (const unit of course) {
     await open(page, `#/unit/${unit.id}/gain`);
     await page.getByText(`已通过 ${unit.steps.practice.length} / ${unit.steps.practice.length} 项练习`).waitFor();
     await page.locator(".knowledge-summary [data-state=evidenced]").first().waitFor();
@@ -751,20 +685,21 @@ async function verifyAlbumFixtures(page, report, label) {
     assert(await receipt.evaluate((node) =>
       node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1
     ), `${label} · ${unit.id} 学习凭据应完整显示`);
-    if (unit.id === "perspective") await screenshot(page, `${label}-perspective-receipt`);
-    await receipt.getByRole("button", { name: "关闭凭据" }).click();
+    const perspective = unit.id === "perspective";
+    if (perspective) await screenshot(page, `${label}-perspective-receipt`);
+    await button(receipt, "关闭凭据").click();
     assert(await badge.evaluate((node) => node === document.activeElement), "关闭凭据回到知识点");
     if (unit.id === "creation") {
-      await page.getByText("成图已归档", { exact: true }).waitFor();
-      await page.getByText("创作文件已归档", { exact: true }).waitFor();
+      for (const text of ["成图已归档", "创作文件已归档"]) {
+        await page.getByText(text, { exact: true }).waitFor();
+      }
     }
-    if (unit.id === "perspective") {
+    if (perspective) {
       const title = page.locator(".knowledge-summary li[data-state=evidenced] small");
       assert(!(await title.allInnerTexts()).some((text) => text.includes("课堂练习")));
-      await checkFocus(page, page.getByRole("button", { name: "放大本课示例图" }), ".artwork-dialog");
+      await checkFocus(page, button(page, "放大本课示例图"), ".artwork-dialog");
     }
-    await report(`有作业记录 · ${unit.id} · 得`);
-    await screenshot(page, `${label}-${unit.id}-gain-completed`);
+    await capture(`有作业记录 · ${unit.id} · 得`, `${unit.id}-gain-completed`);
   }
 }
 
@@ -772,30 +707,25 @@ async function verifyResetAcrossTabs(browser) {
   const context = await browser.newContext({ viewport: viewports[0] });
   try {
     const [oldTab, setup] = await Promise.all([context.newPage(), context.newPage()]);
-    const button = (name) => setup.getByRole("button", { name });
     const start = setup.getByRole("link", { name: "从第一课开始" });
     const savedDone = () => oldTab.evaluate(() => localStorage.getItem("sketch.do.done.studio"));
     await open(oldTab, "#/unit/studio/practice");
     await oldTab.evaluate(() => localStorage.setItem("sketch.do.done.studio", '["fixture"]'));
     await open(setup, "#prepare");
     let sent = 0;
-    await setup.route("**/local-blender/v1/progress/reset", async (route) => {
-      sent++;
-      if (sent === 1) {
-        await route.fulfill({ status: 503, json: { error: { code: "connector_unavailable" } } });
-      } else {
-        await route.fulfill({ json: { ok: true } });
-      }
-    });
-    await button("重置学习进度").click();
-    await button("取消").click();
+    await setup.route(connector + "progress/reset", (route) =>
+      route.fulfill(++sent === 1 ? { status: 503, json: unavailable } : { json: { ok: true } }),
+    );
+    const reset = () => button(setup, "重置学习进度").click();
+    await reset();
+    await button(setup, "取消").click();
     assert.equal(sent, 0, "取消重置不请求清空");
-    await button("重置学习进度").click();
-    await button("确认重置").click();
+    await reset();
+    await button(setup, "确认重置").click();
     await setup.getByRole("alert").filter({ hasText: "网页记录已保留" }).waitFor();
     assert.equal(await savedDone(), '["fixture"]');
     assert.match(oldTab.url(), /#\/unit\/studio\/practice$/);
-    await button("重试重置").click();
+    await button(setup, "重试重置").click();
     await start.waitFor();
     await oldTab.waitForURL(/#\/$/);
     assert.equal(await oldTab.evaluate(() => localStorage.getItem("sketch.resume.page")), null);

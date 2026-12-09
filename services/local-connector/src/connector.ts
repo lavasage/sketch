@@ -67,7 +67,7 @@ export class Connector {
         : shadowTileTemplate;
     const hooks: ConnectorHooks = {
       now: options.hooks?.now ?? (() => new Date()),
-      newId: options.hooks?.newId ?? (() => randomUUID()),
+      newId: options.hooks?.newId ?? randomUUID,
       probeBlender: options.hooks?.probeBlender ?? defaultProbeBlender,
       launchBlender: options.hooks?.launchBlender ?? defaultLaunchBlender,
       pickBlender: options.hooks?.pickBlender ?? defaultPickBlender,
@@ -103,9 +103,7 @@ export class Connector {
       progressRevision: 0,
       address: () => this.address,
     };
-    this.server = createServer((request, response) => {
-      void handleRequest(this.ctx, request, response);
-    });
+    this.server = createServer(this.handler());
   }
 
   static async open(options: ConnectorOptions): Promise<Connector> {

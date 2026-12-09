@@ -76,14 +76,9 @@ def _add_image(result, command):
     except Exception:
         traceback.print_exc()
         report = None
-    if not report:
-        result["frameState"] = {"status": frame.STATUS_UNAVAILABLE, "reason": "capture_failed"}
-        return
-    if report.get("status") == frame.STATUS_UNAVAILABLE:
-        result["frameState"] = {
-            "status": frame.STATUS_UNAVAILABLE,
-            "reason": report.get("reason"),
-        }
+    if not report or report.get("status") == frame.STATUS_UNAVAILABLE:
+        reason = report.get("reason") if report else "capture_failed"
+        result["frameState"] = {"status": frame.STATUS_UNAVAILABLE, "reason": reason}
         return
     result["frame"] = report
     result["frameState"] = {
@@ -123,7 +118,8 @@ def run_command(command):
             result = {"snapshot": _as_snapshot(command)}
             if lesson == roles.COMPOSITION_PLACE:
                 goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
-            _persist_classroom_file()
+            if roles.template_identity() is not None and bpy.data.filepath:
+                _save_mainfile(report_failure=True)
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
             _add_image(result, command)
             if lesson == creation.LESSON and command.get("stepId") == "submit":
@@ -147,25 +143,17 @@ def run_command(command):
 
 def _collapse_file_browser():
     """开练时收起默认文件浏览器，把那一块改成 3D 视窗。没有界面时跳过。"""
-    windows = getattr(bpy.context.window_manager, "windows", None)
-    if not windows:
-        return
-    for window in windows:
-        screen = window.screen
-        if screen is None:
-            continue
-        for area in screen.areas:
-            if area.type == "FILE_BROWSER":
-                area.type = "VIEW_3D"
+    for area in classroom_view.window_areas("FILE_BROWSER"):
+        area.type = "VIEW_3D"
 
 
-def _persist_classroom_file():
-    if roles.template_identity() is None or not bpy.data.filepath:
-        return
+def _save_mainfile(*, report_failure=False):
     try:
-        bpy.ops.wm.save_mainfile()
+        return "FINISHED" in bpy.ops.wm.save_mainfile()
     except RuntimeError:
-        traceback.print_exc()
+        if report_failure:
+            traceback.print_exc()
+        return False
 
 
 def _reveal_window(focus):
@@ -182,34 +170,44 @@ def _reveal_window(focus):
     return report
 
 
+_CAMERA_FIELDS = {
+    "perspective-03-pitch": ("rotation",),
+    "composition-02-where": ("rotation",),
+    "perspective-04-ortho": (),
+    "space-03-depth-of-field": (),
+    "composition-01-how-big": (),
+    "space-05-finish": ("location", "rotation"),
+}
+_LIGHT_OPERABILITY = {
+    "light-04-three-planes": (False, False, False),
+    "light-04-kinds": (False, True, False),
+    "light-06-real-source": (False, False, True),
+    "light-07-contrast": (True, True, False),
+}
+
+
 def _apply_lesson_operability(lesson_id):
-    """REQ-013：按关卡教学目标放开必需对象的选择与变换锁，确保学生照文案操作一定能动得了。"""
+    """解锁每关指导要求的对象与变换。"""
     if not isinstance(lesson_id, str) or not lesson_id:
         return
     scene = bpy.context.scene
-    cam = None
-    for obj in scene.objects:
-        if obj.type == "CAMERA" and (obj.get("sketch_role") == "camera-main" or obj == scene.camera):
-            cam = obj
-            break
-    if cam is not None:
-        if lesson_id in ("perspective-03-pitch", "composition-02-where"):
-            cam.hide_select = False
-            cam.lock_rotation = (False, False, False)
-            roles.expose_rotation_degrees(cam)
-        elif lesson_id in ("perspective-04-ortho", "space-03-depth-of-field", "composition-01-how-big"):
-            cam.hide_select = False
-        elif lesson_id == "space-05-finish":
-            cam.hide_select = False
-            cam.lock_location = (False, False, False)
-            cam.lock_rotation = (False, False, False)
-    if lesson_id in ("light-04-three-planes", "light-04-kinds", "light-06-real-source", "light-07-contrast"):
+    if lesson_id in _CAMERA_FIELDS:
+        camera = next((obj for obj in scene.objects if obj.type == "CAMERA"
+                       and (obj.get("sketch_role") == "camera-main" or obj == scene.camera)), None)
+        if camera is not None:
+            camera.hide_select = False
+            for field in _CAMERA_FIELDS[lesson_id]:
+                setattr(camera, f"lock_{field}", (False,) * 3)
+            if _CAMERA_FIELDS[lesson_id] == ("rotation",):
+                roles.expose_rotation_degrees(camera)
+    if lesson_id in _LIGHT_OPERABILITY:
+        all_lights, lock_location, expose_rotation = _LIGHT_OPERABILITY[lesson_id]
         for obj in scene.objects:
-            if obj.type == "LIGHT" and (obj.get("sketch_role") == "key-light" or lesson_id == "light-07-contrast"):
+            if obj.type == "LIGHT" and (all_lights or obj.get("sketch_role") == "key-light"):
                 obj.hide_select = False
-                obj.lock_location = (lesson_id not in ("light-04-three-planes", "light-06-real-source"),) * 3
-                if lesson_id == "light-06-real-source" and obj.get("sketch_role") == "key-light":
-                    obj.lock_rotation = (False, False, False)
+                obj.lock_location = (lock_location,) * 3
+                if expose_rotation:
+                    obj.lock_rotation = (False,) * 3
                     roles.expose_rotation_degrees(obj)
 
 
@@ -228,13 +226,7 @@ def _open_exercise(command):
                 and roles.template_identity() is not None
                 and creation.SUBMISSION not in scene
             )
-            saved = False
-            if can_save:
-                try:
-                    saved = "FINISHED" in bpy.ops.wm.save_mainfile()
-                except RuntimeError:
-                    pass
-            if not saved:
+            if not can_save or not _save_mainfile():
                 return Outcome(
                     False,
                     code="unsaved_changes",
@@ -275,10 +267,7 @@ def _open_exercise(command):
     snapshot = _as_snapshot(command)
     _last_exercise_path = target
     # 开练初始化写入了角色表、守卫和视口设置，保存一次让文件保持干净，切下一关不会误报未保存。
-    try:
-        bpy.ops.wm.save_mainfile()
-    except RuntimeError:
-        pass
+    _save_mainfile()
     return Outcome(True, {"snapshot": snapshot})
 
 
@@ -389,8 +378,9 @@ class Runner(object):
         if self._thread and self._thread.is_alive():
             return
         self._stop.clear()
-        self._thread = threading.Thread(target=self._loop, name="sketch-classroom-poll")
-        self._thread.daemon = True
+        self._thread = threading.Thread(
+            target=self._loop, name="sketch-classroom-poll", daemon=True,
+        )
         self._thread.start()
 
     def stop(self):
@@ -566,20 +556,17 @@ class Runner(object):
         receipt = {
             "protocolVersion": api.PROTOCOL_VERSION,
             "instanceId": self.instance_id,
-            "commandId": command.get("commandId"),
-            "attemptId": command.get("attemptId"),
-            "leaseId": command.get("leaseId"),
-            "templateId": command.get("templateId"),
-            "templateVersion": command.get("templateVersion"),
+            **{field: command.get(field) for field in (
+                "commandId", "attemptId", "leaseId", "templateId", "templateVersion",
+            )},
             "outcome": "succeeded" if outcome.ok else "failed",
             "document": roles.document(),
         }
+        self.last_error = "" if outcome.ok else outcome.message
         if outcome.ok:
             receipt["result"] = outcome.result
-            self.last_error = ""
         else:
             receipt["error"] = {"code": outcome.code, "message": outcome.message}
-            self.last_error = outcome.message
         self.outbox.put(("receipt", receipt))
         if outcome.ok and command.get("attemptId") and command.get("exercisePath"):
             self.bind_attempt(command["attemptId"], command["exercisePath"])

@@ -8,44 +8,21 @@
  *   node docs/design/levels/tools/check-structure-samples.mjs [--out 结果文件]
  */
 
-import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import process from "node:process";
-import { pathToFileURL } from "node:url";
+import {
+  argument,
+  levelForSample,
+  readJson,
+  sampleResult,
+  samplesPath,
+  samplesRelativePath,
+  scoreLevel,
+  writeReport,
+} from "./structure-samples-support.mjs";
 
-const here = dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
-const repo = resolve(here, "..", "..", "..", "..");
-
-const { scoreLevel } = await import(pathToFileURL(join(here, "score.mjs")).href);
-
-function argument(name) {
-  const index = process.argv.indexOf(`--${name}`);
-  if (index < 0) return null;
-  const value = process.argv[index + 1];
-  return value && !value.startsWith("--") ? value : null;
-}
-
-const samplesPath = join(repo, "docs", "local-blender", "structure-samples-v0.3.json");
-const samples = JSON.parse(await readFile(samplesPath, "utf8"));
+const samples = await readJson(samplesPath);
 
 const results = [];
 for (const sample of samples.cases) {
-  // 装配一份最小关卡：bounds 来自样例，评分项就是样例里的临时口径。
-  const level = {
-    id: sample.id,
-    scene: {
-      groundPlaneZ: 0,
-      objects: sample.bounds,
-      overrides: {},
-      overlays: [],
-    },
-    scoring: {
-      terms: sample.terms,
-      passScore: 0.75,
-      hardFloor: 0.6,
-      stars: [{ stars: 1, minScore: 0.75, title: "做出来了" }],
-    },
-  };
   const snapshot = {
     templateId: "studio",
     templateVersion: 1,
@@ -56,44 +33,28 @@ for (const sample of samples.cases) {
     ...(sample.snapshot.added === undefined ? {} : { added: sample.snapshot.added }),
   };
 
-  const score = scoreLevel(level, snapshot);
-  const worst = [...score.terms].sort((a, b) => a.hit - b.hit)[0];
-  const passedOk = score.passed === sample.expect.passed;
-  const worstOk = sample.expect.worstTerm === undefined || worst?.id === sample.expect.worstTerm;
-  results.push({
-    case: sample.id,
-    exercise: sample.exercise,
-    variant: sample.variant,
-    expected: sample.expect,
-    actual: { passed: score.passed, score: score.score, worstTerm: worst?.id, terms: score.terms },
-    ok: passedOk && worstOk,
-  });
+  const score = scoreLevel(levelForSample(sample), snapshot);
+  results.push(
+    sampleResult(sample, score, {
+      case: sample.id,
+      exercise: sample.exercise,
+      variant: sample.variant,
+    }),
+  );
 }
 
 const report = {
   task: "SKETCH-P0-55",
   checkedAt: new Date().toISOString(),
-  samples: samplesPath.replace(repo, ".").replaceAll("\\", "/"),
+  samples: samplesRelativePath,
   cases: results,
   verdict: results.every((item) => item.ok) ? "ok" : "mismatch",
 };
-const out = argument("out");
-if (out) await writeFile(out, `${JSON.stringify(report, null, 2)}\n`, "utf8");
-console.log(
-  JSON.stringify(
-    {
-      verdict: report.verdict,
-      cases: results.map((item) => ({
-        case: item.case,
-        expected: item.expected.passed,
-        actual: item.actual.passed,
-        score: item.actual.score,
-        worst: item.actual.worstTerm,
-        ok: item.ok,
-      })),
-    },
-    null,
-    1,
-  ),
-);
-process.exitCode = report.verdict === "ok" ? 0 : 1;
+await writeReport(report, argument("out"), (item) => ({
+  case: item.case,
+  expected: item.expected.passed,
+  actual: item.actual.passed,
+  score: item.actual.score,
+  worst: item.actual.worstTerm,
+  ok: item.ok,
+}));

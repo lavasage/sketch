@@ -105,28 +105,6 @@
   font: 400 18px / 1.5 var(--font-note);
   margin-left: 6px;
 }
-@keyframes sketch-stroke {
-  from {
-    stroke-dashoffset: 1640;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes land-stamp {
-  0% {
-    opacity: 0;
-    scale: 1.25;
-  }
-  65% {
-    scale: 0.94;
-  }
-  100% {
-    opacity: 1;
-    scale: 1;
-  }
-}
-
 .game-prepare {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(275px, 5fr);

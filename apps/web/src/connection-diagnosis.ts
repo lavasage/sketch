@@ -124,46 +124,39 @@ export function classroomPluginNeedsUpdate(status: ConnectionStatus | undefined)
   return Boolean(version && !versionAtLeast(version, CLASSROOM_ADDON_VERSION));
 }
 
-const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
+const templates: Record<Exclude<DiagnosisKind, "healthy">, Omit<Diagnosis, "kind">> = {
   // 第一次用还没选窗口：这是正常起点，不是「诊断信息有限」或故障。
   unpaired: {
-    kind: "unpaired",
     title: "还没选好 Blender 窗口",
     detail: "从下方「启动并连接 Blender」开始；已经打开的 Blender 可在插件面板「课堂」里接入。",
     action: "connect",
   },
   connector_unsupported: {
-    kind: "connector_unsupported",
     title: "连接器版本不支持这一步",
     detail: "请关闭当前课堂，再从最新版课堂文件夹打开「启动课堂」。",
     action: "update_connector",
   },
   extension_outdated: {
-    kind: "extension_outdated",
     title: "课堂插件版本太旧",
     detail: "请按准备工具页的指引覆盖安装课堂插件。装好后可从准备工具页启动或重新连接 Blender。",
     action: "update_extension",
   },
   extension_unknown: {
-    kind: "extension_unknown",
     title: "无法确认是哪一扇 Blender 窗口",
     detail: "请安装准备工具页提供的课堂插件，在你要用的窗口接入课堂。",
     action: "update_extension",
   },
   target_ambiguous: {
-    kind: "target_ambiguous",
     title: "本机有多个 Blender 窗口",
     detail: "多个窗口同时连着课堂，暂时无法判定该用哪一扇。",
     action: "repair",
   },
   target_offline: {
-    kind: "target_offline",
     title: "目标 Blender 窗口掉线",
     detail: "切回先前选定的 Blender 窗口。若已关闭，请到准备工具页点「重新启动 Blender」。",
     action: "connect",
   },
   limited: {
-    kind: "limited",
     title: "还没确认 Blender 窗口",
     detail: "请切到要使用的 Blender 窗口，打开「课堂」面板并点「接入此窗口」。",
     action: "none",
@@ -175,9 +168,23 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Diagnosis> = {
  * §9 连接器以 `selection` 为准：等待选定 > 选定掉线 > 选定窗口插件旧 > 在线。
  * 老连接器缺字段时降级「诊断信息有限」；§8 连接器沿用 target 判断。
  */
+function diagnosis(kind: keyof typeof templates): Diagnosis {
+  return { kind, ...templates[kind] };
+}
+
+const captureNeedsUpdate = (target: ExtensionTarget | ExtensionSelection) =>
+  !versionAtLeast(target.addonVersion, "0.2.2") || target.captureView === false;
+
+const healthy = (title: string): Diagnosis => ({
+  kind: "healthy",
+  title,
+  detail: "",
+  action: "none",
+});
+
 export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
   const extension = status?.extension;
-  if (!extension) return templates.limited;
+  if (!extension) return diagnosis("limited");
 
   // 先认老连接器：缺 commands / target / legacy / conflict 任一增量字段就无法做会话诊断，
   // 即使 state=online 也只给「诊断信息有限」，不误判成「无法确认窗口」。
@@ -186,7 +193,7 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
     "target" in extension &&
     "legacy" in extension &&
     "conflict" in extension;
-  if (!hasSessionFields) return templates.limited;
+  if (!hasSessionFields) return diagnosis("limited");
 
   // §9：有 selection 键就以它为准，target 只作兼容。
   if ("selection" in extension) {
@@ -195,42 +202,36 @@ export function diagnose(status: ConnectionStatus | undefined): Diagnosis {
       // 新连接器 + 老插件：选不了窗口，按旧单窗口流程走；旧目标能拍就照常用。
       const legacyTarget = extension.target;
       if (legacyTarget && legacyTarget.online !== false) {
-        if (
-          !versionAtLeast(legacyTarget.addonVersion, "0.2.2") ||
-          legacyTarget.captureView === false
-        )
-          return templates.extension_outdated;
-        return { kind: "healthy", title: "老插件单窗口", detail: "", action: "none" };
+        if (captureNeedsUpdate(legacyTarget)) return diagnosis("extension_outdated");
+        return healthy("老插件单窗口");
       }
-      return extension.state === "online" ? templates.extension_unknown : templates.limited;
+      return extension.state === "online" ? diagnosis("extension_unknown") : diagnosis("limited");
     }
-    if (selection.state === "waiting") return templates.unpaired;
-    if (selection.state === "selected_offline") return templates.target_offline;
-    if (!versionAtLeast(selection.addonVersion, "0.2.2") || selection.captureView === false)
-      return templates.extension_outdated;
-    return { kind: "healthy", title: "已选定窗口在线", detail: "", action: "none" };
+    if (selection.state === "waiting") return diagnosis("unpaired");
+    if (selection.state === "selected_offline") return diagnosis("target_offline");
+    if (captureNeedsUpdate(selection)) return diagnosis("extension_outdated");
+    return healthy("已选定窗口在线");
   }
 
   const sessions = extension.conflict?.activeSessions ?? 0;
-  if (sessions > 1) return templates.target_ambiguous;
+  if (sessions > 1) return diagnosis("target_ambiguous");
 
   // 未配对是正常起点：连接器带着 §8 字段报 unpaired，就别退化成「诊断信息有限」。
-  if (extension.state === "unpaired") return templates.unpaired;
+  if (extension.state === "unpaired") return diagnosis("unpaired");
 
   // 有目标会话时按目标状态判断；老插件（legacy）或没有 target 无法确认身份。
   const target = extension.target;
   if (!extension.legacy && target) {
-    if (target.online === false) return templates.target_offline;
-    if (!versionAtLeast(target.addonVersion, "0.2.2") || target.captureView === false)
-      return templates.extension_outdated;
+    if (target.online === false) return diagnosis("target_offline");
+    if (captureNeedsUpdate(target)) return diagnosis("extension_outdated");
   }
   if (extension.legacy || (extension.state === "online" && !target))
-    return templates.extension_unknown;
+    return diagnosis("extension_unknown");
 
   if (extension.state === "online") {
-    return { kind: "healthy", title: "连接正常", detail: "", action: "none" };
+    return healthy("连接正常");
   }
-  return templates.limited;
+  return diagnosis("limited");
 }
 
 /**
@@ -242,7 +243,7 @@ export function blockingDiagnosis(
   command: string,
 ): Diagnosis | undefined {
   if (!status) return undefined;
-  if (commandSupported(status, command) === false) return templates.connector_unsupported;
+  if (commandSupported(status, command) === false) return diagnosis("connector_unsupported");
   const current = diagnose(status);
   if (current.kind === "target_ambiguous" || current.kind === "target_offline") return current;
   const selection = status.extension.selection;

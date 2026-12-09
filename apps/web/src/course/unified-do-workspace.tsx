@@ -1,8 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { isGraduationWork } from "../exercises/creation";
 import { layerNames } from "../exercises/scene-names";
 import { createLiveBackend, criterionLabel } from "../exercises/backend";
-import { listHomework, requestLocal, type HomeworkEntry, type ViewportStatus } from "../blender-classroom-live";
+import {
+  isGraduationWork,
+  listHomework,
+  requestLocal,
+  type HomeworkEntry,
+  type ViewportFocus,
+} from "../blender-classroom-live";
 import { hasPendingExternalReset, readProgressResetMarker } from "../classroom/reset-progress";
 import { useBlenderConnection } from "./topbar";
 import { practiceWindow } from "../prepare-launch";
@@ -32,22 +37,10 @@ const DEFAULT_MARKS: ReadonlyArray<Pick<ImageMark, "label" | "kind">> = [
 const MIN_MARK_GAP = 0.03;
 
 function marksSpreadValid(marks: readonly ImageMark[]): boolean {
-  for (let i = 0; i < marks.length; i += 1) {
-    const a = marks[i]!;
-    const ax = a.kind === "rect" && a.size ? a.at[0] + a.size[0] / 2 : a.at[0];
-    const ay = a.kind === "rect" && a.size ? a.at[1] + a.size[1] / 2 : a.at[1];
-    for (let j = i + 1; j < marks.length; j += 1) {
-      const b = marks[j]!;
-      const bx = b.kind === "rect" && b.size ? b.at[0] + b.size[0] / 2 : b.at[0];
-      const by = b.kind === "rect" && b.size ? b.at[1] + b.size[1] / 2 : b.at[1];
-      if (Math.hypot(ax - bx, ay - by) < MIN_MARK_GAP) return false;
-    }
-  }
-  return true;
-}
-
-function marksSpecOf(step: DoStep | undefined): ReadonlyArray<Pick<ImageMark, "label" | "kind">> {
-  return step?.annotateLabels?.length ? step.annotateLabels : DEFAULT_MARKS;
+  const centers = marks.map(({ kind, at: [x, y], size }) =>
+    kind === "rect" && size ? [x + size[0] / 2, y + size[1] / 2] as const : [x, y] as const);
+  return centers.every(([x, y], index) => centers.slice(index + 1)
+    .every(([bx, by]) => !(Math.hypot(x - bx, y - by) < MIN_MARK_GAP)));
 }
 
 const currentKey = (unitId: string) => `sketch.do.current.${unitId}`;
@@ -64,23 +57,20 @@ type AnswerPhoto = {
   finalRender?: boolean;
 };
 
-function readCurrent(unitId: string, count: number): number {
-  try {
-    const raw = window.localStorage.getItem(currentKey(unitId));
-    const index = raw === null ? 0 : Number(raw);
-    return Number.isInteger(index) && index >= 0 && index < count ? index : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function readPracticeRecord<T>(key: string): T | undefined {
+function readLocal<T>(key: string, decode: (raw: string) => T): T | undefined {
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? JSON.parse(raw) as T : undefined;
+    return raw ? decode(raw) : undefined;
   } catch {
     return undefined;
   }
+}
+
+function readCurrent(unitId: string, count: number): number {
+  return readLocal(currentKey(unitId), raw => {
+    const index = Number(raw);
+    return Number.isInteger(index) && index >= 0 && index < count ? index : 0;
+  }) ?? 0;
 }
 
 function writePracticeRecord(key: string, value: unknown) {
@@ -92,13 +82,13 @@ function writePracticeRecord(key: string, value: unknown) {
 }
 
 function readDone(unitId: string): Set<string> {
-  const parsed = readPracticeRecord<unknown>(doneKey(unitId));
+  const parsed = readLocal<unknown>(doneKey(unitId), JSON.parse);
   return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : []);
 }
 
 function readMarks(unitId: string, step: DoStep, frameId: string): ImageMark[] {
   if (!frameId) return [];
-  const parsed = readPracticeRecord<{ frameId?: unknown; marks?: unknown }>(marksKey(unitId, step));
+  const parsed = readLocal<{ frameId?: unknown; marks?: unknown }>(marksKey(unitId, step), JSON.parse);
   return parsed?.frameId === frameId && Array.isArray(parsed.marks) ? parsed.marks as ImageMark[] : [];
 }
 
@@ -106,50 +96,30 @@ function belongsToStep(entry: HomeworkEntry, step: DoStep) {
   return entry.stepId === step.stepId || (!entry.stepId && Boolean(practiceStyleGroup(step.lessonId)));
 }
 
-function realPhoto(entry: HomeworkEntry | undefined): string | undefined {
-  return originalShotOf(entry).url;
-}
+const realPhoto = (entry: HomeworkEntry | undefined) => originalShotOf(entry).url;
 
 type Evaluation = { ok: boolean; title: string; desc: string; advice?: string[] };
 
-/** 检查结果的三态文案：通过、待调整、还没检查。 */
 function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined): Evaluation {
-  if (step.lessonId === "creation-01" && step.stepId === "submit" && entry?.passed &&
-      (!result || result.homeworkId === entry.homeworkId) && !isGraduationWork(entry)) {
+  const submitting = step.lessonId === "creation-01" && step.stepId === "submit";
+  if (submitting && entry?.passed && (!result || result.homeworkId === entry.homeworkId) && !isGraduationWork(entry)) {
     return { ok: false, title: "作品文件待补交", desc: "成绩仍在，成图或创作文件已找不到。请从这份静物重新渲染并提交。" };
   }
-  const passed = Boolean(result?.score?.passed ?? entry?.passed);
-  if (passed) {
-    return {
-      ok: true,
-      title: `第 ${index + 1} 步已到位 · ${step.title}`,
-      desc: step.lessonId === "creation-01" && step.stepId === "submit"
-        ? "成图和创作文件已收入我的画册。" : "可以接着做下一步。",
-    };
+  const prefix = `第 ${index + 1} 步`;
+  if (result?.score?.passed ?? entry?.passed) {
+    return { ok: true, title: `${prefix}已到位 · ${step.title}`,
+      desc: submitting ? "成图和创作文件已收入我的画册。" : "可以接着做下一步。" };
   }
-  if (result?.score || entry) {
-    const failedTerms = (result?.score?.terms ?? entry?.terms ?? []).filter((term) => term.hit < 1);
-    const advices = failedTerms
-      .map((term) => {
-        const advice = "advice" in term && typeof term.advice === "string" ? term.advice.trim() : "";
-        const label = "label" in term && typeof term.label === "string" ? term.label.trim()
-          : criterionLabel(step.lessonId, term.id) ?? "";
-        if (advice && label && !advice.includes(label)) return `「${label}」还有待调整。${advice}`;
-        return advice || (label ? `「${label}」还没达标` : "");
-      })
-      .filter(Boolean);
-    return {
-      ok: false,
-      title: `第 ${index + 1} 步 · ${failedTerms.length ? `${failedTerms.length} 项待调整` : "请再核对本步"}`,
-      desc: result?.recognition?.message ?? "请按上方指引核对本步，再检查一次。",
-      advice: [...new Set(advices)],
-    };
-  }
-  return {
-    ok: false,
-    title: `第 ${index + 1} 步待完成 · ${step.title}`,
-    desc: step.brief,
-  };
+  if (!result?.score && !entry) return { ok: false, title: `${prefix}待完成 · ${step.title}`, desc: step.brief };
+  const failed = (result?.score?.terms ?? entry?.terms ?? []).filter(term => term.hit < 1);
+  const advice = failed.map(term => {
+    const tip = "advice" in term && typeof term.advice === "string" ? term.advice.trim() : "";
+    const label = "label" in term && typeof term.label === "string" ? term.label.trim() : criterionLabel(step.lessonId, term.id) ?? "";
+    if (tip && label && !tip.includes(label)) return `「${label}」还有待调整。${tip}`;
+    return tip || (label ? `「${label}」还没达标` : "");
+  });
+  return { ok: false, title: `${prefix} · ${failed.length ? `${failed.length} 项待调整` : "请再核对本步"}`,
+    desc: result?.recognition?.message ?? "请按上方指引核对本步，再检查一次。", advice: [...new Set(advice.filter(Boolean))] };
 }
 
 function EvaluationFeedback({ evaluation }: { evaluation: Evaluation }) {
@@ -173,27 +143,57 @@ function StepThumbnail({ step, overlapIntent }: { step: DoStep; overlapIntent: O
   return <img src={`/blender-lessons/levels/practice/${file}`} alt={step.thumbTag} />;
 }
 
-/**
- * REQ-012 统一分步实练工作区：一个单元一张「练」页，所有步骤在页内切换。
- *
- * 左栏给出要求与每步参考小图；右栏给出当前步零基础操作详解、本步实机作答框与检查按钮。
- * 固定 1920×1080 画布内零内滚：左栏步骤卡为紧凑单行信息，右栏只在预留框里换内容。
- */
+const workCopy = {
+  practice: { action: "检查这一步", read: "重新读取画面", saved: "成绩已保存", busy: "正在检查这一步…",
+    empty: "在 Blender 操作后，点「检查这一步」提交，或点「重新读取画面」先查看。" },
+  creation: { action: "完成这一步（打勾）", read: "读取当前画面", saved: "创作记录已保存", busy: "正在记录这一步…",
+    empty: "点「读取当前画面」拍下创作过程。满意后点击打勾。" },
+  submission: { action: "提交结业作品", read: "读取当前画面", saved: "创作记录已保存", busy: "正在渲染并保存作品，请稍候…",
+    empty: "勾选自评并写一句创作说明，再点「提交结业作品」。成图会出现在这里。" },
+};
+
+type ImageBox = { url: string; left: number; top: number; width: number; height: number };
+
+function measureImage(url: string, image: HTMLImageElement): ImageBox | undefined {
+  const photo = image.getBoundingClientRect();
+  const box = image.parentElement?.getBoundingClientRect();
+  if (!box?.width || !box.height) return;
+  return { url, left: (photo.left - box.left) / box.width, top: (photo.top - box.top) / box.height,
+    width: photo.width / box.width, height: photo.height / box.height };
+}
+
+function markStyle(box: ImageBox, { at: [x, y], size }: ImageMark) {
+  return { left: `${(box.left + x * box.width) * 100}%`, top: `${(box.top + y * box.height) * 100}%`,
+    ...(size && { width: `${size[0] * box.width * 100}%`, height: `${size[1] * box.height * 100}%` }) };
+}
+
+type StepOperation = "open" | "retake" | "check";
+type SceneState =
+  | { ready: true; layerNames?: string[] | undefined; error?: never }
+  | { ready: false; error: string; layerNames?: never };
+
+const errorText = (cause: unknown, fallback: string) =>
+  cause instanceof Error ? cause.message : fallback;
+const attemptStep = (attempt: AttemptRef, step: DoStep) => ({
+  attemptId: attempt.attemptId,
+  lessonId: step.lessonId,
+  stepId: step.stepId,
+});
+
 export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: Unit; practiceStep?: number | undefined; onArchived: () => void }) {
   const steps = useMemo(() => unifiedDoSteps(unit.id), [unit.id]);
   const lessons = useMemo(() => [...new Set(steps.map((step) => step.lessonId))], [steps]);
   const [backend] = useState(createLiveBackend);
   const attempts = useRef(new Map<string, AttemptRef>());
-  const activeBlenderLesson = useRef<{ lessonId: string; windowId: string | null } | undefined>(undefined);
+  const activeBlenderLesson = useRef<{ lessonId: string; windowId: string | null }>(undefined);
   const openingPromises = useRef(new Map<string, Promise<AttemptRef>>());
   const opening = useRef<Promise<unknown>>(Promise.resolve());
   const mounted = useRef(true);
   const resetMarker = useRef(readProgressResetMarker());
-  const pending = useRef(false);
-  const operationLesson = useRef<string | undefined>(undefined);
+  const operationLesson = useRef<string>(undefined);
   const stepIndex = practiceStep ?? readCurrent(unit.id, steps.length);
   const connection = useBlenderConnection();
-  const [scene, setScene] = useState<{ step: string; windowId: string; ready: boolean; layerNames?: string[] | undefined; error?: string }>();
+  const [scene, setScene] = useState<SceneState & { step: string; windowId: string }>();
   const [done, setDone] = useState<Set<string>>(() => readDone(unit.id));
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
   const [creationAttempt, setCreationAttempt] = useState("");
@@ -204,26 +204,27 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const [styleChoices, setStyleChoices] = useState<Record<string, string>>({});
   const [chosenOverlap, setChosenOverlap] = useState<OverlapIntent>();
   const [activeMarkSlot, setActiveMarkSlot] = useState<number | null>(null);
-  const [busy, setBusy] = useState<"open" | "retake" | "check">();
+  const [busy, setBusy] = useState<StepOperation>();
   const [feedback, setFeedback] = useState<{ step: string; message: string; error?: boolean }>();
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
-  const [imageBox, setImageBox] = useState<{ url: string; left: number; top: number; width: number; height: number }>();
+  const [imageBox, setImageBox] = useState<ImageBox>();
   const [reloadTick, setReloadTick] = useState(0);
   const [zoom, setZoom] = useState<{ title: string; step?: DoStep; image?: string }>();
   const lightboxRef = useRef<HTMLDivElement>(null);
   const lightboxCloseRef = useRef<HTMLButtonElement>(null);
   const lightboxOpenerRef = useRef<HTMLElement | null>(null);
 
-  function openZoom(next: { title: string; step?: DoStep; image?: string }, trigger?: HTMLElement | null) {
-    lightboxOpenerRef.current = trigger ?? (document.activeElement as HTMLElement | null);
+  function openZoom(next: { title: string; step?: DoStep; image?: string }, trigger: HTMLElement) {
+    lightboxOpenerRef.current = trigger;
     setZoom(next);
   }
 
   const closeZoom = () => setZoom(undefined);
+  const zoomStep = (step: DoStep, index: number, trigger: HTMLElement) =>
+    openZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step }, trigger);
 
   useEffect(() => {
-    const dialog = lightboxRef.current;
-    if (!zoom || !dialog) return;
+    if (!zoom || !lightboxRef.current) return;
     const opener = lightboxOpenerRef.current;
     lightboxCloseRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
@@ -232,19 +233,9 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         closeZoom();
         return;
       }
-      if (event.key !== "Tab") return;
-      const focusables = [
-        ...dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ];
-      if (focusables.length === 0) return;
-      const first = focusables[0]!;
-      const last = focusables[focusables.length - 1]!;
-      const inside = dialog.contains(document.activeElement);
-      if (!inside || document.activeElement === (event.shiftKey ? first : last)) {
+      if (event.key === "Tab" && lightboxCloseRef.current) {
         event.preventDefault();
-        (event.shiftKey ? last : first).focus();
+        lightboxCloseRef.current.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -263,10 +254,18 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     ?? styleFromRecord(baseStep.lessonId, latestEntry?.intentId) ?? group?.options[0];
   const current = useMemo(() => styledStep(baseStep, selectedStyle), [baseStep, selectedStyle]);
   const currentStepKey = stepKey(current);
-  const latestStep = useRef(currentStepKey);
-  latestStep.current = currentStepKey;
-  const latestLesson = useRef(current.lessonId);
-  latestLesson.current = current.lessonId;
+  const windowId = connection.windowId;
+  const setStepScene = (state: SceneState) => {
+    if (windowId) setScene({ step: currentStepKey, windowId, ...state });
+  };
+  const captureInput = (attempt: AttemptRef) => ({
+    ...attemptStep(attempt, current),
+    annotate: Boolean(current.annotate),
+  });
+  const rememberCapture = (capture: StepCapture) =>
+    setCaptures((previous) => ({ ...previous, [currentStepKey]: capture }));
+  const latest = useRef(current);
+  latest.current = current;
 
   function isCurrentSession() {
     const place = placeFromHash(window.location.hash);
@@ -282,25 +281,23 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
 
   useEffect(() => {
     if (!isCurrentSession()) return;
-    try {
-      window.localStorage.setItem(currentKey(unit.id), String(stepIndex));
-    } catch {
-      // 存不下位置不影响当次浏览。
-    }
+    writePracticeRecord(currentKey(unit.id), stepIndex);
   }, [unit.id, stepIndex]);
 
-  function bindAttempt(attempt: AttemptRef) {
-    if (attempt.lessonId === "creation-01" && isCurrentSession()) {
-      if (attempts.current.get(attempt.lessonId)?.attemptId !== attempt.attemptId) {
+  function bindAttempt(attempt: AttemptRef, windowId: string | null) {
+    const { lessonId, attemptId } = attempt;
+    activeBlenderLesson.current = { lessonId, windowId };
+    if (lessonId === "creation-01" && isCurrentSession()) {
+      if (attempts.current.get(lessonId)?.attemptId !== attemptId) {
         setCaptures({});
         setResults({});
         setCreationDraft((previous) => previous?.attemptId === ""
-          ? { attemptId: attempt.attemptId, value: previous.value }
+          ? { attemptId, value: previous.value }
           : previous);
       }
-      setCreationAttempt(attempt.attemptId);
+      setCreationAttempt(attemptId);
     }
-    attempts.current.set(attempt.lessonId, attempt);
+    attempts.current.set(lessonId, attempt);
     return attempt;
   }
 
@@ -309,11 +306,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     if (inflight) return inflight;
     const task = opening.current.catch(() => undefined).then(async () => {
         const status = await requestLocal<ConnectionStatus>(`/status?lessonId=${encodeURIComponent(lessonId)}`);
-        if (!isCurrentSession() || (latestLesson.current !== lessonId && operationLesson.current !== lessonId)) {
+        if (!isCurrentSession() || (latest.current.lessonId !== lessonId && operationLesson.current !== lessonId)) {
           throw new Error("已切换步骤。");
         }
         if (!practiceWindow(status)) throw new Error("请先连接本地 Blender，再继续练习。");
-        const windowId = status.extension?.selection?.sessionId ?? status.extension?.target?.sessionId ?? null;
+        const extension = status.extension;
+        const windowId = extension?.selection?.sessionId ?? extension?.target?.sessionId ?? null;
         const active = activeBlenderLesson.current;
         const switchInSharedScene = /^(composition|space)-/.test(lessonId) && active?.lessonId !== lessonId;
         if (status.attempt?.state === "connected" && !switchInSharedScene) {
@@ -322,49 +320,40 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             lessonId,
             layerNames: layerNames(status.attempt.initialSnapshot),
           };
-          if (attempt.attemptId === status.attempt.attemptId) {
-            activeBlenderLesson.current = { lessonId, windowId };
-            return bindAttempt(attempt);
-          }
+          if (attempt.attemptId === status.attempt.attemptId) return bindAttempt(attempt, windowId);
         }
         if (!manual && active?.lessonId === lessonId && active.windowId === windowId) {
-          if (status.extension?.target?.online === false || status.extension?.state === "offline") {
+          if (extension?.target?.online === false || extension?.state === "offline") {
             throw new Error("选定的 Blender 窗口暂时离线。请回到该窗口，连接后再试。");
           }
           throw new Error("请切回该步的课堂练习，或点「在 Blender 中练习」。");
         }
-        const attempt = await backend.open(lessonId);
-        activeBlenderLesson.current = { lessonId, windowId };
-        return bindAttempt(attempt);
+        return bindAttempt(await backend.open(lessonId), windowId);
       })
-      .finally(() => {
-        openingPromises.current.delete(lessonId);
-      });
+      .finally(() => openingPromises.current.delete(lessonId));
     openingPromises.current.set(lessonId, task);
     opening.current = task;
     return task;
   }
 
   useEffect(() => {
-    const windowId = connection.windowId;
     setScene(undefined);
     if (!windowId) return;
     let live = true;
     void ensureOpened(current.lessonId).then(
       async (attempt) => {
         if (!live || !isCurrentSession()) return;
-        setScene({ step: currentStepKey, windowId, ready: true, layerNames: attempt.layerNames });
-        const capture = await backend.restoreCapture({
-          attemptId: attempt.attemptId, lessonId: current.lessonId,
-          stepId: current.stepId, annotate: Boolean(current.annotate),
-        }).catch(() => undefined);
-        if (live && isCurrentSession() && capture) {
-          setCaptures((previous) => ({ ...previous, [currentStepKey]: capture }));
-        }
+        setStepScene({ ready: true, layerNames: attempt.layerNames });
+        const capture = await backend.restoreCapture(captureInput(attempt)).catch(() => undefined);
+        if (live && isCurrentSession() && capture) rememberCapture(capture);
       },
       (cause: unknown) => {
-        if (live && isCurrentSession()) setScene({ step: currentStepKey, windowId, ready: false,
-          error: cause instanceof Error ? cause.message : "请回到 Blender 查看当前工程后再试。" });
+        if (live && isCurrentSession()) {
+          setStepScene({
+            ready: false,
+            error: errorText(cause, "请回到 Blender 查看当前工程后再试。"),
+          });
+        }
       },
     );
     return () => { live = false; };
@@ -387,12 +376,13 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     };
   }, [lessons, reloadTick]);
 
-  const pendingRender = Object.values(homework).some((list) =>
-    list.some((entry) => imageStateOf(entry) === "rendering"),
+  const reloadHomework = () => setReloadTick((tick) => tick + 1);
+  useRenderWatch(
+    Object.values(homework).flat().some((entry) => imageStateOf(entry) === "rendering"),
+    reloadHomework,
   );
-  useRenderWatch(pendingRender, () => setReloadTick((tick) => tick + 1));
 
-  const currentMarkSpecs = marksSpecOf(current);
+  const currentMarkSpecs = current.annotateLabels?.length ? current.annotateLabels : DEFAULT_MARKS;
   const creating = unit.id === "creation";
   const practiceEntries = creating
     ? homework["creation-01"]?.filter((item) => item.attemptId === creationAttempt)
@@ -417,12 +407,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     void publishActiveGuide(guide, () => live && isCurrentSession()).catch(() => undefined);
     return () => { live = false; };
   }, [guide, connection.windowId]);
-  const savedTheme = practiceEntries?.find((item) => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
-  const savedReflection = practiceEntries?.find((item) => item.creation?.reflection)?.creation?.reflection ?? "";
-  const savedAssessment = practiceEntries?.find(item => item.creation?.selfAssessment)?.creation?.selfAssessment;
-  const sheet = useMemo(() => creationDraft && creationDraft.attemptId === creationAttempt
-    ? creationDraft.value : restoreDraft(creationAttempt, savedTheme, savedReflection, savedAssessment),
-  [creationDraft, creationAttempt, savedTheme, savedReflection, savedAssessment]);
+  const savedTheme = practiceEntries?.find(item => item.stepId === "theme" && item.passed)?.creation?.theme ?? "";
+  const creationField = <Field extends "reflection" | "selfAssessment",>(field: Field) =>
+    practiceEntries?.find(item => item.creation?.[field])?.creation?.[field];
+  const savedReflection = creationField("reflection") ?? "";
+  const savedAssessment = creationField("selfAssessment");
+  const sheet = useMemo(
+    () => creationDraft?.attemptId === creationAttempt
+      ? creationDraft.value : restoreDraft(creationAttempt, savedTheme, savedReflection, savedAssessment),
+    [creationDraft, creationAttempt, savedTheme, savedReflection, savedAssessment],
+  );
 
   function editSheet(value: CreationDraft) {
     setCreationDraft({ attemptId: creationAttempt, value });
@@ -450,18 +444,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const liveCapture = capture?.image.url && capture.commandId !== lastCheckResult?.homeworkId &&
     !exactEntries.some((item) => item.commandId === capture.commandId) ? capture : undefined;
   const latestGradeAt = lastCheckResult?.checkedAt ?? entry?.savedAt;
-  const savedPhoto: AnswerPhoto = { url: lastCheckResult?.image.url, annotation: lastCheckResult?.annotation };
-  const freshPhoto: AnswerPhoto = { url: liveCapture?.image.url, capture: liveCapture };
-  const archivedPhotos: AnswerPhoto[] = exactEntries.filter(matchesStyle).map((item) => ({
-    url: realPhoto(item), annotation: item.annotation,
-  }));
-  const captureIsNewer = !liveCapture?.capturedAt || !latestGradeAt || liveCapture.capturedAt > latestGradeAt;
-  const finalPhoto: AnswerPhoto = { url: entry && isGraduationWork(entry) ? entry.creation?.renderUrl : undefined, finalRender: true };
-  const checkedPhotos = [finalPhoto, savedPhoto, ...archivedPhotos];
-  const currentPhoto = [
-    ...(captureIsNewer ? [freshPhoto, ...checkedPhotos] : [...checkedPhotos, freshPhoto]),
-    { url: realPhoto(legacyEntry), legacy: Boolean(legacyEntry) },
-  ].find((photo) => photo.url && !failedImages.has(photo.url));
+  const checkedPhotos: AnswerPhoto[] = [
+    { url: entry && isGraduationWork(entry) ? entry.creation?.renderUrl : undefined, finalRender: true },
+    { url: lastCheckResult?.image.url, annotation: lastCheckResult?.annotation },
+    ...exactEntries.filter(matchesStyle).map(item => ({ url: realPhoto(item), annotation: item.annotation })),
+  ];
+  const freshPhoto = { url: liveCapture?.image.url, capture: liveCapture };
+  if (!liveCapture?.capturedAt || !latestGradeAt || liveCapture.capturedAt > latestGradeAt) checkedPhotos.unshift(freshPhoto);
+  else checkedPhotos.push(freshPhoto);
+  checkedPhotos.push({ url: realPhoto(legacyEntry), legacy: Boolean(legacyEntry) });
+  const currentPhoto = checkedPhotos.find(photo => photo.url && !failedImages.has(photo.url));
   const shotUrl = currentPhoto?.url;
   const displayedBox = shotUrl && imageBox?.url === shotUrl ? imageBox : undefined;
   const frameForMarks = current.annotate && currentPhoto?.capture?.annotationMissing?.length === 0
@@ -471,28 +463,20 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const marks = frameForMarks && draft?.frameId === frameForMarks ? draft.marks : [];
 
   useEffect(() => {
-    if (!frameForMarks) {
-      setDraft(undefined);
-      return;
-    }
-    setDraft({ frameId: frameForMarks, marks: readMarks(unit.id, current, frameForMarks) });
-    setActiveMarkSlot(null);
+    setDraft(frameForMarks ? { frameId: frameForMarks, marks: readMarks(unit.id, current, frameForMarks) } : undefined);
+    if (frameForMarks) setActiveMarkSlot(null);
   }, [unit.id, currentStepKey, frameForMarks]);
 
   const completed = steps.filter(stepPassed).length;
   const progress = Math.round(completed / steps.length * 100);
   const evaluation = evalCopy(current, stepIndex, entry, lastCheckResult);
   const placedLabels = new Set(marks.map((item) => item.label));
-  const nextUnplacedIndex = currentMarkSpecs.findIndex((spec) => !placedLabels.has(spec.label));
-  const targetMarkIndex =
-    activeMarkSlot !== null && activeMarkSlot >= 0 && activeMarkSlot < currentMarkSpecs.length
-      ? activeMarkSlot
-      : nextUnplacedIndex;
-  const targetMarkSpec = targetMarkIndex >= 0 ? currentMarkSpecs[targetMarkIndex] : undefined;
-  const allMarksPlaced = currentMarkSpecs.every((spec) => placedLabels.has(spec.label));
+  const nextUnplacedIndex = currentMarkSpecs.findIndex(spec => !placedLabels.has(spec.label));
+  const targetMarkIndex = activeMarkSlot !== null && currentMarkSpecs[activeMarkSlot] ? activeMarkSlot : nextUnplacedIndex;
+  const targetMarkSpec = currentMarkSpecs[targetMarkIndex];
   const marksDistinct = marksSpreadValid(marks);
   const canMark = Boolean(frameForMarks && displayedBox);
-  const annotateReady = !current.annotate || (canMark && allMarksPlaced && marksDistinct);
+  const annotateReady = !current.annotate || (canMark && nextUnplacedIndex < 0 && marksDistinct);
 
   function markDone(step: DoStep) {
     if (!isCurrentSession()) return;
@@ -505,28 +489,25 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
     });
   }
 
-  async function runStepOperation(mode: "open" | "retake" | "check") {
-    const windowId = connection.windowId;
-    if (!windowId || pending.current || !isCurrentSession()) return;
-    const step = current;
-    const key = currentStepKey;
+  async function runStepOperation(mode: StepOperation) {
+    if (!windowId || operationLesson.current !== undefined || !isCurrentSession()) return;
+    const sameStep = () => isCurrentSession() && stepKey(latest.current) === currentStepKey;
     const setStatus = (message: string, error = false) => {
-      if (isCurrentSession() && latestStep.current === key) setFeedback({ step: key, message, error });
+      if (sameStep()) setFeedback({ step: currentStepKey, message, error });
     };
-    pending.current = true;
-    operationLesson.current = step.lessonId;
+    operationLesson.current = current.lessonId;
     setBusy(mode);
     setFeedback(undefined);
     if (mode === "open") setScene(undefined);
     try {
-      const attempt = await ensureOpened(step.lessonId, mode === "open");
+      const attempt = await ensureOpened(current.lessonId, mode === "open");
       if (!isCurrentSession()) return;
       if (mode === "open") {
-        setScene({ step: key, windowId, ready: true, layerNames: attempt.layerNames });
+        setStepScene({ ready: true, layerNames: attempt.layerNames });
         await publishActiveGuide(guide, () => isCurrentSession() && latestGuide.current === guide)
           .catch(() => undefined);
         if (!isCurrentSession()) return;
-        const viewport = await requestLocal<ViewportStatus>("/viewport", { mode: "detached", focus: true });
+        const viewport = await requestLocal<ViewportFocus>("/viewport", { mode: "detached", focus: true });
         setStatus(
           viewport.desktopReady && viewport.desktop?.foreground === true
             ? "Blender 已切到前台，可以动手了。"
@@ -535,21 +516,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
         return;
       }
       if (mode === "retake") {
-        const next = await backend.retake({
-          attemptId: attempt.attemptId,
-          lessonId: step.lessonId,
-          stepId: step.stepId,
-          annotate: Boolean(step.annotate),
-        });
+        const next = await backend.retake(captureInput(attempt));
         if (!isCurrentSession()) return;
         if (!next?.image.url) {
           setStatus("这次没取到画面。请打开选定的 Blender 窗口，确保三维视图可见后再试。", true);
           return;
         }
-        setCaptures((previous) => ({ ...previous, [key]: next }));
+        rememberCapture(next);
         return;
       }
-      if (step.annotate && (!annotateReady || !frameForMarks || liveCapture?.attemptId !== attempt.attemptId)) {
+      if (current.annotate && (!annotateReady || !frameForMarks || liveCapture?.attemptId !== attempt.attemptId)) {
         setStatus("请重新读取本步画面，并在新图上重新标记。", true);
         return;
       }
@@ -559,13 +535,11 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
           setStatus("已连接这份创作，请核对主题后再打勾。");
           return;
         }
-        creation = creationSubmission(step.stepId, sheet, savedTheme, steps.slice(0, -1).every(stepPassed));
+        creation = creationSubmission(current.stepId, sheet, savedTheme, steps.slice(0, -1).every(stepPassed));
       }
-      const intentId = step.lessonId === "space-02-overlap" ? overlapIntent : selectedStyle?.intent;
+      const intentId = current.lessonId === "space-02-overlap" ? overlapIntent : selectedStyle?.intent;
       const next = await backend.check({
-        attemptId: attempt.attemptId,
-        lessonId: step.lessonId,
-        stepId: step.stepId,
+        ...attemptStep(attempt, current),
         ...(creation ? { creation } : {}),
         ...(intentId ? { intentId } : {}),
         ...(frameForMarks && liveCapture
@@ -573,27 +547,24 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
           : {}),
       });
       if (!isCurrentSession()) return;
-      setResults((previous) => ({ ...previous, [key]: next }));
+      setResults((previous) => ({ ...previous, [currentStepKey]: next }));
       // Preserve the exact receipt even if the background list request is delayed or offline.
       setHomework(previous => ({
         ...previous,
-        [step.lessonId]: [next.homework, ...(previous[step.lessonId] ?? []).filter(
+        [current.lessonId]: [next.homework, ...(previous[current.lessonId] ?? []).filter(
           item => item.homeworkId !== next.homeworkId,
         )],
       }));
       if (next.score?.passed) {
-        if (!creating) markDone(step);
+        if (!creating) markDone(current);
         onArchived();
       }
-      setReloadTick((tick) => tick + 1);
+      reloadHomework();
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "请确认 Blender 已连接，再试一次。";
-      if (mode === "open" && isCurrentSession() && latestStep.current === key) {
-        setScene({ step: key, windowId, ready: false, error: message });
-      }
+      const message = errorText(cause, "请确认 Blender 已连接，再试一次。");
+      if (mode === "open" && sameStep()) setStepScene({ ready: false, error: message });
       setStatus(message, true);
     } finally {
-      pending.current = false;
       operationLesson.current = undefined;
       if (isCurrentSession()) setBusy(undefined);
     }
@@ -608,15 +579,11 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       (event.clientX - box.left) / box.width,
       (event.clientY - box.top) / box.height,
     ];
-    const placed: ImageMark =
-      targetMarkSpec.kind === "rect"
-        ? {
-            label: targetMarkSpec.label,
-            kind: "rect",
-            at: [Math.max(0, Math.min(0.84, at[0] - 0.08)), Math.max(0, Math.min(0.9, at[1] - 0.05))],
-            size: [0.16, 0.1],
-          }
-        : { label: targetMarkSpec.label, kind: "point", at };
+    const { label, kind } = targetMarkSpec;
+    const placed: ImageMark = kind === "rect" ? {
+      label, kind, at: [Math.max(0, Math.min(0.84, at[0] - 0.08)), Math.max(0, Math.min(0.9, at[1] - 0.05))],
+      size: [0.16, 0.1],
+    } : { label, kind, at };
     updateMarks([...marks.filter((item) => item.label !== targetMarkSpec.label), placed]);
   }
 
@@ -633,41 +600,55 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
   const savedImage = lastCheckResult?.image.url ?? realPhoto(entry);
   const photoFailed = Boolean(capture?.image.url && failedImages.has(capture.image.url)) ||
     Boolean(savedImage && failedImages.has(savedImage));
-  const selectedScene = scene?.step === currentStepKey && scene.windowId === connection.windowId ? scene : undefined;
+  const selectedScene = scene?.step === currentStepKey && scene.windowId === windowId ? scene : undefined;
   const liveAttempt = attempts.current.get(current.lessonId);
   const roster = selectedScene?.ready && lastCheckResult && lastCheckResult.homework.attemptId === liveAttempt?.attemptId
     ? lastCheckResult.layerNames ?? selectedScene.layerNames
     : selectedScene?.layerNames;
-  const preparing = Boolean(connection.windowId && !selectedScene);
+  const preparing = Boolean(windowId && !selectedScene);
+  const disabled = Boolean(busy);
   const sceneMessage = connection.state === "checking" ? "正在连接…"
     : !connection.windowId ? "等待连接"
     : preparing || (busy === "open" && !selectedScene?.ready) ? "正在准备本步场景…"
     : selectedScene?.ready ? "场景已就绪" : "场景暂未打开";
-  const actionLabel = creating ? (current.stepId === "submit" ? "提交结业作品" : "完成这一步（打勾）") : "检查这一步";
-  const readLabel = creating ? "读取当前画面" : "重新读取画面";
-  const savedLabel = creating ? "创作记录已保存" : "成绩已保存";
-  const statusMessage = busy === "open" && preparing ? "" : selectedScene?.error ?? (busy === "retake"
-    ? "正在读取 Blender 画面…"
-    : busy === "check"
-      ? creating && current.stepId === "submit" ? "正在渲染并保存作品，请稍候…" : creating ? "正在记录这一步…" : "正在检查这一步…"
-      : status?.message ??
-        (photoFailed && (!liveCapture?.image.url || shotUrl !== liveCapture.image.url)
-          ? `${hasGrade ? savedLabel + "。" : ""}本次画面打不开，请点「${readLabel}」。`
-          : currentPhoto?.finalRender
-            ? "结业成图和创作文件已保存，可到我的画册下载。"
-            : liveCapture && shotUrl === liveCapture.image.url
-            ? displayedBox
-              ? hasGrade ? savedLabel + "。上方显示刚拍的画面。" : "已读取当前画面。"
-              : "正在打开刚拍的画面…"
-            : hasGrade
-              ? savedImage && displayedBox && shotUrl === savedImage
-                ? savedLabel + "，上方是本步画面。"
-                : savedImage && shotUrl === savedImage
-                  ? savedLabel + "，正在打开画面…"
-                  : savedLabel + "。这次没取到画面，可以重新拍。"
-              : selectedStyle && latestEntry && !matchesStyle(latestEntry)
-                ? `已换为「${selectedStyle.label}」。照上方详解调整后检查，保留这一版原图。`
-                : selectedScene?.ready ? "在 Blender 完成操作后，点「" + actionLabel + "」。" : ""));
+  const copy = workCopy[creating ? (current.stepId === "submit" ? "submission" : "creation") : "practice"];
+  const { action: actionLabel, read: readLabel, saved: savedLabel } = copy;
+  const savedPrefix = hasGrade ? savedLabel + "。" : "";
+  const canSubmit = !disabled && selectedScene?.ready;
+  function pictureStatus() {
+    if (photoFailed && (!liveCapture?.image.url || shotUrl !== liveCapture.image.url)) {
+      return `${savedPrefix}本次画面打不开，请点「${readLabel}」。`;
+    }
+    if (currentPhoto?.finalRender) return "结业成图和创作文件已保存，可到我的画册下载。";
+    if (liveCapture && shotUrl === liveCapture.image.url) {
+      if (!displayedBox) return "正在打开刚拍的画面…";
+      return hasGrade ? savedPrefix + "上方显示刚拍的画面。" : "已读取当前画面。";
+    }
+    if (hasGrade) {
+      if (savedImage && displayedBox && shotUrl === savedImage) return savedLabel + "，上方是本步画面。";
+      return savedLabel + (savedImage && shotUrl === savedImage ? "，正在打开画面…" : "。这次没取到画面，可以重新拍。");
+    }
+    if (selectedStyle && latestEntry && !matchesStyle(latestEntry)) {
+      return `已换为「${selectedStyle.label}」。照上方详解调整后检查，保留这一版原图。`;
+    }
+    return selectedScene?.ready ? `在 Blender 完成操作后，点「${actionLabel}」。` : "";
+  }
+  const busyMessage = { open: undefined, retake: "正在读取 Blender 画面…", check: copy.busy };
+  const statusMessage = busy === "open" && preparing ? "" :
+    selectedScene?.error ?? (busy && busyMessage[busy]) ?? status?.message ?? pictureStatus();
+  function markPrompt() {
+    if (!canMark) {
+      if (liveCapture?.annotationMissing?.length && displayedBox && shotUrl === liveCapture.image.url) {
+        return `这张图里看不清「${liveCapture.annotationMissing.join("、")}」。请调好三维视角后重拍。`;
+      }
+      return shotUrl && !displayedBox ? "正在打开画面…" : "请先点「重新读取画面」，在当前步骤的新图上标记。";
+    }
+    if (!marksDistinct) return "有标点叠在同一个位置了：请点击下方标签，分别点在画面中对应的不同区域";
+    const count = currentMarkSpecs.length;
+    return targetMarkSpec
+      ? `请用鼠标左键直接点击上方画面中的【${targetMarkSpec.label}】（第 ${Math.min(marks.length + 1, count)}/${count} 处）`
+      : `全部 ${count} 处已标完，点右下角「检查这一步」提交（点标签可重标）`;
+  }
   const eyebrow = `${String(unit.index + 1).padStart(2, "0")} ${unit.title}`;
 
   return (
@@ -681,33 +662,27 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
 
         <section className="udo-steps" aria-label="分步操作与参考示范小图">
           {steps.map((base, index) => {
-            const step = index === stepIndex ? current : base;
+            const active = index === stepIndex;
+            const step = active ? current : base;
             const doneHere = stepPassed(step);
             return (
               <div
-                key={`${step.lessonId}:${step.stepId}`}
-                className={`udo-step-card${index === stepIndex ? " is-active" : ""}${doneHere ? " is-done" : ""}`}
-              >
-                <button
-                  type="button"
-                  className="udo-step-copy"
-                  aria-current={index === stepIndex ? "step" : undefined}
-                  disabled={Boolean(busy)}
-                  onClick={() => { window.location.hash = practiceHash(unit.id, index); }}
-                >
+                key={stepKey(step)}
+                className={`udo-step-card${active ? " is-active" : ""}${doneHere ? " is-done" : ""}`}>
+                <button type="button" className="udo-step-copy"
+                  aria-current={active ? "step" : undefined}
+                  disabled={disabled}
+                  onClick={() => { window.location.hash = practiceHash(unit.id, index); }}>
                   <span className="udo-step-meta">
                     <span className="udo-step-num">{doneHere ? "✓" : index + 1}</span>
                     <span className="udo-step-name">第 {index + 1} 步 · {step.title}</span>
                   </span>
                   <span className="udo-step-brief">{step.brief}</span>
                 </button>
-                <button
-                  type="button"
-                  className="udo-step-thumb"
+                <button type="button" className="udo-step-thumb"
                   title={step.thumbTag}
                   aria-label={`放大第 ${index + 1} 步参考示范图`}
-                  onClick={(event) => openZoom({ title: `第 ${index + 1} 步 · ${step.title}`, step }, event.currentTarget)}
-                >
+                  onClick={(event) => zoomStep(step, index, event.currentTarget)}>
                   <StepThumbnail step={step} overlapIntent={overlapIntent} />
                 </button>
               </div>
@@ -730,8 +705,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                 evidence={proof} previous={previousCheck(proof, earlier)} />
             )) : <EvaluationFeedback
               key={`${current.lessonId}/${current.stepId}/${lastCheckResult?.homeworkId ?? entry?.homeworkId ?? ""}`}
-              evaluation={evaluation}
-            />}
+              evaluation={evaluation} />}
           </div>
         </section>
       </aside>
@@ -743,13 +717,8 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             {current.demoCaption && (
               <p className="udo-demo-caption">
                 <span><strong>本步示范</strong> {current.demoCaption}</span>
-                <button
-                  type="button"
-                  className="udo-demo-zoom-btn"
-                  onClick={(event) =>
-                    openZoom({ title: `第 ${stepIndex + 1} 步 · ${current.title}`, step: current }, event.currentTarget)
-                  }
-                >
+                <button type="button" className="udo-demo-zoom-btn"
+                  onClick={event => zoomStep(current, stepIndex, event.currentTarget)}>
                   放大本步示范图
                 </button>
               </p>
@@ -768,18 +737,13 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             </div>
           </div>
           <div className="udo-practice-launch">
-            <button
-              type="button"
-              className="udo-primary"
-              disabled={Boolean(busy) || preparing || connection.state === "checking"}
+            <button type="button" className="udo-primary"
+              disabled={disabled || preparing || connection.state === "checking"}
               onClick={() => {
-                if (connection.windowId) void runStepOperation("open");
-                else {
-                  rememberReconnect(practiceHash(unit.id, stepIndex));
-                  window.location.hash = "#prepare";
-                }
-              }}
-            >
+                if (connection.windowId) return void runStepOperation("open");
+                rememberReconnect(practiceHash(unit.id, stepIndex));
+                window.location.hash = "#prepare";
+              }}>
               {connection.windowId ? "在 Blender 中练习" : "连接本地 Blender"}
             </button>
             <span role="status">{sceneMessage}</span>
@@ -792,31 +756,27 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
             {unit.id === "space" && roster?.length ? (
               <span className="udo-layer-names" title={roster.join(" · ")}>大纲：{roster.join(" · ")}</span>
             ) : null}
-            {group && selectedStyle && (
-              <label className="udo-style-choice">{group.prompt}
-                <select value={selectedStyle.id} disabled={Boolean(busy)}
-                  onChange={event => {
-                    setStyleChoices({ ...styleChoices, [current.lessonId]: event.target.value });
-                    setFeedback(undefined);
-                    setCaptures(previous => {
-                      const next = { ...previous };
-                      delete next[currentStepKey];
-                      return next;
-                    });
-                  }}>
-                  {group.options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            {[
+              group && selectedStyle && { label: group.prompt, value: selectedStyle.id, options: group.options,
+                choose: (value: string) => {
+                  setStyleChoices({ ...styleChoices, [current.lessonId]: value });
+                  setFeedback(undefined);
+                  setCaptures(previous => {
+                    const next = { ...previous };
+                    delete next[currentStepKey];
+                    return next;
+                  });
+                } },
+              current.lessonId === "space-02-overlap" && { label: "我要保留的画面", value: overlapIntent,
+                options: [{ id: "apart", label: "分开" }, { id: "overlap", label: "轻挡中景" }],
+                choose: (value: string) => setChosenOverlap(value === "overlap" ? "overlap" : "apart") },
+            ].map(choice => choice && (
+              <label className="udo-style-choice" key={choice.label}>{choice.label}
+                <select value={choice.value} disabled={disabled} onChange={event => choice.choose(event.target.value)}>
+                  {choice.options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </label>
-            )}
-            {current.lessonId === "space-02-overlap" && (
-              <label className="udo-style-choice">我要保留的画面
-                <select value={overlapIntent} disabled={Boolean(busy)}
-                  onChange={event => setChosenOverlap(event.target.value === "overlap" ? "overlap" : "apart")}>
-                  <option value="apart">分开</option>
-                  <option value="overlap">轻挡中景</option>
-                </select>
-              </label>
-            )}
+            ))}
             {currentPhoto?.legacy && <span>本关历史画面</span>}
           </div>
           <div className={`udo-answer-slot${shotUrl ? " is-filled" : ""}`}>
@@ -825,96 +785,51 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
                 type="button"
                 className={`udo-answer-image${canMark ? " is-annotating" : ""}`}
                 onClick={(event) => {
-                  if (canMark) {
-                    placeMark(event);
-                    return;
-                  }
+                  if (canMark) return placeMark(event);
                   if (displayedBox) openZoom({ title: currentPhoto?.finalRender ? "放大结业成图" : "放大练习画面", image: shotUrl }, event.currentTarget);
                 }}
-                aria-label={canMark ? "在画面上点出标记" : "放大练习画面"}
-              >
+                aria-label={canMark ? "在画面上点出标记" : "放大练习画面"}>
                 <LocalImage
                   src={shotUrl}
                   alt={`第 ${stepIndex + 1} 步练习画面`}
                   onFailed={() => setFailedImages((previous) => new Set([...previous, shotUrl]))}
-                  onLoaded={(image) => {
-                    const photo = image.getBoundingClientRect();
-                    const box = image.parentElement?.getBoundingClientRect();
-                    if (!box?.width || !box.height) return;
-                    setImageBox({
-                      url: shotUrl,
-                      left: (photo.left - box.left) / box.width,
-                      top: (photo.top - box.top) / box.height,
-                      width: photo.width / box.width,
-                      height: photo.height / box.height,
-                    });
-                  }}
-                />
+                  onLoaded={image => {
+                    const box = measureImage(shotUrl, image);
+                    if (box) setImageBox(box);
+                  }} />
                 {displayedBox && (canMark ? marks : renderedMarks).map((mark, index) => (
-                  <span
-                    key={`${mark.label}-${index}`}
-                    className="udo-mark"
-                    data-kind={mark.kind}
-                    style={{
-                      left: `${(displayedBox.left + mark.at[0] * displayedBox.width) * 100}%`,
-                      top: `${(displayedBox.top + mark.at[1] * displayedBox.height) * 100}%`,
-                      ...(mark.size
-                        ? { width: `${mark.size[0] * displayedBox.width * 100}%`, height: `${mark.size[1] * displayedBox.height * 100}%` }
-                        : {}),
-                    }}
-                  >
-                    {`${index + 1} ${mark.label}`}
-                  </span>
+                  <span key={`${mark.label}-${index}`} className="udo-mark" data-kind={mark.kind}
+                    style={markStyle(displayedBox, mark)}>{index + 1} {mark.label}</span>
                 ))}
                 {!canMark && displayedBox && <span className="udo-answer-zoom">点图放大</span>}
               </button>
             ) : (
               <div className="udo-placeholder">
                 <h3>{busy === "retake" ? "正在读取画面" : "这里将显示你的练习画面"}</h3>
-                <p>
-                  {current.annotate
-                    ? "点「重新读取画面」拍下本步视图，再用鼠标左键点出图中的对应位置。"
-                    : creating && current.stepId === "submit"
-                      ? "勾选自评并写一句创作说明，再点「提交结业作品」。成图会出现在这里。"
-                      : creating ? "点「读取当前画面」拍下创作过程。满意后点击打勾。"
-                      : "在 Blender 操作后，点「检查这一步」提交，或点「重新读取画面」先查看。"}
-                </p>
+                <p>{current.annotate
+                  ? "点「重新读取画面」拍下本步视图，再用鼠标左键点出图中的对应位置。"
+                  : copy.empty}</p>
               </div>
             )}
           </div>
           {creating && (
             <CreationSheet step={current.stepId} draft={sheet}
-              disabled={Boolean(busy)} onEdit={editSheet} />
+              disabled={disabled} onEdit={editSheet} />
           )}
           {current.annotate && (
             <div className="udo-marks-bar">
-              <span className="udo-marks-prompt">
-                {!canMark
-                  ? liveCapture?.annotationMissing?.length && displayedBox && shotUrl === liveCapture.image.url
-                    ? `这张图里看不清「${liveCapture.annotationMissing.join("、")}」。请调好三维视角后重拍。`
-                    : shotUrl && !displayedBox
-                      ? "正在打开画面…"
-                      : "请先点「重新读取画面」，在当前步骤的新图上标记。"
-                  : !marksDistinct
-                    ? "有标点叠在同一个位置了：请点击下方标签，分别点在画面中对应的不同区域"
-                    : targetMarkSpec
-                      ? `请用鼠标左键直接点击上方画面中的【${targetMarkSpec.label}】（第 ${Math.min(marks.length + 1, currentMarkSpecs.length)}/${currentMarkSpecs.length} 处）`
-                      : `全部 ${currentMarkSpecs.length} 处已标完，点右下角「检查这一步」提交（点标签可重标）`}
-              </span>
+              <span className="udo-marks-prompt">{markPrompt()}</span>
               <div className="udo-marks">
                 {currentMarkSpecs.map((spec, idx) => {
                   const placed = placedLabels.has(spec.label);
                   const active = idx === targetMarkIndex && canMark;
                   return (
-                    <button
-                      type="button"
-                      key={spec.label}
+                    <button type="button" key={spec.label}
                       className={`udo-mark-chip${active ? " is-active" : ""}`}
                       data-placed={placed || undefined}
-                      disabled={!canMark || Boolean(busy)}
+                      disabled={!canMark || disabled}
                       onClick={() => setActiveMarkSlot(idx)}
-                      title={`点击后可在画面上重新标出「${spec.label}」`}
-                    >
+                      title={`点击后可在画面上重新标出「${spec.label}」`}>
                       {placed ? `✓ ${spec.label}` : `${idx + 1}. ${spec.label}`}
                     </button>
                   );
@@ -922,7 +837,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               </div>
               {([["撤销上一点", marks.slice(0, -1)], ["清空重标", []]] as const).map(([label, next]) => (
                 <button key={label} type="button" className="udo-link"
-                  onClick={() => updateMarks([...next])} disabled={!marks.length || Boolean(busy)}>
+                  onClick={() => updateMarks([...next])} disabled={!marks.length || disabled}>
                   {label}
                 </button>
               ))}
@@ -940,7 +855,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
               { mode: "check", className: "udo-primary", label: actionLabel, enabled: annotateReady },
             ] as const).map(({ mode, className, label, enabled }) => (
               <button key={mode} type="button" className={className}
-                disabled={Boolean(busy) || !selectedScene?.ready || !enabled}
+                disabled={!canSubmit || !enabled}
                 onClick={() => void runStepOperation(mode)}>
                 {label}
               </button>
@@ -950,23 +865,17 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived }: { unit: U
       </section>
 
       {zoom && (
-        <div
-          className="udo-lightbox"
-          role="dialog"
+        <div className="udo-lightbox" role="dialog"
           aria-modal="true"
           aria-label={zoom.title}
           ref={lightboxRef}
-          onClick={closeZoom}
-        >
+          onClick={closeZoom}>
           <div className="udo-lightbox-card" onClick={(event) => event.stopPropagation()}>
             <div className="udo-lightbox-head">
               <strong>{zoom.title}</strong>
-              <button
-                type="button"
-                className="udo-secondary"
+              <button type="button" className="udo-secondary"
                 ref={lightboxCloseRef}
-                onClick={closeZoom}
-              >
+                onClick={closeZoom}>
                 收起
               </button>
             </div>

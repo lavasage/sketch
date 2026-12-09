@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
+import { openClassroom, homeworkRow, mockArchive, viewports } from "./helpers";
 
 const cards = [
   { unit: "composition", lesson: "composition-01-how-big", step: 1, initial: "balanced", caption: "均衡取景 · 75 mm", choices: [["open", "42", "疏朗取景 · 42 mm"], ["full", "94", "饱满取景 · 94 mm"]] },
@@ -8,24 +9,13 @@ const cards = [
   { unit: "light", lesson: "light-07-contrast", step: 5, initial: "soft", caption: "辅光 5 W / 20 W", choices: [["strong", "6 瓦", "主光 40 W · 辅光 6 W"]] },
 ] as const;
 
-function original(lessonId: string, n: number, fields: Partial<HomeworkEntry> = {}): HomeworkEntry {
-  return { lessonId, stepId: lessonId, homeworkId: String(n), commandId: String(n), attemptId: "my-work",
-    passed: true, score: 1, stars: 3, savedAt: new Date(n * 1000).toISOString(), imageState: "ready",
-    image: null, frameUrl: `/local-blender/v1/frames/${n}`, ...fields };
-}
-
-async function archive(page: Page, rows: HomeworkEntry[]) {
-  await page.route("**/local-blender/v1/**", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname.endsWith("/homework")) return route.fulfill({ json: {
-      homework: rows.filter(row => row.lessonId === url.searchParams.get("lessonId")),
-    } });
-    if (url.pathname.includes("/frames/")) return route.fulfill({
-      contentType: "image/svg+xml", body: `<svg xmlns="http://www.w3.org/2000/svg" width="${400 + Number(url.pathname.split("/").at(-1))}" height="300"/>`,
-    });
-    return route.fulfill({ json: { answers: [], submissions: [], capabilities: [] } });
+const original = (lessonId: string, n: number, fields: Partial<HomeworkEntry> = {}) =>
+  homeworkRow(n, lessonId, lessonId, {
+    homeworkId: String(n),
+    commandId: String(n),
+    attemptId: "my-work",
+    ...fields,
   });
-}
 
 async function fits(page: Page) {
   const clipped = await page.locator(".udo-root").evaluate(root => {
@@ -46,12 +36,15 @@ async function fits(page: Page) {
   expect(clipped).toEqual([]);
 }
 
-for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const) {
+for (const [width, height] of viewports) {
   test(`${width}×${height} 旧作续练、六种风格切换回退`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await archive(page, cards.map((card, i) => original(card.lesson, i + 1)));
+    await mockArchive(
+      page,
+      cards.map((card, i) => original(card.lesson, i + 1)),
+    );
     for (const card of cards) {
-      await page.goto(`/blender#/unit/${card.unit}/practice?step=${card.step}`);
+      await openClassroom(page, `#/unit/${card.unit}/practice?step=${card.step}`);
       const select = page.locator(".udo-style-choice select");
       await expect(select).toHaveValue(card.initial);
       await expect(page.locator(".udo-eval-title")).toContainText("已到位");
@@ -80,12 +73,12 @@ for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768]] as const)
 
 test("得页保存两种光源的原图，避开换机位的历史检查", async ({ page }) => {
   const lesson = "light-06-real-source";
-  await archive(page, [
+  await mockArchive(page, [
     original(lesson, 1, { intentId: "window", cameraView: "front" }),
     original(lesson, 2, { intentId: "window", cameraView: "side" }),
     original(lesson, 3, { intentId: "desk-lamp", cameraView: "front" }),
   ]);
-  await page.goto("/blender#/unit/light/gain");
+  await openClassroom(page, "#/unit/light/gain");
   await page.getByRole("button", { name: "回看我的前后原图" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("选择步骤").selectOption("4");
@@ -105,7 +98,7 @@ test("分包首次打开期间保留课程首页，页面标题随导航更新",
   let unblock!: () => void;
   const gate = new Promise<void>(resolve => { unblock = resolve; });
   await page.route("**/assets/portfolio-*.js", async route => { await gate; await route.continue(); });
-  await page.goto("/blender");
+  await openClassroom(page);
   await expect(page).toHaveTitle("3D 光影画室 · 课程主页");
   const portfolio = page.getByRole("link", { name: "我的画册" }).first();
   if (!await page.locator('script[src*="/assets/"]').count()) {

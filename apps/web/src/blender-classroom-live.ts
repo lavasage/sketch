@@ -30,12 +30,17 @@ function localConnectorOrigin(): string {
   return DEFAULT_LOCAL_CONNECTOR;
 }
 
-function localConnectorBase(): string {
-  return `${localConnectorOrigin()}/local-blender/v1`;
-}
-
-function localFetchCredentials(): RequestCredentials {
-  return localConnectorOrigin() ? "include" : "same-origin";
+function fetchConnector(path: string, body?: Record<string, unknown>) {
+  return fetch(`${localConnectorOrigin()}/local-blender/v1${path}`, {
+    cache: "no-store",
+    credentials: localConnectorOrigin() ? "include" : "same-origin",
+    signal: AbortSignal.timeout(6000),
+    ...(body !== undefined && {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  });
 }
 
 /**
@@ -48,14 +53,7 @@ export function ensureSession(): Promise<boolean> {
   if (sessionInflight) return sessionInflight;
   sessionInflight = (async () => {
     try {
-      const response = await fetch(`${localConnectorBase()}/browser/session`, {
-        method: "POST",
-        cache: "no-store",
-        credentials: localFetchCredentials(),
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-        signal: AbortSignal.timeout(6000),
-      });
+      const response = await fetchConnector("/browser/session", {});
       return response.ok;
     } catch {
       return false;
@@ -69,7 +67,11 @@ export function ensureSession(): Promise<boolean> {
 /** 作业图、检查图。不用 <img src> 直连：刷新后那条请求不带新会话，会把 401 记成「画面缺失」。 */
 export async function fetchLocalBlob(url: string): Promise<Blob> {
   const fullUrl = url.startsWith("/") ? `${localConnectorOrigin()}${url}` : url;
-  const once = () => fetch(fullUrl, { credentials: localFetchCredentials(), cache: "no-store" });
+  const once = () =>
+    fetch(fullUrl, {
+      credentials: localConnectorOrigin() ? "include" : "same-origin",
+      cache: "no-store",
+    });
   let response = await once();
   if (response.status === 401) {
     const renewed = await ensureSession();
@@ -83,18 +85,7 @@ type LocalError = { code?: string; message?: string };
 type LocalResult<T> = { data: T; error?: LocalError | undefined };
 
 async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promise<LocalResult<T>> {
-  const response = await fetch(`${localConnectorBase()}${path}`, {
-    cache: "no-store",
-    credentials: localFetchCredentials(),
-    ...(body === undefined
-      ? {}
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
-    signal: AbortSignal.timeout(6000),
-  }).catch((cause: unknown) => {
+  const response = await fetchConnector(path, body).catch((cause: unknown) => {
     throw new Error("暂时连不上本机课堂。请确认课堂已启动，再试一次。", { cause });
   });
   if (!response.headers.get("content-type")?.includes("application/json")) {
@@ -115,18 +106,14 @@ async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promi
  * 学生不该看到「本机会话已失效」这类报错。
  */
 export async function requestLocal<T>(path: string, body?: Record<string, unknown>): Promise<T> {
-  const first = await sendLocal<T>(path, body);
-  if (first.error?.code === "session_required") {
+  let result = await sendLocal<T>(path, body);
+  if (result.error?.code === "session_required") {
     await ensureSession();
-    const retry = await sendLocal<T>(path, body);
-    if (!retry.error) return retry.data;
-    if (retry.error.code === "session_required") throw new Error("请刷新页面后再试一次。");
-    throw receiptError(retry.error, "课堂连接未就绪，请重新检测。");
+    result = await sendLocal<T>(path, body);
+    if (result.error?.code === "session_required") throw new Error("请刷新页面后再试一次。");
   }
-  if (first.error) {
-    throw receiptError(first.error, "课堂连接未就绪，请重新检测。");
-  }
-  return first.data;
+  if (result.error) throw receiptError(result.error, "课堂连接未就绪，请重新检测。");
+  return result.data;
 }
 
 /**
@@ -183,6 +170,18 @@ export type HomeworkEntry = {
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */
 type HomeworkTerm = { id: string; hit: number; weight?: number; label?: string; advice?: string };
 
+/** 连接器每次读取作业都核对两个文件；任意一份缺失时会收起两个地址。 */
+export function isGraduationWork(
+  entry: Pick<HomeworkEntry, "lessonId" | "stepId" | "passed" | "creation">,
+) {
+  return (
+    entry.lessonId === "creation-01" &&
+    entry.stepId === "submit" &&
+    entry.passed &&
+    Boolean(entry.creation?.renderUrl && entry.creation.projectUrl)
+  );
+}
+
 export function archiveHomework(
   attemptId: string,
   entry: {
@@ -227,55 +226,8 @@ export async function listHomework(
   }
 }
 
-type ViewportMode = "inline" | "fullscreen" | "hidden" | "detached";
-type ViewportSessionState =
-  "disconnected" | "connected" | "viewport_ready" | "input_active" | "fullscreen" | "released";
-
-type ViewportSlot = { left: number; top: number; width: number; height: number };
-
-/** 宿主回报的落位诊断：句柄、客户区、目标与实际矩形、误差像素与 DPI。 */
-type ViewportPixelRect = { x: number; y: number; w: number; h: number };
-
-type ViewportDiagnostics = {
-  hwnd?: number;
-  hostHwnd?: number;
-  hostClientRect?: ViewportPixelRect | null;
-  dpi?: number;
-  errorPx?: number;
-  target?: ViewportPixelRect | null;
-  actual?: ViewportPixelRect | null;
-};
-
-/** 0.2.28：插件实测的独立窗口状态，`desktopReady` 只在实测可用时为 true。 */
-type ViewportDesktop = {
-  hwnd?: number;
-  pid?: number;
-  visible?: boolean;
-  minimized?: boolean;
-  foreground?: boolean;
-  onScreen?: boolean;
-  rect?: ViewportPixelRect | null;
-  failure?: string | null;
-};
-
-export type ViewportStatus = {
-  supported: boolean;
-  state: ViewportSessionState;
-  mode: ViewportMode;
-  docked: boolean;
-  pid: number | null;
-  /** 宿主回的原样说明（英文键名），页面只用中文映射后展示。 */
-  detail?: string;
-  /** 0.2.28：独立窗口实测可用（可见、没最小化、在屏幕内）。 */
+/** 独立窗口聚焦只采用宿主实测状态。 */
+export type ViewportFocus = {
   desktopReady?: boolean;
-  /** 0.2.28：失败码（如 window_minimized／focus_denied），无失败为 null。 */
-  failure?: string | null;
-  /** 0.2.28：后端给的中文状态句，可直接显示给学生。 */
-  message?: string | null;
-  /** 0.2.28：独立窗口实测明细。 */
-  desktop?: ViewportDesktop | null;
-  slot?: ViewportSlot | null;
-  /** 全屏且 Blender 持焦点时按下了 Esc。网页应退出全屏并改回 inline。 */
-  fullscreenExitRequested?: boolean;
-  diagnostics?: ViewportDiagnostics | null;
+  desktop?: { foreground?: boolean } | null;
 };

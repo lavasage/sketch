@@ -7,14 +7,10 @@
 | `course.manifest.json` | v3 清单，8 个单元按学、练、得组织。每张讲义包含图版与图说、导读、分节、手记和知识点 ID |
 | `course.schema.json`   | 清单的 JSON Schema（draft-07）                                       |
 | `skills.json`          | 32 项 Blender 能力：ID、快捷键、菜单路径、工具卡文字、所属单元与分期 |
-| `check.mjs`            | 校验讲义与知识树的双向覆盖、图版来源、题图与图注、实练判分项及能力 ID          |
+
+独立的课程清单检查脚本已退役。课程页面和图片加载走 [课堂路由巡检](../../../apps/web/scripts/route-audit.mjs)，关卡和模板加载走 [离线包烟测](../../../services/local-connector/scripts/package-smoke.mjs)，实练判分用 [参考判分脚本](../levels/tools/score.mjs) 的 `--self-test` 验证。
 
 实练配置在 `../levels/`：明暗单元沿用 `light-unit.levels.json`，新单元在 `studio-frame.levels.json`，取景判分参考实现为 `tools/score-frame.mjs`。
-
-```sh
-node docs/design/course/check.mjs apps/web/public/blender-lessons/ppt   # 在含课件图的工作树中运行
-node docs/design/levels/tools/score-frame.mjs --self-test
-```
 
 ## 口径
 
