@@ -750,7 +750,7 @@ function isCapabilityId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && capabilityIdPattern.test(value);
 }
 
-export const CLASSROOM_ADDON_VERSION = "0.2.54";
+export const CLASSROOM_ADDON_VERSION = "0.2.55";
 export const CREATION_ASSESSMENTS: readonly string[] = [
   "构图主次明确",
   "光影层次清楚",

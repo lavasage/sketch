@@ -17,7 +17,6 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import {
-  isSupportedVersion,
   launchBlender as defaultLaunchBlender,
   pickBlenderExecutable as defaultPickBlender,
   probeBlenderVersion as defaultProbeBlender,
@@ -30,7 +29,8 @@ import {
   shadowTileTemplate,
   structureRoomTemplate,
 } from "./connector/lessons.ts";
-import { configureBlender as configureBlenderPath, rememberBlenderVersion } from "./connector/pairing.ts";
+import { ensureBlenderExtension, syncExtension } from "./connector/addon-update.ts";
+import { configureBlender as configureBlenderPath, rescanBlender } from "./connector/pairing.ts";
 import { handleRequest } from "./connector/routes.ts";
 import {
   type BlenderRuntime,
@@ -69,6 +69,9 @@ export class Connector {
       now: options.hooks?.now ?? (() => new Date()),
       newId: options.hooks?.newId ?? randomUUID,
       probeBlender: options.hooks?.probeBlender ?? defaultProbeBlender,
+      // Probe substitutes describe test installations, so opt in explicitly to a real extension operation.
+      ensureExtension: options.hooks?.ensureExtension ??
+        (options.hooks?.probeBlender ? async () => {} : ensureBlenderExtension),
       launchBlender: options.hooks?.launchBlender ?? defaultLaunchBlender,
       pickBlender: options.hooks?.pickBlender ?? defaultPickBlender,
     };
@@ -136,15 +139,10 @@ export class Connector {
     try {
       const configured = options.blenderPath ?? store.read().blenderPath;
       if (configured) await connector.configureBlender(configured, { silent: true });
-      if (!options.blenderPath && connector.ctx.blender.state !== "ready") {
-        for (const path of options.blenderCandidates ?? []) {
-          if (path === configured) continue;
-          const version = await connector.ctx.hooks.probeBlender(path).catch(() => null);
-          if (version && isSupportedVersion(version)) {
-            await rememberBlenderVersion(connector.ctx, path, version);
-            break;
-          }
-        }
+      if (configured && connector.ctx.blender.state === "ready") {
+        await syncExtension(connector.ctx, configured);
+      } else if (!options.blenderPath) {
+        await rescanBlender(connector.ctx, { skip: configured });
       }
       return connector;
     } catch (error) {

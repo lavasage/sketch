@@ -10,14 +10,14 @@ const DEFAULT_LOCAL_CONNECTOR = "http://127.0.0.1:47821";
  */
 function localConnectorOrigin(): string {
   if (typeof window === "undefined") return "";
-  try {
-    const query = new URLSearchParams(window.location.search).get("connector")?.trim();
-    if (query && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/i.test(query)) {
+  const query = new URLSearchParams(window.location.search).get("connector")?.trim();
+  if (query && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/i.test(query)) {
+    try {
       window.localStorage.setItem("sketch.connector.origin", query);
-      return query;
+    } catch {
+      // The current URL still works when the browser blocks storage.
     }
-  } catch {
-    // ignore
+    return query;
   }
   const host = window.location.hostname;
   if (host === "127.0.0.1" || host === "localhost") return "";
@@ -30,53 +30,103 @@ function localConnectorOrigin(): string {
   return DEFAULT_LOCAL_CONNECTOR;
 }
 
-function fetchConnector(path: string, body?: Record<string, unknown>) {
-  return fetch(`${localConnectorOrigin()}/local-blender/v1${path}`, {
+function fetchConnector(origin: string, path: string, body?: Record<string, unknown>, token?: string) {
+  return fetch(`${origin}/local-blender/v1${path}`, {
     cache: "no-store",
-    credentials: localConnectorOrigin() ? "include" : "same-origin",
+    credentials: origin ? "include" : "same-origin",
     signal: AbortSignal.timeout(6000),
+    headers: {
+      ...(body !== undefined && { "Content-Type": "application/json" }),
+      ...(origin && token && { Authorization: `Bearer ${token}` }),
+    },
     ...(body !== undefined && {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }),
   });
 }
 
-/**
- * 建立本机会话（写 cookie）。刷新页面、重开浏览器后 cookie 可能已失效，
- * 请求前先建一次，失败不抛：后续请求按错误码再处理。
- */
-let sessionInflight: Promise<boolean> | undefined;
+type ConnectorSession = {
+  origin: string;
+  token?: string | undefined;
+  inflight?: Promise<boolean> | undefined;
+};
 
+let connectorSession: ConnectorSession | undefined;
+
+function currentSession(): ConnectorSession {
+  const origin = localConnectorOrigin();
+  if (connectorSession?.origin !== origin) {
+    clearSessionToken();
+    connectorSession = { origin };
+  }
+  return connectorSession;
+}
+
+export function clearSessionToken() {
+  if (connectorSession) connectorSession.token = undefined;
+  connectorSession = undefined;
+}
+
+/** 同源保留 Cookie。跨源会话令牌仅在当前连接器地址下复用。 */
 export function ensureSession(): Promise<boolean> {
-  if (sessionInflight) return sessionInflight;
-  sessionInflight = (async () => {
+  return establishSession(currentSession());
+}
+
+function establishSession(session: ConnectorSession): Promise<boolean> {
+  if (session.token) return Promise.resolve(true);
+  if (session.inflight) return session.inflight;
+  session.inflight = (async () => {
     try {
-      const response = await fetchConnector("/browser/session", {});
-      return response.ok;
+      const response = await fetchConnector(session.origin, "/browser/session", {});
+      if (!response.ok) return false;
+      if (session.origin) {
+        const data = await response.json().catch(() => undefined) as { sessionToken?: unknown } | undefined;
+        if (session === connectorSession && typeof data?.sessionToken === "string" && data.sessionToken) {
+          session.token = data.sessionToken;
+        }
+      }
+      return true;
     } catch {
       return false;
     } finally {
-      sessionInflight = undefined;
+      session.inflight = undefined;
     }
   })();
-  return sessionInflight;
+  return session.inflight;
+}
+
+async function fetchWithSession(
+  session: ConnectorSession,
+  once: (token?: string) => Promise<Response>,
+  establish = Boolean(session.origin),
+) {
+  if (establish) await establishSession(session);
+  const token = session.token;
+  let response = await once(token);
+  if (response.status === 401) {
+    if (session.token === token) session.token = undefined;
+    if (await establishSession(session)) {
+      const renewedToken = session.token;
+      response = await once(renewedToken);
+      if (response.status === 401 && session.token === renewedToken) session.token = undefined;
+    }
+  }
+  return response;
 }
 
 /** 作业图、检查图。不用 <img src> 直连：刷新后那条请求不带新会话，会把 401 记成「画面缺失」。 */
 export async function fetchLocalBlob(url: string): Promise<Blob> {
-  const fullUrl = url.startsWith("/") ? `${localConnectorOrigin()}${url}` : url;
-  const once = () =>
+  const session = currentSession();
+  const fullUrl = url.startsWith("/") ? `${session.origin}${url}` : url;
+  const isConnectorUrl = !session.origin || fullUrl.startsWith(`${session.origin}/local-blender/v1/`);
+  const once = (token?: string) =>
     fetch(fullUrl, {
-      credentials: localConnectorOrigin() ? "include" : "same-origin",
+      credentials: session.origin ? "include" : "same-origin",
       cache: "no-store",
+      ...(token && { headers: { Authorization: `Bearer ${token}` } }),
     });
-  let response = await once();
-  if (response.status === 401) {
-    const renewed = await ensureSession();
-    if (renewed) response = await once();
-  }
+  const response = await (isConnectorUrl ? fetchWithSession(session, once) : once());
   if (!response.ok) throw new Error("画面没有取到。");
   return response.blob();
 }
@@ -84,10 +134,20 @@ export async function fetchLocalBlob(url: string): Promise<Blob> {
 type LocalError = { code?: string; message?: string };
 type LocalResult<T> = { data: T; error?: LocalError | undefined };
 
-async function sendLocal<T>(path: string, body?: Record<string, unknown>): Promise<LocalResult<T>> {
-  const response = await fetchConnector(path, body).catch((cause: unknown) => {
+async function sendLocal<T>(
+  path: string,
+  body?: Record<string, unknown>,
+  establish?: boolean,
+): Promise<LocalResult<T>> {
+  const session = currentSession();
+  const response = await fetchWithSession(
+    session,
+    (token) => fetchConnector(session.origin, path, body, token),
+    establish,
+  ).catch((cause: unknown) => {
     throw new Error("暂时连不上本机课堂。请确认课堂已启动，再试一次。", { cause });
   });
+  if (response.status === 401) throw new Error("请刷新页面后再试一次。");
   if (!response.headers.get("content-type")?.includes("application/json")) {
     throw new Error("暂时连不上本机课堂。请打开「启动课堂」，再试一次。");
   }
@@ -123,6 +183,12 @@ export async function requestLocal<T>(path: string, body?: Record<string, unknow
  */
 export async function classroomStatus(): Promise<ConnectionStatus> {
   return requestLocal<ConnectionStatus>("/status");
+}
+
+export async function rescanBlender(): Promise<ConnectionStatus> {
+  const result = await sendLocal<ConnectionStatus>("/blender/rescan", {}, true);
+  if (result.error) throw receiptError(result.error, "没能重新检测 Blender，请再试一次。");
+  return result.data;
 }
 
 /** 评分后回填本次尝试的过关结果，供 v0.2 能力账本判定「掌握」。缺图或落盘失败不影响判分。 */

@@ -8,7 +8,9 @@ import json
 import os
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
+from queue import Empty, SimpleQueue
+from subprocess import TimeoutExpired
+from threading import Thread
 import traceback
 import uuid
 
@@ -30,10 +32,12 @@ bl_info = {
     "category": "Education",
 }
 
-_runner = runner.Runner()
 _TIMER_INTERVAL = 0.25
 _update_message = ""
 _update_ready = False
+_update_events = SimpleQueue()
+_update_attempts = set()
+_update_running = False
 # 「接入此窗口」被拒时记住当前选定摘要，确认对话框要把它念给学生听。
 _attach_conflict = ""
 
@@ -256,6 +260,8 @@ def _attach_window(prefs, address=None, confirm=False):
         document = {"path": bpy.data.filepath or None, "template": roles.template_document()}
         result = api.attach(address, instance_id, document, _version_string(), confirm)
     except api.ApiError as exc:
+        if exc.code == "extension_outdated":
+            _install_update(address, automatic=True)
         if exc.code == "selection_in_use":
             return False, str(exc), True
         if exc.code == "invalid_request" and "extensionSession" in str(exc):
@@ -267,6 +273,7 @@ def _attach_window(prefs, address=None, confirm=False):
     prefs.last_error = ""
     _runner.superseded = False
     _sync_runner(prefs)
+    _install_update(address, automatic=True)
     return True, "已接入此窗口，课堂现在用这一扇。", False
 
 
@@ -278,7 +285,7 @@ class SKETCH_OT_check_update(bpy.types.Operator):
     def execute(self, context):
         global _update_message, _update_ready
         try:
-            update = updates.available(ADDON_VERSION)
+            update = updates.available(ADDON_VERSION, _update_address())
             _update_ready = update is not None
             _update_message = (
                 "课堂提供 v%s" % update.version if update else "当前已是课堂提供的最新版本。"
@@ -291,31 +298,58 @@ class SKETCH_OT_check_update(bpy.types.Operator):
         return {"FINISHED"}
 
 
-def _install_update():
-    """装课堂随附的那一份：清单、摘要、包里 manifest 都验过才动手。"""
-    global _update_message, _update_ready
+def _update_address():
+    prefs = _prefs()
+    return (prefs.base_url if prefs else "") or _announced_base_url()
+
+
+def _finish_update():
+    global _update_message, _update_ready, _update_running
     try:
-        update = updates.available(ADDON_VERSION)
-        if update is None:
-            _update_message = "当前已是课堂提供的最新版本。"
+        message, installed = _update_events.get_nowait()
+    except Empty:
+        return 0.25
+    _update_running = False
+    if message:
+        _update_message = message
+        if installed:
             _update_ready = False
-            return None
-        repository = __package__.split(".")[-2]
-        with TemporaryDirectory(prefix="sketch-classroom-update-") as directory:
-            package = Path(directory) / "sketch_classroom.zip"
-            package.write_bytes(update.payload)
-            result = bpy.ops.extensions.package_install_files(
-                filepath=str(package), repo=repository, enable_on_install=True,
-            )
-        if "FINISHED" not in result:
-            raise ValueError("Blender 未完成安装，请重新检查更新。")
-        _update_ready = False
-        _update_message = "已安装 v%s。保存工程后，从课堂重新启动 Blender。" % update.version
-    except (OSError, RuntimeError, ValueError) as exc:
-        _update_message = str(exc)
-    finally:
         classroom_view.redraw()
     return None
+
+
+def _install_update(address=None, automatic=False):
+    """在后台下载、校验、安装，由主线程刷新面板提示。"""
+    global _update_running
+    address = address or _update_address()
+    if _update_running or (automatic and address in _update_attempts):
+        return
+    if automatic:
+        _update_attempts.add(address)
+    executable = bpy.app.binary_path
+    manifest_path = Path(__file__).with_name("blender_manifest.toml")
+    _update_running = True
+
+    def run():
+        message, installed = "", False
+        try:
+            update = updates.available(ADDON_VERSION, address)
+            if update is not None:
+                updates.install(executable, update, manifest_path)
+                installed = True
+                message = "已自动安装新版 v%s。保存工程后重启 Blender，或点网页「启动并连接 Blender」即可生效。" % update.version
+            elif not automatic:
+                message = "当前已是课堂提供的最新版本。"
+        except (OSError, RuntimeError, TimeoutExpired, ValueError) as exc:
+            message = str(exc)
+        finally:
+            _update_events.put((message, installed))
+
+    Thread(target=run, name="sketch-classroom-update", daemon=True).start()
+    bpy.app.timers.register(_finish_update, first_interval=0.25, persistent=True)
+
+
+_runner = runner.Runner(on_update=lambda address: _install_update(address, automatic=True))
 
 
 class SKETCH_OT_install_update(bpy.types.Operator):
@@ -324,8 +358,7 @@ class SKETCH_OT_install_update(bpy.types.Operator):
     bl_description = "用课堂随附的插件包更新，装完保存工程并重新从课堂启动"
 
     def execute(self, context):
-        if not bpy.app.timers.is_registered(_install_update):
-            bpy.app.timers.register(_install_update, first_interval=0.1)
+        _install_update()
         return {"FINISHED"}
 
 
@@ -793,7 +826,7 @@ def unregister():
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:
         pass
-    for timer in (_autoshow_classroom_panel, _connect_from_classroom, _restore_classroom_view):
+    for timer in (_autoshow_classroom_panel, _connect_from_classroom, _restore_classroom_view, _finish_update):
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
     try:

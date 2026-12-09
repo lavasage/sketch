@@ -302,8 +302,9 @@ def _save_submission(command):
 class Runner(object):
     """一个 Blender 实例一条轮询线程；未配对时线程空转但不发请求。"""
 
-    def __init__(self):
+    def __init__(self, on_update=None):
         global _current
+        self._on_update = on_update
         self.queue = queue.Queue()
         self.outbox = queue.Queue()
         self.document = {"path": None, "template": None}
@@ -414,7 +415,7 @@ class Runner(object):
                             self.queue.put(("poll", response, generation))
                     except api.ApiError as exc:
                         if generation == self._generation:
-                            self.queue.put(("error", exc))
+                            self.queue.put(("error", exc, generation))
             except Exception:
                 traceback.print_exc()
             self._stop.wait(POLL_INTERVAL)
@@ -467,7 +468,11 @@ class Runner(object):
                 if kind == "error":
                     self.online = False
                     self.last_error = str(payload)
+                    if payload.code == "extension_outdated" and self._on_update:
+                        self._on_update(self.base_url)
                     continue
+                if payload.get("extensionUpdate") and self._on_update:
+                    self._on_update(self.base_url)
                 self.online = True
                 self.last_error = ""
                 self.superseded = bool(payload.get("superseded"))

@@ -19,7 +19,13 @@ import { CourseTopbarUnit, useBlenderConnection } from "../course/topbar";
 import { ConnectionLine } from "./connection-status";
 import { resetProgress } from "./reset-progress";
 import { StudentManualDialog } from "./student-manual-dialog";
-import { PLUGIN_DOWNLOAD, PLUGIN_FILENAME, usePrepareTools } from "./use-prepare-tools";
+import {
+  BLENDER_DOWNLOAD_URL,
+  COMPANION_DOWNLOAD,
+  PLUGIN_DOWNLOAD,
+  PLUGIN_FILENAME,
+  usePrepareTools,
+} from "./use-prepare-tools";
 
 const FIRST_LESSON = "#/unit/studio/learn";
 
@@ -46,6 +52,8 @@ export function PrepareTools({
     autoPairUntil,
     extensionDownload,
     check,
+    rescan,
+    scanning,
     issuePairCode,
     launchFromClassroom,
     chooseBlender,
@@ -54,6 +62,11 @@ export function PrepareTools({
   const addonVersion = classroomAddonVersion(status);
   const connected = windowSelected(status);
   const blenderReady = blenderLaunchReady(status);
+  const onlineClassroom = typeof window !== "undefined" &&
+    window.location.protocol === "https:" &&
+    !["127.0.0.1", "localhost"].includes(window.location.hostname);
+  const needsCompanion = onlineClassroom && !status;
+  const canLaunchAutomatically = onlineClassroom && blenderReady && !connected;
   const pluginNeedsUpdate = classroomPluginNeedsUpdate(status);
   const [manualOpen, setManualOpen] = useState(false);
   const manualButton = useRef<HTMLButtonElement>(null);
@@ -103,7 +116,9 @@ export function PrepareTools({
   const pairing = checking || Boolean(autoPairUntil);
   const picking = status?.blender.state === "picking";
   const launchLabel = oldWindow ? "重新启动 Blender" : "启动并连接 Blender";
-  const pluginGuideTitle = pluginNeedsUpdate
+  const pluginGuideTitle = canLaunchAutomatically
+    ? "无法自动连接时手动安装"
+    : pluginNeedsUpdate
     ? "覆盖安装课堂插件"
     : canPractice
       ? "安装或重装课堂插件"
@@ -118,11 +133,15 @@ export function PrepareTools({
         ? `已连上 Blender，当前文件是 ${document}。`
         : "已连上 Blender，可以开始练习。";
   } else if (!status) {
-    diagnosis = checking
-      ? "正在检测本机课堂。"
-      : "请双击离线课堂文件夹里的「启动课堂」，再检测连接。";
+    diagnosis = needsCompanion
+      ? "在网页上使用 3D 实操，需先在本机运行「3D 光影画室本机助手」。首次安装会自动配置插件与本机环境。"
+      : checking
+        ? "正在检测本机课堂。"
+        : "请双击离线课堂文件夹里的「启动课堂」，再检测连接。";
   } else if (autoPairUntil) {
     diagnosis = "正在等待 Blender 启动。课堂会自动连接。";
+  } else if (canLaunchAutomatically) {
+    diagnosis = `点击「${launchLabel}」，本机助手会自动安装或更新课堂插件并连接 Blender。`;
   } else if (pluginNeedsUpdate) {
     diagnosis = connected && !classroomLaunch
       ? "已接入当前 Blender 窗口（手动打开）。请按下方三步更新课堂插件。"
@@ -167,7 +186,7 @@ export function PrepareTools({
               </p>
               {!blenderReady && !connected && (
                 <a
-                  href="https://www.blender.org/releases/4-5/"
+                  href={BLENDER_DOWNLOAD_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -178,7 +197,9 @@ export function PrepareTools({
             <li data-complete={canPractice}>
               <h2>安装课堂插件 {canPractice && <span className="game-mark">✓</span>}</h2>
               <p>
-                {pluginNeedsUpdate && addonVersion
+                {canLaunchAutomatically
+                  ? "从网页启动 Blender 时，本机助手会自动安装或更新课堂插件。"
+                  : pluginNeedsUpdate && addonVersion
                   ? `当前插件 v${addonVersion}，请按右侧三步更新至 v${CLASSROOM_ADDON_VERSION} 或更高版本。`
                   : connected && addonVersion
                   ? `已检测到课堂插件 v${addonVersion}。`
@@ -256,11 +277,23 @@ export function PrepareTools({
         <section className="game-preflight game-sheet" aria-labelledby="game-setup-title">
           <h2 id="game-setup-title">连接 Blender</h2>
           <ConnectionLine status={status} checking={checking} />
-          <p className={notice ? "game-setup-next game-annotation" : "game-setup-next"} role="status">
-            {notice || diagnosis}
+          <p className={notice && !needsCompanion ? "game-setup-next game-annotation" : "game-setup-next"} role="status">
+            {needsCompanion ? diagnosis : notice || diagnosis}
           </p>
           <div className="game-actions">
-            {!status ? (
+            {needsCompanion ? (
+              <>
+                <a className="game-primary" href={COMPANION_DOWNLOAD} download>
+                  下载本机助手
+                </a>
+                <a className="game-secondary" href="sketch-classroom://open">
+                  唤醒已装助手
+                </a>
+                <Action disabled={checking} onClick={() => void check()}>
+                  {checking ? "检测中…" : "检测连接"}
+                </Action>
+              </>
+            ) : !status ? (
               <Action primary disabled={checking} onClick={() => void check()}>
                 {checking ? "检测中…" : "检测连接"}
               </Action>
@@ -273,15 +306,22 @@ export function PrepareTools({
                 {returnLabel ?? (saved || returnHash ? "继续上次" : "进入第一课")}
               </a>
             ) : !blenderReady ? (
-              <Action primary disabled={checking || picking} onClick={() => void chooseBlender()}>
-                选择 Blender 路径
-              </Action>
+              <>
+                <Action primary disabled={checking || picking} onClick={() => void chooseBlender()}>
+                  选择 Blender 路径
+                </Action>
+                {onlineClassroom && (
+                  <Action disabled={checking || picking} onClick={() => void rescan()}>
+                    {scanning ? "正在重新检测…" : "重新自动检测"}
+                  </Action>
+                )}
+              </>
             ) : (
               <Action primary disabled={pairing} onClick={() => void launchFromClassroom()}>
                 {pairing ? "正在连接…" : launchLabel}
               </Action>
             )}
-            {extensionDownload && (
+            {!needsCompanion && extensionDownload && (
               <a
                 className="game-secondary"
                 href={PLUGIN_DOWNLOAD}
@@ -301,7 +341,7 @@ export function PrepareTools({
               </a>
             )}
           </div>
-          <section className="game-plugin-help" aria-labelledby="game-plugin-help-title">
+          <section hidden={needsCompanion} className="game-plugin-help" aria-labelledby="game-plugin-help-title">
             <h3 id="game-plugin-help-title">{pluginGuideTitle}</h3>
             <ol className="game-plugin-guide" aria-label={pluginGuideTitle}>
               <li>

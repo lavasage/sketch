@@ -44,6 +44,7 @@ export interface ConnectorHooks {
   now(): Date;
   newId(): string;
   probeBlender(executable: string): Promise<string>;
+  ensureExtension(executable: string, updatesDir: string): Promise<void>;
   launchBlender(
     executable: string,
     exercisePath?: string,
@@ -59,7 +60,7 @@ export interface ConnectorOptions {
   /** 已确认可用且版本合法的 Blender 路径；来自本机配置或启动参数。 */
   blenderPath?: string;
   /** 在没有有效本机配置时尝试的安装目录，独立 Windows 入口提供。 */
-  blenderCandidates?: readonly string[];
+  blenderCandidates?: readonly string[] | (() => Promise<readonly string[]>);
   /**
    * 本机登记的 profile（第 9.1 节）。给了才写登记文件：`student` 用
    * `classroom.json`，开发与 QA 必须用别的名字，绝不写进学生那份。
@@ -73,6 +74,7 @@ export interface ConnectorOptions {
   packageBuild?: string;
   /** 允许跨站访问本机连接器的远程课程域名列表（兼容未来部署到自有域名服务器）。 */
   allowedOrigins?: readonly string[];
+  allowPrivateNetwork?: boolean;
   /** 原生 Blender 视窗贴合助手路径；传 null 时停用（单测默认停用，避免操作真实桌面窗口）。 */
   viewportHostPath?: string | null;
   hooks?: Partial<ConnectorHooks>;
@@ -102,6 +104,8 @@ export interface ExtensionRuntime {
 }
 
 export interface BlenderRuntime {
+  rescan?: Promise<void>;
+  extensionSync?: Promise<string | null>;
   state: BlenderState;
   version: string | null;
   problem: ProtocolErrorBody | null;

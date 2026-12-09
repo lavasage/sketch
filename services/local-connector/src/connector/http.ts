@@ -96,12 +96,13 @@ export function parseRemoteOrigins(value: string): string[] {
   return [...origins];
 }
 
-export function applyCorsHeaders(response: ServerResponse, origin: string): void {
+export function applyCorsHeaders(response: ServerResponse, origin: string, allowPrivateNetwork: boolean): void {
   response.setHeader("Access-Control-Allow-Origin", origin);
   response.setHeader("Access-Control-Allow-Credentials", "true");
   response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  response.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  response.setHeader("Vary", "Origin");
+  response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  response.setHeader("Vary", "Origin, Access-Control-Request-Private-Network");
+  if (allowPrivateNetwork) response.setHeader("Access-Control-Allow-Private-Network", "true");
 }
 
 /** 浏览器写请求须声明同源或白名单来源，并使用 JSON；扩展另走 bearer。 */
@@ -140,10 +141,13 @@ export async function readBody(request: IncomingMessage): Promise<unknown> {
 }
 
 export function requireSessionId(ctx: ConnectorContext, request: IncomingMessage): string {
-  const cookies = parseCookies(request.headers.cookie);
-  const sessionId = cookies.get(COOKIE_NAME);
+  const authorization = request.headers.authorization;
+  const sessionId = authorization === undefined
+    ? parseCookies(request.headers.cookie).get(COOKIE_NAME)
+    : /^Bearer ([A-Za-z0-9_-]+)$/i.exec(authorization)?.[1];
   if (!sessionId) fail(401, "session_required", "请先建立本机会话。");
-  const session = ctx.store.read().sessions[sessionId];
+  const sessions = ctx.store.read().sessions;
+  const session = Object.hasOwn(sessions, sessionId) ? sessions[sessionId] : undefined;
   if (!session) fail(401, "session_required", "本机会话已失效，请刷新页面。");
   if (Date.parse(session.expiresAt) <= ctx.hooks.now().getTime()) {
     fail(401, "session_required", "本机会话已过期，请刷新页面。");
@@ -219,7 +223,7 @@ function contentType(path: string): string {
   return contentTypes[extname(path).toLowerCase()] ?? "application/octet-stream";
 }
 
-async function sendFile(
+export async function sendFile(
   root: string,
   filePath: string,
   response: ServerResponse,

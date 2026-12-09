@@ -1,4 +1,4 @@
-"""课堂启动的 Blender 从同批本地制品检查插件更新。"""
+"""从课堂随包目录或已接入的本机连接器读取并校验插件更新。"""
 
 import hashlib
 import io
@@ -6,7 +6,11 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import tomllib
+import urllib.request
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 from typing import NamedTuple
 from zipfile import BadZipFile, ZipFile
 
@@ -22,15 +26,41 @@ def _version(text):
     return tuple(map(int, text.split(".")))
 
 
-def available(current_version):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+_MAX_ZIP_BYTES = 8 * 1024 * 1024
+
+
+def _source(base_url):
     folder = os.environ.get("SKETCH_CLASSROOM_UPDATE_DIR")
-    if not folder:
-        raise ValueError("请从课堂准备工具启动 Blender，再检查课堂随附的更新。")
-    root = Path(folder).resolve(strict=True)
-    manifest_path = root / "sketch_classroom-update.json"
+    if folder:
+        root = Path(folder).resolve(strict=True)
+        return lambda name, limit: _read((root / name).open("rb"), limit)
+    url = urlsplit(base_url or "")
+    if (url.scheme != "http" or url.hostname not in ("127.0.0.1", "localhost", "::1")
+            or url.port is None or url.username is not None or url.password is not None
+            or url.path not in ("", "/") or url.query or url.fragment):
+        raise ValueError("请先接入本机课堂，再检查课堂随附的更新。")
+    origin = f"http://{url.netloc}"
+    return lambda name, limit: _read(_opener.open(f"{origin}/downloads/{name}", timeout=2.5), limit)
+
+
+def _read(handle, limit):
+    with handle:
+        return handle.read(limit + 1)
+
+
+def available(current_version, base_url=None):
+    read = _source(base_url)
     try:
-        with manifest_path.open("rb") as handle:
-            declaration = json.loads(handle.read(4096))
+        manifest_bytes = read("sketch_classroom-update.json", 4096)
+        if len(manifest_bytes) > 4096:
+            raise ValueError("课堂更新清单过大。")
+        declaration = json.loads(manifest_bytes)
     except (OSError, ValueError) as exc:
         raise ValueError("课堂未提供可读取的更新清单。") from exc
     if not isinstance(declaration, dict):
@@ -38,9 +68,8 @@ def available(current_version):
     version = declaration.get("version")
     if _version(version) <= _version(current_version):
         return None
-    with (root / "sketch_classroom.zip").open("rb") as handle:
-        payload = handle.read(8 * 1024 * 1024 + 1)
-    if len(payload) > 8 * 1024 * 1024 or hashlib.sha256(payload).hexdigest() != declaration.get("sha256"):
+    payload = read("sketch_classroom.zip", _MAX_ZIP_BYTES)
+    if len(payload) > _MAX_ZIP_BYTES or hashlib.sha256(payload).hexdigest() != declaration.get("sha256"):
         raise ValueError("课堂更新包的校验值不一致，请更新课堂包后再试。")
     try:
         with ZipFile(io.BytesIO(payload)) as archive:
@@ -53,3 +82,29 @@ def available(current_version):
     if manifest.get("id") != "sketch_classroom" or manifest.get("version") != version or manifest.get("type") != "add-on":
         raise ValueError("课堂更新包不是预期的 Sketch 插件版本。")
     return Update(version, payload)
+
+
+def install(executable, update, manifest_path):
+    # 连接器或另一扇窗口可能已更新了磁盘文件，旧进程仍然需要重启。
+    def installed():
+        try:
+            with manifest_path.open("rb") as handle:
+                return _version(tomllib.load(handle).get("version"))
+        except (OSError, ValueError):
+            return ()
+
+    expected = _version(update.version)
+    if installed() >= expected:
+        return
+    with TemporaryDirectory(prefix="sketch-classroom-update-") as directory:
+        package = Path(directory) / "sketch_classroom.zip"
+        package.write_bytes(update.payload)
+        result = subprocess.run(
+            [executable, "-b", "--offline-mode", "--command", "extension", "install-file",
+             "-r", "user_default", "-e", str(package)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    if result.returncode or installed() < expected:
+        diagnostic = result.stdout.decode("utf-8", errors="replace").strip().splitlines()
+        raise ValueError("Blender 未完成插件安装。%s" % (diagnostic[-1] if diagnostic else ""))

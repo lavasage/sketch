@@ -3,9 +3,8 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
 import type { ServerResponse } from "node:http";
-import { dirname, isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
 import { type LaunchedProcess, isSupportedVersion } from "../blender.ts";
 import {
   type ErrorCode,
@@ -19,6 +18,7 @@ import {
   parseExtensionIdentity,
 } from "../protocol.ts";
 import type { AttemptRecord } from "../store.ts";
+import { syncExtension, updatesDirectory } from "./addon-update.ts";
 import { sendJson } from "./http.ts";
 import { blenderState, currentAttempt, isExtensionOnline, selectionView } from "./status.ts";
 import {
@@ -75,6 +75,7 @@ export async function startPicker(
   response: ServerResponse,
 ): Promise<void> {
   if (ctx.blender.picking) fail(409, "extension_busy", "文件选择器已经打开。");
+  if (ctx.blender.rescan) fail(409, "extension_busy", "正在检测 Blender 安装路径，请稍后再试。");
   ctx.blender.picking = true;
   sendJson(response, 202, { accepted: true });
   void (async () => {
@@ -92,20 +93,37 @@ export async function startPicker(
   })();
 }
 
-/**
- * 随包更新目录（第 10 节）。
- *
- * 打包版把 `downloads/` 放在 `app/web` 下（与网页同源可取），开发树里也可能在
- * `dist` 旁边；两处都看一眼，都没有就报首选路径——插件会以「清单读不到」提示，
- * 比悄悄不给更新更容易查。
- */
-function updatesDirectory(ctx: ConnectorContext): string {
-  if (ctx.options.updatesDir) return ctx.options.updatesDir;
-  const preferred = join(ctx.options.webRoot, "downloads");
-  if (existsSync(join(preferred, "sketch_classroom-update.json"))) return preferred;
-  const sibling = join(dirname(ctx.options.webRoot), "downloads");
-  if (existsSync(join(sibling, "sketch_classroom-update.json"))) return sibling;
-  return preferred;
+export async function rescanBlender(ctx: ConnectorContext, options?: { skip: string | null }): Promise<void> {
+  if (ctx.blender.rescan) return ctx.blender.rescan;
+  if (ctx.blender.state === "starting" || ctx.blender.process || ctx.blender.picking) return;
+  const scan = async () => {
+    const configured = ctx.store.read().blenderPath;
+    const source = ctx.options.blenderCandidates;
+    const candidates = typeof source === "function" ? await source() : source ?? [];
+    for (const path of new Set([configured, ...candidates])) {
+      if (!path || path === options?.skip || !isAbsolute(path)) continue;
+      const version = await ctx.hooks.probeBlender(path).catch(() => null);
+      if (version && isSupportedVersion(version)) {
+        await rememberBlenderVersion(ctx, path, version);
+        await syncExtension(ctx, path);
+        return;
+      }
+    }
+    if (options === undefined && ctx.blender.state !== "incompatible") {
+      ctx.blender.state = "unconfigured";
+      ctx.blender.version = null;
+      ctx.blender.problem = {
+        code: "blender_unavailable",
+        message: "没有检测到 Blender 4.5。请确认已安装，或手动选择 Blender 的安装路径。",
+      };
+    }
+  };
+  ctx.blender.rescan = scan();
+  try {
+    await ctx.blender.rescan;
+  } finally {
+    delete ctx.blender.rescan;
+  }
 }
 
 /** 交给子进程的登记位置：profile 与目录都照连接器自己的来，插件才读得对。 */
@@ -199,6 +217,7 @@ async function dropSelectionForPendingLaunch(
  * 新窗口凭本次授权接管——学生点「启动并连接」就是要用新窗口上课。
  */
 export async function launchClassroomBlender(ctx: ConnectorContext): Promise<object> {
+  await ctx.blender.rescan;
   const state = ctx.store.read();
   const executable = state.blenderPath;
   if (ctx.blender.version && !isSupportedVersion(ctx.blender.version)) {
@@ -214,9 +233,11 @@ export async function launchClassroomBlender(ctx: ConnectorContext): Promise<obj
   ctx.blender.state = "starting";
   let issued: { code: string; expiresAt: string } | undefined;
   try {
+    const updateProblem = await syncExtension(ctx, executable);
     issued = await issueLaunchCode(ctx);
     const launched = await launchWithCode(ctx, executable, issued.code);
     trackLaunchedProcess(ctx, launched);
+    if (updateProblem) ctx.blender.problem = { code: "extension_outdated", message: updateProblem };
   } catch {
     ctx.blender.state = ctx.blender.process ? "running" : "ready";
     if (issued) await dropLaunchCode(ctx, issued.code);
@@ -255,6 +276,7 @@ async function setAttemptProblem(
  * 这里仍带一次性码，是为了旧流程拉起的那一扇能完成配对；不提前清掉已有选定。
  */
 export async function startBlender(ctx: ConnectorContext, attempt: AttemptRecord): Promise<void> {
+  await ctx.blender.rescan;
   const state = ctx.store.read();
   const executable = state.blenderPath;
   if (!executable || !ctx.blender.version || !isSupportedVersion(ctx.blender.version)) {
@@ -264,9 +286,10 @@ export async function startBlender(ctx: ConnectorContext, attempt: AttemptRecord
     });
     return;
   }
-  if (ctx.blender.process) return;
+  if (ctx.blender.process || ctx.blender.state === "starting") return;
   ctx.blender.state = "starting";
   try {
+    await syncExtension(ctx, executable);
     const issued = await issueLaunchCode(ctx);
     const launched = await launchWithCode(ctx, executable, issued.code, attempt.exercisePath);
     trackLaunchedProcess(ctx, launched);

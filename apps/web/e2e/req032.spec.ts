@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
+import { CLASSROOM_ADDON_VERSION } from "../../../services/local-connector/src/protocol";
 import type { ConnectionStatus } from "../src/connection-diagnosis";
 import type { HomeworkEntry } from "../src/blender-classroom-live";
 
-const version = "0.2.54";
+const version = CLASSROOM_ADDON_VERSION;
 const offline: ConnectionStatus = {
   protocolVersion: "0.2",
   blender: { state: "unconfigured" },

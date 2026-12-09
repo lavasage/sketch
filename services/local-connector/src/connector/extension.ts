@@ -8,9 +8,11 @@ import {
   type ErrorCode,
   type Snapshot,
   type ViewRecord,
+  CLASSROOM_ADDON_VERSION,
   PROTOCOL_VERSION,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
+  compareVersions,
   fail,
   requireExtensionProtocol,
   parseExtensionDocument,
@@ -140,6 +142,8 @@ async function poll(
   const pairing = ctx.store.read().pairing;
   const targetSession = pairing?.targetSession ?? null;
   const guideRevision = body["activeGuideRevision"];
+  const updateHint = identity.addonVersion && compareVersions(identity.addonVersion, CLASSROOM_ADDON_VERSION) < 0
+    ? { extensionUpdate: CLASSROOM_ADDON_VERSION } : {};
 
   // 不是选定窗口的会话：照常 200，但拿不到指令，也不刷选定窗口的心跳。
   const superseded = targetSession !== null && identity.extensionSession !== targetSession;
@@ -150,7 +154,7 @@ async function poll(
   if (superseded || waiting) {
     await sweep(ctx);
     return { protocolVersion: PROTOCOL_VERSION, command: null, superseded,
-      ...guideDelta(undefined, guideRevision) };
+      ...updateHint, ...guideDelta(undefined, guideRevision) };
   }
 
   ctx.extension.lastSeenAt = now;
@@ -166,6 +170,7 @@ async function poll(
     protocolVersion: PROTOCOL_VERSION,
     command,
     superseded: false,
+    ...updateHint,
     // 网页点「独立窗口」／「嵌回网页」时，插件按这条把窗口摆好。
     windowHint: ctx.viewport.pendingHint(),
     ...guideDelta(targetSession === null ? undefined : ctx.activeGuide, guideRevision),

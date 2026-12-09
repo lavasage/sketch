@@ -8,9 +8,9 @@
  *    `--offline-mode --disable-autoexec`，断网可用且不执行场景内嵌脚本。
  */
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { access } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 
 /** 课堂支持的 Blender 系列；补丁版本不限。 */
@@ -136,12 +136,75 @@ export async function pickBlenderExecutable(timeoutMs = 300_000): Promise<string
   return chosen.length > 0 ? chosen : null;
 }
 
+export async function installedExtensionVersion(
+  extensionsRoot = process.env["BLENDER_USER_EXTENSIONS"] ||
+    (process.env["APPDATA"] ? join(process.env["APPDATA"], "Blender Foundation", "Blender", "4.5", "extensions") : undefined),
+): Promise<string | null> {
+  if (!extensionsRoot) return null;
+  const path = join(extensionsRoot, "user_default", "sketch_classroom", "blender_manifest.toml");
+  const manifest = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
+  return /^version[ \t]*=[ \t]*["'](\d+\.\d+\.\d+)["']/m.exec(manifest)?.[1] ?? null;
+}
+
+export async function installBlenderExtension(executable: string, zipPath: string, timeoutMs = 30_000) {
+  const child = spawn(executable, [
+    "-b", "--offline-mode", "--command", "extension", "install-file", "-r", "user_default", "-e", zipPath,
+  ], { stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true });
+  let output = "";
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding("utf8");
+    stream.on("data", (chunk: string) => { output = (output + chunk).slice(-4000); });
+  }
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    child.kill();
+  }, timeoutMs);
+  try {
+    const [code] = await once(child, "close") as [number | null];
+    return {
+      code,
+      ok: !timedOut && code === 0,
+      diagnostic: timedOut ? "安装超时" : output.trim() || "Blender 未提供安装输出",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const registryRoots = ["HKLM", "HKCU"].map((hive) => hive + "\\SOFTWARE\\BlenderFoundation");
+
+function registryCandidates(root: string): Promise<string[]> {
+  return new Promise((resolve) => {
+    execFile("reg.exe", ["query", root, "/s"], { windowsHide: true, timeout: 1500 },
+      (error, stdout) => {
+        if (error) return resolve([]);
+        const paths = stdout.split(/\r?\n/).flatMap((line) => {
+          const path = /^\s*\S.*?\s+REG_(?:SZ|EXPAND_SZ)\s+(.+?)\s*$/.exec(line)?.[1]
+            ?.replace(/^"(.*)"$/, "$1")
+            .replace(/%([^%]+)%/g, (name, key: string) => process.env[key] ?? name);
+          if (!path || !isAbsolute(path)) return [];
+          return [basename(path).toLowerCase() === "blender.exe" ? path : join(path, "blender.exe")];
+        });
+        resolve(paths);
+      });
+  });
+}
+
 /** Windows 安装程序的常见系统级与用户级目录。候选必须经过实际版本探测。 */
-export function windowsBlenderCandidates(): string[] {
+export async function windowsBlenderCandidates(...packageRoots: string[]): Promise<string[]> {
   if (process.platform !== "win32") return [];
   const programFiles = process.env["ProgramW6432"] ?? process.env["ProgramFiles"];
   const local = process.env["LOCALAPPDATA"];
-  return [programFiles, local && join(local, "Programs")]
+  const defaults = [programFiles, local && join(local, "Programs")]
     .filter((base): base is string => !!base && isAbsolute(base))
     .map((base) => join(base, "Blender Foundation", "Blender 4.5", "blender.exe"));
+  const portable = [process.cwd(), process.env["SKETCH_COMPANION_HOME"], ...packageRoots]
+    .filter((root): root is string => !!root && isAbsolute(root))
+    .map((root) => join(root, "blender", "blender.exe"));
+  const registry = (await Promise.all(registryRoots.map(registryCandidates))).flat();
+  return [...new Set([...defaults, ...portable, ...registry])];
 }

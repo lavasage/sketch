@@ -5,6 +5,7 @@
  * 免得每条都重复一遍 `method === … && segments.length === …`。
  */
 
+import { join } from "node:path";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   attemptCapabilityView as viewAttemptCapabilities,
@@ -33,6 +34,7 @@ import {
   readBody,
   readObjectBody,
   requireSessionId,
+  sendFile,
   sendJson,
   serveStatic,
   touchSession,
@@ -51,7 +53,8 @@ import {
   sendHomeworkFile,
   sendSubmissionFile,
 } from "./media.ts";
-import { issuePairingCode, launchClassroomBlender, startPicker } from "./pairing.ts";
+import { issuePairingCode, launchClassroomBlender, rescanBlender, startPicker } from "./pairing.ts";
+import { updatesDirectory } from "./addon-update.ts";
 import { queueProgressWrite, resetStudentProgress } from "./reset.ts";
 import {
   activeBlenderPid,
@@ -109,6 +112,16 @@ export async function handleRequest(
     if (request.method !== "GET" && request.method !== "HEAD") {
       reject(405, "该路径只接受读取。");
     }
+    const updateFile = url.pathname === "/downloads/sketch_classroom-update.json"
+      ? "sketch_classroom-update.json"
+      : url.pathname === "/downloads/sketch_classroom.zip" ? "sketch_classroom.zip" : null;
+    if (updateFile) {
+      assertLocal(ctx, request);
+      const root = updatesDirectory(ctx);
+      if (await sendFile(root, join(root, updateFile), response)) return;
+      response.writeHead(404, { "Cache-Control": "no-store" }).end();
+      return;
+    }
     const served = await serveStatic(ctx.options.webRoot, url.pathname, response);
     if (!served) {
       response.writeHead(404, { "Cache-Control": "no-store" }).end();
@@ -146,7 +159,11 @@ async function handleApi(
     return handleExtension(ctx, request, response, path, method);
   }
 
-  if (remoteAllowed) applyCorsHeaders(response, origin);
+  if (remoteAllowed) {
+    applyCorsHeaders(response, origin, method === "OPTIONS" &&
+      ctx.options.allowPrivateNetwork === true &&
+      request.headers["access-control-request-private-network"] === "true");
+  }
   if (method === "OPTIONS") {
     if (sameOrigin || remoteAllowed) {
       response.writeHead(204).end();
@@ -178,6 +195,7 @@ async function handleApi(
     return sendJson(response, 200, {
       protocolVersion: PROTOCOL_VERSION,
       expiresAt,
+      sessionToken: sessionId,
       ...(sameOrigin ? { dataDir: ctx.store.dir } : {}),
     });
   }
@@ -235,6 +253,11 @@ const apiRoutes: readonly ApiRoute[] = [
   { method: "POST", path: "/setup/blender-launch", run: async ({ ctx, request, response }) => {
     await readBody(request);
     sendJson(response, 200, await launchClassroomBlender(ctx));
+  } },
+  { method: "POST", path: "/blender/rescan", run: async ({ ctx, request, response, sessionId }) => {
+    await readBody(request);
+    await rescanBlender(ctx);
+    sendJson(response, 200, statusView(ctx, sessionId, null));
   } },
   { method: "POST", path: "/pairing-codes", run: async ({ ctx, request, response, progressRevision }) => {
     await readBody(request);

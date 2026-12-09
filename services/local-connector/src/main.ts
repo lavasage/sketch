@@ -5,6 +5,7 @@
  * 端口被占、状态目录被另一个连接器占用时直接报出可执行的恢复提示。
  */
 
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { windowsBlenderCandidates } from "./blender.ts";
@@ -29,6 +30,7 @@ interface LaunchOptions {
   updatesDir: string | null;
   packageBuild: string | null;
   allowedOrigins: string[];
+  allowPrivateNetwork: boolean;
 }
 
 function argument(name: string): string | null {
@@ -55,7 +57,32 @@ function defaultRegistryDir(): string {
   return localAppData ? join(localAppData, "Sketch") : join(process.cwd(), ".sketch");
 }
 
+function packageConfig(): { allowedOrigins?: string[]; allowPrivateNetwork?: boolean } {
+  const load = (path: string): unknown => {
+    try {
+      return JSON.parse(readFileSync(path, "utf8")) as unknown;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      return undefined;
+    }
+  };
+  const companion = load(join(import.meta.dirname, "companion-config.json")) as {
+    allowedOrigins?: unknown; allowPrivateNetwork?: unknown;
+  } | null | undefined;
+  const origins = load(join(import.meta.dirname, "..", "..", "allowed-origins.json")) as {
+    allowedOrigins?: unknown;
+  } | unknown[] | null | undefined;
+  const allowedOrigins = companion?.allowedOrigins ?? (Array.isArray(origins) ? origins : origins?.allowedOrigins);
+  return {
+    allowedOrigins: Array.isArray(allowedOrigins)
+      ? allowedOrigins.filter((origin): origin is string => typeof origin === "string")
+      : [],
+    allowPrivateNetwork: companion?.allowPrivateNetwork === true,
+  };
+}
+
 function readOptions(): LaunchOptions {
+  const config = packageConfig();
   const portValue = argument("port") ?? process.env["SKETCH_LOCAL_PORT"] ?? String(defaultPort);
   const port = Number(portValue);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -83,7 +110,13 @@ function readOptions(): LaunchOptions {
     registryDir: argument("registry") ?? process.env["SKETCH_REGISTRY_DIR"] ?? defaultRegistryDir(),
     updatesDir: argument("updates") ?? process.env["SKETCH_UPDATES_DIR"] ?? null,
     packageBuild,
-    allowedOrigins: parseRemoteOrigins(process.env["SKETCH_ALLOWED_ORIGINS"] ?? ""),
+    allowedOrigins: parseRemoteOrigins(
+      argument("allowed-origins") ?? process.env["SKETCH_ALLOWED_ORIGINS"] ??
+        config.allowedOrigins?.join(",") ?? "",
+    ),
+    allowPrivateNetwork: process.argv.includes("--allow-private-network") ||
+      (process.env["SKETCH_ALLOW_PNA"] === undefined
+        ? config.allowPrivateNetwork === true : process.env["SKETCH_ALLOW_PNA"] === "1"),
   };
 }
 
@@ -94,7 +127,8 @@ async function main(): Promise<void> {
     webRoot: options.webRoot,
     templatesDir: options.templatesDir,
     ...(options.blenderPath ? { blenderPath: options.blenderPath } : {}),
-    blenderCandidates: windowsBlenderCandidates(),
+    blenderCandidates: () => windowsBlenderCandidates(repoRoot, join(import.meta.dirname, "..", "..")),
+    allowPrivateNetwork: options.allowPrivateNetwork,
     profile: options.profile,
     registryDir: options.registryDir,
     ...(options.updatesDir === null ? {} : { updatesDir: options.updatesDir }),

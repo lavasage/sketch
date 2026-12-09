@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureSession, fetchLocalBlob, requestLocal } from "./blender-classroom-live";
+import { clearSessionToken, ensureSession, fetchLocalBlob, requestLocal, rescanBlender } from "./blender-classroom-live";
 
 type Reply = { status: number; body: unknown };
 
@@ -34,7 +34,120 @@ function mockFetch(replies: Reply[]) {
 }
 
 afterEach(() => {
+  clearSessionToken();
   vi.unstubAllGlobals();
+});
+
+function mockOnlineConnector(pageUrl = "https://classroom.example/") {
+  const location = new URL(pageUrl);
+  vi.stubGlobal("window", { location });
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchMock);
+  return { location, fetchMock };
+}
+
+describe("远端连接器会话", () => {
+  it("先建会话再带 Bearer 重扫，后续 GET 复用同一令牌", async () => {
+    const { fetchMock } = mockOnlineConnector();
+    const status = { protocolVersion: "0.2", blender: { state: "ready" }, extension: { state: "offline" } };
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ sessionToken: "session-1" }))
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json(status));
+
+    await expect(rescanBlender()).resolves.toEqual(status);
+    await expect(requestLocal("/status")).resolves.toEqual(status);
+
+    const root = "http://127.0.0.1:47821/local-blender/v1";
+    expect(fetchMock).toHaveBeenNthCalledWith(1, `${root}/browser/session`, expect.objectContaining({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, `${root}/blender/rescan`, expect.objectContaining({
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer session-1" },
+      body: "{}",
+      credentials: "include",
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(3, `${root}/status`, expect.objectContaining({
+      headers: { Authorization: "Bearer session-1" },
+    }));
+  });
+
+  it("401 即使没有 JSON 也会更换令牌并重试一次", async () => {
+    const { fetchMock } = mockOnlineConnector();
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ sessionToken: "expired" }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ sessionToken: "renewed" }))
+      .mockResolvedValueOnce(Response.json({}));
+
+    await expect(requestLocal("/status")).resolves.toEqual({});
+    expect(fetchMock.mock.calls.map(([, options]) => new Headers(options?.headers).get("Authorization")))
+      .toEqual([null, "Bearer expired", null, "Bearer renewed"]);
+  });
+
+  it("连接器地址变更或显式清除后重新建立会话", async () => {
+    const { fetchMock, location } = mockOnlineConnector();
+    const stored = new Map<string, string>();
+    Object.assign(window, {
+      localStorage: { getItem: stored.get.bind(stored), setItem: stored.set.bind(stored) },
+    });
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ sessionToken: "old-origin" }))
+      .mockResolvedValueOnce(Response.json({ sessionToken: "new-origin" }))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ sessionToken: "cleared" }))
+      .mockResolvedValueOnce(Response.json({}));
+
+    await ensureSession();
+    location.search = "?connector=http://localhost:5195";
+    await requestLocal("/status");
+    clearSessionToken();
+    await requestLocal("/status");
+
+    const root = "http://localhost:5195/local-blender/v1";
+    expect(fetchMock).toHaveBeenNthCalledWith(2, `${root}/browser/session`, expect.objectContaining({
+      headers: { "Content-Type": "application/json" },
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(3, `${root}/status`, expect.objectContaining({
+      headers: { Authorization: "Bearer new-origin" },
+    }));
+    expect(fetchMock).toHaveBeenNthCalledWith(5, `${root}/status`, expect.objectContaining({
+      headers: { Authorization: "Bearer cleared" },
+    }));
+  });
+
+  it("图片读取仅对连接器请求附带令牌", async () => {
+    const { fetchMock } = mockOnlineConnector();
+    const path = "/local-blender/v1/homework/x/image.png";
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ sessionToken: "image-session" }))
+      .mockResolvedValueOnce(new Response("png"))
+      .mockResolvedValueOnce(new Response("external"));
+
+    await expect(fetchLocalBlob(path)).resolves.toBeInstanceOf(Blob);
+    await expect(fetchLocalBlob(`https://example.com${path}`)).resolves.toBeInstanceOf(Blob);
+    expect(fetchMock.mock.calls.map(([, options]) => new Headers(options?.headers).get("Authorization")))
+      .toEqual([null, "Bearer image-session", null]);
+  });
+
+  it("本地重扫沿用同源 Cookie，并保留连接器的失败原因", async () => {
+    const { fetchMock } = mockOnlineConnector("http://localhost:5195/");
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ sessionToken: "unused" }))
+      .mockResolvedValueOnce(Response.json({ error: { message: "检测失败，请重试。" } }, { status: 503 }));
+
+    await expect(rescanBlender()).rejects.toMatchObject({
+      message: "没能重新检测 Blender，请再试一次。",
+      cause: { message: "检测失败，请重试。" },
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/local-blender/v1/blender/rescan", expect.objectContaining({
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+    }));
+  });
 });
 
 describe("requestLocal · 会话失效自动重建（P0-42 遗留）", () => {

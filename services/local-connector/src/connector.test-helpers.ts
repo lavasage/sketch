@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect } from "vitest";
 import lightUnit from "../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
 import type { ClassroomStartup, LaunchedProcess } from "./blender.ts";
-import { Connector } from "./connector.ts";
+import { Connector, type ConnectorOptions } from "./connector.ts";
 import type { ErrorCode } from "./protocol.ts";
 
 export const templateBytes = Buffer.from("BLENDER-v405-STUB-template-for-protocol-tests");
@@ -180,6 +180,7 @@ export interface Harness {
   dataDir: string;
   webRoot: string;
   templatesDir: string;
+  updatesDir: string;
   browser: HttpClient;
   extension: HttpClient;
   instanceId: string;
@@ -213,7 +214,11 @@ export async function harness(options?: {
   withStructureTemplates?: boolean;
   /** 给了才写本机登记（第 9.1 节）；自动化默认不写，免得碰到学生那份。 */
   profile?: string;
-  withUpdates?: boolean;
+  withUpdates?: boolean | { version: string; sha256: string; zip: Buffer };
+  withoutWeb?: boolean;
+  connectorOptions?: Pick<ConnectorOptions, "allowedOrigins" | "allowPrivateNetwork" | "blenderCandidates">;
+  ensureExtension?: NonNullable<ConnectorOptions["hooks"]>["ensureExtension"];
+  probeBlender?: NonNullable<ConnectorOptions["hooks"]>["probeBlender"];
   beforeLaunchReturns?: (startup: ClassroomStartup | undefined) => Promise<void>;
   packageBuild?: string;
 }): Promise<Harness> {
@@ -223,9 +228,11 @@ export async function harness(options?: {
   const templatesDir = join(root, "templates");
   const registryDir = join(root, "registry");
   const updatesDir = join(root, "updates");
-  await mkdir(webRoot, { recursive: true });
+  if (!options?.withoutWeb) {
+    await mkdir(webRoot, { recursive: true });
+    await writeFile(join(webRoot, "index.html"), "<!doctype html><title>课程</title>", "utf8");
+  }
   await mkdir(templatesDir, { recursive: true });
-  await writeFile(join(webRoot, "index.html"), "<!doctype html><title>课程</title>", "utf8");
   await writeFile(join(templatesDir, "light.blend"), templateBytes);
   const fixtureTemplates = {
     withCourseTemplate: { "light-01-shadow-tile": courseTemplateBytes },
@@ -246,9 +253,12 @@ export async function harness(options?: {
       }
     }
   }
-  if (options?.withUpdates === true) {
+  if (options?.withUpdates) {
     await mkdir(updatesDir, { recursive: true });
-    await writeFile(join(updatesDir, "sketch_classroom-update.json"), "{}", "utf8");
+    const update = options.withUpdates;
+    const declaration = update === true ? {} : { version: update.version, sha256: update.sha256 };
+    await writeFile(join(updatesDir, "sketch_classroom-update.json"), JSON.stringify(declaration), "utf8");
+    if (update !== true) await writeFile(join(updatesDir, "sketch_classroom.zip"), update.zip);
   }
 
   const clock = new Clock();
@@ -264,13 +274,15 @@ export async function harness(options?: {
     webRoot,
     templatesDir,
     ...(options?.withBlender === false ? {} : { blenderPath }),
-    ...(options?.withUpdates === true ? { updatesDir } : {}),
+    ...(options?.withUpdates ? { updatesDir } : {}),
+    ...options?.connectorOptions,
     ...(options?.packageBuild === undefined ? {} : { packageBuild: options.packageBuild }),
     ...(options?.profile === undefined ? {} : { profile: options.profile, registryDir }),
     hooks: {
       now: clock.now,
       newId: nextId,
-      probeBlender: async () => "4.5.16",
+      probeBlender: options?.probeBlender ?? (async () => "4.5.16"),
+      ensureExtension: options?.ensureExtension ?? (async () => {}),
       launchBlender: async (
         _executable: string,
         exercisePath?: string,
@@ -310,6 +322,7 @@ export async function harness(options?: {
     dataDir,
     webRoot,
     templatesDir,
+    updatesDir,
     browser: new HttpClient(base),
     extension,
     instanceId: "00000000-0000-4000-8000-00000000ffff",

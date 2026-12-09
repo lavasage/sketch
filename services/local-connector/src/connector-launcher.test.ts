@@ -55,7 +55,7 @@ function isolatedEnv(): NodeJS.ProcessEnv {
 }
 
 async function startConnector(
-  options: { dataDir?: string; originList?: string } = {},
+  options: { dataDir?: string; originList?: string; args?: string[] } = {},
 ): Promise<void> {
   const env = isolatedEnv();
   if (options.dataDir) env["SKETCH_LOCAL_DATA_DIR"] = options.dataDir;
@@ -72,6 +72,9 @@ async function startConnector(
       join(root, "web"),
       "--templates",
       join(root, "templates"),
+      "--blender",
+      join(root, "fixture-blender.exe"),
+      ...(options.args ?? []),
     ],
     { cwd: root, env, windowsHide: true },
   );
@@ -183,6 +186,22 @@ it("仅允许环境变量中精确的 HTTPS 源，且远程不会收到本机目
       expect(denied.headers.has(header), origin).toBe(false);
     }
   }
+}, 12000);
+
+it("CLI HTTPS origins take precedence over the environment and can opt into PNA", async () => {
+  const origin = "https://cli.example";
+  await startConnector({
+    originList: "https://env.example",
+    args: ["--allowed-origins", origin, "--allow-private-network"],
+  });
+  const browser = new HttpClient(base);
+  const pna = { "access-control-request-private-network": "true" };
+  const allowed = await expectStatus(browser.call("OPTIONS", api + "/status", undefined, { origin, ...pna }), 204);
+  expect(allowed.headers.get("access-control-allow-private-network")).toBe("true");
+  const denied = await expectStatus(browser.call("OPTIONS", api + "/status", undefined, {
+    origin: "https://env.example", ...pna,
+  }), 403);
+  expect(denied.headers.get("access-control-allow-private-network")).toBeNull();
 }, 12000);
 
 describe.skipIf(process.platform !== "win32")("Windows 课堂启动器", () => {

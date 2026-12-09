@@ -1,16 +1,20 @@
-import { useEffect, useState } from "react";
-import { requestLocal } from "../blender-classroom-live";
+import { useEffect, useRef, useState } from "react";
+import { requestLocal, rescanBlender } from "../blender-classroom-live";
 import { refreshBlenderConnection } from "../course/topbar";
-import { practiceWindow, statusAfterLaunch } from "../prepare-launch";
+import { blenderLaunchReady, isClassroomStatus, practiceWindow, statusAfterLaunch } from "../prepare-launch";
 import type { ConnectionStatus } from "../connection-diagnosis";
 
 type PairCode = { code: string; expiresAt: string; rotated?: boolean };
 
 export const PLUGIN_FILENAME = "sketch_classroom.zip";
 export const PLUGIN_DOWNLOAD = `/downloads/${PLUGIN_FILENAME}`;
+export const COMPANION_DOWNLOAD = import.meta.env.VITE_COMPANION_URL || "/downloads/sketch-companion-win64.zip";
+export const BLENDER_DOWNLOAD_URL = import.meta.env.VITE_BLENDER_DOWNLOAD_URL || "https://www.blender.org/releases/4-5/";
 
 export function usePrepareTools(status: ConnectionStatus | undefined, checkingStatus: boolean) {
   const [busy, setBusy] = useState(false);
+  const scanningRef = useRef(false);
+  const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState<{ text: string; offlineOnly?: boolean }>();
   const [pair, setPair] = useState<PairCode>();
   const [autoPairUntil, setAutoPairUntil] = useState(0);
@@ -70,6 +74,28 @@ export function usePrepareTools(status: ConnectionStatus | undefined, checkingSt
       await refreshBlenderConnection();
     });
 
+  async function rescan() {
+    if (scanningRef.current) return;
+    scanningRef.current = true;
+    setScanning(true);
+    try {
+      await run(async () => {
+        const result = await rescanBlender();
+        if (!isClassroomStatus(result)) throw new Error("没有收到 Blender 检测结果，请再试一次。");
+        await refreshBlenderConnection(true);
+        setNotice({
+          text: blenderLaunchReady(result)
+            ? "已找到 Blender，可以启动并连接。"
+            : "未检测到 Blender。若刚装好，请点击「选择 Blender 路径」。",
+          offlineOnly: true,
+        });
+      });
+    } finally {
+      setScanning(false);
+      scanningRef.current = false;
+    }
+  }
+
   const issuePairCode = () =>
     run(async () => {
       const data = await requestLocal<Partial<PairCode>>("/pairing-codes", {});
@@ -104,6 +130,8 @@ export function usePrepareTools(status: ConnectionStatus | undefined, checkingSt
     autoPairUntil,
     extensionDownload,
     check,
+    rescan,
+    scanning,
     issuePairCode,
     launchFromClassroom,
     chooseBlender,
