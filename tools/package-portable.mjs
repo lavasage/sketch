@@ -1,9 +1,11 @@
 import { Buffer } from "node:buffer";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { gunzipSync, zstdDecompressSync } from "node:zlib";
+import { CLASSROOM_ADDON_VERSION } from "../services/local-connector/src/protocol.ts";
 
 export async function digest(path) {
   const hash = createHash("sha256");
@@ -23,6 +25,52 @@ export async function* files(root, prefix = "") {
     else if (entry.isFile()) yield path;
     else throw new Error(`不能打包特殊文件：${join(root, path)}`);
   }
+}
+
+export async function verifyPlugin(repoRoot, downloads, plugin, checkPortable) {
+  const declared = JSON.parse(await readFile(join(downloads, "sketch_classroom-update.json"), "utf8"));
+  const sha256 = await digest(plugin);
+  if (sha256 !== declared?.sha256 || sha256 !== await digest(join(downloads, "sketch_classroom.zip"))) {
+    throw new Error("插件安装 ZIP、下载 ZIP 与清单 SHA-256 必须一致。");
+  }
+  const version = declared.version;
+  if (version !== CLASSROOM_ADDON_VERSION) {
+    throw new Error("连接器与插件下载清单的版本不一致。");
+  }
+
+  const source = join(repoRoot, "extensions/sketch_classroom");
+  const entries = new Map([
+    ["blender_manifest.toml", /^version\s*=\s*"([^"]+)"/m],
+    ["api.py", /^ADDON_VERSION\s*=\s*"([^"]+)"/m],
+  ]);
+  const expected = new Set(
+    (await readdir(source, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && /\.(py|blend)$/.test(entry.name))
+      .map((entry) => entry.name),
+  );
+  for await (const file of files(source, "still-life-assets")) {
+    if (/\.(py|blend)$/.test(file)) expected.add(file);
+  }
+  const tar = (args) => execFileSync("tar.exe", args, { windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
+  const members = tar(["-tf", plugin]).toString("utf8").trim().split(/\r?\n/);
+  const codeAndAssets = members.filter((file) => /\.(py|blend)$/.test(file));
+  if (codeAndAssets.length !== expected.size || new Set(codeAndAssets).size !== expected.size ||
+      codeAndAssets.some((file) => !expected.has(file)) ||
+      members.filter((file) => file === "blender_manifest.toml").length !== 1) {
+    throw new Error("插件 ZIP 中的 Python 模块、静物模型或清单与源码列表不一致。");
+  }
+  for (const file of [...expected, "blender_manifest.toml"]) {
+    const archived = tar(["-xOf", plugin, file]);
+    checkPortable(file, archived);
+    if (!archived.equals(await readFile(join(source, file)))) {
+      throw new Error(`插件中的 ${file} 与源码不同，请重新生成下载 ZIP。`);
+    }
+    const pattern = entries.get(file);
+    if (pattern && pattern.exec(archived.toString("utf8"))?.[1] !== version) {
+      throw new Error(`插件源码、ZIP 内 ${file} 与更新清单的版本不一致。`);
+    }
+  }
+  return { version, sha256 };
 }
 
 // Blender compresses blocks as concatenated zstd frames; inspecting just the first

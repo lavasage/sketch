@@ -1,9 +1,18 @@
+import { execFile, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
-import { expectStatus, harness, HttpClient, pairTestWindow, pollExtension } from "./connector.test-helpers.ts";
+import { installBlenderExtension } from "./blender.ts";
+import { cleanups, expectStatus, harness, HttpClient, pairTestWindow, pollExtension } from "./connector.test-helpers.ts";
+import { readRemoteConfig } from "./connector/launch-config.ts";
 import { CLASSROOM_ADDON_VERSION } from "./protocol.ts";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:child_process")>();
+  return { ...original, execFile: vi.fn(original.execFile) };
+});
 
 const origin = "https://course.example:8443";
 const api = "/local-blender/v1";
@@ -13,6 +22,57 @@ const update = {
   sha256: createHash("sha256").update(zip).digest("hex"),
   zip,
 };
+
+it("loads an exact package-root allowlist even when the companion list is empty", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sketch-companion-config-"));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const connectorDir = join(root, "app", "connector");
+  const cwd = join(root, "cwd");
+  await mkdir(connectorDir, { recursive: true });
+  await mkdir(cwd);
+  await writeFile(join(connectorDir, "companion-config.json"), '{"allowedOrigins":[],"allowPrivateNetwork":false}');
+  await writeFile(join(root, "allowed-origins.json"), JSON.stringify({ allowedOrigins: [origin], allowPrivateNetwork: true }));
+  await writeFile(join(cwd, "allowed-origins.json"), JSON.stringify(["http://invalid.example"]));
+  const config = readRemoteConfig(cwd, connectorDir, "", "https://*.example");
+  expect(config).toEqual({ allowedOrigins: [origin], allowPrivateNetwork: true });
+
+  const { browser } = await harness({ connectorOptions: config });
+  const preflight = (caller: string) => browser.call("OPTIONS", api + "/status", undefined, {
+    origin: caller, "access-control-request-private-network": "true",
+  });
+  const allowed = await expectStatus(preflight(origin), 204);
+  expect(allowed.headers.get("access-control-allow-origin")).toBe(origin);
+  expect(allowed.headers.get("access-control-allow-private-network")).toBe("true");
+  await expectStatus(preflight("https://course.example"), 403);
+
+  const fromCwd = "https://cwd.example";
+  await writeFile(join(cwd, "allowed-origins.json"), JSON.stringify([fromCwd]));
+  expect(readRemoteConfig(cwd, connectorDir, null, "").allowedOrigins).toEqual([fromCwd]);
+  expect(readRemoteConfig(cwd, connectorDir, null, "https://env.example").allowedOrigins).toEqual(["https://env.example"]);
+  expect(readRemoteConfig(cwd, connectorDir, "https://cli.example", "https://env.example").allowedOrigins)
+    .toEqual(["https://cli.example"]);
+});
+
+it.each([
+  [{ killed: true }, "超时"],
+  [{ code: "ETIMEDOUT" }, "超时"],
+  [{ code: "ENOENT" }, "未完成"],
+  [{ code: 1 }, "未完成"],
+])("shows a student-facing install error for %j", async (details, expected) => {
+  const diagnostic = "Command failed: C:\\Private\\blender.exe --command extension install-file -r user_default /tmp/addon.zip";
+  vi.mocked(execFile).mockImplementationOnce((...args) => {
+    const callback = args.at(-1) as (error: Error, stdout: string, stderr: string) => void;
+    callback(Object.assign(new Error(diagnostic), details), "", diagnostic);
+    return {} as ChildProcess;
+  });
+  const outcome = await installBlenderExtension("C:\\Private\\blender.exe", "C:\\Temp\\addon.zip", 10)
+    .catch((error: Error) => error);
+  expect(outcome).toBeInstanceOf(Error);
+  const message = (outcome as Error).message;
+  expect(message).toContain(expected);
+  expect(message).toContain("准备页");
+  expect(message).not.toMatch(/install-file|user_default|Command|--command|blender\.exe|[\\/]/i);
+});
 
 it("accepts the returned browser Bearer token without a cookie and rejects invalid or expired tokens", async () => {
   const { base, clock } = await harness({ connectorOptions: { allowedOrigins: [origin] } });

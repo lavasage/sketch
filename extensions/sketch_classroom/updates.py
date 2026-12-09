@@ -20,9 +20,13 @@ class Update(NamedTuple):
     payload: bytes
 
 
+class UpdateError(ValueError):
+    """更新流程可直接显示给学生的提示。"""
+
+
 def _version(text):
     if not isinstance(text, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", text):
-        raise ValueError("课堂更新清单中的版本格式不正确。")
+        raise UpdateError("课堂更新清单中的版本格式不正确。")
     return tuple(map(int, text.split(".")))
 
 
@@ -44,7 +48,7 @@ def _source(base_url):
     if (url.scheme != "http" or url.hostname not in ("127.0.0.1", "localhost", "::1")
             or url.port is None or url.username is not None or url.password is not None
             or url.path not in ("", "/") or url.query or url.fragment):
-        raise ValueError("请先接入本机课堂，再检查课堂随附的更新。")
+        raise UpdateError("请先接入本机课堂，再检查课堂随附的更新。")
     origin = f"http://{url.netloc}"
     return lambda name, limit: _read(_opener.open(f"{origin}/downloads/{name}", timeout=2.5), limit)
 
@@ -62,15 +66,15 @@ def available(current_version, base_url=None):
             raise ValueError("课堂更新清单过大。")
         declaration = json.loads(manifest_bytes)
     except (OSError, ValueError) as exc:
-        raise ValueError("课堂未提供可读取的更新清单。") from exc
+        raise UpdateError("课堂未提供可读取的更新清单。") from exc
     if not isinstance(declaration, dict):
-        raise ValueError("课堂更新清单格式不正确。")
+        raise UpdateError("课堂更新清单格式不正确。")
     version = declaration.get("version")
     if _version(version) <= _version(current_version):
         return None
     payload = read("sketch_classroom.zip", _MAX_ZIP_BYTES)
     if len(payload) > _MAX_ZIP_BYTES or hashlib.sha256(payload).hexdigest() != declaration.get("sha256"):
-        raise ValueError("课堂更新包的校验值不一致，请更新课堂包后再试。")
+        raise UpdateError("课堂更新包的校验值不一致，请更新课堂包后再试。")
     try:
         with ZipFile(io.BytesIO(payload)) as archive:
             item = archive.getinfo("blender_manifest.toml")
@@ -78,9 +82,9 @@ def available(current_version, base_url=None):
                 raise ValueError("插件包清单过大。")
             manifest = tomllib.loads(archive.read(item).decode("utf-8"))
     except (BadZipFile, KeyError, ValueError) as exc:
-        raise ValueError("课堂更新包缺少有效的 Blender 插件清单。") from exc
+        raise UpdateError("课堂更新包缺少有效的 Blender 插件清单。") from exc
     if manifest.get("id") != "sketch_classroom" or manifest.get("version") != version or manifest.get("type") != "add-on":
-        raise ValueError("课堂更新包不是预期的 Sketch 插件版本。")
+        raise UpdateError("课堂更新包不是预期的 Sketch 插件版本。")
     return Update(version, payload)
 
 
@@ -102,9 +106,22 @@ def install(executable, update, manifest_path):
         result = subprocess.run(
             [executable, "-b", "--offline-mode", "--command", "extension", "install-file",
              "-r", "user_default", "-e", str(package)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
             timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     if result.returncode or installed() < expected:
-        diagnostic = result.stdout.decode("utf-8", errors="replace").strip().splitlines()
-        raise ValueError("Blender 未完成插件安装。%s" % (diagnostic[-1] if diagnostic else ""))
+        raise RuntimeError("插件安装未完成。")
+
+
+def install_available(executable, manifest_path, current_version, address):
+    try:
+        update = available(current_version, address)
+        if update is not None:
+            install(executable, update, manifest_path)
+        return update
+    except UpdateError:
+        raise
+    except Exception:
+        raise UpdateError(
+            "更新课堂插件超时或未能完成，请保存工程并关闭多余 Blender 窗口后，从课堂网页重新启动 Blender。"
+        ) from None

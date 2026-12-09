@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
@@ -112,3 +113,26 @@ class UpdateTests(unittest.TestCase):
             with patch.dict(os.environ, {"SKETCH_CLASSROOM_UPDATE_DIR": directory}):
                 self.assertEqual(updates.available("0.2.54", self.url).version, "0.2.55")
         self.assertEqual(self.requests, [])
+
+    def test_install_errors_do_not_expose_commands_or_paths(self):
+        command = [r"C:\Private\blender.exe", "--command", "extension", "install-file", "user_default", "/tmp/addon.zip"]
+        for failure in [
+            subprocess.TimeoutExpired(command, 30),
+            subprocess.CalledProcessError(1, command),
+            OSError(str(command)),
+            RuntimeError(str(command)),
+            ValueError(str(command)),
+        ]:
+            with self.subTest(failure=type(failure).__name__), TemporaryDirectory() as directory:
+                manifest = Path(directory) / "blender_manifest.toml"
+                with patch.object(updates.subprocess, "run", side_effect=failure):
+                    with self.assertRaises(updates.UpdateError) as captured:
+                        updates.install_available(command[0], manifest, "0.2.54", self.url)
+                message = str(captured.exception)
+                self.assertIn("请保存工程", message)
+                self.assertNotRegex(message, r"(?i)install-file|user_default|Command|--command|blender\.exe|[\\/]")
+
+    def test_install_preserves_known_validation_message(self):
+        self.set_documents(zip_payload(), digest="0" * 64)
+        with self.assertRaisesRegex(updates.UpdateError, "课堂更新包的校验值不一致，请更新课堂包后再试。"):
+            updates.install_available("unused", Path("unused"), "0.2.54", self.url)

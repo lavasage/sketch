@@ -197,7 +197,9 @@ export function PrepareTools({
             <li data-complete={canPractice}>
               <h2>安装课堂插件 {canPractice && <span className="game-mark">✓</span>}</h2>
               <p>
-                {canLaunchAutomatically
+                {needsCompanion
+                  ? "下载并启动右侧「3D 光影画室本机助手」后，会自动安装并更新课堂插件。"
+                  : canLaunchAutomatically
                   ? "从网页启动 Blender 时，本机助手会自动安装或更新课堂插件。"
                   : pluginNeedsUpdate && addonVersion
                   ? `当前插件 v${addonVersion}，请按右侧三步更新至 v${CLASSROOM_ADDON_VERSION} 或更高版本。`
@@ -341,6 +343,17 @@ export function PrepareTools({
               </a>
             )}
           </div>
+          {needsCompanion && (
+            <div className="game-plugin-help">
+              <ol className="game-plugin-guide" aria-label="启动本机助手并检测连接">
+                <li>
+                  首次使用，点「下载本机助手」，解压后双击里面的 <code>安装并启动助手.cmd</code>。
+                  如果这台电脑已安装助手但尚未运行，点「唤醒已装助手」。
+                </li>
+                <li>等本机助手窗口出现后，回到本页点「检测连接」。</li>
+              </ol>
+            </div>
+          )}
           <section hidden={needsCompanion} className="game-plugin-help" aria-labelledby="game-plugin-help-title">
             <h3 id="game-plugin-help-title">{pluginGuideTitle}</h3>
             <ol className="game-plugin-guide" aria-label={pluginGuideTitle}>

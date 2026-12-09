@@ -149,29 +149,26 @@ export async function installedExtensionVersion(
   return /^version[ \t]*=[ \t]*["'](\d+\.\d+\.\d+)["']/m.exec(manifest)?.[1] ?? null;
 }
 
-export async function installBlenderExtension(executable: string, zipPath: string, timeoutMs = 30_000) {
-  const child = spawn(executable, [
+export const extensionInstallFailure =
+  "自动安装课堂插件未完成，请保存工程后按准备页手动安装说明操作，或重新点击启动并连接。";
+
+export async function installBlenderExtension(executable: string, zipPath: string, timeoutMs = 30_000): Promise<void> {
+  const args = [
     "-b", "--offline-mode", "--command", "extension", "install-file", "-r", "user_default", "-e", zipPath,
-  ], { stdio: ["ignore", "pipe", "pipe"], shell: false, windowsHide: true });
-  let output = "";
-  for (const stream of [child.stdout, child.stderr]) {
-    stream.setEncoding("utf8");
-    stream.on("data", (chunk: string) => { output = (output + chunk).slice(-4000); });
-  }
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    child.kill();
-  }, timeoutMs);
+  ];
   try {
-    const [code] = await once(child, "close") as [number | null];
-    return {
-      code,
-      ok: !timedOut && code === 0,
-      diagnostic: timedOut ? "安装超时" : output.trim() || "Blender 未提供安装输出",
-    };
-  } finally {
-    clearTimeout(timer);
+    await new Promise<void>((resolve, reject) => {
+      execFile(executable, args, { timeout: timeoutMs, windowsHide: true }, (error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    });
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException & { killed?: boolean };
+    if (failure.killed || failure.code === "ETIMEDOUT") {
+      throw new Error("自动安装或更新课堂插件超时，请确认没有卡住的 Blender 窗口，然后重试，或按准备页手动安装说明操作。");
+    }
+    throw new Error(extensionInstallFailure);
   }
 }
 

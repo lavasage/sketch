@@ -12,7 +12,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { MANUAL_FILENAME } from "../apps/web/src/classroom/student-manual.ts";
 
-import { copy, copyConnector, digest, files, portableCheck } from "./package-portable.mjs";
+import { copy, copyConnector, digest, files, portableCheck, verifyPlugin } from "./package-portable.mjs";
 
 const repoRoot = resolve(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -46,54 +46,20 @@ const distribution = join(import.meta.dirname, "distribution");
 const checkPortable = portableCheck(repoRoot, homedir(), outRoot);
 
 async function verifiedPlugin() {
-  const declared = JSON.parse(
-    await readFile(join(downloads, "sketch_classroom-update.json"), "utf8"),
-  );
-  const hash = await digest(plugin);
-  if (
-    hash !== declared.sha256 ||
-    hash !== (await digest(join(downloads, "sketch_classroom.zip")))
-  ) {
-    throw new Error("插件安装 ZIP、下载 ZIP 与清单 SHA-256 必须一致。");
-  }
+  const verified = await verifyPlugin(repoRoot, downloads, plugin, checkPortable);
+  const { version, sha256 } = verified;
   const built = join(webDir, "downloads");
   const builtManifest = JSON.parse(
     await readFile(join(built, "sketch_classroom-update.json"), "utf8"),
   );
   if (
-    builtManifest.version !== declared.version ||
-    builtManifest.sha256 !== hash ||
-    (await digest(join(built, "sketch_classroom.zip"))) !== hash
+    builtManifest.version !== version ||
+    builtManifest.sha256 !== sha256 ||
+    (await digest(join(built, "sketch_classroom.zip"))) !== sha256
   ) {
     throw new Error("网页构建产物中的插件与下载清单已过期，请重新构建网页。");
   }
-  const src = join(repoRoot, "extensions/sketch_classroom");
-  // 同版本插件也可能修订过。核对实际模块和静物，避免只看版本号放行旧下载。
-  const modules = (await readdir(src)).filter((file) => file.endsWith(".py"));
-  const assets = (await readdir(join(src, "still-life-assets")))
-    .filter((file) => file.endsWith(".blend"))
-    .map((file) => `still-life-assets/${file}`);
-  for (const file of [...modules, ...assets]) {
-    const archived = execFileSync("tar.exe", ["-xOf", plugin, file], { windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
-    checkPortable(file, archived);
-    if (!archived.equals(await readFile(join(src, file)))) {
-      throw new Error(`插件中的 ${file} 与源码不同，请重新生成下载 ZIP。`);
-    }
-  }
-  for (const [file, pattern] of [
-    ["blender_manifest.toml", /^version\s*=\s*"([^"]+)"/m],
-    ["api.py", /^ADDON_VERSION\s*=\s*"([^"]+)"/m],
-  ]) {
-    const source = await readFile(join(src, file), "utf8");
-    const archived = run("tar.exe", ["-xOf", plugin, file]);
-    if (
-      !/^\d+\.\d+\.\d+$/.test(declared.version) ||
-      ![source, archived].every((content) => pattern.exec(content)?.[1] === declared.version)
-    ) {
-      throw new Error(`插件源码、ZIP 内 ${file} 与更新清单的版本不一致。`);
-    }
-  }
-  return { version: declared.version, sha256: hash };
+  return verified;
 }
 
 async function copyLicenses(root, nodeVersion) {

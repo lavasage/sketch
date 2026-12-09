@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import re
 from queue import Empty, SimpleQueue
-from subprocess import TimeoutExpired
 from threading import Thread
 import traceback
 import uuid
@@ -333,14 +332,13 @@ def _install_update(address=None, automatic=False):
     def run():
         message, installed = "", False
         try:
-            update = updates.available(ADDON_VERSION, address)
+            update = updates.install_available(executable, manifest_path, ADDON_VERSION, address)
             if update is not None:
-                updates.install(executable, update, manifest_path)
                 installed = True
                 message = "已自动安装新版 v%s。保存工程后重启 Blender，或点网页「启动并连接 Blender」即可生效。" % update.version
             elif not automatic:
                 message = "当前已是课堂提供的最新版本。"
-        except (OSError, RuntimeError, TimeoutExpired, ValueError) as exc:
+        except updates.UpdateError as exc:
             message = str(exc)
         finally:
             _update_events.put((message, installed))

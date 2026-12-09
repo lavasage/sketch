@@ -69,6 +69,11 @@ it("远端 HTTPS 未连接时可下载和唤醒助手并检测连接", () => {
   expect(html).toContain('<a class="game-secondary" href="sketch-classroom://open">唤醒已装助手</a>');
   expect(html).toMatch(/<button[^>]*>检测连接<\/button>/);
   expect(html).toContain("首次安装会自动配置插件与本机环境");
+  expect(html).toContain("下载并启动右侧「3D 光影画室本机助手」后，会自动安装并更新课堂插件。");
+  expect(html).not.toContain("请按右侧的三步指引");
+  expect(html).toContain("首次使用，点「下载本机助手」，解压后双击里面的 <code>安装并启动助手.cmd</code>");
+  expect(html).toContain("如果这台电脑已安装助手但尚未运行，点「唤醒已装助手」。");
+  expect(html).toContain("等本机助手窗口出现后，回到本页点「检测连接」。");
   expect(html).not.toContain("请双击离线课堂文件夹");
 });
 
@@ -95,6 +100,7 @@ it.each(["http://127.0.0.1:5195/", "https://localhost/", "http://classroom.examp
   (url) => {
     const disconnected = renderPrepare(url);
     expect(disconnected).toContain("请双击离线课堂文件夹");
+    expect(disconnected).toContain("请按右侧的三步指引安装并接入课堂。");
     expect(disconnected).not.toContain("下载本机助手");
     const missingBlender = renderPrepare(url, waitingForBlender);
     expect(missingBlender).toMatch(/<button[^>]*>选择 Blender 路径<\/button>/);

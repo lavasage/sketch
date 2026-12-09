@@ -8,13 +8,13 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parseRemoteOrigins } from "../services/local-connector/src/connector/http.ts";
 import { CLASSROOM_ADDON_VERSION } from "../services/local-connector/src/protocol.ts";
-import { copy, copyConnector, digest, files, portableCheck } from "./package-portable.mjs";
+import { copy, copyConnector, digest, files, portableCheck, verifyPlugin } from "./package-portable.mjs";
 
 const repo = resolve(import.meta.dirname, "..");
 const distribution = join(import.meta.dirname, "distribution");
 const addon = join(repo, "extensions/sketch_classroom");
 const { values } = parseArgs({
-  options: Object.fromEntries(["out", "origins", "templates", "node"].map((key) => [key, { type: "string" }])),
+  options: Object.fromEntries(["out", "origins", "templates", "node", "downloads"].map((key) => [key, { type: "string" }])),
 });
 function run(file, args, cwd = repo) {
   return execFileSync(file, args, { cwd, encoding: "utf8", windowsHide: true }).trim();
@@ -26,6 +26,8 @@ const name = "Sketch光影助手-" + sha;
 const archive = "3D光影画室本机助手-" + sha + ".zip";
 const runtime = resolve(values.node ?? process.execPath);
 const templates = resolve(values.templates ?? join(repo, "apps/web/public/blender-lessons"));
+const downloads = resolve(values.downloads ?? join(repo, "apps/web/public/downloads"));
+const plugin = join(downloads, "sketch_classroom.zip");
 const checkPortable = portableCheck(repo, homedir(), out, templates);
 const origins = parseRemoteOrigins(values.origins ?? "");
 if (values.origins?.split(",").some((origin) => parseRemoteOrigins(origin).length !== 1)) {
@@ -33,31 +35,6 @@ if (values.origins?.split(",").some((origin) => parseRemoteOrigins(origin).lengt
 }
 const nodeVersion = run(runtime, ["-p", "process.platform === 'win32' && process.version"]);
 if (!/^v24\./.test(nodeVersion)) throw new Error("本机助手需要 Windows Node 24。");
-
-async function packPlugin(root) {
-  const version = CLASSROOM_ADDON_VERSION;
-  for (const [file, pattern] of [
-    ["blender_manifest.toml", /^version\s*=\s*"([^"]+)"/m],
-    ["api.py", /^ADDON_VERSION\s*=\s*"([^"]+)"/m],
-  ]) {
-    if (pattern.exec(await readFile(join(addon, file), "utf8"))?.[1] !== version) {
-      throw new Error("连接器与插件源码版本不一致：" + file);
-    }
-  }
-  const directory = join(root, "extension");
-  await mkdir(directory);
-  const path = join(directory, "sketch_classroom.zip");
-  const modules = (await readdir(addon)).filter((file) => file.endsWith(".py")).sort();
-  const assets = [];
-  for await (const file of files(addon, "still-life-assets")) {
-    if (/\.(?:blend|md)$/.test(file)) assets.push(file);
-  }
-  const entries = ["README.md", "blender_manifest.toml", ...modules, ...assets.sort()];
-  for (const file of entries) checkPortable(file, await readFile(join(addon, file)));
-  run("tar.exe", ["-a", "-cf", path, ...entries], addon);
-  const sha256 = await digest(path);
-  await writeFile(join(directory, "sketch_classroom-update.json"), JSON.stringify({ version, sha256 }) + "\n");
-}
 
 async function build(root) {
   const connector = join(root, "app/connector");
@@ -75,7 +52,8 @@ async function build(root) {
     join(root, "licenses/Node.txt"));
   await copy(join(distribution, "licenses/GPL-3.0-or-later.txt"), join(root, "licenses/GPL-3.0-or-later.txt"));
   await copy(join(addon, "still-life-assets/ASSET-LICENSES.md"), join(root, "licenses/静物模型.md"));
-  await packPlugin(root);
+  await copy(plugin, join(root, "extension/sketch_classroom.zip"));
+  await copy(join(downloads, "sketch_classroom-update.json"), join(root, "extension/sketch_classroom-update.json"));
 
   await mkdir(join(root, "tools"));
   for (const [script, entry] of [
@@ -105,6 +83,7 @@ async function build(root) {
   }, null, 2) + "\n");
 }
 
+await verifyPlugin(repo, downloads, plugin, checkPortable);
 await mkdir(out, { recursive: true });
 if ((await readdir(out)).length) throw new Error("目标目录必须为空：" + out);
 const stage = await mkdtemp(join(out, ".building-"));

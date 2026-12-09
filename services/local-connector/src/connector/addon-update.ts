@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { installBlenderExtension, installedExtensionVersion } from "../blender.ts";
+import { extensionInstallFailure, installBlenderExtension, installedExtensionVersion } from "../blender.ts";
 import { compareVersions, isSemanticVersion } from "../protocol.ts";
 import type { ConnectorContext } from "./types.ts";
 
@@ -18,24 +18,31 @@ export function updatesDirectory(ctx: ConnectorContext): string {
 }
 
 export async function ensureBlenderExtension(executable: string, directory: string): Promise<void> {
-  const declaration = JSON.parse(await readFile(join(directory, manifestName), "utf8")) as {
+  const readManifest = async () => {
+    try {
+      return JSON.parse(await readFile(join(directory, manifestName), "utf8"));
+    } catch {
+      throw new Error("无法读取随包插件更新清单，请重新下载课堂包后重试。");
+    }
+  };
+  const declaration = await readManifest() as {
     version?: unknown; sha256?: unknown;
   } | null;
   if (!isSemanticVersion(declaration?.version) ||
     typeof declaration.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(declaration.sha256)) {
     throw new Error("随包插件更新清单无效。");
   }
-  const installed = await installedExtensionVersion();
+  const installedVersion = () => installedExtensionVersion().catch(() => { throw new Error(extensionInstallFailure); });
+  const installed = await installedVersion();
   if (installed && compareVersions(installed, declaration.version) >= 0) return;
   const zip = join(directory, archiveName);
-  if (createHash("sha256").update(await readFile(zip)).digest("hex") !== declaration.sha256) {
+  const payload = await readFile(zip).catch(() => { throw new Error("无法读取随包插件，请重新下载课堂包后重试。"); });
+  if (createHash("sha256").update(payload).digest("hex") !== declaration.sha256) {
     throw new Error("随包插件 ZIP 的 SHA-256 与更新清单不一致。");
   }
-  const result = await installBlenderExtension(executable, zip);
-  const after = await installedExtensionVersion();
-  if (!result.ok || !after || compareVersions(after, declaration.version) < 0) {
-    throw new Error(`Blender 未完成插件 v${declaration.version} 安装（退出码 ${result.code}）：${result.diagnostic}`);
-  }
+  await installBlenderExtension(executable, zip);
+  const after = await installedVersion();
+  if (!after || compareVersions(after, declaration.version) < 0) throw new Error(extensionInstallFailure);
 }
 
 export async function syncExtension(ctx: ConnectorContext, executable: string): Promise<string | null> {
