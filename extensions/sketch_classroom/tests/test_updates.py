@@ -114,6 +114,29 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(updates.available("0.2.54", self.url).version, "0.2.55")
         self.assertEqual(self.requests, [])
 
+    def test_missing_local_update_directory_or_zip_has_safe_message(self):
+        manifest_name = "sketch_classroom-update.json"
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / manifest_name).write_bytes(self.documents[f"/downloads/{manifest_name}"])
+            for folder, expected in [
+                (root / "missing", "找不到课堂提供的更新目录，请从课堂重新启动后再试。"),
+                (root, "找不到课堂提供的插件安装包，请重新获取完整课堂包后再试。"),
+            ]:
+                with self.subTest(folder=folder), patch.dict(os.environ, {"SKETCH_CLASSROOM_UPDATE_DIR": str(folder)}):
+                    with self.assertRaises(updates.UpdateError) as captured:
+                        updates.available("0.2.54", self.url)
+                    message = str(captured.exception)
+                    self.assertNotRegex(message, r"(?i)Errno|No such file|sketch_classroom\.zip|[A-Z]:|[\\/]")
+                    self.assertEqual(message, expected)
+        self.assertEqual(self.requests, [])
+
+    def test_http_missing_zip_has_safe_message(self):
+        del self.documents["/downloads/sketch_classroom.zip"]
+        with self.assertRaises(updates.UpdateError) as captured:
+            updates.available("0.2.54", self.url)
+        self.assertEqual(str(captured.exception), "找不到课堂提供的插件安装包，请重新获取完整课堂包后再试。")
+
     def test_install_errors_do_not_expose_commands_or_paths(self):
         command = [r"C:\Private\blender.exe", "--command", "extension", "install-file", "user_default", "/tmp/addon.zip"]
         for failure in [

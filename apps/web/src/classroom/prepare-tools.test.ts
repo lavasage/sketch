@@ -73,7 +73,7 @@ it("远端 HTTPS 未连接时可下载和唤醒助手并检测连接", () => {
   expect(html).not.toContain("请按右侧的三步指引");
   expect(html).toContain("首次使用，点「下载本机助手」，解压后双击里面的 <code>安装并启动助手.cmd</code>");
   expect(html).toContain("如果这台电脑已安装助手但尚未运行，点「唤醒已装助手」。");
-  expect(html).toContain("等本机助手窗口出现后，回到本页点「检测连接」。");
+  expect(html).toContain("运行安装文件或唤醒助手后，回到本页点「检测连接」。");
   expect(html).not.toContain("请双击离线课堂文件夹");
 });
 

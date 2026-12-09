@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tomllib
+from urllib.error import HTTPError
 import urllib.request
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -42,7 +43,12 @@ _MAX_ZIP_BYTES = 8 * 1024 * 1024
 def _source(base_url):
     folder = os.environ.get("SKETCH_CLASSROOM_UPDATE_DIR")
     if folder:
-        root = Path(folder).resolve(strict=True)
+        try:
+            root = Path(folder).resolve(strict=True)
+            with os.scandir(root):
+                pass
+        except OSError as exc:
+            raise UpdateError("找不到课堂提供的更新目录，请从课堂重新启动后再试。") from exc
         return lambda name, limit: _read((root / name).open("rb"), limit)
     url = urlsplit(base_url or "")
     if (url.scheme != "http" or url.hostname not in ("127.0.0.1", "localhost", "::1")
@@ -50,7 +56,15 @@ def _source(base_url):
             or url.path not in ("", "/") or url.query or url.fragment):
         raise UpdateError("请先接入本机课堂，再检查课堂随附的更新。")
     origin = f"http://{url.netloc}"
-    return lambda name, limit: _read(_opener.open(f"{origin}/downloads/{name}", timeout=2.5), limit)
+
+    def read_http(name, limit):
+        try:
+            return _read(_opener.open(f"{origin}/downloads/{name}", timeout=2.5), limit)
+        except HTTPError as exc:
+            exc.close()
+            raise
+
+    return read_http
 
 
 def _read(handle, limit):
@@ -72,7 +86,10 @@ def available(current_version, base_url=None):
     version = declaration.get("version")
     if _version(version) <= _version(current_version):
         return None
-    payload = read("sketch_classroom.zip", _MAX_ZIP_BYTES)
+    try:
+        payload = read("sketch_classroom.zip", _MAX_ZIP_BYTES)
+    except OSError as exc:
+        raise UpdateError("找不到课堂提供的插件安装包，请重新获取完整课堂包后再试。") from exc
     if len(payload) > _MAX_ZIP_BYTES or hashlib.sha256(payload).hexdigest() != declaration.get("sha256"):
         raise UpdateError("课堂更新包的校验值不一致，请更新课堂包后再试。")
     try:

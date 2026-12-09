@@ -289,9 +289,12 @@ class SKETCH_OT_check_update(bpy.types.Operator):
             _update_message = (
                 "课堂提供 v%s" % update.version if update else "当前已是课堂提供的最新版本。"
             )
-        except (OSError, ValueError) as exc:
+        except updates.UpdateError as exc:
             _update_ready = False
             _update_message = str(exc)
+        except (OSError, ValueError):
+            _update_ready = False
+            _update_message = "暂时无法读取课堂更新，请从课堂网页重新启动或检查完整课堂包。"
         classroom_view.redraw()
         self.report({"INFO"}, _update_message)
         return {"FINISHED"}
@@ -340,6 +343,8 @@ def _install_update(address=None, automatic=False):
                 message = "当前已是课堂提供的最新版本。"
         except updates.UpdateError as exc:
             message = str(exc)
+        except Exception:
+            message = "更新课堂插件未能完成，请保存工程并关闭多余 Blender 窗口后，从课堂网页重新启动 Blender。"
         finally:
             _update_events.put((message, installed))
 
