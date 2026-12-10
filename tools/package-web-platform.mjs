@@ -1,9 +1,10 @@
 /** node tools/package-web-platform.mjs --web <dist> --origins <HTTPS 来源> --out <空目录> [--zip] */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { parseRemoteOrigins } from "../services/local-connector/src/connector/http.ts";
 import { copy, digest, files } from "./package-portable.mjs";
 
 const repo = resolve(import.meta.dirname, "..");
@@ -27,6 +28,65 @@ const web = await realpath(resolve(values.web ?? join(repo, "apps/web/dist")));
 const out = resolve(values.out ?? join(repo, "../../../Sandbox/Verify/Sketch", "web-platform-" + sha));
 const companion = values.companion ? await realpath(resolve(values.companion)) : null;
 const filename = "sketch-companion-win64.zip";
+
+function readCompanionJson(archive, path) {
+  // Pass Unicode paths directly to tar.exe. On Windows its listing uses the system code page.
+  for (const member of [path, `./${path}`, `*/${path}`]) {
+    const result = spawnSync("tar.exe", ["-xOf", archive, member], { encoding: "utf8", windowsHide: true });
+    if (result.error) throw result.error;
+    if (result.status !== 0) continue;
+    try {
+      return JSON.parse(result.stdout.replace(/^\uFEFF/, ""));
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+}
+
+function deploymentReadme(archive, hash) {
+  const config = readCompanionJson(archive, "app/connector/companion-config.json");
+  const override = companion ? readCompanionJson(archive, "allowed-origins.json") : undefined;
+  const manifest = readCompanionJson(archive, "产物清单.json");
+  const readOrigins = (value) => Array.isArray(value)
+    ? parseRemoteOrigins(value.filter((origin) => typeof origin === "string").join(","))
+    : [];
+  const overriddenOrigins = readOrigins(Array.isArray(override) ? override : override?.allowedOrigins);
+  const origins = overriddenOrigins.length ? overriddenOrigins : readOrigins(config?.allowedOrigins);
+  const originsText = origins.length ? origins.map((origin) => `\`${origin}\``).join("、")
+    : config || override ? "无精确 HTTPS 来源" : "未读取到助手包的来源配置";
+  const pna = override?.allowPrivateNetwork ?? config?.allowPrivateNetwork;
+  const pnaText = typeof pna === "boolean" ? `\`allowPrivateNetwork: ${pna}\`` : "未读取到 PNA 配置";
+  const blender = manifest?.bundledBlender?.version;
+  const blenderText = blender ?? (manifest ? "未内置" : "助手清单未提供版本");
+  const installBlender = blender ? "自动部署内置便携版 Blender、" : "";
+  const studentDownload = blender ? "学生无需另行下载 Blender。" : "实操需要可用的 Blender。";
+  return `# 3D 光影画室（Sketch）飞书接入包
+
+本包包含静态 Web 课程应用和 Windows 本地助手离线安装包。网页可嵌入飞书或在线平台，学生通过本机助手连接 Blender 完成 3D 实操。
+
+## 文件
+
+- \`index.html\` 是课程入口，\`assets/\` 包含站点脚本、样式和资源。
+- \`downloads/${filename}\` 是 Windows 本机助手，含课程插件。同名 \`.sha256\` 文件用于校验。
+- \`downloads/sketch_classroom.zip\` 是独立的 Blender 课程插件包。
+- \`README.md\` 是本接入说明。
+
+## 接入与运行
+
+- 课程为纯前端静态 SPA，使用哈希路由。首页 \`#/\`、准备页 \`#prepare\`、课堂 \`#/unit/...\`、我的画册 \`#/portfolio\`。站点无服务端 API，无需后端路由重写。
+- 网页构建使用 \`base: "/"\`。资源和下载基于访问来源的根路径，两个下载地址为 \`/downloads/${filename}\` 和 \`/downloads/sketch_classroom.zip\`。
+- 学生进入 \`#prepare\` 后，网页检测本机助手，默认地址为 \`http://127.0.0.1:47821\`。首次使用时，学生从准备页下载助手 ZIP，解压后运行 \`安装并启动助手.cmd\`，即可${installBlender}安装或升级课程插件并启动本地连接器。${studentDownload}
+- 助手通过 \`app/connector/companion-config.json\` 配置精确 HTTPS 来源和私有网络访问（PNA）。网页向本机 \`POST /local-blender/v1/browser/session\` 获取会话令牌，后续请求携带 \`Authorization: Bearer <token>\`。若网页的最终 HTTPS 来源变化，在助手包根目录更新 \`allowed-origins.json\`，或使用 \`--origins\` 重打包。
+
+## 本包构建信息
+
+- 提交 \`${sha}\`
+- 助手包 SHA-256 \`${hash}\`
+- HTTPS 允许来源 ${originsText}
+- 私有网络访问 ${pnaText}
+- 内置便携版 Blender ${blenderText}
+`;
+}
 
 if (!(await stat(join(web, "index.html"))).isFile()) throw new Error("网页构建缺少 index.html。");
 if (companion && (!(await stat(companion)).isFile() || !companion.toLowerCase().endsWith(".zip"))) {
@@ -68,6 +128,7 @@ try {
   await copy(archive, target);
   const hash = await digest(target);
   await writeFile(target + ".sha256", hash + "  " + filename + "\n");
+  await writeFile(join(site, "README.md"), deploymentReadme(target, hash), "utf8");
   if (values.zip) {
     const stagedZip = join(stage, "deployment.zip");
     execFileSync("tar.exe", [

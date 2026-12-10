@@ -28,6 +28,7 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const repo = resolve(import.meta.dirname, "../../..");
   const blender = join(root, "portable source");
+  const blenderVersion = "4.5.99";
   const web = join(root, "web");
   const out = join(root, "deployment");
   const powershell = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
@@ -42,7 +43,7 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
     "$ErrorActionPreference = 'Stop'",
     "$code = @'\npublic class Blender { public static int Main(string[] args) {",
     'if (args.Length != 1 || args[0] != "--version") return 1;',
-    'System.Console.WriteLine("Blender " + (System.Environment.GetEnvironmentVariable("SKETCH_TEST_BLENDER_VERSION") ?? "4.5.17"));',
+    `System.Console.WriteLine("Blender " + (System.Environment.GetEnvironmentVariable("SKETCH_TEST_BLENDER_VERSION") ?? "${blenderVersion}"));`,
     "return 0; } }\n'@",
     'Add-Type -TypeDefinition $code -OutputAssembly (Join-Path $PWD "blender.exe") -OutputType ConsoleApplication',
   ].join("\n")], process.env, blender);
@@ -55,7 +56,8 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
   expect(() => run(process.execPath, [companionTool, "--blender-dir", blender, "--out", join(root, "invalid")],
     { ...process.env, SKETCH_TEST_BLENDER_VERSION: "4.4.0" })).toThrow(/必须是 Blender 4\.5\.x/);
 
-  run(process.execPath, [join(repo, "tools/package-web-platform.mjs"), "--web", web, "--origins", origin,
+  const webTool = join(repo, "tools/package-web-platform.mjs");
+  run(process.execPath, [webTool, "--web", web, "--origins", origin,
     "--blender-dir", blender, "--out", out, "--zip"]);
   const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   expect(await readFile(out + ".zip.sha256", "utf8"))
@@ -65,8 +67,19 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
   run("tar.exe", ["-xf", out + ".zip", "-C", unpacked]);
   expect(await readFile(join(unpacked, "index.html"), "utf8")).toBe("<title>Sketch fixture</title>");
   const archive = join(unpacked, "downloads", "sketch-companion-win64.zip");
+  const companionHash = sha256(await readFile(archive));
   expect(await readFile(archive + ".sha256", "utf8"))
-    .toBe(sha256(await readFile(archive)) + "  sketch-companion-win64.zip\n");
+    .toBe(companionHash + "  sketch-companion-win64.zip\n");
+  const readme = await readFile(join(out, "README.md"), "utf8");
+  expect(await readFile(join(unpacked, "README.md"), "utf8")).toBe(readme);
+  expect(readme).toContain(`HTTPS 允许来源 \`${origin}\``);
+  expect(readme).toContain(`助手包 SHA-256 \`${companionHash}\``);
+  expect(readme).toContain(`内置便携版 Blender ${blenderVersion}`);
+  expect(readme).toContain("`allowPrivateNetwork: true`");
+
+  const reused = join(root, "prebuilt-deployment");
+  run(process.execPath, [webTool, "--web", web, "--companion", archive, "--out", reused]);
+  expect(await readFile(join(reused, "README.md"), "utf8")).toBe(readme);
   const extracted = join(root, "assistant");
   await mkdir(extracted);
   run("tar.exe", ["-xf", archive, "-C", extracted]);
@@ -75,7 +88,7 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
   const manifest = JSON.parse(await readFile(join(packaged, "产物清单.json"), "utf8"));
   const executable = await readFile(join(blender, "blender.exe"));
   expect(manifest.bundledBlender).toEqual({
-    version: "4.5.17", executable: "blender/blender.exe", sha256: sha256(executable), fileCount: 2,
+    version: blenderVersion, executable: "blender/blender.exe", sha256: sha256(executable), fileCount: 2,
   });
   expect(manifest.files).toContainEqual(expect.objectContaining({ file: "runtime/node.exe" }));
   expect(manifest.files).not.toContainEqual(expect.objectContaining({ file: expect.stringMatching(/^blender\//) }));
