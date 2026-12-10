@@ -45,7 +45,7 @@ describe("REQ-012 每个单元只有一页「练」", () => {
           checkJpeg(step.apartThumbnail!);
         }
         expect(html).toContain(`aria-label="放大第 ${i + 1} 步参考示范图"`);
-        expect(html).toContain(`<img src="/blender-lessons/levels/practice/${step.apartThumbnail ?? file}"`);
+        expect(html).toContain(`<img src="${import.meta.env.BASE_URL}blender-lessons/levels/practice/${step.apartThumbnail ?? file}"`);
       }
     }
   });

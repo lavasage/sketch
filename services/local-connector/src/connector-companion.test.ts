@@ -193,6 +193,12 @@ describe.skipIf(process.platform !== "win32")("online companion distribution", (
 
   it("describes the first-run download in the root README of the deployment ZIP", async () => {
     const readme = await readFile(join(deployment, "README.md"), "utf8");
+    expect(readme).toContain('`base: "./"`');
+    expect(readme).toContain("`/courses/sketch-3d-studio/`）或网站根目录");
+    expect(readme).toContain("带末尾斜杠的子目录地址或直接访问该目录下的 `index.html`");
+    expect(readme).toContain("`./downloads/sketch-companion-win64.zip`");
+    expect(readme).toContain("`./downloads/sketch_classroom.zip`");
+    expect(readme).toContain("`./blender-lessons/...`");
     expect(readme).toContain("未检测到本机 Blender 4.5 时，安装器会自动联网下载并部署便携版 Blender 4.5.17");
     expect(readme).toContain("国内镜像优先，失败时回退至官方源，并校验 SHA-256");
     expect(readme).toContain("安装或升级课程插件并启动本地连接器。学生无需手动前往官网下载 Blender。");

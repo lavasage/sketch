@@ -5,7 +5,7 @@ import { isClassroomStatus, practiceWindow } from "../prepare-launch";
 import { courseTitle } from "./course-data";
 import { clearReconnect, rememberReconnect } from "./resume-page";
 
-const topbarRoot = "/blender-lessons/topbar";
+const topbarRoot = `${import.meta.env.BASE_URL}blender-lessons/topbar`;
 
 type TopbarConnectionState = "checking" | "connected" | "disconnected";
 

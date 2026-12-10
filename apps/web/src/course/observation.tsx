@@ -8,7 +8,7 @@ import { sketchLecture } from "../i18n/sketch-lecture-zh-CN";
  * 观察题的题目标识沿用 `LessonId`，作答留在本机，切步骤、回首页再进、刷新后一致；
  */
 
-const pptRoot = "/blender-lessons/ppt/";
+const pptRoot = `${import.meta.env.BASE_URL}blender-lessons/ppt/`;
 type Answer = { choice: number; checked: boolean };
 
 export function Observation({ lessonId }: { lessonId: LessonId }) {

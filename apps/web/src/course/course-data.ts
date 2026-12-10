@@ -14,7 +14,7 @@ export const courseTitle = manifest.title;
 export const drawingStages = manifest.drawingStages;
 export const units = manifest.units;
 // 清单记的是仓库内路径，网页要的是 public 下的 URL。
-const pptRoot = manifest.source.images.replace(/^apps\/web\/public/u, "");
+const pptRoot = manifest.source.images.replace(/^apps\/web\/public\//u, import.meta.env.BASE_URL);
 
 /**
  * 已开放的关卡：课程清单 `steps.practice` 里的就是开放的。
@@ -64,7 +64,7 @@ export function nextUnit(completedUnitIds: readonly string[]): Unit | undefined 
  * P0-33 交付的关卡静态图。清单里只写原文件名，文件放在 public/blender-lessons/levels/。
  * 名单显式列出并在构建期对齐，避免把课件页图片错指到关卡目录。
  */
-const levelAssetsRoot = "/blender-lessons/levels";
+const levelAssetsRoot = `${import.meta.env.BASE_URL}blender-lessons/levels`;
 const levelAssetNames = new Set([
   "still-life-outline.jpg",
   "still-life-structure.jpg",

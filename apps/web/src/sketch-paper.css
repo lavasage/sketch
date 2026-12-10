@@ -23,7 +23,7 @@
   --dur-stroke: 450ms;
   --dur-stamp: 120ms;
   --ease-draw: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --hatch: url("/blender-lessons/levels/pencil-hatch.svg");
+  --hatch: url("../public/blender-lessons/levels/pencil-hatch.svg");
   position: relative;
   isolation: isolate;
   min-height: 1080px;
@@ -43,7 +43,7 @@ code {
   z-index: -1;
   inset: 0;
   content: "";
-  background: url("/blender-lessons/levels/paper-grain.svg");
+  background: url("../public/blender-lessons/levels/paper-grain.svg");
   opacity: 0.035;
   pointer-events: none;
 }

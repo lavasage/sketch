@@ -20,6 +20,7 @@ function browserScoring(): Plugin {
 }
 
 export default defineConfig({
+  base: "./",
   plugins: [localBlender(), browserScoring()],
   esbuild: { jsx: "automatic" },
   build: {

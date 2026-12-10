@@ -140,7 +140,7 @@ function EvaluationFeedback({ evaluation }: { evaluation: Evaluation }) {
 type OverlapIntent = "apart" | "overlap";
 function StepThumbnail({ step, overlapIntent }: { step: DoStep; overlapIntent: OverlapIntent }) {
   const file = overlapIntent === "apart" && step.apartThumbnail ? step.apartThumbnail : step.thumbnail;
-  return <img src={`/blender-lessons/levels/practice/${file}`} alt={step.thumbTag} />;
+  return <img src={`${import.meta.env.BASE_URL}blender-lessons/levels/practice/${file}`} alt={step.thumbTag} />;
 }
 
 const workCopy = {

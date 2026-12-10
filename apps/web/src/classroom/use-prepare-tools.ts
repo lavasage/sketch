@@ -7,8 +7,9 @@ import type { ConnectionStatus } from "../connection-diagnosis";
 type PairCode = { code: string; expiresAt: string; rotated?: boolean };
 
 export const PLUGIN_FILENAME = "sketch_classroom.zip";
-export const PLUGIN_DOWNLOAD = `/downloads/${PLUGIN_FILENAME}`;
-export const COMPANION_DOWNLOAD = import.meta.env.VITE_COMPANION_URL || "/downloads/sketch-companion-win64.zip";
+export const PLUGIN_DOWNLOAD = `${import.meta.env.BASE_URL}downloads/${PLUGIN_FILENAME}`;
+export const COMPANION_DOWNLOAD = import.meta.env.VITE_COMPANION_URL
+  || `${import.meta.env.BASE_URL}downloads/sketch-companion-win64.zip`;
 export const BLENDER_DOWNLOAD_URL = import.meta.env.VITE_BLENDER_DOWNLOAD_URL || "https://www.blender.org/releases/4-5/";
 
 export function usePrepareTools(status: ConnectionStatus | undefined, checkingStatus: boolean) {

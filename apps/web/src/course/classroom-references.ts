@@ -3,7 +3,7 @@ import assets from "./reference-materials.json";
 export function referencePlate(id: keyof typeof assets) {
   const { image, title, creator, license } = assets[id];
   return {
-    src: `/blender-lessons/references/${image}`,
+    src: `${import.meta.env.BASE_URL}blender-lessons/references/${image}`,
     credit: `${title} · ${creator} · ${license}`,
   };
 }

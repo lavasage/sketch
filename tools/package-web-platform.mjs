@@ -71,14 +71,15 @@ function deploymentReadme(archive, hash) {
 ## 文件
 
 - \`index.html\` 是课程入口，\`assets/\` 包含站点脚本、样式和资源。
-- \`downloads/${filename}\` 是 Windows 本机助手，含课程插件。同名 \`.sha256\` 文件用于校验。
-- \`downloads/sketch_classroom.zip\` 是独立的 Blender 课程插件包。
+- \`./downloads/${filename}\` 是 Windows 本机助手，含课程插件。同名 \`.sha256\` 文件用于校验。
+- \`./downloads/sketch_classroom.zip\` 是独立的 Blender 课程插件包。
+- \`./blender-lessons/...\` 是课程静态资源。
 - \`README.md\` 是本接入说明。
 
 ## 接入与运行
 
 - 课程为纯前端静态 SPA，使用哈希路由。首页 \`#/\`、准备页 \`#prepare\`、课堂 \`#/unit/...\`、我的画册 \`#/portfolio\`。站点无服务端 API，无需后端路由重写。
-- 网页构建使用 \`base: "/"\`。资源和下载基于访问来源的根路径，两个下载地址为 \`/downloads/${filename}\` 和 \`/downloads/sketch_classroom.zip\`。
+- 网页构建使用 \`base: "./"\`，资源与下载链接均使用相对路径。可直接部署在任意子目录（例如 \`/courses/sketch-3d-studio/\`）或网站根目录。部署到子目录时无需占用站点根路径，请使用带末尾斜杠的子目录地址或直接访问该目录下的 \`index.html\`。
 - 学生进入 \`#prepare\` 后，网页检测本机助手，默认地址为 \`http://127.0.0.1:47821\`。首次使用时，学生从准备页下载助手 ZIP，解压后运行 \`安装并启动助手.cmd\`${install}
 - 助手通过 \`app/connector/companion-config.json\` 配置精确 HTTPS 来源和私有网络访问（PNA）。网页向本机 \`POST /local-blender/v1/browser/session\` 获取会话令牌，后续请求携带 \`Authorization: Bearer <token>\`。若网页的最终 HTTPS 来源变化，在助手包根目录更新 \`allowed-origins.json\`，或使用 \`--origins\` 重打包。
 
@@ -147,7 +148,7 @@ try {
   }
   for (const entry of await readdir(site)) await rename(join(site, entry), join(outputRoot, entry));
   console.log("PACKAGED", out);
-  console.log("DOWNLOAD", "/downloads/" + filename);
+  console.log("DOWNLOAD", "./downloads/" + filename);
   console.log("SHA256", hash);
 } finally {
   if (dirname(resolve(stage)) === outputRoot && stage.startsWith(join(outputRoot, ".building-"))) {

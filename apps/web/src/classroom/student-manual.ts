@@ -1,5 +1,5 @@
 export const MANUAL_FILENAME = "3D 光影画室-学生自学使用手册.md";
-export const MANUAL_URL = `/downloads/${encodeURIComponent(MANUAL_FILENAME)}`;
+export const MANUAL_URL = `${import.meta.env.BASE_URL}downloads/${encodeURIComponent(MANUAL_FILENAME)}`;
 
 export function organizeStudentManual(markdown: string) {
   const sections = [...markdown.matchAll(/^## ([一二三四五六])、/gm)];
