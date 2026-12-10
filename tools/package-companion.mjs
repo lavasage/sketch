@@ -2,9 +2,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { parseRemoteOrigins } from "../services/local-connector/src/connector/http.ts";
 import { CLASSROOM_ADDON_VERSION } from "../services/local-connector/src/protocol.ts";
@@ -14,7 +14,7 @@ const repo = resolve(import.meta.dirname, "..");
 const distribution = join(import.meta.dirname, "distribution");
 const addon = join(repo, "extensions/sketch_classroom");
 const { values } = parseArgs({
-  options: Object.fromEntries(["out", "origins", "templates", "node", "downloads"].map((key) => [key, { type: "string" }])),
+  options: Object.fromEntries(["out", "origins", "templates", "node", "downloads", "blender-dir"].map((key) => [key, { type: "string" }])),
 });
 function run(file, args, cwd = repo) {
   return execFileSync(file, args, { cwd, encoding: "utf8", windowsHide: true }).trim();
@@ -32,6 +32,37 @@ const checkPortable = portableCheck(repo, homedir(), out, templates);
 const origins = parseRemoteOrigins(values.origins ?? "");
 if (values.origins?.split(",").some((origin) => parseRemoteOrigins(origin).length !== 1)) {
   throw new Error("--origins 只接受逗号分隔的精确 HTTPS 来源。");
+}
+
+async function resolveOutput(path) {
+  try {
+    return await realpath(path);
+  } catch (error) {
+    if (error.code !== "ENOENT" || dirname(path) === path) throw error;
+    return join(await resolveOutput(dirname(path)), basename(path));
+  }
+}
+
+const blenderDir = values["blender-dir"] === undefined ? null : await realpath(resolve(values["blender-dir"]));
+const blenderExecutable = "blender/blender.exe";
+let blenderSource;
+if (blenderDir) {
+  const source = (blenderDir + sep).toLowerCase();
+  const output = ((await resolveOutput(out)) + sep).toLowerCase();
+  if (source.startsWith(output) || output.startsWith(source)) {
+    throw new Error("输出目录不能与 --blender-dir 重叠。");
+  }
+  const executable = join(blenderDir, "blender.exe");
+  if (!(await stat(executable).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  }))?.isFile()) throw new Error("--blender-dir 必须包含 blender.exe。");
+  const response = execFileSync(executable, ["--version"], {
+    cwd: blenderDir, encoding: "utf8", windowsHide: true, timeout: 20_000,
+  });
+  const version = /^Blender\s+(\d+\.\d+\.\d+)\b/m.exec(response)?.[1];
+  if (!version?.startsWith("4.5.")) throw new Error("--blender-dir 必须是 Blender 4.5.x。");
+  blenderSource = { version, sha256: await digest(executable) };
 }
 const nodeVersion = run(runtime, ["-p", "process.platform === 'win32' && process.version"]);
 if (!/^v24\./.test(nodeVersion)) throw new Error("本机助手需要 Windows Node 24。");
@@ -70,16 +101,32 @@ async function build(root) {
   }
   await copy(join(distribution, "companion-readme.txt"), join(root, "licenses/使用说明.txt"));
 
+  if (blenderDir) await cp(blenderDir, join(root, "blender"), { recursive: true });
   const records = [];
+  let blenderFileCount = 0;
   for await (const file of files(root)) {
+    if (blenderSource && file.startsWith("blender/")) {
+      blenderFileCount++;
+      continue;
+    }
     const path = join(root, file);
     checkPortable(file, await readFile(path));
     records.push({ file, bytes: (await stat(path)).size, sha256: await digest(path) });
   }
   records.sort((a, b) => a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
-  const packageBuild = createHash("sha256").update(JSON.stringify(records)).digest("hex");
+  let bundledBlender;
+  if (blenderSource) {
+    const executable = join(root, blenderExecutable);
+    if (!(await stat(executable)).isFile() || await digest(executable) !== blenderSource.sha256) {
+      throw new Error("包内 blender.exe 校验失败。");
+    }
+    bundledBlender = { version: blenderSource.version, executable: blenderExecutable,
+      sha256: blenderSource.sha256, fileCount: blenderFileCount };
+  }
+  const buildContents = bundledBlender ? { files: records, bundledBlender } : records;
+  const packageBuild = createHash("sha256").update(JSON.stringify(buildContents)).digest("hex");
   await writeFile(join(root, "产物清单.json"), JSON.stringify({
-    commit, packageBuild, addonVersion: CLASSROOM_ADDON_VERSION, files: records,
+    commit, packageBuild, addonVersion: CLASSROOM_ADDON_VERSION, files: records, bundledBlender,
   }, null, 2) + "\n");
 }
 

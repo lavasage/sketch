@@ -34,9 +34,51 @@ if (-not (Test-Path -LiteralPath $target -PathType Container)) {
 }
 
 $portable = Join-Path $source "blender"
+$installedBlender = Join-Path $installRoot "blender"
+$installedExe = Join-Path $installedBlender "blender.exe"
 if ((Test-Path -LiteralPath (Join-Path $portable "blender.exe") -PathType Leaf) -and
-    -not (Test-Path -LiteralPath (Join-Path $installRoot "blender"))) {
-    Copy-Item -LiteralPath $portable -Destination $installRoot -Recurse
+    -not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
+    $mutex = [Threading.Mutex]::new($false, "Local\SketchClassroomInstallBlender")
+    $locked = $false
+    try {
+        try { $locked = $mutex.WaitOne(120000) }
+        catch [Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw "内置 Blender 正在部署，请稍后重试。" }
+
+        if (-not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
+            $blenderStage = Join-Path $installRoot (".installing-blender-" + [Guid]::NewGuid().ToString("N"))
+            foreach ($path in @($installedBlender, $blenderStage)) {
+                $parent = Split-Path -Parent ([IO.Path]::GetFullPath($path))
+                if ($parent.TrimEnd('\', '/') -ne $installRoot.TrimEnd('\', '/')) {
+                    throw "内置 Blender 安装路径无效。"
+                }
+            }
+            try {
+                $incomplete = Get-Item -LiteralPath $installedBlender -Force -ErrorAction SilentlyContinue
+                if ($incomplete) {
+                    if ($incomplete.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                        throw "Blender 安装路径是链接，无法安全修复：$installedBlender"
+                    }
+                    if ($incomplete.PSIsContainer) { [IO.Directory]::Delete($installedBlender, $true) }
+                    else { Remove-Item -LiteralPath $installedBlender -Force }
+                }
+                Write-Host "正在部署内置 Blender 4.5，首次约需 20-40 秒，请勿关闭窗口..."
+                Copy-Item -LiteralPath $portable -Destination $blenderStage -Recurse -Force
+                if (-not (Test-Path -LiteralPath (Join-Path $blenderStage "blender.exe") -PathType Leaf)) {
+                    throw "内置 Blender 拷贝不完整，请重新运行安装器。"
+                }
+                [IO.Directory]::Move($blenderStage, $installedBlender)
+                Write-Host "内置 Blender 4.5 已就绪，正在启动本机助手..."
+            } finally {
+                if (Test-Path -LiteralPath $blenderStage -PathType Container) {
+                    [IO.Directory]::Delete($blenderStage, $true)
+                }
+            }
+        }
+    } finally {
+        if ($locked) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
 }
 
 $launch = Join-Path $target "tools\launch-companion.ps1"

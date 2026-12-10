@@ -1,6 +1,6 @@
-import { execFile, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
@@ -22,6 +22,86 @@ const update = {
   sha256: createHash("sha256").update(zip).digest("hex"),
   zip,
 };
+
+it.skipIf(process.platform !== "win32")("packages portable Blender and repairs an empty installation before launch", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sketch-portable-blender-"));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const repo = resolve(import.meta.dirname, "../../..");
+  const blender = join(root, "portable source");
+  const web = join(root, "web");
+  const out = join(root, "deployment");
+  const powershell = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
+  function run(file: string, args: string[], env = process.env, cwd = root) {
+    return execFileSync(file, args, { cwd, env, encoding: "utf8", windowsHide: true, timeout: 120_000,
+      stdio: ["ignore", "pipe", "pipe"] });
+  }
+  await mkdir(blender);
+  await mkdir(web);
+  await writeFile(join(web, "index.html"), "<title>Sketch fixture</title>");
+  run("powershell.exe", [...powershell, "-Command", [
+    "$ErrorActionPreference = 'Stop'",
+    "$code = @'\npublic class Blender { public static int Main(string[] args) {",
+    'if (args.Length != 1 || args[0] != "--version") return 1;',
+    'System.Console.WriteLine("Blender " + (System.Environment.GetEnvironmentVariable("SKETCH_TEST_BLENDER_VERSION") ?? "4.5.17"));',
+    "return 0; } }\n'@",
+    'Add-Type -TypeDefinition $code -OutputAssembly (Join-Path $PWD "blender.exe") -OutputType ConsoleApplication',
+  ].join("\n")], process.env, blender);
+  // This is deliberately not a valid .blend and contains a build-machine path.
+  await writeFile(join(blender, "upstream.blend"), repo);
+
+  const companionTool = join(repo, "tools/package-companion.mjs");
+  expect(() => run(process.execPath, [companionTool, "--blender-dir", blender, "--out", join(blender, "output")]))
+    .toThrow(/不能与 --blender-dir 重叠/);
+  expect(() => run(process.execPath, [companionTool, "--blender-dir", blender, "--out", join(root, "invalid")],
+    { ...process.env, SKETCH_TEST_BLENDER_VERSION: "4.4.0" })).toThrow(/必须是 Blender 4\.5\.x/);
+
+  run(process.execPath, [join(repo, "tools/package-web-platform.mjs"), "--web", web, "--origins", origin,
+    "--blender-dir", blender, "--out", out, "--zip"]);
+  const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+  expect(await readFile(out + ".zip.sha256", "utf8"))
+    .toBe(sha256(await readFile(out + ".zip")) + "  deployment.zip\n");
+  const unpacked = join(root, "unpacked");
+  await mkdir(unpacked);
+  run("tar.exe", ["-xf", out + ".zip", "-C", unpacked]);
+  expect(await readFile(join(unpacked, "index.html"), "utf8")).toBe("<title>Sketch fixture</title>");
+  const archive = join(unpacked, "downloads", "sketch-companion-win64.zip");
+  expect(await readFile(archive + ".sha256", "utf8"))
+    .toBe(sha256(await readFile(archive)) + "  sketch-companion-win64.zip\n");
+  const extracted = join(root, "assistant");
+  await mkdir(extracted);
+  run("tar.exe", ["-xf", archive, "-C", extracted]);
+  const [name] = await readdir(extracted);
+  const packaged = join(extracted, name!);
+  const manifest = JSON.parse(await readFile(join(packaged, "产物清单.json"), "utf8"));
+  const executable = await readFile(join(blender, "blender.exe"));
+  expect(manifest.bundledBlender).toEqual({
+    version: "4.5.17", executable: "blender/blender.exe", sha256: sha256(executable), fileCount: 2,
+  });
+  expect(manifest.files).toContainEqual(expect.objectContaining({ file: "runtime/node.exe" }));
+  expect(manifest.files).not.toContainEqual(expect.objectContaining({ file: expect.stringMatching(/^blender\//) }));
+  const config = JSON.parse(await readFile(join(packaged, "app/connector/companion-config.json"), "utf8"));
+  expect(config.allowedOrigins).toEqual([origin]);
+
+  const installRoot = join(root, "Companion");
+  await mkdir(join(installRoot, "blender"), { recursive: true });
+  const tools = join(packaged, "tools");
+  // Observe the real installer's handoff without starting a connector or touching HKCU.
+  await writeFile(join(tools, "launch-companion.ps1"), [
+    'if (!(Test-Path -LiteralPath (Join-Path $env:SKETCH_COMPANION_HOME "blender/blender.exe") -PathType Leaf)) {',
+    '    throw "Blender was not ready at launch"',
+    "}",
+    'Write-Output "launch fixture ready"',
+  ].join("\r\n"));
+  const args = [...powershell, "-File", join(tools, "install-companion.ps1")];
+  const env = { ...process.env, SKETCH_COMPANION_HOME: installRoot + "\\", SKETCH_COMPANION_SKIP_PROTOCOL: "1" };
+  expect(run("powershell.exe", args, env)).toContain("launch fixture ready");
+  expect(await readFile(join(installRoot, "blender", "blender.exe"))).toEqual(executable);
+  expect(await readFile(join(installRoot, "blender", "upstream.blend"), "utf8")).toBe(repo);
+  expect((await readdir(installRoot)).sort()).toEqual(["blender", "versions"]);
+  await writeFile(join(installRoot, "blender", "local.txt"), "keep");
+  expect(run("powershell.exe", args, env)).toContain("launch fixture ready");
+  expect(await readFile(join(installRoot, "blender", "local.txt"), "utf8")).toBe("keep");
+}, 120_000);
 
 it("loads an exact package-root allowlist even when the companion list is empty", async () => {
   const root = await mkdtemp(join(tmpdir(), "sketch-companion-config-"));
