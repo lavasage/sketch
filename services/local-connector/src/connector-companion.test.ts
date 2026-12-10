@@ -1,9 +1,12 @@
-import { execFile, execFileSync, type ChildProcess } from "node:child_process";
+import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { expect, it, vi } from "vitest";
+import { delimiter, join, resolve } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { installBlenderExtension } from "./blender.ts";
 import { cleanups, expectStatus, harness, HttpClient, pairTestWindow, pollExtension } from "./connector.test-helpers.ts";
 import { readRemoteConfig } from "./connector/launch-config.ts";
@@ -115,6 +118,205 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
   expect(run("powershell.exe", args, env)).toContain("launch fixture ready");
   expect(await readFile(join(installRoot, "blender", "local.txt"), "utf8")).toBe("keep");
 }, 120_000);
+
+describe.skipIf(process.platform !== "win32")("online companion distribution", () => {
+  const repo = resolve(import.meta.dirname, "../../..");
+  const powershell = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
+  const port = 47858;
+  const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+  let root: string;
+  let fixture: string;
+  let deployment: string;
+  let packaged: string;
+  let blenderZip: Buffer;
+
+  function run(file: string, args: string[], cwd = root) {
+    return execFileSync(file, args, { cwd, windowsHide: true, encoding: "utf8", timeout: 120_000 });
+  }
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), "sketch-online-blender-"));
+    fixture = join(root, "blender-4.5.17-windows-x64");
+    const web = join(root, "web");
+    const out = join(root, "deployment");
+    await mkdir(fixture);
+    await mkdir(web);
+    await writeFile(join(web, "index.html"), "<title>Sketch fixture</title>");
+    run("powershell.exe", [...powershell, "-Command", [
+      "$ErrorActionPreference = 'Stop'",
+      "$code = @'\nusing System; using System.IO;",
+      "public class Blender { public static int Main(string[] args) {",
+      'if (args.Length == 1 && args[0] == "--version") { Console.WriteLine("Blender 4.5.17"); return 0; }',
+      'if (args.Length != 9 || args[4] != "install-file" || !File.Exists(args[8])) return 1;',
+      'File.WriteAllText(Environment.GetEnvironmentVariable("SKETCH_TEST_ADDON_INSTALL"), args[8]);',
+      'string extension = Path.Combine(Environment.GetEnvironmentVariable("BLENDER_USER_EXTENSIONS"), "user_default", "sketch_classroom");',
+      "Directory.CreateDirectory(extension);",
+      `File.WriteAllText(Path.Combine(extension, "blender_manifest.toml"), "version = \\"${CLASSROOM_ADDON_VERSION}\\"");`,
+      "return 0; } }\n'@",
+      'Add-Type -TypeDefinition $code -OutputAssembly (Join-Path $PWD "blender.exe") -OutputType ConsoleApplication',
+    ].join("\n")], fixture);
+    await writeFile(join(fixture, "fixture.txt"), "portable Blender fixture");
+    run("tar.exe", ["-a", "-cf", "blender.zip", "blender-4.5.17-windows-x64"]);
+    blenderZip = await readFile(join(root, "blender.zip"));
+    run(process.execPath, [join(repo, "tools/package-web-platform.mjs"), "--web", web,
+      "--origins", origin, "--out", out, "--zip"]);
+
+    deployment = join(root, "deployment extracted");
+    await mkdir(deployment);
+    run("tar.exe", ["-xf", out + ".zip", "-C", deployment]);
+    const extracted = join(root, "assistant extracted");
+    await mkdir(extracted);
+    run("tar.exe", ["-xf", join(deployment, "downloads", "sketch-companion-win64.zip"), "-C", extracted]);
+    const [name] = await readdir(extracted);
+    packaged = join(extracted, name!);
+  }, 120_000);
+
+  afterAll(async () => {
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it("pins the official download and includes its configuration in the default companion build", async () => {
+    const manifest = JSON.parse(await readFile(join(packaged, "产物清单.json"), "utf8"));
+    expect(manifest.addonVersion).toBe(CLASSROOM_ADDON_VERSION);
+    expect(manifest.bundledBlender).toBeUndefined();
+    expect(await readdir(packaged)).not.toContain("blender");
+    expect(manifest.blenderDownload).toEqual({
+      version: "4.5.17",
+      sha256: "282b9bfc14065d6341c0d70d83992f80bde09d99e0099bff260c94bbec93803d",
+      urls: ["mirrors.aliyun.com/blender", "mirrors.tuna.tsinghua.edu.cn/blender", "download.blender.org"]
+        .map((host) => `https://${host}/release/Blender4.5/blender-4.5.17-windows-x64.zip`),
+    });
+    expect(manifest.packageBuild).toBe(sha256(Buffer.from(JSON.stringify({
+      files: manifest.files, blenderDownload: manifest.blenderDownload,
+    }))));
+  });
+
+  it("describes the first-run download in the root README of the deployment ZIP", async () => {
+    const readme = await readFile(join(deployment, "README.md"), "utf8");
+    expect(readme).toContain("未检测到本机 Blender 4.5 时，安装器会自动联网下载并部署便携版 Blender 4.5.17");
+    expect(readme).toContain("国内镜像优先，失败时回退至官方源，并校验 SHA-256");
+    expect(readme).toContain("安装或升级课程插件并启动本地连接器。学生无需手动前往官网下载 Blender。");
+    expect(readme).toContain("Blender 获取方式：自动联网下载便携版 Blender 4.5.17");
+  });
+
+  async function installer(paths: string[]) {
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      const path = request.url ?? "";
+      requests.push(path);
+      if (path === "/blender.zip") response.end(blenderZip);
+      else if (path.startsWith("/bad")) response.end("wrong archive contents");
+      else response.writeHead(404).end();
+    });
+    await new Promise<void>((ready, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", ready);
+    });
+    cleanups.push(async () => { await new Promise<void>((done) => server.close(() => done())); });
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const dir = await mkdtemp(join(root, "student-"));
+    const installRoot = join(dir, "Companion");
+    const addonInstall = join(dir, "addon-installed.txt");
+    const env = {
+      ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+        !/^(SKETCH_|BLENDER_|PATH$|PROGRAMFILES$|PROGRAMW6432$|NO_PROXY$)/i.test(key))),
+      PATH: process.env["PATH"],
+      ProgramFiles: join(dir, "Programs"),
+      ProgramW6432: join(dir, "Programs"),
+      LOCALAPPDATA: join(dir, "Local"),
+      APPDATA: join(dir, "Roaming"),
+      TEMP: dir,
+      TMP: dir,
+      NO_PROXY: "127.0.0.1",
+      SKETCH_REGISTRY_DIR: join(dir, "registry"),
+      SKETCH_COMPANION_HOME: installRoot,
+      SKETCH_COMPANION_PORT: String(port),
+      SKETCH_COMPANION_SKIP_PROTOCOL: "1",
+      SKETCH_DISABLE_HOST_BLENDER: "1",
+      SKETCH_BLENDER_DOWNLOAD_URL: paths.map((path) => base + path).join(", "),
+      SKETCH_BLENDER_DOWNLOAD_SHA256: sha256(blenderZip).toUpperCase(),
+      SKETCH_TEST_ADDON_INSTALL: addonInstall,
+      BLENDER_USER_EXTENSIONS: join(dir, "extensions"),
+      SKETCH_TEST_INSTALLER: join(packaged, "tools", "install-companion.ps1"),
+    };
+    cleanups.push(async () => {
+      const runtime = join(installRoot, "versions") + "\\";
+      run("powershell.exe", [...powershell, "-Command", [
+        "Get-Process node -ErrorAction SilentlyContinue | Where-Object {",
+        `$_.Path -and $_.Path.StartsWith('${runtime.replaceAll("'", "''")}', [StringComparison]::OrdinalIgnoreCase)`,
+        "} | ForEach-Object { Stop-Process -InputObject $_; [void]$_.WaitForExit(5000) }",
+      ].join("\n")]);
+    });
+    async function install(overrides: NodeJS.ProcessEnv = {}) {
+      const outputPath = join(dir, "installer.log");
+      const output = await open(outputPath, "w");
+      let code: number | null;
+      try {
+        // Start-Process can carry inherited Windows handles into the long-lived connector.
+        const child = spawn("powershell.exe", [...powershell, "-Command",
+          "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); & $env:SKETCH_TEST_INSTALLER"], {
+          cwd: dir, env: { ...env, ...overrides }, windowsHide: true, timeout: 50_000,
+          stdio: ["ignore", output.fd, output.fd],
+        });
+        [code] = await once(child, "exit");
+      } finally {
+        await output.close();
+      }
+      const log = await readFile(outputPath, "utf8");
+      if (code !== 0) throw new Error(`Installer exit ${code}\n${log}`);
+      return log;
+    }
+    return { install, installRoot, requests, addonInstall };
+  }
+
+  async function expectInstalled(installRoot: string, addonInstall: string) {
+    expect(await readFile(join(installRoot, "blender", "blender.exe")))
+      .toEqual(await readFile(join(fixture, "blender.exe")));
+    expect(await readFile(join(installRoot, "blender", "fixture.txt"), "utf8")).toBe("portable Blender fixture");
+    expect((await readdir(installRoot)).filter((name) => name.startsWith(".installing-") || name.endsWith(".zip")))
+      .toEqual([]);
+    const browser = new HttpClient(`http://127.0.0.1:${port}`);
+    await browser.bootstrap();
+    const status = await expectStatus(browser.get("/status"), 200);
+    expect(status.body["blender"]).toMatchObject({ state: "ready", version: "4.5.17", problem: null });
+    expect(await readFile(addonInstall, "utf8")).toMatch(/\\versions\\[a-f0-9]{64}\\extension\\sketch_classroom\.zip$/);
+  }
+
+  it("atomically deploys a verified ZIP, starts the connector and skips a second download", async () => {
+    const { install, installRoot, requests, addonInstall } = await installer(["/blender.zip"]);
+    expect(await install()).toContain("Blender 4.5.17 已就绪，正在启动本机助手");
+    await expectInstalled(installRoot, addonInstall);
+    expect(requests).toEqual(["/blender.zip"]);
+    const processFile = join(installRoot, `process-${port}.json`);
+    const processRecord = await readFile(processFile, "utf8");
+    await install();
+    expect(requests).toEqual(["/blender.zip"]);
+    expect(await readFile(processFile, "utf8")).toBe(processRecord);
+  }, 120_000);
+
+  it.each(["/missing", "/bad"])("falls back when the first mirror %s fails", async (first) => {
+    const { install, installRoot, requests, addonInstall } = await installer([first, "/blender.zip"]);
+    await install();
+    expect(requests).toEqual([first, "/blender.zip"]);
+    await expectInstalled(installRoot, addonInstall);
+  }, 60_000);
+
+  it("rejects all incorrect checksums without leaving Blender or staging files", async () => {
+    const { install, installRoot, requests } = await installer(["/bad-first", "/bad-second"]);
+    await expect(install()).rejects.toThrow("自动下载 Blender 4.5 失败或文件校验未通过，请检查网络连接后重试安装。");
+    expect(requests).toEqual(["/bad-first", "/bad-second"]);
+    expect(await readdir(installRoot)).toEqual(["versions"]);
+  }, 60_000);
+
+  it("uses an existing Blender 4.5 on PATH for the connector and skips download", async () => {
+    const { install, installRoot, requests, addonInstall } = await installer(["/blender.zip"]);
+    expect(await install({ SKETCH_DISABLE_HOST_BLENDER: "0", PATH: fixture + delimiter + process.env["PATH"] }))
+      .toContain("已检测到本机 Blender 4.5，跳过下载，正在启动本机助手");
+    expect(requests).toEqual([]);
+    expect(await readdir(installRoot)).not.toContain("blender");
+    expect(await readFile(addonInstall, "utf8")).toContain("sketch_classroom.zip");
+  }, 60_000);
+});
 
 it("loads an exact package-root allowlist even when the companion list is empty", async () => {
   const root = await mkdtemp(join(tmpdir(), "sketch-companion-config-"));

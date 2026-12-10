@@ -45,6 +45,15 @@ async function resolveOutput(path) {
 
 const blenderDir = values["blender-dir"] === undefined ? null : await realpath(resolve(values["blender-dir"]));
 const blenderExecutable = "blender/blender.exe";
+const blenderDownload = blenderDir ? undefined : {
+  version: "4.5.17",
+  sha256: "282b9bfc14065d6341c0d70d83992f80bde09d99e0099bff260c94bbec93803d",
+  urls: [
+    "https://mirrors.aliyun.com/blender/release/Blender4.5/blender-4.5.17-windows-x64.zip",
+    "https://mirrors.tuna.tsinghua.edu.cn/blender/release/Blender4.5/blender-4.5.17-windows-x64.zip",
+    "https://download.blender.org/release/Blender4.5/blender-4.5.17-windows-x64.zip",
+  ],
+};
 let blenderSource;
 if (blenderDir) {
   const source = (blenderDir + sep).toLowerCase();
@@ -123,10 +132,10 @@ async function build(root) {
     bundledBlender = { version: blenderSource.version, executable: blenderExecutable,
       sha256: blenderSource.sha256, fileCount: blenderFileCount };
   }
-  const buildContents = bundledBlender ? { files: records, bundledBlender } : records;
+  const buildContents = { files: records, bundledBlender, blenderDownload };
   const packageBuild = createHash("sha256").update(JSON.stringify(buildContents)).digest("hex");
   await writeFile(join(root, "产物清单.json"), JSON.stringify({
-    commit, packageBuild, addonVersion: CLASSROOM_ADDON_VERSION, files: records, bundledBlender,
+    commit, packageBuild, addonVersion: CLASSROOM_ADDON_VERSION, ...buildContents,
   }, null, 2) + "\n");
 }
 

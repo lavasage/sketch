@@ -57,12 +57,16 @@ function deploymentReadme(archive, hash) {
   const pna = override?.allowPrivateNetwork ?? config?.allowPrivateNetwork;
   const pnaText = typeof pna === "boolean" ? `\`allowPrivateNetwork: ${pna}\`` : "未读取到 PNA 配置";
   const blender = manifest?.bundledBlender?.version;
-  const blenderText = blender ?? (manifest ? "未内置" : "助手清单未提供版本");
-  const installBlender = blender ? "自动部署内置便携版 Blender、" : "";
-  const studentDownload = blender ? "学生无需另行下载 Blender。" : "实操需要可用的 Blender。";
+  const downloadVersion = blender ? undefined : manifest?.blenderDownload?.version;
+  const assistantPackage = downloadVersion ? "Windows 本地助手安装包" : "Windows 本地助手离线安装包";
+  const blenderText = downloadVersion ? `Blender 获取方式：自动联网下载便携版 Blender ${downloadVersion}`
+    : `内置便携版 Blender ${blender ?? (manifest ? "未内置" : "助手清单未提供版本")}`;
+  const install = downloadVersion
+    ? `。未检测到本机 Blender 4.5 时，安装器会自动联网下载并部署便携版 Blender ${downloadVersion}（国内镜像优先，失败时回退至官方源，并校验 SHA-256）。随后安装或升级课程插件并启动本地连接器。学生无需手动前往官网下载 Blender。`
+    : `，即可${blender ? "自动部署内置便携版 Blender、" : ""}安装或升级课程插件并启动本地连接器。${blender ? "学生无需另行下载 Blender。" : "实操需要可用的 Blender。"}`;
   return `# 3D 光影画室（Sketch）飞书接入包
 
-本包包含静态 Web 课程应用和 Windows 本地助手离线安装包。网页可嵌入飞书或在线平台，学生通过本机助手连接 Blender 完成 3D 实操。
+本包包含静态 Web 课程应用和 ${assistantPackage}。网页可嵌入飞书或在线平台，学生通过本机助手连接 Blender 完成 3D 实操。
 
 ## 文件
 
@@ -75,7 +79,7 @@ function deploymentReadme(archive, hash) {
 
 - 课程为纯前端静态 SPA，使用哈希路由。首页 \`#/\`、准备页 \`#prepare\`、课堂 \`#/unit/...\`、我的画册 \`#/portfolio\`。站点无服务端 API，无需后端路由重写。
 - 网页构建使用 \`base: "/"\`。资源和下载基于访问来源的根路径，两个下载地址为 \`/downloads/${filename}\` 和 \`/downloads/sketch_classroom.zip\`。
-- 学生进入 \`#prepare\` 后，网页检测本机助手，默认地址为 \`http://127.0.0.1:47821\`。首次使用时，学生从准备页下载助手 ZIP，解压后运行 \`安装并启动助手.cmd\`，即可${installBlender}安装或升级课程插件并启动本地连接器。${studentDownload}
+- 学生进入 \`#prepare\` 后，网页检测本机助手，默认地址为 \`http://127.0.0.1:47821\`。首次使用时，学生从准备页下载助手 ZIP，解压后运行 \`安装并启动助手.cmd\`${install}
 - 助手通过 \`app/connector/companion-config.json\` 配置精确 HTTPS 来源和私有网络访问（PNA）。网页向本机 \`POST /local-blender/v1/browser/session\` 获取会话令牌，后续请求携带 \`Authorization: Bearer <token>\`。若网页的最终 HTTPS 来源变化，在助手包根目录更新 \`allowed-origins.json\`，或使用 \`--origins\` 重打包。
 
 ## 本包构建信息
@@ -84,7 +88,7 @@ function deploymentReadme(archive, hash) {
 - 助手包 SHA-256 \`${hash}\`
 - HTTPS 允许来源 ${originsText}
 - 私有网络访问 ${pnaText}
-- 内置便携版 Blender ${blenderText}
+- ${blenderText}
 `;
 }
 

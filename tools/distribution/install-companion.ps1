@@ -36,14 +36,111 @@ if (-not (Test-Path -LiteralPath $target -PathType Container)) {
 $portable = Join-Path $source "blender"
 $installedBlender = Join-Path $installRoot "blender"
 $installedExe = Join-Path $installedBlender "blender.exe"
-if ((Test-Path -LiteralPath (Join-Path $portable "blender.exe") -PathType Leaf) -and
-    -not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
+
+function Find-HostBlender {
+    $candidates = @(
+        foreach ($base in @($env:ProgramFiles, $env:ProgramW6432, (Join-Path $env:LOCALAPPDATA "Programs"))) {
+            if ($base) { Join-Path $base "Blender Foundation\Blender 4.5\blender.exe" }
+        }
+        Get-Command blender.exe -CommandType Application -All -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty Source
+    )
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $probe = [Diagnostics.Process]::new()
+        try {
+            $probe.StartInfo.FileName = $candidate
+            $probe.StartInfo.Arguments = "--version"
+            $probe.StartInfo.UseShellExecute = $false
+            $probe.StartInfo.CreateNoWindow = $true
+            $probe.StartInfo.RedirectStandardOutput = $true
+            $probe.StartInfo.RedirectStandardError = $true
+            [void]$probe.Start()
+            $output = $probe.StandardOutput.ReadToEndAsync()
+            [void]$probe.StandardError.ReadToEndAsync()
+            if (-not $probe.WaitForExit(5000)) { $probe.Kill(); continue }
+            if ($probe.ExitCode -eq 0 -and $output.Wait(1000) -and $output.Result -cmatch '(?m)^Blender\s+4\.5\.') {
+                return $candidate
+            }
+        } catch {
+            continue
+        } finally {
+            $probe.Dispose()
+        }
+    }
+}
+
+function Expand-DownloadedBlender($download, $stage) {
+    $urls = $download.urls
+    $expected = $download.sha256
+    if ($env:SKETCH_BLENDER_DOWNLOAD_URL) {
+        $urls = $env:SKETCH_BLENDER_DOWNLOAD_URL -split ","
+        if ($env:SKETCH_BLENDER_DOWNLOAD_SHA256) { $expected = $env:SKETCH_BLENDER_DOWNLOAD_SHA256 }
+    }
+    $failure = "自动下载 Blender 4.5 失败或文件校验未通过，请检查网络连接后重试安装。"
+    if ($expected -notmatch '^[a-f0-9]{64}$') { throw $failure }
+    Import-Module (Join-Path $PSHOME "Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1")
+
+    $curl = Join-Path $env:SystemRoot "System32\curl.exe"
+    $tar = Join-Path $env:SystemRoot "System32\tar.exe"
+    if (-not (Test-Path -LiteralPath $curl -PathType Leaf) -or -not (Test-Path -LiteralPath $tar -PathType Leaf)) {
+        throw "自动安装 Blender 需要 Windows 自带的 curl.exe 与 tar.exe。"
+    }
+    $tempZip = Join-Path $stage "blender.zip"
+    $extractDir = Join-Path $stage "extract"
+    [IO.Directory]::CreateDirectory($extractDir) | Out-Null
+    Write-Host "未检测到 Blender 4.5，正在自动下载便携版 Blender 4.5.17（约 380 MB，请保持联网且勿关闭窗口）..."
+    $verified = $false
+    foreach ($url in $urls) {
+        if ([string]::IsNullOrWhiteSpace($url)) { continue }
+        & $curl -q -fL --retry 2 --connect-timeout 15 --progress-bar -o $tempZip -- $url.Trim() | Out-Host
+        if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $tempZip -PathType Leaf) -and
+            (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $tempZip -Algorithm SHA256).Hash -eq $expected) {
+            $verified = $true
+            break
+        }
+        if (Test-Path -LiteralPath $tempZip -PathType Leaf) { Remove-Item -LiteralPath $tempZip -Force }
+    }
+    if (-not $verified) { throw $failure }
+
+    & $tar -xf $tempZip -C $extractDir | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Blender 解压失败，请重新运行安装器。" }
+    $directories = @(Get-Item -LiteralPath $extractDir; Get-ChildItem -LiteralPath $extractDir -Directory -Force)
+    foreach ($directory in $directories) {
+        if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        $exe = Get-Item -LiteralPath (Join-Path $directory.FullName "blender.exe") -Force -ErrorAction SilentlyContinue
+        if ($exe -and -not $exe.PSIsContainer -and -not ($exe.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            return $directory.FullName
+        }
+    }
+    throw "Blender 解压后缺少可用的 blender.exe，请重新运行安装器。"
+}
+
+$bundled = Test-Path -LiteralPath (Join-Path $portable "blender.exe") -PathType Leaf
+$download = $manifest.blenderDownload
+$shouldDownload = -not $bundled -and $download -and $env:SKETCH_COMPANION_SKIP_BLENDER_DOWNLOAD -ne "1"
+if ($shouldDownload -and -not (Test-Path -LiteralPath $installedExe -PathType Leaf) -and
+    $env:SKETCH_DISABLE_HOST_BLENDER -ne "1") {
+    $hostBlender = Find-HostBlender
+    if ($hostBlender) {
+        # The connector's default discovery does not search PATH.
+        $env:BLENDER_EXE = $hostBlender
+        Write-Host "已检测到本机 Blender 4.5，跳过下载，正在启动本机助手..."
+        $shouldDownload = $false
+    }
+}
+
+if (($bundled -or $shouldDownload) -and -not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
     $mutex = [Threading.Mutex]::new($false, "Local\SketchClassroomInstallBlender")
     $locked = $false
     try {
-        try { $locked = $mutex.WaitOne(120000) }
+        $waitMs = if ($bundled) { 120000 } else { 900000 }
+        try { $locked = $mutex.WaitOne($waitMs) }
         catch [Threading.AbandonedMutexException] { $locked = $true }
-        if (-not $locked) { throw "内置 Blender 正在部署，请稍后重试。" }
+        if (-not $locked) {
+            if ($bundled) { throw "内置 Blender 正在部署，请稍后重试。" }
+            throw "Blender 正在部署，请稍后重试。"
+        }
 
         if (-not (Test-Path -LiteralPath $installedExe -PathType Leaf)) {
             $blenderStage = Join-Path $installRoot (".installing-blender-" + [Guid]::NewGuid().ToString("N"))
@@ -62,13 +159,19 @@ if ((Test-Path -LiteralPath (Join-Path $portable "blender.exe") -PathType Leaf) 
                     if ($incomplete.PSIsContainer) { [IO.Directory]::Delete($installedBlender, $true) }
                     else { Remove-Item -LiteralPath $installedBlender -Force }
                 }
-                Write-Host "正在部署内置 Blender 4.5，首次约需 20-40 秒，请勿关闭窗口..."
-                Copy-Item -LiteralPath $portable -Destination $blenderStage -Recurse -Force
-                if (-not (Test-Path -LiteralPath (Join-Path $blenderStage "blender.exe") -PathType Leaf)) {
-                    throw "内置 Blender 拷贝不完整，请重新运行安装器。"
+                if ($bundled) {
+                    Write-Host "正在部署内置 Blender 4.5，首次约需 20-40 秒，请勿关闭窗口..."
+                    Copy-Item -LiteralPath $portable -Destination $blenderStage -Recurse -Force
+                    if (-not (Test-Path -LiteralPath (Join-Path $blenderStage "blender.exe") -PathType Leaf)) {
+                        throw "内置 Blender 拷贝不完整，请重新运行安装器。"
+                    }
+                    [IO.Directory]::Move($blenderStage, $installedBlender)
+                    Write-Host "内置 Blender 4.5 已就绪，正在启动本机助手..."
+                } else {
+                    $extracted = Expand-DownloadedBlender $download $blenderStage
+                    [IO.Directory]::Move($extracted, $installedBlender)
+                    Write-Host "Blender 4.5.17 已就绪，正在启动本机助手..."
                 }
-                [IO.Directory]::Move($blenderStage, $installedBlender)
-                Write-Host "内置 Blender 4.5 已就绪，正在启动本机助手..."
             } finally {
                 if (Test-Path -LiteralPath $blenderStage -PathType Container) {
                     [IO.Directory]::Delete($blenderStage, $true)
