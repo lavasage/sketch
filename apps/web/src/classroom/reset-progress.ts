@@ -1,4 +1,5 @@
 import { requestLocal } from "../blender-classroom-live";
+import { randomId } from "../random-id";
 
 export type ResetableStorage = {
   readonly length: number;
@@ -116,7 +117,7 @@ export async function resetProgress(
   storage: ResetableStorage | undefined = browserStorage("localStorage"),
   session: Storage | undefined = browserStorage("sessionStorage"),
 ): Promise<ResetOutcome> {
-  const requestId = getStored(session, PENDING_RESET_KEY) ?? pendingReset ?? crypto.randomUUID();
+  const requestId = getStored(session, PENDING_RESET_KEY) ?? pendingReset ?? randomId();
   pendingReset = requestId;
   try {
     session?.setItem(PENDING_RESET_KEY, requestId);

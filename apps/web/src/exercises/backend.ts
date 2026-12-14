@@ -4,6 +4,7 @@ import { receiptError } from "../connection-diagnosis";
 import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
 import { setupGap, type SetupItem } from "../course/practice-score";
 import { originalShotOf } from "../homework-image";
+import { randomId } from "../random-id";
 import batch3 from "../../../../docs/design/levels/batch3.levels.json";
 import batch4 from "../../../../docs/design/levels/batch4.levels.json";
 import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
@@ -79,7 +80,7 @@ async function requestStepCommand(
     Partial<Pick<CheckRequest, "stepId" | "intentId">>,
   type: "read_scene" | "capture_view" | "open_exercise",
 ) {
-  const commandId = crypto.randomUUID();
+  const commandId = randomId();
   await requestLocal(`${attemptPath(request.attemptId)}/commands`, {
     type,
     commandId,
@@ -231,7 +232,7 @@ export function createLiveBackend(): ExerciseBackend {
         attemptId: string;
         initialSnapshot?: unknown;
       }>("/attempts", {
-        requestId: crypto.randomUUID(),
+        requestId: randomId(),
         templateId: "light",
         lessonId,
       });
