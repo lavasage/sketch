@@ -25,8 +25,6 @@ export function LessonChoices({
   locked,
   correct,
   onChoose,
-  lecture = false,
-  plain = false,
 }: {
   name: string;
   options: readonly string[];
@@ -34,17 +32,14 @@ export function LessonChoices({
   locked?: boolean | undefined;
   correct?: number | undefined;
   onChoose: (index: number, option: string) => void;
-  lecture?: boolean;
-  plain?: boolean;
 }) {
   return options.map((option, index) => {
     const selected = choice === index;
     const right = correct === index;
     return (
       <label
-        className={lecture ? "lecture-choice" : undefined}
         key={option}
-        data-selected={lecture ? selected : selected || undefined}
+        data-selected={selected || undefined}
       >
         <input
           type="radio"
@@ -55,7 +50,7 @@ export function LessonChoices({
             if (!locked) onChoose(index, option);
           }}
         />
-        {plain ? option : <span>{option}</span>}
+        <span>{option}</span>
         {locked && correct !== undefined && (selected || right) && (
           <small className="choice-result" data-correct={right || undefined}>
             {right ? "正确答案" : "你的选择"}

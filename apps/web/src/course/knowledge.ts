@@ -1,8 +1,9 @@
+import { findUnit } from "./course-data";
 import { earlierFrame } from "./portfolio-records";
 import { requestLocal } from "../blender-classroom-live";
 import { findPlan } from "../exercises/plan";
-import catalog from "../../../../docs/design/levels/light-unit.levels.json";
-import frameDoc from "../../../../docs/design/levels/studio-frame.levels.json";
+import catalog from "../../../../curriculum/levels/light-unit.levels.json";
+import frameDoc from "../../../../curriculum/levels/studio-frame.levels.json";
 import { criteriaPointsForLesson, observationPointsForUnit } from "./knowledge-tree";
 
 /** 评分证据只取自归档作业。浏览器仅缓存观察题首答，供断线后补交。 */
@@ -191,9 +192,10 @@ export type AnswerRecord = {
   answeredAt: string;
 };
 
-/** 观察题的持久化 ID 规则：`单元:look`。 */
+/** 换题时由课程清单指定独立编号，首答只属于对应题目。 */
 export function lookQuestionId(unitId: string) {
-  return `${unitId}:look`;
+  const question = findUnit(unitId)?.steps.learn.question;
+  return unitId + ":" + (question && "id" in question ? question.id : "look");
 }
 
 /**
@@ -220,7 +222,7 @@ export function evidenceFromAnswers(
 
 /**
  * 观察题的作答取证：先写连接器（正式来源），本地只留缓存。
- * 题目 ID 固定为「单元:look」；连接器不可用时保留本地记录，页面按「待同步」提示。
+ * 题目 ID 采用「单元:题目」；连接器不可用时保留本地记录，页面按「待同步」提示。
  */
 export async function recordAnswerEvidence(input: {
   unitId: string;
@@ -238,7 +240,7 @@ export async function recordAnswerEvidence(input: {
       answer: first.answer,
     });
   } catch {
-    // 连接器不可用：本地缓存已留下，「得」页会提示尚未同步到连接器。
+    // 连接器不可用：本地缓存已留下，画册会提示尚未同步到连接器。
   }
 }
 

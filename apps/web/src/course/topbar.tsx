@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { classroomStatus } from "../blender-classroom-live";
-import { windowSelected, type ConnectionStatus } from "../connection-diagnosis";
+import type { ConnectionStatus } from "../connection-diagnosis";
 import { isClassroomStatus, practiceWindow } from "../prepare-launch";
-import { courseTitle } from "./course-data";
-import { clearReconnect, rememberReconnect } from "./resume-page";
+import { StudentManualDialog } from "../classroom/student-manual-dialog";
+import { courseTitle, units } from "./course-data";
+import { clearReconnect, practiceHash, readResume, rememberReconnect } from "./resume-page";
 
 const topbarRoot = `${import.meta.env.BASE_URL}blender-lessons/topbar`;
 
@@ -24,6 +25,9 @@ function broadcastConnState(next: ConnectionSnapshot) {
   if (currentConnState.state === "connected" && next.state === "disconnected") {
     rememberReconnect(window.location.hash);
   }
+  if (next.state === "connected" && currentConnState.state !== "connected") {
+    try { localStorage.setItem("sketch.setup.ready", "1"); } catch { /* 无存储时仅本次有效 */ }
+  }
   currentConnState = next;
   for (const listener of listeners) listener(next);
 }
@@ -35,10 +39,11 @@ export function refreshBlenderConnection(readAfterPending = false): Promise<Conn
   pendingProbe = classroomStatus()
     .then((data) => isClassroomStatus(data) ? data : undefined, () => undefined)
     .then((status) => {
+      const windowId = practiceWindow(status);
       const snapshot: ConnectionSnapshot = {
-        state: windowSelected(status) ? "connected" : "disconnected",
+        state: windowId ? "connected" : "disconnected",
         status,
-        windowId: practiceWindow(status),
+        windowId,
       };
       broadcastConnState(snapshot);
       return snapshot;
@@ -79,89 +84,114 @@ export function useBlenderConnection(): ConnectionSnapshot {
   return state;
 }
 
-/** 线稿左箭头：1.5px 圆头笔触，替代字符箭头。 */
-function BackArrowIcon() {
-  return (
-    <svg
-      className="topbar-arrow-svg"
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M10.5 3.2L5.5 8L10.5 12.8"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/**
- * 左侧「返回画室」入口：细线稿左箭头 + 画架图标 + 简明文字，点击区高度不小于 44px。
- */
 function StudioLink() {
   return (
     <a
       className="topbar-action-link topbar-studio"
       href="#/"
-      aria-label="返回素描工作室"
+      aria-label="返回素描工作室" data-tip="画室首页"
       onClick={() => clearReconnect()}
     >
-      <BackArrowIcon />
-      <img src={`${topbarRoot}/studio.png`} alt="" aria-hidden="true" width={24} height={24} />
-      <span className="topbar-action-label">画室</span>
+      <svg className="studio-tool-icon" aria-hidden="true" width="30" height="30" viewBox="0 0 30 30"
+        fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M14 2v3m-8 1h17v14H6zM4 21h21M10 21l-3 6m12-6 3 6m-8-6v4"/>
+        <path d="m8 17 4-7 4 6 2-3 3 4" />
+        <circle cx="19" cy="10" r="1.65" fill="#b52e1b" stroke="none"/>
+        <path d="m22 16 5-12m-5 12q-3 0-4 5 5-1 4-5Z" stroke="#b52e1b" strokeWidth="2"/>
+      </svg>
     </a>
   );
 }
 
-/**
- * 右侧「准备 Blender」入口：线稿图标 + 素描圆点状态 + 简明状态词，一眼辨别连接情况。
- */
 function SetupLink() {
   const { state: connection } = useBlenderConnection();
-  const label =
-    connection === "connected"
-      ? "已连接"
-      : connection === "disconnected"
-        ? "未连接"
-        : "准备工具";
-  const tip =
-    connection === "connected"
-      ? "Blender 已连接 · 点击查看或切换窗口"
-      : "未连上本机 Blender · 点击进入准备工具";
+  const inSetup = typeof window !== "undefined" && ["#prepare", "#welcome"].includes(window.location.hash);
+  const label = { connected: "已连接", disconnected: "未连接", checking: "检测中" }[connection];
   return (
     <a
       className="topbar-action-link topbar-setup"
       href="#prepare"
+      aria-current={inSetup ? "page" : undefined}
       data-conn={connection}
       aria-label={`准备 Blender（${label}）`}
-      data-tip={tip}
       onClick={() => rememberReconnect(window.location.hash)}
     >
-      <img src={`${topbarRoot}/setup.png`} alt="" aria-hidden="true" width={24} height={24} />
+      <img src={topbarRoot + "/setup.png"} alt="" aria-hidden="true" width={24} height={24} />
       <span className="topbar-conn-dot" aria-hidden="true" />
-      <span className="topbar-action-label">{label}</span>
+      <span className="topbar-action-label" aria-live="polite">{label}</span>
     </a>
   );
 }
 
-/** 首页：左上角保留素描本炭黑气质，轻联名「光辉城市 ｜ 3D 光影画室」，右侧放状态入口。 */
+function SketchbookIcon() {
+  return (
+    <svg className="studio-tool-icon" viewBox="0 0 24 24" width="24" height="24"
+      fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4.5 18.8V3.3h16.8v17.4h-15a1.8 1.8 0 0 1 0-3.6h15" />
+      <path d="M2.4 6h4M2.4 10h4M2.4 14h4" />
+      <path d="M12.9 8.6c-2.7-1.4-4.4 1.2-3.1 4.1.8 1.8 1.8 2 3.1 1.6 1.4.4 2.4.1 3.2-1.7 1.2-2.9-.6-5.4-3.2-4Z" />
+      <path d="M12.9 8.5q.1-2.4 2.4-2.8" />
+      <path d="M13.2 15.9h6v7.6l-3-2.3-3 2.3Z" stroke="none" fill="#bd4b38" />
+    </svg>
+  );
+}
+
+function PaletteIcon() {
+  return (
+    <svg className="studio-tool-icon" viewBox="0 0 24 24" width="24" height="24"
+      fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M16.1 4.3C10.5 1.6 2.3 6.2 2.2 13.5c0 5.2 4.9 8.1 10 8 2.3 0 2.8-1.8 1.4-3.1-1.2-1.1-.2-2.6 1.5-2.7 4.7-.2 7.3-2.9 5.8-7.4" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="6" cy="13.5" r="1.35" />
+        <circle cx="8.2" cy="9" r="1.35" />
+        <circle cx="12.7" cy="6.9" r="1.35" />
+      </g>
+      <path d="M15.1 10.3 21.6 2" stroke="#bd4b38" strokeWidth="2.2" />
+      <path d="M15.8 11c-.3 2.4-2.9 3-5.6 2.9 1.6-1.4.6-4.7 4.3-4.6Z" fill="#bd4b38" stroke="none" />
+    </svg>
+  );
+}
+
+function Toolbar() {
+  const hash = typeof window === "undefined" ? "" : window.location.hash;
+  const [manualOpen, setManualOpen] = useState(false);
+  const saved = readResume();
+  const unitId = /^#\/unit\/([a-z-]+)\//.exec(hash)?.[1] ?? saved?.unitId ?? "studio";
+  const practice = saved?.unitId === unitId && saved.practiceStep !== undefined
+    ? practiceHash(unitId, saved.practiceStep) : "#/unit/" + unitId + "/practice";
+  return (
+    <>
+      <button type="button" className="topbar-action-link" aria-label="学生自学手册"
+        data-tip="学生自学手册" aria-haspopup="dialog" onClick={() => setManualOpen(true)}>
+        <svg className="studio-tool-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"
+          fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 6Q7 3 2 4.5v14Q7 17 12 20q5-3 10-1.5v-14Q17 3 12 6v14" />
+          <path d="M5 9q2-.3 4 1m-4 3q2-.3 4 1" />
+          <path d="M15 5v9l2-2 2 1V4Z" fill="#bd4b38" stroke="none" />
+        </svg>
+      </button>
+      {manualOpen && <StudentManualDialog onClose={() => setManualOpen(false)}
+        {...(hash.startsWith("#/unit/") ? { unit: units.findIndex(item => item.id === unitId) + 1 } : {})} />}
+      <a className="topbar-action-link" href="#/portfolio" aria-label="我的画册"
+        data-tip="我的画册" aria-current={hash.startsWith("#/portfolio") ? "page" : undefined}>
+        <SketchbookIcon />
+      </a>
+      <a className="topbar-action-link" href={hash.includes("/practice") ? hash : practice}
+        aria-label="课堂练习" data-tip="课堂练习" aria-current={hash.includes("/practice") ? "page" : undefined}>
+        <PaletteIcon />
+      </a>
+      <SetupLink />
+    </>
+  );
+}
+
 export function CourseTopbarHome() {
   return (
     <header className="course-header">
-      <span className="course-brand">
-        <span className="course-brand-maker">光辉城市</span>
-        <span className="course-brand-divider" aria-hidden="true" />
-        <span>{courseTitle}</span>
-      </span>
+      <img className="course-brand-maker" src={topbarRoot + "/sheencity.png"} alt="光辉城市" />
+      <h1>{courseTitle}</h1>
       <nav aria-label="课程导航">
-        <a className="topbar-action-link" href="#/portfolio">我的画册</a>
-        <SetupLink />
+        <Toolbar />
       </nav>
     </header>
   );
@@ -176,8 +206,7 @@ export function CourseTopbarUnit({ center }: { center?: ReactNode }) {
       </div>
       <div className="course-header-center">{center}</div>
       <div className="course-header-right">
-        <a className="topbar-action-link" href="#/portfolio">我的画册</a>
-        <SetupLink />
+        <Toolbar />
       </div>
     </header>
   );

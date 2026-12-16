@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
+Write-Host "正在准备 3D 光影画室本机助手，请稍候…"
 $source = Split-Path -Parent $PSScriptRoot
 $installRoot = if ($env:SKETCH_COMPANION_HOME) { $env:SKETCH_COMPANION_HOME } else {
     Join-Path $env:LOCALAPPDATA "Sketch\Companion"
@@ -185,6 +186,8 @@ if (($bundled -or $shouldDownload) -and -not (Test-Path -LiteralPath $installedE
 }
 
 $launch = Join-Path $target "tools\launch-companion.ps1"
+& $launch
+# Publish the wake handler only after the new connector has bound its port.
 if ($env:SKETCH_COMPANION_SKIP_PROTOCOL -ne "1") {
     $protocol = "HKCU:\Software\Classes\sketch-classroom"
     New-Item -Path $protocol -Force | Out-Null
@@ -196,4 +199,4 @@ if ($env:SKETCH_COMPANION_SKIP_PROTOCOL -ne "1") {
     # Do not interpolate the incoming URL into a command.
     Set-Item -Path $command -Value ('"{0}" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{1}"' -f $powershell, $launch)
 }
-& $launch
+Write-Host "助手已在后台运行。请回到课程的「准备工具」页，点击「启动并连接 Blender」。" -ForegroundColor Green

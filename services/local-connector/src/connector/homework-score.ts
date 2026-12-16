@@ -1,17 +1,16 @@
 /** 用已落盘的 Blender 回执复核作业判分。 */
-import batch3 from "../../../../docs/design/levels/batch3.levels.json" with { type: "json" };
-import batch4 from "../../../../docs/design/levels/batch4.levels.json" with { type: "json" };
-import lightUnit from "../../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
-import modeling from "../../../../docs/design/levels/modeling.levels.json" with { type: "json" };
-import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json" with { type: "json" };
+import batch3 from "../../../../curriculum/levels/batch3.levels.json" with { type: "json" };
+import batch4 from "../../../../curriculum/levels/batch4.levels.json" with { type: "json" };
+import lightUnit from "../../../../curriculum/levels/light-unit.levels.json" with { type: "json" };
+import modeling from "../../../../curriculum/levels/modeling.levels.json" with { type: "json" };
+import studioFrame from "../../../../curriculum/levels/studio-frame.levels.json" with { type: "json" };
 // @ts-expect-error 参考判分由 Node 直接加载，当前没有声明文件。
-import { checkSetup, resolveLevel, scoreLevel } from "../../../../docs/design/levels/tools/score.mjs";
+import { resolveLevel, scoreLevel } from "../../../../curriculum/levels/tools/score.mjs";
 import type { HomeworkBody, HomeworkTerm, Snapshot } from "../protocol.ts";
 import type { AttemptRecord, CommandRecord, ConnectorState, HomeworkRecord } from "../store.ts";
 
 type Level = {
   id: string;
-  setup?: { objects?: unknown[] };
   scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
   scoring?: { terms?: Array<{ id: string }> };
   steps?: Array<{ id: string }>;
@@ -37,24 +36,6 @@ function lessonLevel(lessonId: string): Level | undefined {
   return undefined;
 }
 
-function gradeSetup(level: Level, snapshot: Snapshot): ReferenceGrade {
-  const { passed, items } = checkSetup(level.setup, snapshot) as {
-    passed: boolean;
-    items: Array<{ role: string; field: string; axis?: string; ok: boolean }>;
-  };
-  const failed = items.filter((item) => !item.ok);
-  const terms = failed.map(({ role, field, axis }) => ({
-    id: [role, field, axis].filter(Boolean).join("-"),
-    hit: 0,
-  }));
-  return {
-    passed,
-    score: passed ? 1 : items.length ? (items.length - failed.length) / items.length : 0,
-    stars: Number(passed),
-    terms: passed ? [{ id: "setup", hit: 1 }] : terms,
-  };
-}
-
 function gradeStudioSelection(snapshot: Snapshot | undefined): Grade {
   const observation = snapshot?.studioObservation;
   if (!Array.isArray(observation?.objects) ||
@@ -68,12 +49,11 @@ function gradeStudioSelection(snapshot: Snapshot | undefined): Grade {
   return { score, passed, stars: 0, terms: [{ id: "names", hit: score }] };
 }
 
-export function reviewHomeworkScore(
+export function gradeScene(
   state: ConnectorState,
   attempt: AttemptRecord,
   command: CommandRecord,
   lessonId: string,
-  request: HomeworkBody,
 ): Grade | undefined {
   const snapshot = command.result?.["snapshot"] as Snapshot | undefined;
   if (lessonId === "studio-02-identify" && command.stepId === "select") {
@@ -91,31 +71,39 @@ export function reviewHomeworkScore(
   const shadow = typeof shadowId === "string" ? state.commands[shadowId] : undefined;
   const pointShadow =
     shadow?.attemptId === attempt.attemptId ? shadow.result?.["snapshot"] : undefined;
+  if (!level.scoring?.terms?.length) return;
   let grade: ReferenceGrade;
-  if (!level.scoring?.terms?.length) {
-    if (!level.setup?.objects?.length) return;
-    grade = gradeSetup(level, snapshot);
-  } else {
-    try {
-      grade = scoreLevel(level, snapshot, {
-        ...(attempt.initialSnapshot ? { initialSnapshot: attempt.initialSnapshot } : {}),
-        ...(pointShadow ? { pointShadow } : {}),
-        ...(intentId ? { intentId } : {}),
-        ...(stepId ? { stepId } : {}),
-      }) as ReferenceGrade;
-    } catch (error) {
-      // 旧插件可能缺少灯能量、相机参数，某些摆位也没有可读的投影。
-      // 保留学生图片，缺证据的快照不授分；配置错误仍由调用方报告。
-      if (!(error instanceof Error) || !/^(快照缺少|影子尖不存在)/.test(error.message)) throw error;
-      return unverifiedGrade;
-    }
+  try {
+    grade = scoreLevel(level, snapshot, {
+      ...(attempt.initialSnapshot ? { initialSnapshot: attempt.initialSnapshot } : {}),
+      ...(pointShadow ? { pointShadow } : {}),
+      ...(intentId ? { intentId } : {}),
+      ...(stepId ? { stepId } : {}),
+    }) as ReferenceGrade;
+  } catch (error) {
+    // 保留学生图片，缺证据的快照不授分；配置错误仍由调用方报告。
+    if (!(error instanceof Error) || !/^(快照缺少|影子尖不存在)/.test(error.message)) throw error;
+    return unverifiedGrade;
   }
   if (!Number.isFinite(grade.score)) return unverifiedGrade;
 
+  return grade;
+}
+
+export function reviewHomeworkScore(
+  state: ConnectorState,
+  attempt: AttemptRecord,
+  command: CommandRecord,
+  lessonId: string,
+  request: HomeworkBody,
+): Grade | undefined {
+  const grade = gradeScene(state, attempt, command, lessonId);
+  if (!grade) return;
+  if (grade === unverifiedGrade || (lessonId === "studio-02-identify" && command.stepId === "select")) return grade;
   const passed = request.passed && grade.passed;
-  const stars = passed ? grade.stars : 0;
+  const stars = passed ? grade.stars ?? 0 : 0;
   const termsDiffer = request.terms?.some((term) => {
-    const checked = grade.terms.find(({ id }) => id === term.id);
+    const checked = grade.terms?.find(({ id }) => id === term.id);
     return !checked || term.hit > checked.hit + 1e-6;
   });
   const starsDiffer = request.stars !== undefined && request.stars !== stars;
@@ -129,7 +117,7 @@ export function reviewHomeworkScore(
   }
 
   console.warn(`作业判分已按 Blender 回执复核：${command.commandId}（${lessonId}）`);
-  const checkedTerms = grade.terms.map(({ id, hit, label, advice }) => ({
+  const checkedTerms = (grade.terms ?? []).map(({ id, hit, label, advice }) => ({
     id, hit, ...(label ? { label } : {}), ...(advice ? { advice } : {}),
   }));
   return {

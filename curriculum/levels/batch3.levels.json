@@ -1,0 +1,880 @@
+{
+  "version": "0.3",
+  "task": "SKETCH-P0-54/56/57",
+  "about": "第三批可打开的关卡和读数。网页按 lessonId 开练；判分走 score.mjs。消失线用快照 added[].edges，不在这里算。",
+  "levels": [
+    {
+      "id": "perspective-01-face",
+      "title": "确认一点透视正对相机",
+      "scoring": {
+        "terms": [
+          {
+            "id": "face",
+            "kind": "atLeast",
+            "quantity": "view.faceAngle",
+            "object": "perspective-box",
+            "camera": "camera-main",
+            "max": 5,
+            "zero": 45,
+            "weight": 1,
+            "label": "正面正对相机",
+            "advice": { "default": "选中「建筑方盒」，按 Alt + R 清除旋转，让正面窗沿水平。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "正对了"
+          }
+        ]
+      }
+    },
+    {
+      "id": "perspective-02-corner",
+      "title": "转到两点透视",
+      "scoring": {
+        "terms": [
+          {
+            "id": "corner",
+            "kind": "band",
+            "quantity": "view.faceAngle",
+            "object": "perspective-box",
+            "camera": "camera-main",
+            "target": 45,
+            "tol": 15,
+            "zero": 40,
+            "weight": 1,
+            "label": "看两个侧面",
+            "advice": { "default": "选建筑方盒，按 R 再按 Z，转到两面墙看起来差不多宽。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "看到转角了"
+          }
+        ]
+      }
+    },
+    {
+      "id": "perspective-03-pitch",
+      "title": "俯拍建筑，观察竖线",
+      "scoring": {
+        "terms": [
+          {
+            "id": "pitch",
+            "kind": "atLeast",
+            "quantity": "view.verticalPoint",
+            "object": "perspective-box",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "label": "竖向消失点在视口内",
+            "advice": {
+              "low": "继续按住中键往下俯看，直到墙角延长线交在同一个红点。只看到箭头时，交点还在画面外。",
+              "missing": "切回「用户透视」。有相机框按小键盘 0，正交视图按小键盘 5。"
+            }
+          },
+          {
+            "id": "framed",
+            "kind": "atLeast",
+            "quantity": "view.buildingInFrame",
+            "object": "perspective-box",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "label": "建筑完整入画",
+            "advice": { "default": "用滚轮调远近，按住 Shift 和中键平移，把整栋楼放进视口。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "俯仰够了"
+          }
+        ]
+      }
+    },
+    {
+      "id": "perspective-04-ortho",
+      "title": "切到正交视图对照",
+      "scoring": {
+        "terms": [
+          {
+            "id": "ortho",
+            "kind": "atLeast",
+            "quantity": "view.orthographic",
+            "object": "perspective-box",
+            "min": 1,
+            "zero": 1,
+            "weight": 1,
+            "label": "视口是正交"
+          },
+          {
+            "id": "box-in-view",
+            "kind": "atLeast",
+            "quantity": "view.subjectVisible",
+            "min": 1,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "正交画面里看得到建筑方盒",
+            "advice": {
+              "low": "按住 Shift 和鼠标中键把建筑方盒移回画面中央。找不到时，在大纲视图选中建筑方盒，回到视口按小键盘小数点聚焦。",
+              "missing": "先切到用户正交，再重新检查。若仍没有画面读数，请在准备页更新课程插件。"
+            },
+            "object": "perspective-box"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "正交了"
+          }
+        ]
+      }
+    },
+    {
+      "id": "light-04-kinds",
+      "title": "光的种类",
+      "scoring": {
+        "terms": [
+          {
+            "id": "point",
+            "kind": "atLeast",
+            "quantity": "light.hardShadow",
+            "min": 1,
+            "zero": 1,
+            "weight": 0.5,
+            "hard": true,
+            "label": "记录同机位点光硬影",
+            "advice": {
+              "low": "切到相机视角，选主光的「点光」，把半径拖到最左端附近（不超过 2 厘米），点检查记录硬影。随后保持机位、方体和灯的位置。"
+            }
+          },
+          {
+            "id": "area",
+            "kind": "atLeast",
+            "quantity": "light.softShadow",
+            "min": 1,
+            "zero": 1,
+            "weight": 0.5,
+            "hard": true,
+            "label": "记录面光软影",
+            "advice": {
+              "low": "记录硬影后，把同一盏主光切为「面光」，把尺寸拉到至少 25 厘米，保持灯光开启，看原来的影边变软，再点检查。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "同一条影边从硬变软"
+          }
+        ]
+      },
+      "note": "按同一练习副本的两次检查配对。点光半径不超过 2 cm，面光尺寸至少 25 cm，两次都须通电；相机、方体和主光位置保持一致。"
+    },
+    {
+      "id": "material-01-value",
+      "title": "深浅",
+      "scoring": {
+        "terms": [
+          {
+            "id": "value",
+            "kind": "atLeast",
+            "quantity": "material.value",
+            "object": "jar",
+            "max": 0.35,
+            "zero": 0.8,
+            "weight": 1,
+            "label": "陶罐基础色调深",
+            "advice": { "default": "选陶罐，打开基础色的 HSV，把明度 V 向左拖到 0.35 或更低。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "调深了"
+          }
+        ]
+      },
+      "note": "明度 V 取原理化材质线性 RGB 的最大分量。材质课在独立副本上练习；前三步在相同机位观察陶罐。"
+    },
+    {
+      "id": "light-04-three-planes",
+      "title": "三大面",
+      "scoring": {
+        "terms": [
+          {
+            "id": "moved",
+            "kind": "atLeast",
+            "quantity": "light.displacement",
+            "light": "key-light",
+            "origin": [-0.45, -0.48, 0.735],
+            "min": 0.25,
+            "zero": 0.25,
+            "weight": 0.5,
+            "hard": true,
+            "label": "主光已移到侧面",
+            "advice": {
+              "default": "选中主光，按 G 再按 X 移到方块右侧，用 G、Z 调高度。"
+            }
+          },
+          {
+            "id": "side",
+            "kind": "atLeast",
+            "quantity": "key.elevation",
+            "light": "key-light",
+            "subject": "subject-cube",
+            "camera": "camera-main",
+            "min": 10,
+            "max": 55,
+            "zero": 40,
+            "weight": 0.5,
+            "hard": true,
+            "label": "主光在侧面",
+            "advice": {
+              "low": "主光太低了，稍微抬高一点，让方体顶面和侧面拉开明暗",
+              "high": "主光太高了，往方体侧面放低一点，让亮面、灰面、暗面更清楚"
+            }
+          },
+          {
+            "id": "key-power",
+            "kind": "atLeast",
+            "quantity": "light.energy",
+            "min": 10,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "主光亮着",
+            "advice": {
+              "default": "选中主光，点绿色灯泡「数据」，把功率恢复为 40 W，再观察方体的影子。"
+            },
+            "light": "key-light"
+          },
+          {
+            "id": "camera-view",
+            "kind": "atLeast",
+            "quantity": "view.camera",
+            "min": 1,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "在相机画面上标注",
+            "advice": {
+              "default": "把鼠标移入三维视口，按小键盘 0 回到相机画面，再重新读取画面并标注。"
+            },
+            "stepOnly": true
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "光在侧面"
+          }
+        ]
+      },
+      "note": "亮面、灰面、暗面和投影的点选由网页收。这一关要求主光相对模板初始位 (-0.45, -0.48, 0.735) 至少移开 0.25 米，且仰角在侧面范围内。",
+      "steps": [
+        {
+          "id": "move-light",
+          "terms": ["moved", "side", "key-power"]
+        },
+        {
+          "id": "mark-planes",
+          "terms": ["moved", "side", "key-power", "camera-view"]
+        }
+      ]
+    },
+    {
+      "id": "light-06-real-source",
+      "title": "模拟真实光源",
+      "intents": [
+        {
+          "id": "source",
+          "options": [
+            {
+              "id": "window",
+              "overrides": {}
+            },
+            {
+              "id": "overcast",
+              "overrides": {
+                "type": {
+                  "target": 1,
+                  "advice": {
+                    "default": "请选中主光，在右侧绿色灯泡「数据」切换为「日光」。"
+                  }
+                },
+                "direction": {
+                  "target": 75,
+                  "tol": 15,
+                  "advice": {
+                    "default": "请按当前光源说明调整主光的位置，来光高度应接近 75°。"
+                  }
+                },
+                "energy": {
+                  "target": 8,
+                  "tol": 6,
+                  "advice": {
+                    "default": "选中主光，在右侧绿色灯泡「数据」把功率调到 8。"
+                  }
+                },
+                "warmth": {
+                  "target": 0,
+                  "tol": 0.15
+                },
+                "aim": {
+                  "max": 180
+                }
+              }
+            },
+            {
+              "id": "desk-lamp",
+              "overrides": {
+                "type": {
+                  "target": 0,
+                  "advice": {
+                    "default": "请选中主光，在右侧绿色灯泡「数据」切换为「点光」。"
+                  }
+                },
+                "direction": {
+                  "target": 35,
+                  "tol": 12,
+                  "advice": {
+                    "low": "选主光，按 G 再按 Z 升高灯位。",
+                    "high": "选主光，按 G 再按 Z 降低灯位。"
+                  }
+                },
+                "energy": {
+                  "target": 80,
+                  "tol": 15,
+                  "advice": {
+                    "default": "选中主光，在右侧绿色灯泡「数据」把功率拖到 65～95 瓦。"
+                  }
+                },
+                "warmth": {
+                  "target": 0.35,
+                  "tol": 0.12,
+                  "advice": {
+                    "low": "灯色偏冷，把灯色向暖黄拖一点。",
+                    "high": "灯色偏暖，把灯色向白色拖回一点。"
+                  }
+                },
+                "aim": {
+                  "max": 180
+                }
+              }
+            },
+            {
+              "id": "candle",
+              "overrides": {
+                "type": {
+                  "target": 0,
+                  "advice": {
+                    "default": "请选中主光，在右侧绿色灯泡「数据」切换为「点光」。"
+                  }
+                },
+                "direction": {
+                  "target": 12,
+                  "tol": 12,
+                  "advice": {
+                    "default": "请按当前光源说明调整主光的位置，来光高度应接近 12°。"
+                  }
+                },
+                "energy": {
+                  "target": 5,
+                  "tol": 4,
+                  "advice": {
+                    "default": "选中主光，在右侧绿色灯泡「数据」把功率调到 5。"
+                  }
+                },
+                "warmth": {
+                  "target": 0.55,
+                  "tol": 0.25
+                },
+                "aim": {
+                  "max": 180
+                }
+              }
+            },
+            {
+              "id": "noon",
+              "overrides": {
+                "type": {
+                  "target": 1,
+                  "advice": {
+                    "default": "请选中主光，在右侧绿色灯泡「数据」切换为「日光」。"
+                  }
+                },
+                "direction": {
+                  "target": 75,
+                  "tol": 15,
+                  "advice": {
+                    "default": "请按当前光源说明调整主光的位置，来光高度应接近 75°。"
+                  }
+                },
+                "energy": {
+                  "target": 20,
+                  "tol": 15,
+                  "advice": {
+                    "default": "选中主光，在右侧绿色灯泡「数据」把功率调到 20。"
+                  }
+                },
+                "warmth": {
+                  "target": 0.05,
+                  "tol": 0.2
+                },
+                "aim": {
+                  "max": 180
+                }
+              }
+            },
+            {
+              "id": "dusk",
+              "overrides": {
+                "type": {
+                  "target": 1,
+                  "advice": {
+                    "default": "请选中主光，在右侧绿色灯泡「数据」切换为「日光」。"
+                  }
+                },
+                "direction": {
+                  "target": 15,
+                  "tol": 12,
+                  "advice": {
+                    "default": "请按当前光源说明调整主光的位置，来光高度应接近 15°。"
+                  }
+                },
+                "energy": {
+                  "target": 12,
+                  "tol": 8,
+                  "advice": {
+                    "default": "选中主光，在右侧绿色灯泡「数据」把功率调到 12。"
+                  }
+                },
+                "warmth": {
+                  "target": 0.45,
+                  "tol": 0.25
+                },
+                "aim": {
+                  "max": 180
+                }
+              }
+            },
+            {
+              "id": "stage",
+              "overrides": {
+                "type": {
+                  "target": 2,
+                  "advice": {
+                    "default": "请选中主光，在右侧绿色灯泡「数据」切换为「聚光」。"
+                  }
+                },
+                "direction": {
+                  "target": 40,
+                  "tol": 20,
+                  "advice": {
+                    "default": "请按当前光源说明调整主光的位置，来光高度应接近 40°。"
+                  }
+                },
+                "energy": {
+                  "target": 120,
+                  "tol": 80,
+                  "advice": {
+                    "default": "选中主光，在右侧绿色灯泡「数据」把功率调到 120。"
+                  }
+                },
+                "warmth": {
+                  "target": 0,
+                  "tol": 0.2
+                },
+                "aim": {
+                  "max": 180
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "scoring": {
+        "terms": [
+          {
+            "id": "type",
+            "kind": "band",
+            "quantity": "light.type",
+            "light": "key-light",
+            "target": 3,
+            "tol": 0,
+            "zero": 1,
+            "weight": 0.2,
+            "hard": true,
+            "label": "灯光种类",
+            "advice": {
+              "default": "当前灯光需要是面光。选中主光，在右侧绿色灯泡「数据」里切到「面光」。"
+            }
+          },
+          {
+            "id": "direction",
+            "kind": "band",
+            "quantity": "key.elevation",
+            "light": "key-light",
+            "subject": "subject-cube",
+            "camera": "camera-main",
+            "target": 30,
+            "tol": 20,
+            "zero": 40,
+            "weight": 0.2,
+            "hard": true,
+            "label": "来光高度",
+            "advice": {
+              "default": "选中主光，用 G 移至静物侧上方，按 G 再按 Z 微调高度。"
+            }
+          },
+          {
+            "id": "energy",
+            "kind": "band",
+            "quantity": "light.energy",
+            "light": "key-light",
+            "target": 40,
+            "tol": 10,
+            "zero": 80,
+            "weight": 0.2,
+            "hard": true,
+            "label": "主光功率",
+            "advice": {
+              "default": "选中主光，在右侧绿色灯泡「数据」拖动功率到 30～50 瓦。"
+            }
+          },
+          {
+            "id": "warmth",
+            "kind": "band",
+            "quantity": "light.warmth",
+            "light": "key-light",
+            "target": -0.1,
+            "tol": 0.06,
+            "zero": 0.6,
+            "weight": 0.2,
+            "hard": true,
+            "label": "灯光冷暖",
+            "advice": {
+              "low": "颜色偏蓝太多。把灯色向白色拖回一点。",
+              "high": "颜色还不够冷。把灯色从白色向蓝色轻移一点。"
+            }
+          },
+          {
+            "id": "aim",
+            "kind": "atLeast",
+            "quantity": "light.aim",
+            "light": "key-light",
+            "subject": "subject-cube",
+            "max": 28,
+            "zero": 30,
+            "weight": 0.2,
+            "hard": true,
+            "label": "灯光照射方向",
+            "advice": {
+              "high": "面光没有朝向静物。选中主光，按两次 R 转动灯面，让光线指向静物。",
+              "missing": "先确认主光照向静物，再点「检查这一步」重读灯光。"
+            }
+          }
+        ],
+        "passScore": 0.75,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 0.75,
+            "title": "这盏光对上了"
+          }
+        ]
+      },
+      "note": "窗光按主光的灯型、来光角度、功率、线性颜色及面光实际朝向检查。"
+    },
+    {
+      "id": "light-07-contrast",
+      "title": "强度与对比",
+      "intents": [
+        {
+          "id": "contrast",
+          "options": [
+            {
+              "id": "soft",
+              "overrides": {}
+            },
+            {
+              "id": "strong",
+              "overrides": {
+                "ratio": {
+                  "min": 0.075,
+                  "max": 0.2,
+                  "advice": {
+                    "default": "把辅光调到主光的一至两成，让方块暗面更深。"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "scoring": {
+        "terms": [
+          {
+            "id": "ratio",
+            "kind": "atLeast",
+            "quantity": "light.fillShare",
+            "key": "key-light",
+            "fill": "fill-light",
+            "min": 0.375,
+            "max": 0.625,
+            "zero": 0.4,
+            "weight": 1,
+            "label": "辅光功率占主光的比例",
+            "advice": {
+              "low": "辅光太暗。把辅光提高到主光的一半左右。",
+              "high": "辅光太亮。把辅光降低到主光的一半左右。",
+              "missing": "确保场景中有主光与辅光，并将主光保持为 40 瓦。"
+            }
+          },
+          {
+            "id": "key-power",
+            "kind": "atLeast",
+            "quantity": "light.energy",
+            "min": 36,
+            "zero": 0,
+            "weight": 0,
+            "hard": true,
+            "label": "主光保持在 40 W 左右",
+            "advice": {
+              "default": "选主光，在绿色灯泡「数据」把功率调回 36～44 W，再调辅光。"
+            },
+            "max": 44,
+            "light": "key-light"
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "对比对上了"
+          }
+        ]
+      },
+      "note": "主光允许 36～44 W。以 40 W 为例，柔和反光 15～25 W，高反差戏剧 3～8 W。"
+    },
+    {
+      "id": "material-02-roughness",
+      "title": "粗糙与光滑",
+      "scoring": {
+        "terms": [
+          {
+            "id": "roughness",
+            "kind": "atLeast",
+            "quantity": "material.roughness",
+            "object": "jar",
+            "min": 0.6,
+            "zero": 0.4,
+            "weight": 1,
+            "label": "糙度调高",
+            "advice": { "default": "选中陶罐，把「糙度」向右拖到 0.60 或更高。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "变粗糙了"
+          }
+        ]
+      }
+    },
+    {
+      "id": "material-03-metal",
+      "title": "金属",
+      "scoring": {
+        "terms": [
+          {
+            "id": "metallic",
+            "kind": "atLeast",
+            "quantity": "material.metallic",
+            "object": "jar",
+            "min": 0.8,
+            "zero": 0.5,
+            "weight": 1,
+            "label": "金属度拉高",
+            "advice": { "default": "选陶罐，把金属度拖到接近最右端，观察罐身的反光。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "变成金属了"
+          }
+        ]
+      }
+    },
+    {
+      "id": "material-04-glass",
+      "title": "玻璃",
+      "scoring": {
+        "terms": [
+          {
+            "id": "transmission",
+            "kind": "atLeast",
+            "quantity": "material.transmission",
+            "object": "cup",
+            "min": 0.5,
+            "zero": 0.4,
+            "weight": 1,
+            "label": "杯子透射打开",
+            "advice": {
+              "low": "选「玻璃杯」，在材质的「表(曲)面 → 透射」把「权重」向右拖过中点。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "透出来了"
+          }
+        ]
+      },
+      "note": "打开厚壁杯的透射，对照杯壁内外的灰色衬纸，观察明暗变化。"
+    },
+    {
+      "id": "material-05-assign",
+      "title": "给静物配材质",
+      "scoring": {
+        "terms": [
+          {
+            "id": "ceramic",
+            "kind": "atLeast",
+            "quantity": "material.matches",
+            "object": "jar",
+            "parameters": {
+              "roughness": {
+                "min": 0.5
+              },
+              "metallic": {
+                "max": 0.2
+              },
+              "transmission": {
+                "max": 0.2
+              }
+            },
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "陶罐是哑光不透明的",
+            "advice": {
+              "low": "给陶罐用独立材质，糙度向右拖，金属度和透射权重拉到最左。"
+            }
+          },
+          {
+            "id": "metal",
+            "kind": "atLeast",
+            "quantity": "material.matches",
+            "object": "middle",
+            "parameters": {
+              "roughness": {
+                "max": 0.45
+              },
+              "metallic": {
+                "min": 0.8
+              },
+              "transmission": {
+                "max": 0.2
+              }
+            },
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "金属球带清楚的反光",
+            "advice": {
+              "low": "选「金属球」，材质栏为空时先点「新建」。在「表(曲)面」把金属度拉满，糙度拖到左侧四分之一，关闭透射。"
+            }
+          },
+          {
+            "id": "glass",
+            "kind": "atLeast",
+            "quantity": "material.matches",
+            "object": "cup",
+            "parameters": {
+              "roughness": {
+                "max": 0.2
+              },
+              "metallic": {
+                "max": 0.12
+              },
+              "transmission": {
+                "min": 0.8
+              }
+            },
+            "min": 1,
+            "zero": 1,
+            "weight": 0.25,
+            "label": "玻璃杯表面光滑并透光",
+            "advice": {
+              "low": "选「玻璃杯」，材质栏为空时先点「新建」。在「表(曲)面」把透射权重拉满，糙度拖到接近最左，关闭金属度。"
+            }
+          },
+          {
+            "id": "distinct",
+            "kind": "atLeast",
+            "quantity": "material.distinct",
+            "of": ["jar", "middle", "cup"],
+            "min": 3,
+            "zero": 3,
+            "weight": 0.25,
+            "label": "三种材质参数各自不同",
+            "advice": {
+              "low": "请分别点选陶罐、金属球和玻璃杯，按卡片为三件设置各自的材质。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "配上了"
+          }
+        ]
+      },
+      "note": "只读陶罐、金属球与玻璃杯实际用于表面的原理化材质。三个角色必须各自达到陶质、金属与透射要求。"
+    }
+  ]
+}

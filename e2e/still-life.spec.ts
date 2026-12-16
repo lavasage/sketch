@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { openClassroom } from "./helpers";
 
-test("首页起稿保留露出的底边，圆锥止于方体、方体止于球面", async ({ page }) => {
+test("课程起稿原图保留露出的底边，圆锥止于方体、方体止于球面", async ({ page }) => {
+  await page.route("**/local-blender/v1/**", route => route.abort());
   await openClassroom(page);
-  const outline = page.getByRole("img", { name: /静物素描.*起稿/ });
-  const samples = await outline.evaluate(async (image: HTMLImageElement) => {
+  const samples = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "./blender-lessons/levels/still-life-outline.jpg";
     await image.decode();
     const canvas = document.createElement("canvas");
     canvas.width = 1200;

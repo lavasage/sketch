@@ -26,6 +26,7 @@ async function expectPage(track: Locator, current: number, total: number) {
 }
 
 test("学、练、得共用真实页序，可跳段并用鼠标或方向键往返", async ({ page }) => {
+  await page.route("**/capabilities?include=progress", route => route.fulfill({ json: { capabilities: [], passedSteps: [] } }));
   await page.route("**/homework?lessonId=studio-02-identify", (route) =>
     route.fulfill({ json: { homework: [] } }),
   );
@@ -173,8 +174,9 @@ test("首次跳到第三单元的得，再回学的第二页，掌握数始终�
   const stages = page.getByRole("navigation", { name: "课程环节" });
   const gain = stages.getByRole("link", { name: "得", exact: true });
   await gain.click();
-  const summary = page.locator(".knowledge-summary header p");
-  await expect(summary).toContainText(/0 \/ \d+ 个知识点/);
+  const summary = page.locator(".gain-review");
+  await expect(summary).toContainText("本课知识清单");
+  await expect(summary.locator("button,a")).toHaveCount(0);
   const track = footer.getByRole("progressbar");
   const total = Number(await track.getAttribute("aria-valuemax"));
   await expectPage(track, total, total);
@@ -182,9 +184,10 @@ test("首次跳到第三单元的得，再回学的第二页，掌握数始终�
   await footer.getByRole("link", { name: "下一页" }).click();
   await expectPage(track, 2, total);
   await gain.click();
-  await expect(summary).toContainText(/0 \/ \d+ 个知识点/);
+  await expect(summary).toContainText("本课知识清单");
+  await expect(summary.locator("button,a")).toHaveCount(0);
   await stages.getByRole("link", { name: "练", exact: true }).click();
-  await expect(page.locator(".udo-progress-fill")).toHaveCSS("width", "0px");
+  await expect(page.locator(".udo-progress-row")).toContainText("已完成 0 /");
   await expect(directory.locator(".unit-progress-tick")).toHaveCount(0);
   expect(writes).toEqual([]);
 });
@@ -228,7 +231,7 @@ test("只完成透视与结业创作时，画册逐课呈现真实进度并可�
   await expect(page.getByText("已完成 2 / 8 个单元")).toBeVisible();
   const index = page.getByRole("navigation", { name: "作品集单元" });
   await expect(index.getByRole("button", { name: /03.*透视/ })).toContainText("4 / 4");
-  await expect(index.getByRole("button", { name: /08.*创作/ })).toContainText("1 / 1");
+  await expect(index.getByRole("button", { name: /08.*创作/ })).toContainText("4 / 4 步");
   await expect(index.getByRole("button").filter({ hasText: /0 \/ [1-9]/ })).toHaveCount(6);
   await expect(index.getByRole("button", { name: /待练习/ })).toHaveCount(6);
   await expect(index.getByRole("button", { name: /已完成/ })).toHaveCount(2);
@@ -236,4 +239,22 @@ test("只完成透视与结业创作时，画册逐课呈现真实进度并可�
   await next.click();
   await expect(page).toHaveURL(/#\/unit\/studio\/practice\?step=0$/);
   await expect(page.getByRole("heading", { name: "点选一件静物并核对名称" })).toBeVisible();
+});
+
+test("看完全部课件才标记学，支持补看和刷新", async ({ page }) => {
+  await openClassroom(page, "#/unit/studio/learn");
+  const check = page.locator('[data-stage="learn"] .slide-stage-check');
+  const track = page.getByRole("progressbar", {name:"本课位置"});
+  const count = Number(await track.getAttribute("aria-valuemax")) - 2;
+  await openClassroom(page, "#/unit/studio/learn/sheet-" + count);
+  await expect(check).toHaveCount(0);
+  for(let i=2;i<count;i++) {
+    await openClassroom(page, "#/unit/studio/learn/sheet-" + i);
+    await expect(track).toHaveAttribute("aria-valuenow", String(i));
+  }
+  await expect(check).toBeVisible();
+  await page.reload();
+  await expect(check).toBeVisible();
+  await openClassroom(page, "#/unit/composition/learn");
+  await expect(check).toHaveCount(0);
 });

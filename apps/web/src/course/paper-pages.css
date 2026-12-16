@@ -1,0 +1,30 @@
+.paper-pages { min-width: 0; min-height: 0; }
+.paper-window { overflow: clip; }
+.paper-columns {
+  columns: 1;
+  column-fill: auto;
+  column-gap: 20px;
+  max-height: var(--page-depth);
+  overflow-wrap: anywhere;
+}
+.paper-columns :is(h1,h2,h3) { break-after: avoid; }
+.paper-columns :is(li,tr) { break-inside: avoid; }
+.paper-turn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 16px/32px var(--font-body);
+  color: var(--pencil-4b);
+}
+.paper-pages .paper-turn button {
+  display: inline-block;
+  background: none;
+  border: 0;
+  color: #903c29;
+  margin: 0;
+  padding: 0 6px;
+  min-height: 0;
+  font: 20px/32px var(--font-display);
+  cursor: pointer;
+}
+.paper-pages .paper-turn button:disabled { opacity: .32; cursor: default; }

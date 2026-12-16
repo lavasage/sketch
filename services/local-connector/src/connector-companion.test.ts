@@ -1,7 +1,7 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, open, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -26,7 +26,9 @@ const update = {
   zip,
 };
 
-it.skipIf(process.platform !== "win32")("packages portable Blender and repairs an empty installation before launch", async () => {
+// These cases invoke the distribution builders. Keep ordinary source tests package-free.
+const distribution = process.platform === "win32" && process.env.SKETCH_DISTRIBUTION_TESTS === "1";
+it.skipIf(!distribution)("packages portable Blender and repairs an empty installation before launch", async () => {
   const root = await mkdtemp(join(tmpdir(), "sketch-portable-blender-"));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const repo = resolve(import.meta.dirname, "../../..");
@@ -119,7 +121,7 @@ it.skipIf(process.platform !== "win32")("packages portable Blender and repairs a
   expect(await readFile(join(installRoot, "blender", "local.txt"), "utf8")).toBe("keep");
 }, 120_000);
 
-describe.skipIf(process.platform !== "win32")("online companion distribution", () => {
+describe.skipIf(!distribution)("online companion distribution", () => {
   const repo = resolve(import.meta.dirname, "../../..");
   const powershell = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
   const port = 47858;
@@ -135,7 +137,8 @@ describe.skipIf(process.platform !== "win32")("online companion distribution", (
   }
 
   beforeAll(async () => {
-    root = await mkdtemp(join(tmpdir(), "sketch-online-blender-"));
+    // Windows TEMP may be an 8.3 alias. Get-Process reports the expanded executable path.
+    root = await realpath(await mkdtemp(join(tmpdir(), "sketch-online-blender-")));
     fixture = join(root, "blender-4.5.17-windows-x64");
     const web = join(root, "web");
     const out = join(root, "deployment");
@@ -298,6 +301,31 @@ describe.skipIf(process.platform !== "win32")("online companion distribution", (
     await install();
     expect(requests).toEqual(["/blender.zip"]);
     expect(await readFile(processFile, "utf8")).toBe(processRecord);
+  }, 120_000);
+
+  it("restores the previous connector if the replacement exits before listening", async () => {
+    const { install, installRoot } = await installer(["/blender.zip"]);
+    await install();
+    const state = join(installRoot, `process-${port}.json`);
+    const readProcess = async () => JSON.parse((await readFile(state, "utf8")).replace(/^\uFEFF/, ""));
+    const before = await readProcess();
+    const broken = join(installRoot, "versions", "b".repeat(64));
+    await mkdir(join(broken, "tools"), { recursive: true });
+    await mkdir(join(broken, "runtime"));
+    await mkdir(join(broken, "app/connector"), { recursive: true });
+    await copyFile(before.node, join(broken, "runtime/node.exe"));
+    await copyFile(join(packaged, "tools/launch-companion.ps1"), join(broken, "tools/launch-companion.ps1"));
+    await writeFile(join(broken, "产物清单.json"), JSON.stringify({ packageBuild: "b".repeat(64) }));
+    await writeFile(join(broken, "app/connector/main.ts"), "process.exit(42);");
+    await expect(install({ SKETCH_TEST_INSTALLER: join(broken, "tools/launch-companion.ps1") }))
+      .rejects.toThrow("已恢复旧助手");
+    const after = await readProcess();
+    expect(after.build).toBe(before.build);
+    expect(after.node).toBe(before.node);
+    expect(after.pid).not.toBe(before.pid);
+    const client = new HttpClient(`http://127.0.0.1:${port}`);
+    await client.bootstrap();
+    await expectStatus(client.get("/status"), 200);
   }, 120_000);
 
   it.each(["/missing", "/bad"])("falls back when the first mirror %s fails", async (first) => {

@@ -17,6 +17,8 @@ CHARCOAL = (.10, .10, .10, .94)
 EDGE = (.48, .48, .48, .9)
 TITLE = (1, 1, 1, 1)
 BODY = (.87, .87, .87, 1)
+GOLD = (1, .78, .42, 1)
+MINT = (.56, .94, .74, 1)
 GRAPHITE = (.70, .70, .70, 1)
 FOOTER = "按 N，在「课堂」折叠或隐藏此小窗"
 _TOKENS = re.compile(r"[A-Za-z0-9_./°=%-]+(?:\s*\+\s*[A-Za-z0-9_]+)*|\s+|.")
@@ -58,6 +60,8 @@ def wrap_text(text, width, measure):
 
 
 def _title(guide):
+    if guide["totalSteps"] == 1:
+        return guide["unitTitle"]
     return f'{guide["unitTitle"]} · 第 {guide["stepNumber"]}/{guide["totalSteps"]} 步'
 
 
@@ -89,13 +93,19 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, t
     x = right - card_width
     meta_size, title_size, body_size = (round(size * scale) for size in (13, 18, 14))
     meta = _title(guide)
+    feedback = guide.get("feedback", "")
+    action = guide.get("action", "")
+    ink = MINT if feedback in {"已通过", "作品已存入画册"} else GOLD
+    if action == "返回画室":
+        feedback = "本单元练习已完成"
+        ink = MINT
     if collapsed:
         compact_height = round(36 * scale)
         if top < compact_height:
             return None
-        compact = _one_line(f'{meta}  {guide["title"]}', inner, lambda value: measure(meta_size, value))
+        compact = _one_line(feedback or f'{meta}  {guide["title"]}', inner, lambda value: measure(meta_size, value))
         return (x, top - compact_height, card_width, compact_height), [
-            (x + pad, top - round(23 * scale), meta_size, compact, TITLE),
+            (x + pad, top - round(23 * scale), meta_size, compact, ink if feedback else TITLE),
         ]
 
     def wrap(value, size, limit=inner):
@@ -109,11 +119,17 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, t
     if style := guide.get("styleLabel"):
         header.append((meta_size, _one_line(style, inner, lambda value: measure(meta_size, value)), GRAPHITE, 21))
 
+    if feedback:
+        header.extend((body_size, line, ink, 22) for line in wrap(feedback, body_size))
+
     bottom_pad = round(12 * scale)
     max_height = top - height * .28 - bottom_pad
     indent = max(measure(body_size, prefix) for prefix in ("•  ", "    "))
     tips = []
-    for tip in guide["tips"]:
+    instructions = guide["tips"]
+    if action == "返回画室":
+        instructions = instructions[-2:] if guide["unitTitle"] == "07 空间" else []
+    for tip in instructions:
         lines = wrap(tip, body_size, inner - indent)
         tips.append([
             (body_size, ("•  " if i == 0 else "    ") + line, BODY, 22 if i == len(lines) - 1 else 18)
@@ -129,7 +145,8 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, t
     # Long instructions can extend down while leaving room below for the scene.
     extended_height = top - max(round(96 * scale), height * .12) - bottom_pad
     if inner - indent >= body_size and height_for(rows) <= max(max_height, extended_height):
-        footer = [(meta_size, line, GRAPHITE, 18) for line in wrap(FOOTER, meta_size)]
+        cue = f"↖  视口顶栏「{action}」" if action else FOOTER
+        footer = [(meta_size, line, GOLD if action else GRAPHITE, 18) for line in wrap(cue, meta_size)]
         if height_for(rows + footer) <= max_height:
             rows += footer
     else:
@@ -194,6 +211,25 @@ def _check_font():
         refresh_font()
 
 
+_feedback = _action = ""
+
+
+def suppressed():
+    return _suppressed
+
+
+def set_feedback(message, practice=None):
+    global _feedback, _action
+    action = ""
+    if practice:
+        from .practice_ui import primary_action
+        action = primary_action(practice)
+    if (message, action) != (_feedback, _action):
+        _feedback, _action = message, action
+        _layout.cache_clear()
+        redraw()
+
+
 def set_guide(guide):
     global _guide
     if guide != _guide:
@@ -217,7 +253,8 @@ def _rectangle(shader, box, color):
 
 @lru_cache(maxsize=12)
 def _layout(width, height, sidebar, scale, collapsed, top_overlap):
-    return hud_layout(_guide, width, height, sidebar, scale, _measure, collapsed, top_overlap)
+    guide = {**_guide, "feedback": _feedback, "action": _action}
+    return hud_layout(guide, width, height, sidebar, scale, _measure, collapsed, top_overlap)
 
 
 def _draw():
@@ -262,13 +299,13 @@ def draw_panel(layout, context):
     card = layout.box()
     card.label(text="本步指导", icon="BOOKMARKS")
     if not _guide:
-        card.label(text="在网页打开练习后，这里会显示步骤。")
+        card.label(text="连接后在「课堂 → 选择练习」开始。")
         return
     _check_font()
     scale = context.preferences.system.ui_scale
     size = round(13 * scale)
     available = max(30, context.region.width - round(45 * scale))
-    for text in (_title(_guide), _guide["title"], _guide.get("styleLabel"), _guide["brief"],
+    for text in (_feedback, _title(_guide), _guide["title"], _guide.get("styleLabel"), _guide["brief"],
                  *(f"{index}  {tip}" for index, tip in enumerate(_guide["tips"], 1)),
                  f'本步示范 · {_guide["demoCaption"]}' if _guide.get("demoCaption") else None):
         if text:
@@ -320,3 +357,4 @@ def unregister():
     refresh_font()
     _mode = "expanded"
     set_guide(None)
+    set_feedback("")

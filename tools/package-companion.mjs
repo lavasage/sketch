@@ -102,10 +102,13 @@ async function build(root) {
   ]) {
     const source = await readFile(join(distribution, script + ".ps1"), "utf8");
     await writeFile(join(root, "tools", script + ".ps1"), "\uFEFF" + source.replace(/^\uFEFF/, ""));
+    // Only the installer registers the wake protocol. Keep one entry point for students.
+    if (script !== "install-companion") continue;
     await writeFile(join(root, entry + ".cmd"), [
       "@echo off", "setlocal",
       'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\\' + script + '.ps1" %*',
-      'if errorlevel 1 (pause & exit /b 1)', "",
+      'if errorlevel 1 (pause & exit /b 1)',
+      'timeout /t 5 >nul 2>nul', 'exit /b 0', "",
     ].join("\r\n"), "ascii");
   }
   await copy(join(distribution, "companion-readme.txt"), join(root, "licenses/使用说明.txt"));

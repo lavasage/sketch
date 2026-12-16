@@ -9,11 +9,11 @@ import path from "node:path";
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SAGE_ROOT = path.resolve(REPO_ROOT, "..", "..", "..");
 
+const COORDINATION = path.join(SAGE_ROOT, "Workspace", "Coordination", "Sketch");
 const TARGET_FILES = [
-  { path: path.join(REPO_ROOT, "TEAM.md"), maxLines: null },
+  { path: path.join(COORDINATION, "TEAM.md"), maxLines: null },
   { path: path.join(REPO_ROOT, "AGENTS.md"), maxLines: null },
-  { path: path.join(REPO_ROOT, "HANDOFF.md"), maxLines: null },
-  { path: path.join(REPO_ROOT, "TASKS.md"), maxLines: null },
+  { path: path.join(COORDINATION, "TASKS.md"), maxLines: null },
   { path: path.join(SAGE_ROOT, "AGENT_PROTOCOL.md"), stopAtHeading: null },
   {
     path: path.join(SAGE_ROOT, ".agents", "skills", "sketch-lead-orchestration", "SKILL.md"),

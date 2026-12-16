@@ -1,13 +1,9 @@
-import { readFileSync } from "node:fs";
+import { CLASSROOM_ADDON_VERSION } from "../services/local-connector/src/protocol";
 import type { Page, Route } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
 
-export const { version: currentAddonVersion } = JSON.parse(
-  readFileSync(
-    new URL("../apps/web/public/downloads/sketch_classroom-update.json", import.meta.url),
-    "utf8",
-  ),
-) as { version: string };
+// Source-mode browser tests emulate the current checkout. ZIP parity is checked at release.
+export const currentAddonVersion = CLASSROOM_ADDON_VERSION;
 
 /** 三档验收视口，所有响应式用例共用同一份。 */
 export const viewports = [
@@ -96,4 +92,12 @@ export function mockArchive(page: Page, rows: HomeworkEntry[]) {
 
 export function openClassroom(page: Page, hash = "") {
   return page.goto(`/blender${hash}`);
+}
+
+export async function openRecords(page: Page, chapter: string) {
+  await openClassroom(page, "#/portfolio");
+  await page.getByRole("navigation", {name:"作品集单元"}).getByRole("button",{name:new RegExp(chapter)}).click();
+  const records = page.getByRole("button", { name:"学习记录", exact:true });
+  await records.click();
+  await page.locator(".album-records").waitFor();
 }

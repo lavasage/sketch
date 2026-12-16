@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="555" viewBox="0 0 1120 555" role="img" aria-labelledby="title desc">
+  <title id="title">从椭圆中心找瓶身中轴</title>
+  <desc id="desc">左图连接外框的对角，右图把瓶口和瓶底的中心连成一条线。</desc>
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fffdf7"/><stop offset="1" stop-color="#e9e5da"/></linearGradient>
+    <linearGradient id="ceramic"><stop stop-color="#efeee5"/><stop offset=".55" stop-color="#c0c3b6"/><stop offset="1" stop-color="#6a746e"/></linearGradient>
+    <g id="frame" stroke-width="2" fill="none">
+      <path d="M-144-45H144V45H-144Z" stroke="#86928c"/>
+      <path d="M-144-45L144 45M144-45L-144 45" stroke="#aa4d2b"/>
+      <ellipse rx="144" ry="45" stroke="#253430" stroke-width="3"/>
+    </g>
+  </defs>
+  <style>text{font-family:"Microsoft YaHei",sans-serif;fill:#253430}.label{font-size:23px;font-weight:bold;text-anchor:middle}.axis{stroke:#2b6668;stroke-width:2;stroke-dasharray:8 6}</style>
+  <rect width="1120" height="555" fill="url(#paper)"/>
+  <text x="42" y="60" font-size="33" font-weight="bold">从椭圆中心找瓶身中轴</text>
+  <path d="M43 83H1077" stroke="#bdc5b9"/>
+  <text class="label" x="276" y="133">A · 对角线相交</text>
+  <text class="label" x="835" y="133">B · 上下中心相连</text>
+  <g transform="translate(276 305)">
+    <ellipse rx="144" ry="45" fill="#d9ded3"/>
+    <use href="#frame"/>
+    <path d="M-177 0H177M0-89V89" class="axis"/>
+    <circle r="6" fill="#aa4d2b"/>
+  </g>
+  <g transform="translate(835 0)">
+    <path d="M-85 410Q-134 387-107 344Q-89 317-39 286V207H39V286Q89 317 107 344Q134 387 85 410Q0 440-85 410Z" fill="url(#ceramic)" stroke="#253430" stroke-width="3"/>
+    <ellipse cy="207" rx="39" ry="12" fill="#637469"/>
+    <path d="M-39 207A39 12 0 0 0 39 207" fill="none" stroke="#253430" stroke-width="3"/>
+    <use href="#frame" transform="translate(0 207) scale(.271)"/>
+    <use href="#frame" transform="translate(0 410) scale(.59 .5)"/>
+    <path class="axis" d="M0 168V456"/>
+    <g fill="#aa4d2b"><circle cy="207" r="5"/><circle cy="410" r="5"/></g>
+  </g>
+  <text x="42" y="510" font-size="20">连接外框的两组对角，找到椭圆中心。检查瓶颈和瓶身是否围绕同一根轴展开。</text>
+</svg>

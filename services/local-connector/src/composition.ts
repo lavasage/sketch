@@ -1,4 +1,4 @@
-import { fail, isPlainObject } from "./protocol.ts";
+import { fail } from "./protocol.ts";
 
 export const COMPOSITION_ROOM = "studio-room-composition";
 export const PLACE = "composition-00-place";
@@ -11,7 +11,6 @@ export type IntentId = string | string[];
 export interface CompositionCommand {
   lessonId: CompositionLesson;
   intentId?: IntentId;
-  goalGhost?: { roles: string[] };
 }
 
 export function isCompositionLesson(value: unknown): value is CompositionLesson {
@@ -22,7 +21,7 @@ export function parseCompositionCommand(
   type: string,
   body: Record<string, unknown>,
 ): CompositionCommand {
-  const { lessonId, intentId, goalGhost } = body;
+  const { lessonId, intentId } = body;
   if (!isCompositionLesson(lessonId) ||
       (type !== "open_exercise" && type !== "read_scene" && type !== "capture_view")) {
     fail(400, "invalid_request", "构图共用副本的打开与检查必须指定构图关卡。");
@@ -48,18 +47,6 @@ export function parseCompositionCommand(
     } else {
       fail(400, "invalid_request", "所选意图与该构图关卡不匹配。");
     }
-  }
-  if (goalGhost !== undefined) {
-    if (
-      type !== "read_scene" ||
-      lessonId !== PLACE ||
-      !isPlainObject(goalGhost) ||
-      !Array.isArray(goalGhost["roles"]) ||
-      goalGhost["roles"].some((role) => role !== "subject-cube" && role !== "subject-sphere")
-    ) {
-      fail(400, "invalid_request", "目标轮廓只能用于摆静物关卡的指定物体。");
-    }
-    result.goalGhost = { roles: [...new Set<string>(goalGhost["roles"])].sort() };
   }
   return result;
 }

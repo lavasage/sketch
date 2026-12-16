@@ -6,8 +6,6 @@
 .udo-root {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 456px minmax(0, 1fr);
-  gap: 18px;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -15,67 +13,17 @@
   font-family: var(--font-body);
 }
 /* ---------- 左栏：要求 + 每步参考小图 + 进度评价 ---------- */
-.udo-left {
-  box-sizing: border-box;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  min-height: 0;
-  padding: 14px 16px;
-  overflow: hidden;
-  border: 1.5px solid var(--pencil-2h);
-  background: #fbf8f2;
-}
-.udo-task-head {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--pencil-2h);
-}
-.udo-eyebrow {
-  margin: 0 0 3px;
-  color: var(--vermilion);
-  font: 700 15px / 19px var(--font-body);
-  letter-spacing: 0.04em;
-}
-.udo-title {
-  margin: 0 0 3px;
-  color: var(--pencil-8b);
-  font: 700 24px / 30px var(--font-display);
-}
 .udo-goal {
   margin: 0;
   color: var(--pencil-2b);
-  font: 400 16px / 21px var(--font-body);
 }
 .udo-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
   min-height: 0;
-  overflow: hidden;
 }
 .udo-step-card {
-  box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 94px;
-  align-items: center;
-  gap: 8px;
   min-height: 0;
-  padding: 7px 8px;
-  border: 1px solid var(--pencil-2h);
-  background: var(--paper);
-  cursor: pointer;
-}
-.udo-step-card:hover {
-  border-color: var(--pencil-hb);
-}
-.udo-step-card.is-active {
-  border: 1.5px solid var(--blue-pencil);
-  background: #fffdf9;
-  box-shadow: inset 3px 0 0 var(--blue-pencil);
-}
-.udo-step-card.is-done {
-  border-color: #c79887;
-  background: #fcf4ed;
+  align-items: center;
 }
 .udo-root .udo-step-copy {
   min-width: 0;
@@ -95,8 +43,6 @@
 .udo-step-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 2px;
 }
 .udo-step-num {
   display: inline-flex;
@@ -110,37 +56,16 @@
   color: var(--pencil-8b);
   font: 700 13px / 1 var(--font-body);
 }
-.udo-step-card.is-active .udo-step-num,
-.udo-step-card.is-done .udo-step-num {
-  color: #fff;
-}
-.udo-step-card.is-active .udo-step-num {
-  background: var(--blue-pencil);
-}
-.udo-step-card.is-done .udo-step-num {
-  background: var(--vermilion);
-}
 .udo-step-name {
   color: var(--pencil-8b);
-  font: 700 16px / 20px var(--font-body);
-}
-.udo-step-brief {
-  display: block;
-  margin: 0;
-  color: var(--pencil-2b);
-  font: 400 15px / 19px var(--font-body);
 }
 .udo-root .udo-step-thumb {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 94px;
   aspect-ratio: 4 / 3;
-  padding: 0;
   overflow: hidden;
-  border: 1px solid var(--pencil-hb);
-  background: var(--paper-shade);
   cursor: zoom-in;
 }
 .udo-step-thumb img,
@@ -150,53 +75,9 @@
   width: 100%;
   height: 100%;
 }
-.udo-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--pencil-2h);
-}
-.udo-progress-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--pencil-2b);
-  font: 400 15px / 20px var(--font-body);
-}
-.udo-progress-row strong {
-  color: var(--pencil-8b);
-  font-weight: 700;
-}
-.udo-progress-track {
-  height: 6px;
-  overflow: hidden;
-  background: var(--paper-shade);
-}
-.udo-progress-fill {
-  height: 100%;
-  background: var(--vermilion);
-  transition: width 180ms ease;
-}
-.udo-eval {
-  padding: 7px 9px;
-  border-left: 3px solid var(--blue-pencil);
-  background: var(--paper-shade);
-}
-.udo-eval.is-ok {
-  border-left-color: var(--vermilion);
-  background: #fcf0e9;
-}
-.udo-eval-title {
-  margin: 0 0 2px;
-  color: var(--pencil-8b);
-  font: 700 15px / 20px var(--font-body);
-}
 .udo-eval-desc {
   margin: 0;
   color: var(--pencil-2b);
-  font: 400 15px / 20px var(--font-body);
 }
 .udo-advice-next {
   padding: 0;
@@ -209,28 +90,14 @@
   cursor: pointer;
 }
 /* ---------- 右栏：操作详解 + 作答框 + 操作条 ---------- */
-.udo-right {
-  display: grid;
-  grid-template-rows: 212px minmax(0, 1fr) 72px;
-  gap: 10px;
-  min-height: 0;
-  overflow: hidden;
-}
-.udo-root[data-unit="structure"] .udo-right {
-  grid-template-rows: 274px minmax(0, 1fr) 72px;
-}
 .udo-guide {
-  box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  align-content: center;
-  gap: 6px 14px;
-  padding: 10px 14px;
-  border: 1.5px solid var(--pencil-2h);
-  background: #fbf8f2;
+  grid-template-rows: 36px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
 .udo-guide-heading {
+  height: 36px;
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
@@ -250,9 +117,6 @@
   color: var(--pencil-8b);
   font: 400 18px / 25px var(--font-body);
 }
-.udo-demo-caption strong {
-  margin-right: 8px;
-}
 .udo-root .udo-demo-zoom-btn {
   flex: none;
   min-height: 46px;
@@ -270,48 +134,20 @@
   background: var(--paper-shade);
   color: var(--pencil-8b);
 }
-.udo-practice-launch {
-  display: grid;
-  gap: 6px;
-  justify-items: center;
+.udo-scene {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+  white-space: nowrap;
   color: var(--pencil-2b);
   font: 400 16px / 22px var(--font-body);
 }
 .udo-guide-eyebrow {
   flex: none;
-  margin: 0;
-  color: var(--blue-pencil);
-  font: 700 15px / 20px var(--font-body);
-  letter-spacing: 0.05em;
-}
-.udo-guide-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  color: var(--pencil-8b);
-  font: 400 17px / 25px var(--font-body);
-}
-.udo-guide-action {
-  min-width: 0;
-  flex-basis: 100%;
-  overflow-wrap: anywhere;
-}
-.udo-guide-action b {
-  margin-right: 3px;
-  color: var(--blue-pencil);
-  font-weight: 700;
 }
 .udo-guide kbd {
   display: inline-block;
-  margin: 0 3px;
-  padding: 0 6px;
-  border: 1px solid var(--pencil-hb);
-  border-radius: 2px;
-  background: var(--paper-shade);
-  color: var(--pencil-8b);
-  font: 700 15px / 21px var(--font-mono);
-  vertical-align: baseline;
 }
 .udo-root .udo-primary,
 .udo-root .udo-secondary {
@@ -335,20 +171,14 @@
   cursor: not-allowed;
 }
 .udo-answer {
-  box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 8px;
   min-height: 0;
   margin: 0;
-  padding: 10px 12px;
   overflow: hidden;
-  border: 1.5px solid var(--pencil-2h);
-  background: #fbf8f2;
 }
 .udo-answer-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   color: var(--pencil-2b);
@@ -366,10 +196,6 @@
   padding: 3px 8px;
   font: inherit;
 }
-.udo-answer-head strong {
-  color: var(--pencil-8b);
-  font: 700 17px / 22px var(--font-body);
-}
 .udo-answer-slot {
   position: relative;
   display: flex;
@@ -377,13 +203,6 @@
   justify-content: center;
   min-height: 0;
   overflow: hidden;
-  border: 1.5px dashed var(--pencil-hb);
-  background: var(--paper-shade);
-}
-.udo-answer-slot.is-filled {
-  border-style: solid;
-  border-color: var(--pencil-hb);
-  background: #23201d;
 }
 .udo-root .udo-answer-image {
   position: absolute;
@@ -419,21 +238,6 @@
   color: var(--pencil-8b);
   font: 500 11px / 14px var(--font-body);
 }
-.udo-placeholder {
-  max-width: 520px;
-  padding: 16px;
-  text-align: center;
-}
-.udo-placeholder h3 {
-  margin: 0 0 5px;
-  color: var(--pencil-8b);
-  font: 700 22px / 29px var(--font-display);
-}
-.udo-placeholder p {
-  margin: 0;
-  color: var(--pencil-2b);
-  font: 400 17px / 25px var(--font-body);
-}
 .udo-mark {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -464,7 +268,7 @@
 }
 .udo-marks-prompt {
   flex: 1 1 260px;
-  color: var(--vermilion);
+  color: var(--blue-pencil);
   font: 700 16px / 22px var(--font-body);
 }
 .udo-marks {
@@ -512,9 +316,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 8px 14px;
-  border: 1.5px solid var(--pencil-2h);
-  background: #fbf8f2;
+  min-width: 0;
 }
 .udo-status {
   min-width: 0;
@@ -583,51 +385,413 @@
   max-height: 70vh;
   object-fit: contain;
 }
-.udo-creation-sheet,
-.udo-creation-sheet label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+.studio-notebook, .studio-reference {
+  & button {
+    color: var(--pencil-4b);
+    background: transparent;
+    padding: 0;
+    min-height: 0;
+    border: none;
+    cursor: pointer;
+    font: 500 18px/30px var(--font-display);
+  }
+  & button:is(:hover, [aria-pressed=true]) {
+    color: #993822;
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
 }
-.udo-creation-sheet {
-  padding: 6px 0;
-  color: var(--pencil-2b);
-  font: 500 17px / 24px var(--font-body);
+.studio-notebook {
+  & h1 { margin: 0; font: 700 32px/44px var(--font-display); }
+  & input, & textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    box-sizing: border-box;
+    border: none;
+    padding: 0;
+    border-radius: 0;
+    color: var(--pencil-8b);
+    background: transparent;
+    font: 400 19px/36px var(--font-body);
+  }
+  & input { font: 600 23px/48px var(--font-display); border-bottom: 1px solid #978774; }
+  & textarea { height: 100%; resize: none; background: linear-gradient(to bottom, transparent 33px, #aa957250 34px 35px, transparent 36px) 0 0 / 100% 36px repeat-y local; }
+  & p, & small { margin: 0; color: var(--pencil-4b); font: 400 17px/27px var(--font-body); }
+  & button { justify-self: start; }
 }
-.udo-creation-sheet select,
-.udo-creation-sheet input {
+.studio-words, .studio-reference nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+.studio-theme { display: flex; align-items: center; justify-content: space-between; font: 600 20px/30px var(--font-display); }
+.studio-theme span { flex: 1; margin-left: 14px; color: #993822; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.studio-notebook form { display: flex; align-items: center; gap: 12px; }
+.studio-notebook :is(.studio-theme, form) button { flex: none; font-size: 16px; color: #993822; }
+.studio-words { justify-content: space-between; margin-top: 14px; }
+.studio-options { display: flex; gap: 18px; margin-top: 12px; }
+.studio-options button { color: #84533e; font: 400 16px/24px var(--font-body); }
+.studio-options button + button { padding-left: 18px; border-left: 1px solid #ccbfa9; }
+.studio-notebook form button:disabled { opacity: .5; }
+.studio-notebook > section { border-bottom: 1px solid #c8bca6; padding-bottom: 14px; }
+.studio-reference {
   box-sizing: border-box;
-  min-height: 40px;
-  min-width: 0;
-  padding: 5px 10px;
-  border: 1px solid var(--pencil-hb);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: inherit;
-}
-.udo-creation-sheet label {
-  font-weight: 500;
-}
-.udo-reflection,
-.udo-reflection input {
-  flex: 1;
-}
-.udo-reflection > span {
-  white-space: nowrap;
-}
-.udo-assessment {
-  display: flex;
+  border-top: 1px solid #a4937c;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
   align-items: center;
+  padding-block: 6px;
+  & nav { gap: 30px; }
+  & button { line-height: 26px; }
+  & div { display: flex; align-items: center; gap: 20px; }
+  & p { margin: 0; font: 400 17px/24px var(--font-body); }
+  & p + p { padding-left: 20px; border-left: 1px solid #ccbfa9; color: var(--pencil-4b); }
+}
+.studio-album {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 68px 78px;
+  display: grid;
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+  align-items: center;
+  gap: 120px;
+  overflow: hidden;
+  background: linear-gradient(90deg,#f6f0e5 52%,#e3d8c5 54%,#fffaf1 54.3%,#f8f1e6 57%);
+  box-shadow: var(--lift);
+  border: 1px solid #d7cdbd;
+  & figure {
+    position: relative;
+    margin: 0;
+    padding: 24px;
+    background: #fffcf6;
+    box-shadow: 0 10px 26px #53391338, 1px 2px 3px #53391330;
+    transform: rotate(-2deg);
+    animation: lay-print .62s cubic-bezier(.18,.72,.21,1) both;
+  }
+  & img { display: block; width: 100%; height: 496px; object-fit: contain; background: #ede6d9; }
+  & figcaption { font: 500 21px/36px var(--font-display); margin-top: 14px; overflow-wrap: anywhere; padding-right: 82px; }
+  & figcaption[data-long=true] { font: 500 17px/23px var(--font-display); }
+  & .print-seal { right: 24px; bottom: 16px; width: 84px; height: 84px; animation: press-seal .42s .12s both; }
+  & .studio-sign { display: grid; grid-template-columns: minmax(0,1fr); gap: 20px; --page-depth: 216px; padding: 0 42px; min-width: 0; animation: show-sign .35s .38s both; }
+  & h1 { margin: 0; font: 700 38px/54px var(--font-display); overflow-wrap: anywhere; }
+  & h1[data-long=true] { font: 700 26px/36px var(--font-display); }
+  & p { margin: 0; font: 400 21px/36px var(--font-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+  & .studio-sign .course-primary { box-sizing: border-box; align-items: center; justify-content: center; justify-self: start; min-height: 48px; padding: 10px 24px; }
+  & strong, & [role=status] { color: #993822; font-size: 19px; min-height: 26px; }
+  & label { font: 600 21px/36px var(--font-display); }
+  & input, & textarea {
+    box-sizing: border-box; width: 100%; display: block; margin-top: 10px; padding: 0;
+    color: var(--pencil-8b); font: 400 21px/44px var(--font-body); border: none;
+    background: repeating-linear-gradient(transparent 0 43px,#c9bca8 43px 44px);
+  }
+  & textarea { height: 176px; resize: none; }
+  & footer { display: flex; align-items: center; justify-content: space-between; }
+  & button.udo-link { background: none; border: 0; font: inherit; cursor: pointer; }
+}
+@keyframes lay-print {
+  from { opacity: 0; transform: translate(26%, -9%) rotate(5deg) scale(1.06); }
+  to { opacity: 1; transform: rotate(-2deg); }
+}
+@keyframes show-sign { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes press-seal {
+  from { opacity: 0; transform: rotate(-16deg) scale(1.65); }
+  70% { opacity: 1; transform: rotate(-12deg) scale(.95); }
+  to { opacity: 1; transform: rotate(-12deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-album :is(figure, .studio-sign, .print-seal) { animation: none; }
+}
+
+.udo-root .udo-eval .udo-advice-next {
+  min-height: 24px;
+}
+.udo-step-card:not(.is-active) .udo-step-num {
+  background: transparent;
+  color: var(--pencil-2b);
+}
+.udo-step-card.is-done .udo-step-num {
+  color: var(--vermilion);
+  background: transparent;
+}
+.udo-step-card:not(.is-done) .udo-step-num {
+  visibility: hidden;
+}
+
+/* 分步实练共用纸面。标注和创作另留操作区。 */
+.unit-page[data-chapter] .udo-root {
+  --rows: 166px minmax(0, 1fr) 112px;
+  --inset: 22px;
+  grid-template-columns: 480px minmax(0, 1fr);
   gap: 16px;
-  font: 500 16px / 24px var(--font-body);
-}
-.udo-assessment label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-}
-.udo-assessment input {
-  accent-color: var(--pencil-8b);
+  &[data-count="6"],
+  &[data-count="5"] {
+    --thumb: 84px;
+  }
+  & .udo-left,
+  & .udo-right {
+    display: grid;
+    grid-template-rows: var(--rows);
+    min-height: 0;
+    gap: 16px;
+    border: 1px solid #d7cdbd;
+    background: var(--leaf);
+    box-shadow: var(--lift);
+  }
+  & .udo-right {
+    padding: 0 var(--inset);
+  }
+  & .udo-left {
+    padding: 0 26px;
+  }
+  & :is(.udo-guide, .udo-answer, .udo-actions) {
+    box-sizing: border-box;
+    padding: 16px 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  & .udo-task-head {
+    display: grid;
+    position: relative;
+    align-content: start;
+    gap: 6px;
+    padding: 18px 0 0;
+    border-bottom: 1px solid #94816a;
+  }
+  & .udo-task-head::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    top: 0;
+    width: 22px;
+    height: 46px;
+    background: linear-gradient(95deg, #a5321f, #c54229 65%, #ac321d);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  }
+  & .udo-eyebrow,
+  & .udo-guide-eyebrow,
+  & .udo-answer-head strong {
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  & .udo-eyebrow {
+    height: 30px;
+    font: 600 18px/30px var(--font-display);
+    color: #a63523;
+  }
+  & .udo-title {
+    margin: 0;
+    font: 700 31px/40px var(--font-display);
+  }
+  & .udo-goal {
+    font-size: 18px;
+    line-height: 24px;
+    text-wrap: balance;
+  }
+  & .udo-guide {
+    border-bottom: 1px solid #94816a;
+    gap: 10px;
+  }
+  & .udo-guide-eyebrow,
+  & .udo-answer-head strong {
+    color: var(--pencil-8b);
+    font: 700 21px/30px var(--font-display);
+    white-space: nowrap;
+    letter-spacing: 0.02em;
+  }
+  & .udo-guide-eyebrow::before,
+  & .udo-answer-head strong::before {
+    top: 0;
+  }
+  & .udo-guide-actions {
+    margin: 0;
+    font: 400 20px/30px var(--font-body);
+    text-wrap: pretty;
+  }
+  & .udo-guide kbd {
+    white-space: nowrap;
+    padding: 0 6px;
+    margin-inline: 4px;
+    border: 1px solid #cfc1aa;
+    border-bottom-width: 2px;
+    background: #fffaf0;
+    color: #42392f;
+    font: 500 17px/21px var(--font-body);
+    vertical-align: 1px;
+  }
+  & .udo-answer {
+    grid-template-rows: 40px minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: 10px;
+    padding-top: 12px;
+    padding-bottom: 20px;
+  }
+  &:not([data-unit="studio"]) {
+    --rows: 206px minmax(0, 1fr) 112px;
+    & .udo-title {
+      font-size: 29px;
+      line-height: 38px;
+    }
+    & .udo-goal {
+      font-size: 17px;
+      line-height: 23px;
+    }
+  }
+  & .udo-right {
+    grid-template-rows: 116px minmax(0, 1fr) 112px;
+  }
+  &[data-marks] .udo-answer {
+    grid-template-rows: 42px minmax(0, 1fr) 62px;
+  }
+  &[data-unit="creation"] {
+    grid-template-columns: 430px minmax(0, 1fr);
+    & .studio-notebook { padding: 30px; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 20px; }
+    & .udo-right { grid-template-rows: minmax(0, 1fr) 108px 84px; gap: 0; }
+  }
+  & .udo-answer-slot {
+    border: 1px solid #ccbfaa;
+    background: #ede6d9;
+    box-shadow: inset 0 1px 6px #53391312;
+  }
+  & .udo-answer-slot.is-filled {
+    background: #e5dece;
+    box-shadow: inset 0 1px 5px #452d1614;
+  }
+  & .udo-answer-image:hover:not(:disabled) {
+    background: transparent;
+  }
+  & .udo-answer-zoom {
+    width: 38px;
+    height: 38px;
+    box-sizing: border-box;
+    overflow: hidden;
+    font-size: 0;
+    padding: 0;
+    white-space: nowrap;
+    background: #fffdf5 var(--ink-lens) center/24px no-repeat;
+    border-radius: 50%;
+    border: 0;
+    right: 14px;
+    bottom: 14px;
+    box-shadow: 0 1px 5px #36271336;
+  }
+  & .udo-steps {
+    display: grid;
+    overflow: hidden;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+  & .udo-step-card {
+    grid-template-columns: minmax(0, 1fr) var(--thumb, 100px);
+    gap: 14px;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid #846b482c;
+    background: transparent;
+    box-shadow: none;
+    cursor: default;
+  }
+  & .udo-step-card:last-child {
+    border-color: transparent;
+  }
+  & .udo-step-copy,
+  & .udo-step-copy:hover:not(:disabled) {
+    display: grid;
+    height: 100%;
+    align-content: center;
+    gap: 9px;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+  & .udo-step-meta {
+    margin: 0;
+    gap: 6px;
+  }
+  & .udo-step-num {
+    flex-basis: 18px;
+    font-size: 16px;
+  }
+  & .udo-step-name {
+    position: relative;
+    font: 700 18px/26px var(--font-display);
+  }
+  & .udo-step-copy[aria-current] .udo-step-name {
+    color: #99311e;
+  }
+
+  & .udo-step-copy:not([aria-current]):is(:hover, :focus-visible):enabled .udo-step-name {
+    text-decoration: underline;
+    text-decoration-color: #99836a;
+    text-underline-offset: 5px;
+  }
+
+  & .udo-step-thumb {
+    box-sizing: border-box;
+    width: var(--thumb, 100px);
+    border: 1px solid #cabfab;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 3px;
+    background: #fffdf7;
+    transition: none;
+  }
+  & .udo-step-thumb:is(:hover, :focus-visible):enabled {
+    border-color: #826449;
+    background: #fffdf7;
+    box-shadow: none;
+    transform: none;
+  }
+  & .udo-step-thumb:is(:hover, :focus-visible)::after {
+    content: "";
+    position: absolute;
+    inset: auto 3px 3px auto;
+    width: 26px;
+    height: 26px;
+    background: #fffaf0ed var(--ink-lens) center/20px no-repeat;
+    pointer-events: none;
+  }
+  & .udo-progress {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-content: center;
+    gap: 4px 12px;
+    align-items: center;
+    border: 0;
+    border-top: 1px solid #94816a;
+    padding: 0;
+    background: transparent;
+  }
+  & .udo-progress-row strong {
+    font: 500 16px/24px var(--font-body);
+    color: var(--pencil-4b);
+  }
+  & .udo-eval {
+    display: contents;
+  }
+  & .udo-eval-title {
+    font: 600 16px/24px var(--font-body);
+    margin: 0;
+  }
+  & .udo-advice-next { grid-area: 1 / 3; }
+  & .udo-eval-desc {
+    grid-column: 1 / -1;
+    font: 400 16px/21px var(--font-body);
+  }
+  & .udo-actions {
+    border-top: 1px solid #94816a;
+    padding-block: 12px;
+  }
+  & .udo-action-buttons {
+    gap: 12px;
+  }
+  & .udo-action-buttons button {
+    box-sizing: border-box;
+    min-height: 54px;
+    padding: 8px 20px;
+    font-size: 18px;
+  }
+  @media (max-width: 1500px), (max-height: 845px) {
+    --rows: 192px minmax(0, 1fr) 112px;
+  }
 }

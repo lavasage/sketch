@@ -2,6 +2,7 @@
  * 连接器内部共享类型、常量与纯工具函数。
  */
 
+import { CLASSROOM_TIMING } from "../protocol.ts";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import type { ClassroomStartup, LaunchedProcess } from "../blender.ts";
@@ -13,8 +14,8 @@ import type { ActiveGuideUpdate } from "./active-guide.ts";
 /** 心跳间隔 2 秒，超过 8 秒视为失联。 */
 export const HEARTBEAT_TIMEOUT_MS = 8_000;
 /** 指令租约：取走后 15 秒内必须回执，否则按「执行情况未知」处理。 */
-export const LEASE_MS = 15_000;
-export const LIT_FRAME_LEASE_MS = 50_000;
+export const LEASE_MS = CLASSROOM_TIMING.command;
+export const LIT_FRAME_LEASE_MS = CLASSROOM_TIMING.lighting;
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export const SESSION_REFRESH_MS = 6 * 60 * 60 * 1000;
 export const PAIRING_CODE_TTL_MS = 120_000;
@@ -81,6 +82,7 @@ export interface ConnectorOptions {
 }
 
 export interface ExtensionRuntime {
+  sceneGuidePassed?: { exercisePath: string; commandId: string; passed: true };
   /** 老插件（不发会话）的全局心跳；有会话时一律按 `sessions` 算。 */
   lastSeenAt: string | null;
   document: ExtensionDocument | null;
@@ -97,6 +99,7 @@ export interface ExtensionRuntime {
     {
       lastSeenAt: string;
       addonVersion: string | null;
+      nativePractice?: boolean;
       hostPid?: number | null;
       document: ExtensionDocument | null;
     }
@@ -125,6 +128,7 @@ export interface ConnectorContext {
   readonly roomTemplates: ReadonlySet<string>;
   port: number;
   activeGuide?: ActiveGuideUpdate;
+  nativeStep?: { session: string; revision: string; lessonId: string; stepId: string; unit?: string; index?: number; choiceId?: string };
   progressWriteQueue: Promise<unknown>;
   progressRevision: number;
   address(): string;

@@ -117,6 +117,28 @@ def _label_png(path, command):
         stream.write(end)
 
 
+def _shelving(scene):
+    """复制和移出的道具仍在原集合中，按柜体局部包围盒识别留在架上的道具。"""
+    environment = scene.collection.children.get("画室环境")
+    props = scene.collection.children.get("静物柜道具")
+    if not environment:
+        return
+    shelves = []
+    for obj in environment.objects:
+        if obj.name.endswith("连排静物柜"):
+            shelves.append((obj.matrix_world.inverted_safe(), obj.bound_box[0], obj.bound_box[6]))
+            yield obj
+        elif obj.name.startswith("静物柜照明") and obj.type == "LIGHT":
+            yield obj
+    if props:
+        for obj in props.objects:
+            for inverse, low, high in shelves:
+                point = inverse @ obj.matrix_world.translation
+                if all(a <= x <= b for a, x, b in zip(low, point, high)):
+                    yield obj
+                    break
+
+
 def export_work(command):
     require_owner(command)
     scene = bpy.context.scene
@@ -136,12 +158,17 @@ def export_work(command):
             stack.callback(blend.unlink, missing_ok=True)
             render = scene.render
             old_path, old_format = render.filepath, render.image_settings.file_format
+            hidden = [obj for obj in _shelving(scene) if not obj.hide_render]
             try:
+                for obj in hidden:
+                    obj.hide_render = True
                 render.filepath = str(png)
                 render.image_settings.file_format = "PNG"
                 if "FINISHED" not in bpy.ops.render.render(write_still=True, scene=scene.name):
                     raise RuntimeError("render cancelled")
             finally:
+                for obj in hidden:
+                    obj.hide_render = False
                 render.filepath = old_path
                 render.image_settings.file_format = old_format
             _label_png(png, command)

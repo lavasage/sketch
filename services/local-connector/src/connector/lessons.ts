@@ -1,5 +1,8 @@
+import modeling from "../../../../curriculum/levels/modeling.levels.json" with { type: "json" };
+import batch4 from "../../../../curriculum/levels/batch4.levels.json" with { type: "json" };
 import { COMPOSITION_ROOM, PLACE, isCompositionLesson } from "../composition.ts";
 import { fail } from "../protocol.ts";
+import type { SceneGuide } from "../protocol-contract.ts";
 import type { AttemptRecord } from "../store.ts";
 import type { ConnectorContext, UnitName } from "./types.ts";
 
@@ -13,14 +16,32 @@ const perspectiveRoomTemplate = "studio-room-perspective";
 
 // 同一单元内从最近一步继续，首次进入单元使用本单元模板。
 const perspectiveLessons = ["perspective-01-face", "perspective-02-corner", "perspective-03-pitch", "perspective-04-ortho"];
+const lampLesson = "structure-01-lamp-frame";
+const spaceLayers = "space-01-layers";
+const lampGuide = modeling.levels.find(level => level.id === lampLesson)!.lampGuide!;
+const placement = modeling.levels.find(level => level.id === PLACE)!.sceneGuide!;
+const layers = batch4.levels.find(level => level.id === spaceLayers)!.sceneGuide!;
+const placementObjects = placement.objects.map(target => {
+  if (target.radius === undefined) throw new Error(`摆放参照线缺少半径 ${target.role}`);
+  return { ...target, radius: target.radius };
+});
+const sceneGuides = new Map<string, SceneGuide>([
+  [lampLesson, { ...lampGuide, kind: "lamp" }],
+  [PLACE, { kind: "placement", objects: placementObjects }],
+  [spaceLayers, { ...layers, kind: "layers" }],
+]);
+for (const level of modeling.levels) {
+  const guide = level.sceneGuide;
+  if (guide?.kind === "structure") sceneGuides.set(level.id, { ...guide, kind: "structure" });
+}
+
+export function sceneGuideFor(lessonId: string | undefined): SceneGuide | undefined {
+  return lessonId === undefined ? undefined : sceneGuides.get(lessonId);
+}
 const structureLessons = {
-  "structure-01-lamp-frame": [
-    { role: "lamp-base", primitive: "cube", location: [0, -0.12, 0.015] },
-    { role: "lamp-rod", primitive: "cylinder", location: [0, -0.12, 0.13] },
-    { role: "lamp-shade", primitive: "cone", location: [0, -0.12, 0.25] },
-  ],
-  "structure-02-jar": [{ role: "jar", primitive: "cylinder", location: [0.24, -0.04, 0.1] }],
-  "structure-03-book": [{ role: "book", primitive: "cube", location: [-0.24, 0.04, 0.015] }],
+  [lampLesson]: lampGuide.objects,
+  "structure-02-jar": sceneGuides.get("structure-02-jar")!.objects,
+  "structure-03-book": sceneGuides.get("structure-03-book")!.objects,
   "structure-04-bull": [],
 };
 const lessonSequences = [Object.keys(structureLessons), perspectiveLessons];
@@ -34,12 +55,6 @@ export function previousSteps(ctx: ConnectorContext, lessonId: string | null): A
     return previous ? [previous] : [];
   });
 }
-
-const SPACE_LAYER_ROLES = [
-  { role: "front", primitive: "cube", location: [0, -0.25, 0.08] },
-  { role: "middle", primitive: "uv_sphere", location: [0, 0, 0.08] },
-  { role: "back", primitive: "cylinder", location: [0, 0.25, 0.08] },
-].map((item) => ({ ...item, allowAssets: true }));
 
 export function isSpaceLesson(id: unknown): id is string {
   return typeof id === "string" && lessonTemplates[id]?.unit === "space";
@@ -76,7 +91,7 @@ const lightSubject = {
 };
 
 /**
- * 关卡 → 练习副本与当前练习槽。键是 `docs/design/levels/*.levels.json` 里的关卡 ID。
+ * 关卡 → 练习副本与当前练习槽。键是 `curriculum/levels/*.levels.json` 里的关卡 ID。
  *
  * - `template`：`templatesDir` 下的副本文件名（不含扩展名），起始机位与镜头的差异
  *   烘焙在副本里，连接器不再另传一份关卡配置。
@@ -109,8 +124,8 @@ export const lessonTemplates: Record<string, LessonTemplate> = {
   ...sameTemplate(structureRoomTemplate, "material", ["material-04-glass"], { setup: { objects: [], isolate: ["jar", "cup"] } }),
   ...sameTemplate(structureRoomTemplate, "material", ["material-05-assign"], { setup: { objects: [], isolate: ["jar", "middle", "cup"] } }),
   ...sameTemplate(structureRoomTemplate, "space", [
-    "space-01-layers", "space-02-overlap", "space-03-depth-of-field", "space-04-mark-layers", "space-05-finish",
-  ], { slot: () => "independent-space", setup: { objects: SPACE_LAYER_ROLES } }),
+    spaceLayers, "space-02-overlap", "space-03-depth-of-field", "space-04-mark-layers", "space-05-finish",
+  ], { slot: () => "independent-space", setup: { objects: layers.objects } }),
   ...sameTemplate("studio-room-creation", "creation", ["creation-01"], { setup: { objects: [] } }),
   ...sameTemplate(roomWalkTemplate, "studio", ["studio-02-identify"], { setup: { objects: [] } }),
 };

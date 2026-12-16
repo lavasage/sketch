@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { PaperPages } from "../course/paper-pages";
 import { MANUAL_FILENAME, MANUAL_URL, organizeStudentManual } from "./student-manual";
 
 const tabs = [
   { id: "prepare", label: "课前准备与界面" },
-  { id: "shortcuts", label: "必背快捷键" },
-  { id: "units", label: "八单元 35 步指南" },
+  { id: "shortcuts", label: "常用操作" },
+  { id: "units", label: "八单元练习指南" },
   { id: "album", label: "画册与常见问题" },
 ] as const;
 
@@ -22,7 +23,7 @@ async function loadManual(signal: AbortSignal) {
   // The reader accepts Markdown formatting only. Raw HTML in the source stays text.
   const renderer = new MarkdownIt({ html: false });
   return {
-    prepare: renderer.render(source.prepare),
+    prepare: renderer.render(source.prepare.replace(/^# .+\n/, "")),
     shortcuts: renderer.render(source.shortcuts),
     units: {
       intro: renderer.render(source.units.intro),
@@ -36,12 +37,11 @@ async function loadManual(signal: AbortSignal) {
   };
 }
 
-export function StudentManualDialog({ onClose }: { onClose: () => void }) {
+export function StudentManualDialog({ onClose, unit }: { onClose: () => void; unit?: number }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const backdropPressed = useRef(false);
-  const unitReader = useRef<HTMLDivElement>(null);
-  const [activeTab, setActiveTab] = useState<Tab>("prepare");
+  const [activeTab, setActiveTab] = useState<Tab>(unit ? "units" : "prepare");
   const [attempt, setAttempt] = useState(0);
   const [manual, setManual] = useState<Manual | "error">();
 
@@ -77,11 +77,7 @@ export function StudentManualDialog({ onClose }: { onClose: () => void }) {
     dialog.current?.querySelector<HTMLButtonElement>(`#manual-tab-${tab.id}`)?.focus();
   }
 
-  function jumpToUnit(id: string) {
-    const chapter = unitReader.current?.querySelector<HTMLElement>(`#${id}`);
-    chapter?.focus({ preventScroll: true });
-    chapter?.scrollIntoView({ block: "start" });
-  }
+  const [chapterId, setChapterId] = useState("manual-unit-" + String(unit ?? 1).padStart(2, "0"));
 
   function closeManual() {
     dialog.current?.close();
@@ -134,39 +130,30 @@ export function StudentManualDialog({ onClose }: { onClose: () => void }) {
     }
     if (activeTab !== "units") {
       return (
-        <div className="student-manual-reader" tabIndex={0}>
-          <article
-            className="student-manual-text"
-            dangerouslySetInnerHTML={{ __html: manual[activeTab] }}
-          />
+        <div className="student-manual-reader">
+          <PaperPages key={activeTab}>
+            <article className="student-manual-text" dangerouslySetInnerHTML={{ __html: manual[activeTab] }} />
+          </PaperPages>
         </div>
       );
     }
-    return (
-      <>
-        <nav className="student-manual-contents" aria-label="八单元目录">
-          {manual.units.chapters.map(({ id, label }) => (
-            <button key={id} type="button" aria-controls={id} onClick={() => jumpToUnit(id)}>
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div ref={unitReader} className="student-manual-reader" tabIndex={0}>
+    const chapter = manual.units.chapters.find(item => item.id === chapterId) ?? manual.units.chapters[0]!;
+    return <>
+      <nav className="student-manual-contents" aria-label="八单元目录">
+        {manual.units.chapters.map(({ id, label }) => (
+          <button key={id} type="button" aria-controls="manual-chapter" aria-current={chapter.id === id ? "location" : undefined}
+            onClick={() => setChapterId(id)}>{label}</button>
+        ))}
+      </nav>
+      <div className="student-manual-reader" id="manual-chapter">
+        <PaperPages key={chapter.id}>
           <article className="student-manual-text">
-            <div dangerouslySetInnerHTML={{ __html: manual.units.intro }} />
-            {manual.units.chapters.map(({ id, label, html }) => (
-              <section
-                key={id}
-                id={id}
-                aria-label={label}
-                tabIndex={-1}
-                dangerouslySetInnerHTML={{ __html: html }}
-              />
-            ))}
+            {chapter === manual.units.chapters[0] && <div dangerouslySetInnerHTML={{ __html: manual.units.intro }} />}
+            <section aria-label={chapter.label} dangerouslySetInnerHTML={{ __html: chapter.html }} />
           </article>
-        </div>
-      </>
-    );
+        </PaperPages>
+      </div>
+    </>;
   }
 
   return (

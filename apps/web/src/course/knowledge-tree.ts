@@ -1,8 +1,8 @@
-import treeFile from "../../../../docs/design/course/knowledge-tree.json";
+import treeFile from "../../../../curriculum/course/knowledge-tree.json";
 import { unifiedDoSteps } from "./unified-do-steps";
 
 /**
- * 知识树来自课程包 `docs/design/course/knowledge-tree.json`，不在前端写死知识点。
+ * 知识树来自课程包 `curriculum/course/knowledge-tree.json`，不在前端写死知识点。
  * 每个知识点声明自己的取证来源（`evidenceSources`）：
  * - `exerciseCriterion`：某关的判分项，criteria 里的项就是证据；
  * - `observationQuestion`：单元学习页的观察题，按题目 ID 与正确答案取证。

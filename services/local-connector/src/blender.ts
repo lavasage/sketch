@@ -8,6 +8,7 @@
  *    `--offline-mode --disable-autoexec`，断网可用且不执行场景内嵌脚本。
  */
 
+import { CLASSROOM_TIMING } from "./protocol.ts";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { access, readFile } from "node:fs/promises";
@@ -152,7 +153,7 @@ export async function installedExtensionVersion(
 export const extensionInstallFailure =
   "自动安装课堂插件未完成，请保存工程后按准备页手动安装说明操作，或重新点击启动并连接。";
 
-export async function installBlenderExtension(executable: string, zipPath: string, timeoutMs = 30_000): Promise<void> {
+export async function installBlenderExtension(executable: string, zipPath: string, timeoutMs: number = CLASSROOM_TIMING.install): Promise<void> {
   const args = [
     "-b", "--offline-mode", "--command", "extension", "install-file", "-r", "user_default", "-e", zipPath,
   ];

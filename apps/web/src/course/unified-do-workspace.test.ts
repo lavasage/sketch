@@ -7,7 +7,8 @@ import { UnitPage } from "./unit-page";
 import { describe, expect, it } from "vitest";
 import { findUnit, units } from "./course-data";
 import { stepPages } from "./unit-sequence";
-import { unifiedDoSteps } from "./unified-do-steps";
+import { PracticeGuide } from "./practice-guide";
+import { guideText, unifiedDoSteps } from "./unified-do-steps";
 import { plansForUnit } from "../exercises/plan";
 import { resetProgress, type ResetableStorage } from "../classroom/reset-progress";
 
@@ -24,8 +25,8 @@ const CHINESE = /[\u4e00-\u9fa5]/u;
 const JARGON = /IMG-|独立图号|subject-cube|subject-sphere|stepId|lessonId|groundPlaneZ|viewportCardinal|蓝图|待接入/u;
 
 describe("REQ-012 每个单元只有一页「练」", () => {
-  it("35 张操作卡逐步引用各自的真实 JPEG，保留分开和轻挡两种示范", () => {
-    const counts = [4, 3, 4, 4, 6, 5, 5, 4];
+  it("31 张实练操作卡逐步引用各自的真实 JPEG，保留分开和轻挡两种示范", () => {
+    const counts = [4, 3, 4, 4, 6, 5, 5, 1];
     const checkJpeg = (file: string) => {
       const bytes = readFileSync(join(here, "../../public/blender-lessons/levels/practice", file));
       expect(bytes.readUInt16BE(0), file).toBe(0xffd8);
@@ -36,6 +37,12 @@ describe("REQ-012 每个单元只有一页「练」", () => {
       const steps = unifiedDoSteps(unit.id);
       expect(steps).toHaveLength(counts[u]!);
       const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep: 0 }));
+      if (unit.id === "creation") {
+        expect(html).toContain("创作手记");
+        expect(html).toContain("知识与指令回顾");
+        expect(html).not.toMatch(/第 1 步|打勾|检查这一步|已完成 0/);
+        continue;
+      }
       for (const [i, step] of steps.entries()) {
         const file = `${String(u + 1).padStart(2, "0")}-${i + 1}.jpg`;
         expect(step.thumbnail).toBe(file);
@@ -128,19 +135,33 @@ describe("REQ-012 每一步都讲得清、看得见", () => {
 
 describe("REQ-012 工作区与页面接线", () => {
   it("每个步骤卡右侧都渲染参考小图，点开有灯箱放大", () => {
-    expect(workspaceTsx).toContain("<StepThumbnail step={zoom.step} overlapIntent={overlapIntent} />");
+    expect(workspaceTsx).toContain("<StepThumbnail full step={zoom.step} overlapIntent={overlapIntent} />");
     expect(workspaceTsx).toContain("udo-step-thumb");
     expect(workspaceTsx).toContain("udo-lightbox");
     expect(workspaceTsx).toContain("第 ${index + 1} 步 · ${step.title}");
   });
 
   it("右栏有当前步操作详解、实机作答框与检查按钮，且不露出工程口吻", () => {
-    expect(workspaceTsx).toContain("当前操作详解");
-    expect(workspaceTsx).toContain("在 Blender 中练习");
-    expect(workspaceTsx).toContain("连接本地 Blender");
-    expect(workspaceTsx).toContain("作答框");
+    expect(workspaceTsx).toContain("Blender 指令");
+    expect(workspaceTsx).toContain("重试打开");
+    expect(workspaceTsx).not.toContain("连接本地 Blender");
+    expect(workspaceTsx).toContain("我的画面");
     expect(workspaceTsx).toContain("检查这一步");
-    expect(workspaceTsx).toContain("<kbd key={key}>{key}</kbd>");
+    for (const unit of units) {
+      for (const step of unifiedDoSteps(unit.id)) {
+        const html = renderToStaticMarkup(createElement(PracticeGuide, { step }));
+        expect(html.replace(/<[^>]+>/g, ""), step.title).not.toBe("");
+        expect(html).not.toContain("在「尺寸」里");
+      }
+    }
+    const lamp = unifiedDoSteps("structure")[0]!;
+    const html = renderToStaticMarkup(createElement(PracticeGuide, { step: lamp }));
+    expect(html).toContain("<kbd>Shift + A</kbd>");
+    expect(html).toContain("<kbd>Ctrl + P</kbd>");
+    expect(html).not.toContain("0.015");
+    const tips = lamp.walkthrough.map(guideText).join(" ");
+    expect(tips).toContain("虚线圈");
+    expect(tips).not.toMatch(/填入|0\.015|位置 X/);
     expect(workspaceTsx).not.toMatch(/IMG-|独立图号|subject-cube/);
   });
 
@@ -148,7 +169,8 @@ describe("REQ-012 工作区与页面接线", () => {
     for (const unit of units) {
       const steps = unifiedDoSteps(unit.id);
       const practiceStep = steps.length - 1;
-      const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep }));
+      const html = renderToStaticMarkup(createElement(UnitPage, { unit, step: "practice", page: 0, practiceStep, progress: { completedUnits: [], passedLessons: [], stageIndex: 0, ledger: undefined, limits: { [unit.id]: practiceStep } } }));
+      if (unit.id === "creation") { expect(html).toContain("自由创作台"); continue; }
       expect(html).toContain(`aria-label="${unit.title} 分步实练"`);
       expect(html).toContain(`<h1 class="udo-title">${steps[practiceStep]!.title}</h1>`);
     }
@@ -157,14 +179,10 @@ describe("REQ-012 工作区与页面接线", () => {
   });
 
   it("固定画布内给示范小图和文字留出宽度，步骤卡不使用纵向滚动", () => {
-    expect(workspaceCss).toContain("grid-template-columns: 456px minmax(0, 1fr)");
+    expect(workspaceCss).toContain("grid-template-columns: 480px minmax(0, 1fr)");
     expect(workspaceCss).not.toContain("overflow-y: auto");
     expect(workspaceCss).not.toContain("overflow-y: scroll");
-    const left = workspaceCss.slice(
-      workspaceCss.indexOf(".udo-left {"),
-      workspaceCss.indexOf("}", workspaceCss.indexOf(".udo-left {")),
-    );
-    expect(left).toContain("overflow: hidden");
+    expect(workspaceCss).toMatch(/\.udo-steps\s*\{[^}]*overflow: hidden/);
   });
 });
 

@@ -1,8 +1,8 @@
-import manifest from "../../../../docs/design/course/course.manifest.json";
-import skillsFile from "../../../../docs/design/course/skills.json";
+import manifest from "../../../../curriculum/course/course.manifest.json";
+import skillsFile from "../../../../curriculum/course/skills.json";
 
 /**
- * 课程数据的唯一来源：主仓 docs/design/course/。
+ * 课程数据的唯一来源：主仓 curriculum/course/。
  * 这里只做取用与派生，不写死单元、能力或文案。
  */
 
@@ -79,7 +79,8 @@ const levelAssetNames = new Set([
   "composition-full.jpg",
   "structure-line-and-value.svg",
   "structure-simplification.svg",
-  "structure-lamp-contact-close.svg",
+  "structure-axis.svg",
+  "structure-lamp-views.svg",
   "structure-jar-rim-close.svg",
   "structure-book-detail-close.svg",
   "structure-transfer.svg",

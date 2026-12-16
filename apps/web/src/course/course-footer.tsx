@@ -7,10 +7,12 @@ export function CourseFooter({
   unit,
   step,
   page,
+  passed,
 }: {
   unit: Unit;
   step: StepId;
   page: number;
+  passed: boolean;
 }) {
   const { current, total, label } = pagePosition(unit, step, page);
   const previous = adjacentPage(unit, step, page, -1);
@@ -20,7 +22,7 @@ export function CourseFooter({
   const nextHref = next
     ? resumeHash({ unitId: unit.id, ...next })
     : following
-      ? resumeHash({ unitId: following.id, step: "learn", page: 0 })
+      ? passed ? resumeHash({ unitId: following.id, step: "learn", page: 0 }) : undefined
       : "#/portfolio";
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export function CourseFooter({
         </button>
       )}
       <span aria-live="polite">{label}</span>
-      <a className="course-secondary" href={nextHref}>
+      <a className="course-secondary" href={nextHref} aria-disabled={!nextHref || undefined} title={!nextHref ? "通过本章实操后解锁" : undefined}>
         {next ? "下一页" : following ? "下一课" : "打开我的画册"}
       </a>
     </nav>

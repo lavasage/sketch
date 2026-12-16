@@ -1,7 +1,7 @@
 /**
  * 能力账本的判定规则（纯函数，不碰 HTTP 与磁盘）。
  *
- * 课程口径来自 docs/design/course-map.md：
+ * 课程口径来自 Workspace/Curriculum/Sketch/course-map.md：
  * - **掌握**：在达成画面目标的实练里真正用过该操作。只看工具卡、拖了但没达成目标都不算。
  * - **熟练**：在三个不同实练里都实现过掌握。
  *

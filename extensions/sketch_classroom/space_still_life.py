@@ -3,7 +3,7 @@
 import math
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 from . import still_life, student_objects
 
@@ -14,7 +14,24 @@ LAYERS = (
 )
 
 
+def _depth_view(scene, lesson):
+    if bpy.app.background or scene != bpy.context.scene or scene.get("sketch_lesson_id") == lesson:
+        return
+    from .classroom_view import window_areas
+
+    for area in window_areas("VIEW_3D"):
+        view = area.spaces.active.region_3d
+        if lesson == "space-01-layers":
+            view.view_perspective = "ORTHO"
+            view.view_rotation = Euler((math.radians(28), 0, 0)).to_quaternion()
+            view.view_location = (0.05, 0, 0.06)
+            view.view_distance = max(1.02, 0.57 * area.width / max(area.height, 1))
+        elif scene.camera and lesson in ("space-02-overlap", "space-03-depth-of-field", "space-04-mark-layers"):
+            view.view_perspective = "CAMERA"
+
+
 def prepare(scene, lesson):
+    _depth_view(scene, lesson)
     by_role = {obj.get("sketch_role"): obj for obj in scene.objects if obj.type == "MESH"}
     # A checkpoint's camera and all established layer placements belong to the student.
     first_setup = not any(role in by_role for role, *_ in LAYERS)

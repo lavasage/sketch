@@ -7,7 +7,6 @@ import {
   type ConnectionStatus,
 } from "../connection-diagnosis";
 import {
-  placeFromHash,
   readReconnect,
   readResume,
   resumeHash,
@@ -16,9 +15,9 @@ import {
 import { blenderLaunchReady } from "../prepare-launch";
 import { courseTitle } from "../course/course-data";
 import { CourseTopbarUnit, useBlenderConnection } from "../course/topbar";
-import { ConnectionLine } from "./connection-status";
+import { PrepareArt } from "./prepare-art";
+import { prepareView } from "./connection-status";
 import { resetProgress } from "./reset-progress";
-import { StudentManualDialog } from "./student-manual-dialog";
 import {
   BLENDER_DOWNLOAD_URL,
   COMPANION_DOWNLOAD,
@@ -39,11 +38,17 @@ function Action({ primary = false, ...props }: ComponentProps<"button"> & { prim
 export function PrepareTools({
   status,
   checkingStatus = false,
+  welcome = false,
 }: {
   status: ConnectionStatus | undefined;
   checkingStatus?: boolean;
+  welcome?: boolean;
 }) {
+  const [help, setHelp] = useState(false);
   const {
+    probeFailed,
+    waking,
+    wake,
     checking,
     notice,
     canPractice,
@@ -51,25 +56,24 @@ export function PrepareTools({
     pairExpired,
     autoPairUntil,
     extensionDownload,
+    retryUpdate,
     check,
     rescan,
     scanning,
     issuePairCode,
     launchFromClassroom,
     chooseBlender,
-  } = usePrepareTools(status, checkingStatus);
+  } = usePrepareTools(status, checkingStatus, help);
   const selection = status?.extension.selection;
   const addonVersion = classroomAddonVersion(status);
   const connected = windowSelected(status);
   const blenderReady = blenderLaunchReady(status);
-  const onlineClassroom = typeof window !== "undefined" &&
+  const onlineClassroom =
+    typeof window !== "undefined" &&
     window.location.protocol === "https:" &&
     !["127.0.0.1", "localhost"].includes(window.location.hostname);
-  const needsCompanion = onlineClassroom && !status;
-  const canLaunchAutomatically = onlineClassroom && blenderReady && !connected;
+  const [downloaded, setDownloaded] = useState(false);
   const pluginNeedsUpdate = classroomPluginNeedsUpdate(status);
-  const [manualOpen, setManualOpen] = useState(false);
-  const manualButton = useRef<HTMLButtonElement>(null);
   const [confirmPair, setConfirmPair] = useState(false);
   const [resetStage, setResetStage] = useState<"idle" | "confirm" | "working" | "failed" | "done">(
     "idle",
@@ -109,278 +113,210 @@ export function PrepareTools({
 
   const saved = readResume();
   const returnHash = readReconnect();
-  const source = returnHash ? placeFromHash(returnHash) : undefined;
-  const returnLabel = source?.practiceStep !== undefined ? `返回练习 · 第 ${source.practiceStep + 1} 步` : undefined;
   const oldWindow = selection?.state === "selected_offline";
-  const document = selection?.document?.name;
   const pairing = checking || Boolean(autoPairUntil);
   const picking = status?.blender.state === "picking";
-  const launchLabel = oldWindow ? "重新启动 Blender" : "启动并连接 Blender";
-  const pluginGuideTitle = canLaunchAutomatically
-    ? "无法自动连接时手动安装"
-    : pluginNeedsUpdate
-    ? "覆盖安装课堂插件"
-    : canPractice
-      ? "安装或重装课堂插件"
-      : "手动安装课堂插件";
-  // In the current connector, only a process launched by the classroom reports "running".
-  const classroomLaunch = status?.blender.launchedByClassroom ?? status?.blender.state === "running";
-  let diagnosis: string;
-  if (canPractice) {
-    diagnosis = !classroomLaunch
-      ? "已接入当前 Blender 窗口（手动打开），可以直接去上课。"
-      : document
-        ? `已连上 Blender，当前文件是 ${document}。`
-        : "已连上 Blender，可以开始练习。";
-  } else if (!status) {
-    diagnosis = needsCompanion
-      ? "在网页上使用 3D 实操，需先在本机运行「3D 光影画室本机助手」。首次安装会自动配置插件与本机环境。"
-      : checking
-        ? "正在检测本机课堂。"
-        : "请双击离线课堂文件夹里的「启动课堂」，再检测连接。";
-  } else if (autoPairUntil) {
-    diagnosis = "正在等待 Blender 启动。课堂会自动连接。";
-  } else if (canLaunchAutomatically) {
-    diagnosis = `点击「${launchLabel}」，本机助手会自动安装或更新课堂插件并连接 Blender。`;
-  } else if (pluginNeedsUpdate) {
-    diagnosis = connected && !classroomLaunch
-      ? "已接入当前 Blender 窗口（手动打开）。请按下方三步更新课堂插件。"
-      : "请按下方三步覆盖安装新版课堂插件。";
-  } else if (!blenderReady) {
-    diagnosis = "请选择已安装的 Blender 4.5 LTS。";
-  } else if (oldWindow) {
-    diagnosis = "先切回上次选定的 Blender 窗口。若它已关闭，可以重新启动 Blender。";
-  } else {
-    diagnosis = "从这里启动 Blender，课堂会自动连接。";
-  }
+  const launchLabel = !welcome && oldWindow ? "重新启动 Blender" : "启动并连接 Blender";
+  const pluginGuideTitle = pluginNeedsUpdate ? "覆盖安装课堂插件" : "手动安装课堂插件";
+  const view =
+    checkingStatus && !status
+      ? { state: "checking", title: "正在检测本机助手", label: "检测中", hint: "请稍候。" }
+      : prepareView({
+          status,
+          online: onlineClassroom,
+          waiting: Boolean(autoPairUntil),
+          waking,
+          failed: probeFailed && !downloaded,
+          downloaded,
+          retryUpdate,
+        });
 
+  const stage = canPractice ? 2 : status && blenderReady ? 1 : 0;
   return (
     <>
-      <header className="game-page-heading game-prepare-heading">
-        <h1>准备工具</h1>
-        <button
-          ref={manualButton}
-          type="button"
-          className="game-secondary"
-          aria-haspopup="dialog"
-          onClick={() => setManualOpen(true)}
-        >
-          学生自学手册
-        </button>
+      <header className="game-page-heading">
+        <h1>{welcome ? "开课准备" : "准备工具"}</h1>
+        {welcome && <ol className="setup-route" aria-label="开课准备进度">
+          {["准备本机助手", "启动 Blender", "开始第一课"].map((label, index) =>
+            <li key={label} aria-current={stage === index ? "step" : undefined}>
+              <span>0{index + 1}</span>{label}
+            </li>
+          )}
+        </ol>}
       </header>
-      <div className="game-prepare">
-        <div className="game-prepare-left">
-          <ol className="game-install game-sheet">
-            <li data-complete={blenderReady || connected}>
-              <h2>安装 Blender 4.5 LTS {(blenderReady || connected) && <span className="game-mark">✓</span>}</h2>
-              <p>
-                {blenderReady
-                  ? "已找到可用的 Blender。"
-                  : connected
-                    ? "已检测到当前使用的 Blender。"
-                    : checkingStatus
-                      ? "正在检测 Blender…"
-                      : status
-                        ? "已装好时，请在右侧选择 Blender 的安装路径。"
-                        : "连接本机课堂后会检测 Blender 的安装。"}
-              </p>
-              {!blenderReady && !connected && (
-                <a
-                  href={BLENDER_DOWNLOAD_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Blender 官方下载（需联网）
-                </a>
-              )}
-            </li>
-            <li data-complete={canPractice}>
-              <h2>安装课堂插件 {canPractice && <span className="game-mark">✓</span>}</h2>
-              <p>
-                {needsCompanion
-                  ? "下载并启动右侧「3D 光影画室本机助手」后，会自动安装并更新课堂插件。"
-                  : canLaunchAutomatically
-                  ? "从网页启动 Blender 时，本机助手会自动安装或更新课堂插件。"
-                  : pluginNeedsUpdate && addonVersion
-                  ? `当前插件 v${addonVersion}，请按右侧三步更新至 v${CLASSROOM_ADDON_VERSION} 或更高版本。`
-                  : connected && addonVersion
-                  ? `已检测到课堂插件 v${addonVersion}。`
-                  : canPractice
-                    ? "课堂插件已就绪。"
-                    : pluginNeedsUpdate
-                      ? "请按右侧的三步指引升级课堂插件。"
-                      : "请按右侧的三步指引安装并接入课堂。"}
-              </p>
-            </li>
-          </ol>
-          <section
-            className="game-preflight game-sheet game-progress-card"
-            aria-labelledby="game-progress-title"
-          >
-            <h2 id="game-progress-title">学习进度与本地缓存</h2>
-            {resetStage === "confirm" ? (
-              <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
-                <p>确认清空全部学习进度、答题记录与本机作业画面缓存吗？此操作无法撤销。</p>
-                <Action
-                  ref={resetButton}
-                  onClick={() => {
-                    restoreResetFocus.current = true;
-                    setResetStage("idle");
-                  }}
-                >
-                  取消
-                </Action>
-                <Action onClick={() => void runReset()}>确认重置</Action>
-              </div>
-            ) : (
-              <>
-                {resetStage === "idle" && (
-                  <>
-                    <p>
-                      重置后从第一课重新开始。Blender
-                      的安装路径、窗口连接和另存到其他位置的作品会保留。
-                    </p>
-                    <Action
-                      ref={resetButton}
-                      onClick={() => {
-                        restoreResetFocus.current = true;
-                        setResetStage("confirm");
-                      }}
-                    >
-                      重置学习进度
-                    </Action>
-                  </>
-                )}
-                {resetStage === "working" && <p role="status">正在重置学习进度……</p>}
-                {resetStage === "failed" && (
-                  <>
-                    <p role="alert" className="game-annotation game-error">
-                      {resetMessage}
-                    </p>
-                    <Action ref={resetButton} onClick={() => void runReset()}>
-                      重试重置
-                    </Action>
-                  </>
-                )}
-                {resetStage === "done" && (
-                  <>
-                    <p role="status" className="game-annotation">
-                      {resetMessage}
-                    </p>
-                    <a ref={firstLessonLink} className="game-secondary" href={FIRST_LESSON}>
-                      从第一课开始
-                    </a>
-                  </>
-                )}
-              </>
-            )}
-          </section>
-        </div>
-        <section className="game-preflight game-sheet" aria-labelledby="game-setup-title">
-          <h2 id="game-setup-title">连接 Blender</h2>
-          <ConnectionLine status={status} checking={checking} />
-          <p className={notice && !needsCompanion ? "game-setup-next game-annotation" : "game-setup-next"} role="status">
-            {needsCompanion ? diagnosis : notice || diagnosis}
+      <section className="game-prepare game-sheet" aria-label="连接 Blender">
+        <div className="prepare-focus">
+          <div className="game-connection" data-state={view.state}>
+            <strong>{view.label}</strong>
+          </div>
+          <h2>{welcome && canPractice ? "走进画室" : view.title}</h2>
+          <p className="game-setup-next" role="status">
+            {welcome && canPractice
+              ? "请保持 Blender 打开。第一课，我们从不同角度观察一组静物。"
+              : notice ?? (welcome && view.state === "ready"
+                ? "点击下方按钮，助手会启动 Blender 并连接课堂。窗口打开后，请回到此页。"
+                : view.hint)}
           </p>
           <div className="game-actions">
-            {needsCompanion ? (
-              <>
-                <a className="game-primary" href={COMPANION_DOWNLOAD} download>
-                  下载本机助手
-                </a>
-                <a className="game-secondary" href="sketch-classroom://open">
-                  唤醒已装助手
-                </a>
-                <Action disabled={checking} onClick={() => void check()}>
-                  {checking ? "检测中…" : "检测连接"}
-                </Action>
-              </>
-            ) : !status ? (
-              <Action primary disabled={checking} onClick={() => void check()}>
-                {checking ? "检测中…" : "检测连接"}
+            {checkingStatus && !status ? (
+              <Action primary disabled>
+                正在检测…
               </Action>
             ) : canPractice ? (
               <a
                 className="game-primary"
-                href={returnHash ?? (saved ? resumeHash(saved) : FIRST_LESSON)}
-                onClick={resumeClass}
+                href={welcome ? FIRST_LESSON : returnHash ?? (saved ? resumeHash(saved) : FIRST_LESSON)}
+                onClick={welcome ? undefined : resumeClass}
               >
-                {returnLabel ?? (saved || returnHash ? "继续上次" : "进入第一课")}
+                {welcome ? "开始第一课 →" : "已连接，进入画室"}
               </a>
-            ) : !blenderReady ? (
+            ) : !status ? (
               <>
-                <Action primary disabled={checking || picking} onClick={() => void chooseBlender()}>
-                  选择 Blender 路径
-                </Action>
-                {onlineClassroom && (
-                  <Action disabled={checking || picking} onClick={() => void rescan()}>
-                    {scanning ? "正在重新检测…" : "重新自动检测"}
+                {onlineClassroom && !waking && !downloaded && (
+                  <a
+                    className="game-primary"
+                    href={COMPANION_DOWNLOAD}
+                    download
+                    onClick={() => setDownloaded(true)}
+                  >
+                    下载本机助手
+                  </a>
+                )}
+                {(waking || downloaded || (probeFailed && onlineClassroom)) && (
+                  <Action
+                    primary={downloaded && !waking}
+                    disabled={checking}
+                    onClick={() => void check()}
+                  >
+                    {checking ? "检测中…" : "检测连接"}
                   </Action>
                 )}
+                {!downloaded && (
+                  <a
+                    className={onlineClassroom ? "game-secondary" : "game-primary"}
+                    href="sketch-classroom://open"
+                    aria-disabled={waking || undefined}
+                    onClick={(event) => (waking ? event.preventDefault() : wake())}
+                  >
+                    {waking ? "正在唤醒…" : "唤醒已装助手"}
+                  </a>
+                )}
+                {downloaded && !waking && (
+                  <a className="game-secondary" href={COMPANION_DOWNLOAD} download>
+                    重新下载
+                  </a>
+                )}
               </>
+            ) : !blenderReady ? (
+              <Action primary disabled={checking || picking} onClick={() => void rescan()}>
+                {scanning ? "正在重新检测…" : "重新自动检测"}
+              </Action>
+            ) : view.state === "update" && retryUpdate ? (
+              onlineClassroom ? (
+                <a className="game-primary" href={COMPANION_DOWNLOAD} download>
+                  下载新版助手
+                </a>
+              ) : (
+                <Action primary disabled={checking} onClick={() => void check()}>
+                  检测连接
+                </Action>
+              )
             ) : (
               <Action primary disabled={pairing} onClick={() => void launchFromClassroom()}>
                 {pairing ? "正在连接…" : launchLabel}
               </Action>
             )}
-            {!needsCompanion && extensionDownload && (
-              <a
-                className="game-secondary"
-                href={PLUGIN_DOWNLOAD}
-                download
-              >
-                下载课堂插件 ZIP
-              </a>
-            )}
-            {pluginNeedsUpdate && (
-              <Action disabled={pairing} onClick={() => void check()}>
-                重新连接
-              </Action>
-            )}
-            {saved && !canPractice && resetStage !== "done" && (
-              <a className="game-secondary" href={resumeHash(saved)} onClick={resumeClass}>
+            <button
+              type="button"
+              className="prepare-help-toggle"
+              aria-label={help ? "收起帮助" : "连接帮助"}
+              title={help ? "收起帮助" : "连接帮助"}
+              aria-controls="prepare-help"
+              aria-expanded={help}
+              onClick={() => setHelp(!help)}
+            >
+              <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <circle cx="16" cy="16" r="13.5"/>
+                <path d="M11.9 12.1c.2-5 8.4-5.1 8.4-.1 0 3.6-4.3 3.3-4.3 6.6" strokeWidth="2.3" strokeLinecap="round"/>
+                <circle cx="16" cy="23" r="1.45" stroke="none" fill="currentColor"/>
+              </svg>
+            </button>
+          </div>
+          <div className="prepare-links">
+            {welcome && !canPractice && <a href={FIRST_LESSON}>先看第一课，稍后连接 →</a>}
+            {!welcome && saved && !canPractice && resetStage !== "done" && (
+              <a href={resumeHash(saved)} onClick={resumeClass}>
                 返回学习页面
               </a>
             )}
           </div>
-          {needsCompanion && (
-            <div className="game-plugin-help">
-              <ol className="game-plugin-guide" aria-label="启动本机助手并检测连接">
-                <li>
-                  首次使用，点「下载本机助手」，解压后双击里面的 <code>安装并启动助手.cmd</code>。
-                  如果这台电脑已安装助手但尚未运行，点「唤醒已装助手」。
-                </li>
-                <li>运行安装文件或唤醒助手后，回到本页点「检测连接」。</li>
-              </ol>
-            </div>
+        </div>
+        {!help && <PrepareArt connected={canPractice} waiting={waking || Boolean(autoPairUntil)} />}
+        <div id="prepare-help" hidden={!help}>
+          <h2>连接帮助</h2>
+          <div className="game-actions">
+            <Action disabled={pairing} onClick={() => void check()}>
+              {pluginNeedsUpdate ? "重新连接" : "重新检测"}
+            </Action>
+            {status && !blenderReady && !canPractice && (
+              <Action disabled={checking || picking} onClick={() => void chooseBlender()}>
+                选择 Blender 路径
+              </Action>
+            )}
+            {status && !blenderReady && !canPractice && (
+              <a href={BLENDER_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
+                Blender 官方下载
+              </a>
+            )}
+            {onlineClassroom && pluginNeedsUpdate && !retryUpdate && (
+              <a href={COMPANION_DOWNLOAD} download>
+                下载新版助手
+              </a>
+            )}
+          </div>
+          {!status && (
+            <p>
+              解压整个助手压缩包，双击「安装并启动助手.cmd」。浏览器询问本地网络权限时，确认是课程网站后允许访问。
+            </p>
           )}
-          <section hidden={needsCompanion} className="game-plugin-help" aria-labelledby="game-plugin-help-title">
-            <h3 id="game-plugin-help-title">{pluginGuideTitle}</h3>
-            <ol className="game-plugin-guide" aria-label={pluginGuideTitle}>
-              <li>
-                {extensionDownload ? (
-                  <>点上方按钮下载 <code>{PLUGIN_FILENAME}</code>，默认在浏览器的「下载」文件夹里。</>
-                ) : (
-                  <>在离线课堂的 <code>extension</code> 文件夹里找到 <code>{PLUGIN_FILENAME}</code>。</>
-                )}
-              </li>
-              <li>
-                在 Blender 顶部菜单打开「<strong>编辑 → 偏好设置 → 获取扩展</strong>」（也可选「插件」），点右上角下拉菜单，
-                选「<strong>从磁盘安装…</strong>」。选中刚才的 <code>{PLUGIN_FILENAME}</code>，保持勾选「安装后启用」，
-                {pluginNeedsUpdate ? "确认覆盖安装。" : "确认安装。"}
-                <span className="game-plugin-menu-en" lang="en">
-                  Edit → Preferences → Get Extensions → Install from Disk...
-                </span>
-              </li>
-              <li>
-                鼠标移到 Blender 的 3D 视图，按 <kbd className="game-key">N</kbd> 打开侧栏，
-                在「课堂」面板点「接入此窗口」。
-                {!connected && blenderReady && `也可以回到本页点「${launchLabel}」。`}
-                {connected && pluginNeedsUpdate && "若尚未重载插件，可回到本页点「重新连接」。"}
-                {!connected && pluginNeedsUpdate && "覆盖安装后可点「重新连接」。"}
-              </li>
-            </ol>
-          </section>
+          {status && (
+            <details className="game-repair" name="prepare-connection-more">
+              <summary>{pluginGuideTitle}</summary>
+              {extensionDownload ? (
+                <>
+                  <a className="game-secondary" href={PLUGIN_DOWNLOAD} download>
+                    下载课堂插件 ZIP
+                  </a>
+                  <ol className="game-plugin-guide" aria-label={pluginGuideTitle}>
+                    <li>
+                      点上方按钮下载 <code>{PLUGIN_FILENAME}</code>
+                      ，默认在浏览器的「下载」文件夹里。
+                    </li>
+                    <li>
+                      在 Blender 顶部菜单打开「<strong>编辑 → 偏好设置 → 获取扩展</strong>
+                      」（也可选「插件」），点右上角下拉菜单， 选「<strong>从磁盘安装…</strong>
+                      」。选中刚才的 <code>{PLUGIN_FILENAME}</code>，保持勾选「安装后启用」，
+                      {pluginNeedsUpdate ? "确认覆盖安装。" : "确认安装。"}
+                      <span className="game-plugin-menu-en" lang="en">
+                        Edit → Preferences → Get Extensions → Install from Disk...
+                      </span>
+                    </li>
+                    <li>
+                      鼠标移到 Blender 的 3D 视图，按 <kbd className="game-key">N</kbd> 打开侧栏，
+                      在「课堂」面板点「接入此窗口」。
+                      {!connected && blenderReady && `也可以回到本页点「${launchLabel}」。`}
+                      {connected &&
+                        pluginNeedsUpdate &&
+                        "若尚未重载插件，可回到本页点「重新连接」。"}
+                      {!connected && pluginNeedsUpdate && "覆盖安装后可点「重新连接」。"}
+                    </li>
+                  </ol>
+                </>
+              ) : (
+                <p>当前站点暂无匹配的插件包，请使用配套的本机助手。</p>
+              )}
+            </details>
+          )}
           {status && (blenderReady || connected) && (
             <details className="game-repair" name="prepare-connection-more">
               <summary>{connected ? "换用另一扇 Blender 窗口" : "使用已经打开的 Blender"}</summary>
@@ -425,10 +361,8 @@ export function PrepareTools({
               <dl className="game-status-list">
                 {[
                   ["Blender 版本", status.blender.version ?? "未知"],
-                  [
-                    "课堂插件版本",
-                    selection?.addonVersion ?? status.extension.target?.addonVersion ?? "未知",
-                  ],
+                  ["课堂插件版本", addonVersion ?? "未知"],
+                  ["课程要求", "v" + CLASSROOM_ADDON_VERSION + " 或更高"],
                   ["课堂窗口编号", selection?.sessionId?.slice(0, 8) ?? "尚未选定"],
                 ].map(([label, value]) => (
                   <div key={label}>
@@ -444,32 +378,89 @@ export function PrepareTools({
               )}
             </details>
           )}
-        </section>
-      </div>
-      {manualOpen && (
-        <StudentManualDialog
-          onClose={() => {
-            setManualOpen(false);
-            manualButton.current?.focus();
-          }}
-        />
-      )}
+          <details
+            className="game-repair"
+            name="prepare-connection-more"
+            aria-labelledby="game-progress-title"
+          >
+            <summary id="game-progress-title">管理学习进度与本地缓存</summary>
+            {resetStage === "confirm" ? (
+              <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
+                <p>
+                  确认清空全部学习进度、答题记录与本机作业画面缓存吗？名画收藏也会清空，此操作无法撤销。
+                </p>
+                <Action
+                  ref={resetButton}
+                  onClick={() => {
+                    restoreResetFocus.current = true;
+                    setResetStage("idle");
+                  }}
+                >
+                  取消
+                </Action>
+                <Action onClick={() => void runReset()}>确认重置</Action>
+              </div>
+            ) : (
+              <>
+                {resetStage === "idle" && (
+                  <>
+                    <p>
+                      重置会清空名画收藏，并从第一课重新开始。Blender
+                      的安装路径、窗口连接和另存到其他位置的作品会保留。
+                    </p>
+                    <Action
+                      ref={resetButton}
+                      onClick={() => {
+                        restoreResetFocus.current = true;
+                        setResetStage("confirm");
+                      }}
+                    >
+                      重置学习进度
+                    </Action>
+                  </>
+                )}
+                {resetStage === "working" && <p role="status">正在重置学习进度……</p>}
+                {resetStage === "failed" && (
+                  <>
+                    <p role="alert" className="game-annotation game-error">
+                      {resetMessage}
+                    </p>
+                    <Action ref={resetButton} onClick={() => void runReset()}>
+                      重试重置
+                    </Action>
+                  </>
+                )}
+                {resetStage === "done" && (
+                  <>
+                    <p role="status" className="game-annotation">
+                      {resetMessage}
+                    </p>
+                    <a ref={firstLessonLink} className="game-secondary" href={FIRST_LESSON}>
+                      从第一课开始
+                    </a>
+                  </>
+                )}
+              </>
+            )}
+          </details>
+        </div>
+      </section>
     </>
   );
 }
 
-export function BlenderClassroom() {
+export function BlenderClassroom({ welcome = false }: { welcome?: boolean }) {
   const connection = useBlenderConnection();
 
   useEffect(() => {
-    document.title = `准备工具 · ${courseTitle}`;
-  }, []);
+    document.title = (welcome ? "开课准备" : "准备工具") + " · " + courseTitle;
+  }, [welcome]);
 
   return (
     <main className="blender-game blender-course">
       <CourseTopbarUnit />
       <div className="game-wrap game-main">
-        <PrepareTools status={connection.status} checkingStatus={connection.state === "checking"} />
+        <PrepareTools welcome={welcome} status={connection.status} checkingStatus={connection.state === "checking"} />
       </div>
     </main>
   );

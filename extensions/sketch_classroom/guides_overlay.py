@@ -550,6 +550,18 @@ def _draw_view():
         traceback.print_exc()
 
 
+def vertical_vanishing_point(projection, width, height):
+    # A direction has w=0. Projecting it avoids camera-distance and zoom approximations.
+    point = projection @ Vector((0, 0, -1, 0))
+    if abs(point.w) < 1e-6:
+        return None
+    return ((1 + point.x / point.w) * width / 2, (1 + point.y / point.w) * height / 2)
+
+
+def point_in_view(point, width, height):
+    return point is not None and 2 <= point[0] <= width - 2 and 2 <= point[1] <= height - 2
+
+
 def _draw_pixel():
     """SpaceView3D POST_PIXEL 回调（仅主线程执行，负责透视关卡古典素描动态构造线与标签）。"""
     scene = getattr(bpy.context, "scene", None)
@@ -585,8 +597,12 @@ def _draw_pixel():
         center_2d = _project_point_2d(region, rv3d, geom["center"], cam_loc, cam_fwd, is_persp)
 
         # 1. 视平线（仅透视视图且视线不垂直于地面时绘制）
+        vertical = scene.get(LESSON_ATTR) == "perspective-03-pitch"
+        visible = geom["visible_edges"]
+        if vertical:
+            visible = [edge for edge in visible if edge in geom["z_edges"]]
         horizon_seg = None
-        if is_persp:
+        if is_persp and not vertical:
             fwd_h = Vector((cam_fwd.x, cam_fwd.y, 0.0))
             right_h = Vector((cam_right.x, cam_right.y, 0.0))
             if fwd_h.length > 1e-3:
@@ -602,18 +618,19 @@ def _draw_pixel():
                 if h_left_2d is not None and h_right_2d is not None:
                     horizon_seg = _clip_infinite_line_2d(h_left_2d, h_right_2d, width, height)
 
-        # 2. 水平 X / Y 轴消失点与收敛铅笔线（或平行于画面时的短构造刻度）
+        # 2. 当前练习的消失点与收敛铅笔线（或平行于画面时的短构造刻度）
         converging_coords = []
         parallel_tick_coords = []
         vp_markers = []  # [(pt_2d, on_screen, label_text, align)]
 
         if is_persp:
-            for axis_dir, edge_pairs in (
+            axes = ((geom["z_axis"], visible),) if vertical else (
                 (geom["x_axis"], geom["x_edges"]),
                 (geom["y_axis"], geom["y_edges"]),
-            ):
+            )
+            for axis_dir, edge_pairs in axes:
                 dot = axis_dir.dot(cam_fwd)
-                if abs(dot) < PARALLEL_DOT_THRESHOLD:
+                if abs(dot) < (1e-4 if vertical else PARALLEL_DOT_THRESHOLD):
                     # 平行于画面：在棱边两端外侧画短虚线平行参考刻度
                     for i, j in edge_pairs:
                         pi, pj = corners_2d[i], corners_2d[j]
@@ -636,11 +653,12 @@ def _draw_pixel():
 
                 vp_dir = axis_dir if dot > 0.0 else -axis_dir
                 vp_world = cam_loc + vp_dir * FAR_PROJECTION_DISTANCE
-                vp_2d = _project_point_2d(region, rv3d, vp_world, cam_loc, cam_fwd, True)
+                vp_2d = (vertical_vanishing_point(rv3d.perspective_matrix, width, height) if vertical else
+                         _project_point_2d(region, rv3d, vp_world, cam_loc, cam_fwd, True))
                 if vp_2d is None:
                     continue
 
-                on_screen = 2.0 <= vp_2d[0] <= width - 2.0 and 2.0 <= vp_2d[1] <= height - 2.0
+                on_screen = point_in_view(vp_2d, width, height)
 
                 for i, j in edge_pairs:
                     pi, pj = corners_2d[i], corners_2d[j]
@@ -658,7 +676,7 @@ def _draw_pixel():
                         converging_coords.extend(clipped)
 
                 if on_screen:
-                    vp_markers.append((vp_2d, True, "V.P. 消失点", "center"))
+                    vp_markers.append((vp_2d, True, "竖向消失点" if vertical else "V.P. 消失点", "center"))
                 else:
                     # 消失点落在视窗外：在视平线（或射线）与视窗边界交点处放朱红边缘提示
                     edge_pt = None
@@ -674,7 +692,10 @@ def _draw_pixel():
                     if edge_pt is not None:
                         ex = max(5.0, min(width - 5.0, edge_pt[0]))
                         ey = max(5.0, min(height - 5.0, edge_pt[1]))
-                        if vp_2d[0] < width * 0.5:
+                        if vertical:
+                            label = "竖向消失点 ↓" if ey < height / 2 else "竖向消失点 ↑"
+                            vp_markers.append(((ex, ey), False, label, "center"))
+                        elif vp_2d[0] < width * 0.5:
                             vp_markers.append(((ex, ey), False, "← V.P. 消失点", "left"))
                         else:
                             vp_markers.append(((ex, ey), False, "V.P. 消失点 →", "right"))
@@ -690,16 +711,16 @@ def _draw_pixel():
             return coords
 
         # 内部结构与背面棱为虚线，可见主棱为实线。
-        internal = (*geom["diagonals"], geom["center_axis"])
+        internal = () if vertical else (*geom["diagonals"], geom["center_axis"])
         blue_dash_coords = edge_coords((
             (_project_point_2d(region, rv3d, a, cam_loc, cam_fwd, is_persp),
              _project_point_2d(region, rv3d, b, cam_loc, cam_fwd, is_persp))
             for a, b in internal
         ), dashed=True)
-        hidden_dash_coords = edge_coords(
+        hidden_dash_coords = [] if vertical else edge_coords(
             ((corners_2d[i], corners_2d[j]) for i, j in geom["hidden_edges"]), dashed=True)
         visible_solid_coords = edge_coords(
-            (corners_2d[i], corners_2d[j]) for i, j in geom["visible_edges"])
+            (corners_2d[i], corners_2d[j]) for i, j in visible)
 
         # 5. 按层级绘制（底层辅助线 → 内部结构 → 可见轮廓 → 消失点标记 → 文字标签）
         with uniform_color("NONE") as shader:
@@ -708,14 +729,15 @@ def _draw_pixel():
             if horizon_seg is not None:
                 draw_lines(shader, COLOR_HORIZON, 1.5, [horizon_seg[0], horizon_seg[1]])
 
-            draw_lines(shader, COLOR_CONVERGING, 1.1, converging_coords)
+            draw_lines(shader, COLOR_CONVERGING, 1.8 if vertical else 1.1, converging_coords)
             draw_lines(shader, COLOR_PARALLEL_TICK, 1.0, parallel_tick_coords)
             draw_lines(shader, COLOR_BLUE_PENCIL, 1.2, blue_dash_coords)
             draw_lines(shader, COLOR_HIDDEN_EDGE, 1.2, hidden_dash_coords)
             draw_lines(shader, COLOR_VISIBLE_EDGE, 2.2, visible_solid_coords)
 
             for pt, on_screen, _, _ in vp_markers:
-                _draw_vp_marker_2d(shader, pt, radius=4.5 if on_screen else 3.8, with_crosshair=on_screen)
+                if on_screen or not vertical:
+                    _draw_vp_marker_2d(shader, pt, radius=4.5 if on_screen else 3.8, with_crosshair=on_screen)
 
             # 文字标签（blf 会重置内部 shader，每次调用 _draw_label_pill_2d 内部会重新 bind）
             if horizon_seg is not None:
@@ -772,7 +794,10 @@ def activate(lesson_id, scene=None):
     _scene_ptr, _mode = pointer, mode
     if not getattr(bpy.app, "background", False):
         if _handler is None:
-            draw, phase = (_draw_pixel, "POST_PIXEL") if mode == MODE_PERSPECTIVE else (_draw_view, "POST_VIEW")
+            draw, phase = {
+                MODE_PERSPECTIVE: (_draw_pixel, "POST_PIXEL"),
+                MODE_LIGHT: (_draw_view, "POST_VIEW"),
+            }[mode]
             _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", phase)
         guide_hud.above_scene_overlays()
     redraw()

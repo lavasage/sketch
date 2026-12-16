@@ -1,15 +1,15 @@
 /** 课堂实练通过本机连接器开练、读取当前步骤的实机画面并归档检查结果。 */
-import { archiveHomework, isGraduationWork, requestLocal } from "../blender-classroom-live";
+import { CLASSROOM_TIMING } from "../../../../services/local-connector/src/protocol";
+import { archiveHomework, isGraduationWork, requestLocal, requireClassroomSession } from "../blender-classroom-live";
 import { receiptError } from "../connection-diagnosis";
-import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
-import { setupGap, type SetupItem } from "../course/practice-score";
+import { resolveLevel, scoreLevel } from "../course/score-reference.js";
 import { originalShotOf } from "../homework-image";
 import { randomId } from "../random-id";
-import batch3 from "../../../../docs/design/levels/batch3.levels.json";
-import batch4 from "../../../../docs/design/levels/batch4.levels.json";
-import lightUnit from "../../../../docs/design/levels/light-unit.levels.json";
-import modeling from "../../../../docs/design/levels/modeling.levels.json";
-import studioFrame from "../../../../docs/design/levels/studio-frame.levels.json";
+import batch3 from "../../../../curriculum/levels/batch3.levels.json";
+import batch4 from "../../../../curriculum/levels/batch4.levels.json";
+import lightUnit from "../../../../curriculum/levels/light-unit.levels.json";
+import modeling from "../../../../curriculum/levels/modeling.levels.json";
+import studioFrame from "../../../../curriculum/levels/studio-frame.levels.json";
 import { layerNames, recognizeSelection } from "./scene-names";
 import type {
   AttemptRef,
@@ -61,12 +61,17 @@ function toStepCapture(request: StepCaptureRequest, frame: CommandFrame | undefi
 async function waitForCommand(
   attemptId: string,
   commandId: string,
-  timeoutMs = 20_000,
+  executionMs: number = CLASSROOM_TIMING.command,
 ): Promise<CommandResult> {
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + CLASSROOM_TIMING.queue + CLASSROOM_TIMING.responseGrace;
+  let running = false;
   const path = `${attemptPath(attemptId)}/commands/${encodeURIComponent(commandId)}`;
   let receipt = await requestLocal<CommandReceipt>(path);
   while (receipt.state === "queued" || receipt.state === "running") {
+    if (receipt.state === "running" && !running) {
+      running = true;
+      deadline = Date.now() + executionMs + CLASSROOM_TIMING.responseGrace;
+    }
     if (Date.now() >= deadline) throw new Error("仍在等待 Blender。请查看 Blender 窗口后重试。");
     await wait(400);
     receipt = await requestLocal<CommandReceipt>(path);
@@ -106,7 +111,6 @@ type LevelTermSpec = {
 type ScorableLevel = {
   id: string;
   scene?: { groundPlaneZ?: number; objects?: Record<string, unknown> };
-  setup?: { objects?: unknown[] };
   scoring?: { terms?: LevelTermSpec[]; passScore?: number; hardFloor?: number; stars?: unknown[] };
   steps?: Array<{ id: string }>;
 };
@@ -138,31 +142,6 @@ export function criterionLabel(lessonId: string, termId: string) {
     findPlan(lessonId)?.terms?.find(term => term.id === termId)?.label;
 }
 
-export function placementFeedback(failed: SetupItem[]) {
-  const missing = failed.filter(item => item.field === "primitive");
-  const missingRoles = new Set(missing.map(item => item.role));
-  const remaining = failed.filter(item => !missingRoles.has(item.role));
-  const ordered = [...missing, ...remaining.filter(item => item.field === "dimensions"),
-    ...remaining.filter(item => item.field !== "dimensions")];
-  return ordered.slice(0, 3).map(item => {
-    const object = item.role === "subject-sphere" ? "经纬球" : "立方体";
-    const field = item.field === "dimensions" ? "尺寸" : item.field === "rotationDeg" ? "旋转" : "位置";
-    const axis = item.axis?.toUpperCase() ?? "";
-    const primitiveIssue = item.field === "primitive";
-    const isMissing = primitiveIssue && item.value == null && !item.standIn && !item.outOfBounds;
-    const target = item.field === "location" && axis !== "Z" && typeof item.target === "number"
-      ? Number(item.target.toFixed(2)) : item.target;
-    return {
-      id: [item.role, item.field, item.axis].filter(Boolean).join("-"),
-      label: primitiveIssue ? `${isMissing ? "添加" : "检查"}${object}` : `${object}${field} ${axis}`,
-      hit: 0,
-      advice: isMissing
-        ? `台面上还没有可用的${object}。把鼠标移入三维视口，按 Shift+A → 网格 → ${object}，再按上方步骤填写尺寸和位置。`
-        : primitiveIssue ? (setupGap(item, object) ?? `请在大纲视图中检查${object}。`) : `选中${object}，在三维视口按 N，在「条目 → ${field}」把 ${axis} 填为 ${target}。`,
-    };
-  });
-}
-
 /** 归档分数以连接器回执为准；各检查只补自己的分项和证据。 */
 function savedResult(
   saved: Awaited<ReturnType<typeof archiveHomework>>,
@@ -188,23 +167,8 @@ function buildTermAdvice(
   if (typeof rawTerm.advice === "string" && rawTerm.advice.trim()) return rawTerm.advice.trim();
   const num = typeof rawTerm.value === "number" && Number.isFinite(rawTerm.value) ? rawTerm.value : undefined;
   switch (spec?.quantity) {
-    case "camera.pitch":
-      return `当前俯仰 ${num !== undefined ? `${num.toFixed(1)}°` : "不足"}，需要至少 ${spec.min ?? 15}°（请把主相机「旋转 X」改为 65°）`;
     case "view.orthographic":
       return "当前视口仍为透视视图，请将鼠标移入三维视口按小键盘 5 切为「用户正交」";
-    case "view.faceAngle":
-      if (spec.target !== undefined) {
-        return `当前夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏差较大"}，需要约 ${spec.target}°±${spec.tol ?? 15}°（请在 N 侧栏把建筑方盒「旋转 Z」设为 45°）`;
-      }
-      return `当前正面夹角 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，需要 ≤ ${spec.max ?? 5}°（请把建筑方盒「旋转 Z」改为 0°）`;
-    case "material.roughness":
-      return `当前糙度 ${num !== undefined ? num.toFixed(2) : "未达标"}，提交需要 ≥ ${spec.min ?? 0.6}（请设为 0.75 后检查）`;
-    case "material.value":
-      return `当前基础色明度 ${num !== undefined ? num.toFixed(2) : "偏亮"}，需要 ≤ ${spec.max ?? 0.35}（请调深至深灰）`;
-    case "material.metallic":
-      return `当前金属度 ${num !== undefined ? num.toFixed(2) : "偏低"}，需要 ≥ ${spec.min ?? 0.8}（请调到 0.9～1.0）`;
-    case "material.transmission":
-      return `当前透射权重 ${num !== undefined ? num.toFixed(2) : "偏低"}，需要 ≥ ${spec.min ?? 0.5}（请调到 0.9～1.0）`;
     case "camera.aspect":
       return `当前画幅比例 ${num !== undefined ? num.toFixed(2) : "未读取"}。在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。`;
     case "camera.align":
@@ -212,10 +176,10 @@ function buildTermAdvice(
     case "light.type":
       return "请选中主光，在右侧绿色灯泡「数据」里切换为本步要求的灯光种类。";
     case "light.displacement":
-      return "主光还未明显移动，请把主光移到方体侧上方（如 N 侧栏位置 X=0.45、Y=-0.45、Z=0.55）";
+      return "主光还未明显移动，请把主光移到方体侧上方。按 G 再按 X 左右移，G、Z 调高低。";
     default:
       return spec?.label
-        ? `「${spec.label}」未达标${num !== undefined ? `（当前读数 ${Number(num.toFixed(2))}）` : ""}，请按上方操作详解调整数值后重查`
+        ? `「${spec.label}」未达标${num !== undefined ? `（当前读数 ${Number(num.toFixed(2))}）` : ""}，对照本步示范调整后再检查`
         : undefined;
   }
 }
@@ -227,7 +191,7 @@ export function createLiveBackend(): ExerciseBackend {
   const initialSnapshots = new Map<string, unknown>();
   return {
     async open(lessonId: string): Promise<AttemptRef> {
-      await requestLocal("/browser/session", {});
+      await requireClassroomSession();
       const attempt = await requestLocal<{
         attemptId: string;
         initialSnapshot?: unknown;
@@ -240,7 +204,7 @@ export function createLiveBackend(): ExerciseBackend {
         { attemptId: attempt.attemptId, lessonId },
         "open_exercise",
       );
-      const opened = await waitForCommand(attempt.attemptId, commandId);
+      const opened = await waitForCommand(attempt.attemptId, commandId, CLASSROOM_TIMING.open);
       const seedSnapshot = attempt.initialSnapshot ?? opened.snapshot;
       if (seedSnapshot) initialSnapshots.set(attempt.attemptId, seedSnapshot);
       return {
@@ -251,7 +215,9 @@ export function createLiveBackend(): ExerciseBackend {
     },
     async retake(request: StepCaptureRequest): Promise<StepCapture> {
       const commandId = await requestStepCommand(request, request.annotate ? "read_scene" : "capture_view");
-      const result = await waitForCommand(request.attemptId, commandId);
+      const budget = request.annotate && findPlan(request.lessonId)?.unit === "light"
+        ? CLASSROOM_TIMING.lighting : CLASSROOM_TIMING.command;
+      const result = await waitForCommand(request.attemptId, commandId, budget);
       const capture = result.frame?.commandId === commandId ? toStepCapture(request, result.frame) : undefined;
       return capture ?? { attemptId: request.attemptId, commandId, image: { state: "missing" } };
     },
@@ -264,7 +230,9 @@ export function createLiveBackend(): ExerciseBackend {
       const commandId = request.annotation?.commandId ?? await requestStepCommand(request, "read_scene");
       const creation = request.lessonId === "creation-01";
       const finalRender = creation && request.stepId === "submit";
-      const { snapshot, frame, pointShadowCommandId } = await waitForCommand(request.attemptId, commandId, finalRender ? 300_000 : 20_000);
+      const budget = finalRender ? CLASSROOM_TIMING.graduation
+        : findPlan(request.lessonId)?.unit === "light" ? CLASSROOM_TIMING.lighting : CLASSROOM_TIMING.command;
+      const { snapshot, frame, pointShadowCommandId } = await waitForCommand(request.attemptId, commandId, budget);
       if (!snapshot) throw new Error("Blender 没有读到本步练习，请重新检查。");
       const archive = {
         homeworkId: commandId,
@@ -280,8 +248,7 @@ export function createLiveBackend(): ExerciseBackend {
         if (!request.creation) throw new Error("请先为作品选一个主题。");
         const saved = await archiveHomework(request.attemptId, {
           ...archive,
-          score: 1,
-          stars: 0,
+          score: 0,
           passed: true,
           creation: request.creation,
         });
@@ -315,9 +282,6 @@ export function createLiveBackend(): ExerciseBackend {
           { names: recognition.names, recognition },
         );
       }
-      // 摆静物（composition-00-place）走 setup 参数摆放核对，不再误报缺判分配置。
-      const isSetupOnly =
-        Boolean(level.setup?.objects?.length) && (level.scoring?.terms?.length ?? 0) === 0;
       const stepId =
         request.stepId && level.steps?.some((step) => step.id === request.stepId)
           ? request.stepId
@@ -333,31 +297,13 @@ export function createLiveBackend(): ExerciseBackend {
         }
       }
       const pointShadow = pointShadowCommandId === commandId ? snapshot : pointShadowCommandId
-        ? (await waitForCommand(request.attemptId, pointShadowCommandId)).snapshot : undefined;
-      const rawScore = isSetupOnly
-        ? (() => {
-            const setupReport = checkSetup(level.setup, snapshot);
-            const failed = setupReport.items.filter((item) => !item.ok);
-            const hitRatio =
-              setupReport.items.length > 0
-                ? (setupReport.items.length - failed.length) / setupReport.items.length
-                : 0;
-            return {
-              score: setupReport.passed ? 1 : hitRatio,
-              passed: setupReport.passed,
-              stars: setupReport.passed ? 1 : 0,
-              terms:
-                failed.length > 0
-                  ? placementFeedback(failed)
-                  : [{ id: "setup", label: "静物尺寸与位置", hit: 1 }],
-            };
-          })()
-        : scoreLevel(level, snapshot, {
-            ...(pointShadow ? { pointShadow } : {}),
-            ...(initialSnapshot ? { initialSnapshot } : {}),
-            ...(request.intentId ? { intentId: request.intentId } : {}),
-            ...(stepId ? { stepId } : {}),
-          });
+        ? (await waitForCommand(request.attemptId, pointShadowCommandId, CLASSROOM_TIMING.lighting)).snapshot : undefined;
+      const rawScore = scoreLevel(level, snapshot, {
+        ...(pointShadow ? { pointShadow } : {}),
+        ...(initialSnapshot ? { initialSnapshot } : {}),
+        ...(request.intentId ? { intentId: request.intentId } : {}),
+        ...(stepId ? { stepId } : {}),
+      });
       const specById = new Map((level.scoring?.terms ?? []).map((spec) => [spec.id, spec]));
       const enrichedTerms = rawScore.terms.map((term) => {
         const spec = specById.get(term.id);

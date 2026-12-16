@@ -25,6 +25,14 @@ const base: HomeworkEntry = {
 };
 
 describe("画册按本课原始作业归属取证", () => {
+  it("透视重试按最后一次检查恢复勾选和续练位置", () => {
+    const lessonId = "perspective-03-pitch";
+    const pass = { ...base, lessonId, stepId: lessonId };
+    const fail = { ...pass, passed: false };
+    expect(lessonPassed(lessonId, [fail, pass])).toBe(false);
+    expect(lessonPassed(lessonId, [pass, fail, pass])).toBe(true);
+    expect(nextPracticeStep(findUnit("perspective")!, ["perspective-01-face", "perspective-02-corner"], [fail, pass])?.index).toBe(2);
+  });
   it("旧整关成绩可回看，跨尝试的单步记录不能拼成整关", () => {
     const steps = ["select", "front", "side", "top"].map((stepId) => ({ ...base, stepId }));
     expect(lessonPassed(base.lessonId, [base])).toBe(true);
@@ -68,18 +76,18 @@ describe("下一项练习来自实际成绩", () => {
     const latest = { ...base, attemptId: "latest", stepId: "select", savedAt: "2026-11-05" };
     expect(nextPracticeStep(studio, [], [latest, { ...base, stepId: "front" }])).toMatchObject({
       index: 1,
-      title: "切到前视图",
+      title: "环绕观察，再切到前视图",
     });
     expect(nextPracticeStep(studio, [base.lessonId], [base])).toBeUndefined();
   });
   it("缺少可读结业作品时可重新进入提交步", () => {
     const creation = findUnit("creation")!;
-    const rows = ["theme", "compose", "contrast", "submit"].map((stepId) => ({
+    const rows = ["submit"].map((stepId) => ({
       ...base,
       lessonId: "creation-01",
       stepId,
     }));
-    expect(nextPracticeStep(creation, [], rows)?.index).toBe(3);
+    expect(nextPracticeStep(creation, [], rows)?.index).toBe(0);
   });
 });
 

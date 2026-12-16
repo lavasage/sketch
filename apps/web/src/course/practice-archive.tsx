@@ -58,12 +58,12 @@ export function PracticeArchive({
     <>
       {rows.length > 1 && (
         <label>
-          检查记录{" "}
+          {current.lessonId === "creation-01" ? "创作记录" : "检查记录"}{" "}
           <select value={current.homeworkId} onChange={(event) => setChosen(event.target.value)}>
             {rows.map((row, i) => {
               const style = styleFromRecord(row.lessonId, row.intentId);
               return <option key={row.homeworkId} value={row.homeworkId}>
-                第 {rows.length - i} 次 · {row.passed ? "通过" : "未达标"}
+                第 {rows.length - i} 次 · {row.lessonId === "creation-01" ? "已记录" : row.passed ? "通过" : "未达标"}
                 {style && ` · ${style.label}`}
                 {row.frameUrl && row.available !== false ? "" : " · 缺原图"}
               </option>;

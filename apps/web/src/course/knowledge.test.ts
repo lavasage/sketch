@@ -154,7 +154,7 @@ describe("知识证据 · 「看」作答取证", () => {
 
 describe("知识证据 · 连接器作答推证据（P0-46 第二批 E2）", () => {
   const record = (overrides: Record<string, unknown> = {}) => ({
-    questionId: "light:look",
+    questionId: "light:candle-study",
     unitId: "light",
     choice: 2,
     answer: 2,
@@ -168,7 +168,7 @@ describe("知识证据 · 连接器作答推证据（P0-46 第二批 E2）", () 
     expect(evidence.length).toBeGreaterThan(0);
     expect(evidence.every((entry) => entry.kind === "answer")).toBe(true);
     expect(evidence.every((entry) => entry.passed)).toBe(true);
-    expect(lookQuestionId("light")).toBe("light:look");
+    expect(lookQuestionId("light")).toBe("light:candle-study");
   });
 
   it("答错时记为做过未过关", () => {
@@ -189,7 +189,7 @@ describe("知识证据 · 本机读回", () => {
       pointId: "sketch.light.value-structure",
       kind: "answer",
       at: "2026-11-19T00:00:00Z",
-      questionId: "light:look",
+      questionId: "light:candle-study",
       choice: 0,
       answer: 2,
       passed: false,
@@ -211,7 +211,7 @@ describe("知识证据 · 本机读回", () => {
     vi.stubGlobal("fetch", send);
     await recordAnswerEvidence({ unitId: "light", choice: 2, answer: 2 });
     expect(JSON.parse(send.mock.calls[0]![1].body)).toEqual({
-      questionId: "light:look",
+      questionId: "light:candle-study",
       unitId: "light",
       choice: 0,
       answer: 2,

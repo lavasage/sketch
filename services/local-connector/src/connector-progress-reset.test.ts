@@ -337,6 +337,15 @@ describe("学生缓存隔离与清空进度（REQ-012）", () => {
     });
 
     const browser = await reopenBrowser(test, { viewportHostPath: null });
+    const index = await expectStatus(browser.get("/capabilities?include=album"), 200);
+    expect(index.body["album"]).toEqual([{
+      lessonId: "light-01-shadow-tile", attemptId: legacyAttemptId, passed: true,
+      preview: `/local-blender/v1/homework/${legacyHwId}/image.png`, savedAt: "2026-11-17T08:05:00.000Z",
+    }]);
+    const summary = await expectStatus(browser.get("/capabilities?include=progress"), 200);
+    expect(summary.body["passedSteps"]).toEqual([{ lessonId: "light-01-shadow-tile", attemptId: legacyAttemptId, passed: true }]);
+    const ordinary = await expectStatus(browser.get("/capabilities"), 200);
+    expect(ordinary.body).not.toHaveProperty("passedSteps");
     const hw = await expectStatus(browser.get(`/homework/${legacyHwId}`), 200);
     expect(hw.body["imageState"]).toBe("ready");
 

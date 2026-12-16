@@ -138,6 +138,8 @@ export interface Snapshot extends AttemptIdentity {
   /** 当前 3D 视口是否接近前／右／顶视图。 */
   viewportCardinal?: "front" | "side" | "top" | "other";
   orthographicSubjectVisible?: boolean;
+  perspectiveSubjectVisible?: boolean;
+  verticalPointVisible?: boolean;
   /** 相机与当前视口的夹角（度）。 */
   cameraAlignDeg?: number;
   studioObservation?: StudioObservation;
@@ -200,6 +202,16 @@ export interface ExtensionDocument {
   template: TemplateIdentity | null;
 }
 
+type GuideRole = { role: string; primitive: string; location: number[] };
+type GuideShape = GuideRole & { dimensions: number[] };
+
+export type SceneGuide =
+  | { kind: "lamp"; radius: number; objects: GuideShape[] }
+  | { kind: "placement"; objects: (GuideShape & { radius: number })[] }
+  | { kind: "structure"; objects: (GuideShape & { radius?: number; profile?: number[]; allowEditedMesh?: boolean })[];
+      bindRoles?: boolean }
+  | { kind: "layers"; objects: (GuideRole & { region: number[]; allowAssets: boolean })[] };
+
 /** 扩展实际收到的指令形状。保存提交带托管制品路径，检查带视口图落盘路径。 */
 export interface ExtensionCommandView extends AttemptIdentity {
   commandId: string;
@@ -213,7 +225,7 @@ export interface ExtensionCommandView extends AttemptIdentity {
   creationProjectPath?: string;
   artifactPath?: string;
   lessonId?: string;
-  goalGhost?: { roles: string[] };
+  sceneGuide?: SceneGuide;
   intentId?: string | string[];
   /** 只读检查时给出：扩展把视口图写到这个路径，回执里报回来。 */
   framePath?: string;

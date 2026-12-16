@@ -298,6 +298,10 @@ export function statusView(
     },
     extension: {
       state: extensionState(ctx),
+      ...(ctx.nativeStep && ctx.nativeStep.session === pairing?.targetSession
+        ? { nativeStep: ctx.nativeStep } : {}),
+      ...(pairing?.targetSession && ctx.extension.sessions[pairing.targetSession]?.nativePractice
+        ? { nativePractice: true } : {}),
       protectsPersonalWork: (pairing?.targetSession
         ? ctx.extension.sessions[pairing.targetSession]?.document
         : ctx.extension.document)?.protectsPersonalWork === true,

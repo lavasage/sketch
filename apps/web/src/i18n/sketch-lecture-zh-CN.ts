@@ -25,11 +25,6 @@ const bull = {
   alt: "毕加索公牛版画习作中不同程度的形体简化",
   credit: "毕加索《公牛图》系列",
 };
-const pearl = {
-  image: "image32.jpeg",
-  alt: "维梅尔《戴珍珠耳环的少女》中的耳环与衣料",
-  credit: "维梅尔《戴珍珠耳环的少女》",
-};
 
 export const sketchLecture: Record<LessonId, Lecture> = {
   volume: {
@@ -66,21 +61,21 @@ export const sketchLecture: Record<LessonId, Lecture> = {
     observations: [
       {
         label: "一点透视",
-        image: "image21.png",
+        image: "axis-1.svg",
         alt: "一点透视中沿深度方向收拢的平行边",
         credit: "透视示意",
-        cue: "观察沿纵深伸出去的一组线。画面中的这组线朝同一个消失点收拢。",
+        cue: "沿走廊顶角和墙脚的虚线看，四条线汇向同一点。",
       },
       {
         label: "两点透视",
-        image: "image22.png",
+        image: "axis-2.svg",
         alt: "两组水平边分别汇向左右消失点的方体图",
         credit: "透视示意",
         cue: "从方体转角看过去。把左右两组水平边分别延长，找两个消失点。",
       },
       {
         label: "三点透视",
-        image: "image23.png",
+        image: "axis-3.svg",
         alt: "三点透视中竖边也出现汇聚的示例",
         credit: "透视示意",
         cue: "抬头或低头观察时，再追踪竖直边。第三个方向也在画面里收拢。",
@@ -121,20 +116,24 @@ export const sketchLecture: Record<LessonId, Lecture> = {
   },
   material: {
     heading: "同一束光，怎么认出不同表面",
-    beforeAnswer: "来回切换观察框，留意亮斑是一下子收住，还是慢慢过渡到暗处。想象把两种表面分别放到同一个球上，再作判断。",
-    intro: "从维梅尔的画里观察亮部，再用 Blender 的两个同尺寸球体隔离材质变量。",
+    beforeAnswer: "切换两幅作品，留意亮斑是一下子收住，还是慢慢过渡到暗处。想象把两种表面分别放到同一个球上，再作判断。",
+    intro: "比较杯沿与布褶的亮边。回到 Blender，用两个同样大小的球验证你的判断。",
     observations: [
       {
-        ...pearl,
-        label: "观察耳环",
-        cue: "找耳环集中、边缘相对清楚的小亮点。",
-        region: { left: "58%", top: "51%", width: "10%", height: "8%" },
+        image: "glassware.jpg",
+        alt: "赫达静物画中玻璃杯表面的高光",
+        credit: "赫达《牡蛎、银杯与玻璃器皿》",
+        label: "玻璃",
+        cue: "找高脚杯上的白色反光，留意亮斑的边缘。",
+        region: { left: "53%", top: "13%", width: "18%", height: "32%" },
       },
       {
-        ...pearl,
-        label: "观察衣料",
-        cue: "看黄色袖部较宽的柔和亮区。回到实验时保持灯光和形状，只改糙度。",
-        region: { left: "41%", top: "68%", width: "31%", height: "26%" },
+        image: "drapery.jpg",
+        alt: "夏凡纳画笔下布褶的明暗变化",
+        credit: "皮维·德·夏凡纳《衣褶习作》",
+        label: "织物",
+        cue: "沿布褶看过去，亮部怎样过渡到较暗的褶缝？",
+        region: { left: "9%", top: "40%", width: "48%", height: "21%" },
       },
     ],
     choices: ["高光通常更宽，边缘更柔", "高光通常更小、更锐利", "糙度只会改物体的轮廓"],

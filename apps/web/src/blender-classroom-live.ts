@@ -1,3 +1,4 @@
+import { CLASSROOM_TIMING } from "../../../services/local-connector/src/protocol";
 import { receiptError, type ConnectionStatus } from "./connection-diagnosis";
 import type { HomeworkImageState } from "./homework-image";
 const DEFAULT_LOCAL_CONNECTOR = "http://127.0.0.1:47821";
@@ -34,7 +35,10 @@ function fetchConnector(origin: string, path: string, body?: Record<string, unkn
   return fetch(`${origin}/local-blender/v1${path}`, {
     cache: "no-store",
     credentials: origin ? "include" : "same-origin",
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(
+      path === "/setup/blender-launch" || path === "/blender/rescan" || path === "/attempts"
+        ? CLASSROOM_TIMING.launch : 6000,
+    ),
     headers: {
       ...(body !== undefined && { "Content-Type": "application/json" }),
       ...(origin && token && { Authorization: `Bearer ${token}` }),
@@ -73,6 +77,10 @@ export function ensureSession(): Promise<boolean> {
   return establishSession(currentSession());
 }
 
+export async function requireClassroomSession() {
+  if (!await ensureSession()) throw new Error("暂时连不上本机课堂。请确认课堂已启动，再试一次。");
+}
+
 function establishSession(session: ConnectorSession): Promise<boolean> {
   if (session.token) return Promise.resolve(true);
   if (session.inflight) return session.inflight;
@@ -101,7 +109,9 @@ async function fetchWithSession(
   once: (token?: string) => Promise<Response>,
   establish = Boolean(session.origin),
 ) {
-  if (establish) await establishSession(session);
+  if (establish && !await establishSession(session)) {
+    throw new Error("本机助手尚未连接。");
+  }
   const token = session.token;
   let response = await once(token);
   if (response.status === 401) {
@@ -229,7 +239,7 @@ export type HomeworkEntry = {
   intentId?: string | string[];
   cameraView?: string;
   stepId?: string;
-  creation?: { theme?: string; selfAssessment?: string[]; reflection?: string; renderUrl?: string; projectUrl?: string };
+  creation?: { theme?: string; title?: string; reflection?: string; renderUrl?: string; projectUrl?: string };
   annotation?: { frameId: string; marks: import("./exercises/contracts").ImageMark[] };
 };
 
@@ -255,11 +265,11 @@ export function archiveHomework(
     commandId: string;
     lessonId: string;
     score: number;
-    stars: number;
+    stars?: number;
     passed: boolean;
     terms?: HomeworkTerm[];
     stepId?: string;
-    creation?: { theme: string; selfAssessment?: string[]; reflection?: string };
+    creation?: { theme: string; title: string; reflection?: string };
     annotation?: HomeworkEntry["annotation"];
   },
 ) {

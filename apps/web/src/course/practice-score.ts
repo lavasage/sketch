@@ -3,24 +3,7 @@
  * 意图覆盖只改本次判分用的关卡副本；连接器还没有 intentId 字段，选择先记在本机。
  */
 
-import { checkSetup, resolveLevel, scoreLevel } from "./score-reference.js";
-
-export type SetupItem = {
-  role: string;
-  field: string;
-  axis?: string;
-  value: number | string | null;
-  target?: number | string;
-  delta?: number | null;
-  ok: boolean;
-  /** 快照里有同名物体，但没有按基本体绑上这个角色。 */
-  standIn?: boolean;
-  /** 快照里有同名基本体，但它尺寸太大或偏出了台面练习区（如默认 2 米立方体）。 */
-  outOfBounds?: boolean;
-  actualDimensions?: number[];
-};
-
-export type SetupReport = { passed: boolean; items: SetupItem[] };
+import { resolveLevel, scoreLevel } from "./score-reference.js";
 
 type AdjustIssue = {
   role: string;
@@ -93,11 +76,8 @@ export type GuideLevel = {
     title: string;
     goal?: string;
     skills?: string[];
-    setupRoles?: string[];
-    setupFields?: string[];
     /** 这一步只核对这些判分项（结构单元等无摆放参数的关）；缺省核对整关。 */
     terms?: string[];
-    ghost?: boolean;
     hint?: string;
     done?: string;
     /** 看图核对的一步：不记通过，也不挡住其余步骤的整关结果。 */
@@ -121,22 +101,6 @@ export type GuideLevel = {
     }>;
   };
 };
-
-const FIELD_NAME: Record<string, string> = {
-  location: "位置",
-  dimensions: "尺寸",
-  rotationDeg: "旋转",
-  lens: "焦距",
-  primitive: "类型",
-};
-
-function roleLabel(level: GuideLevel, role: string): string {
-  const custom = level.setup?.objects?.find((item) => item.role === role);
-  if (custom) return custom.label ?? role;
-  if (role === "camera-main" && level.setup?.camera) return level.setup.camera.label ?? "相机";
-  if (role === "key-light" && level.setup?.light) return level.setup.light.label ?? "主光";
-  return role;
-}
 
 function intentOptions(spec: IntentSpec | undefined): IntentGroup[] {
   if (!spec) return [];
@@ -170,14 +134,6 @@ function applyIntent<
   };
 }
 
-export function inspectSetup(
-  setup: GuideLevel["setup"],
-  snapshot: unknown,
-  options?: { roles?: readonly string[]; fields?: readonly string[] },
-): SetupReport {
-  return checkSetup(setup ?? {}, snapshot, options) as SetupReport;
-}
-
 export function scorePractice(
   level: GuideLevel,
   snapshot: unknown,
@@ -195,91 +151,6 @@ export function scorePractice(
     ...(intentId ? { intentId } : {}),
     ...(stepId ? { stepId } : {}),
   }) as ScoreReport;
-}
-
-/**
- * 各步缓存都显示通过时，用这一次的完整快照再验整关。
- * 先前已经摆好的物体若被改坏，这里会列出偏差，整关不能过。
- */
-export function wholeLevelGaps(
-  level: GuideLevel,
-  snapshot: unknown,
-  initialSnapshot?: unknown,
-  intentIds: readonly string[] = [],
-  catalog?: unknown,
-): string[] {
-  const gaps: string[] = [];
-  if (level.setup?.objects?.length) {
-    const report = inspectSetup(level.setup, snapshot);
-    for (const item of report.items) {
-      const text = setupGap(item, roleLabel(level, item.role));
-      if (text) gaps.push(text);
-    }
-  }
-  if (level.scoring?.terms?.length) {
-    const result = scorePractice(level, snapshot, initialSnapshot, intentIds, catalog);
-    if (!result.passed) {
-      for (const term of result.terms) {
-        if (term.hit >= 1) continue;
-        gaps.push(term.advice ?? term.label ?? term.id);
-      }
-    }
-  }
-  return gaps;
-}
-
-/** 没到位的一项，给出零基础可直接照做的精准纠错。到位的不单列。 */
-export function setupGap(item: SetupItem, label: string): string | undefined {
-  if (item.ok) return undefined;
-  const name = label || item.role;
-  if (item.field === "primitive") {
-    if (item.outOfBounds) {
-      const dims = item.actualDimensions?.map((v) => Math.round(v * 100) / 100).join("×");
-      const sizeHint = dims ? `（当前约 ${dims} 米）` : "";
-      return `看到了${name}${sizeHint}，但它太大或偏出了台面练习区：请先按 N 打开视口右侧栏，在「尺寸」里改成目标大小（默认立方体是 2 米，不要改右下角「缩放」），再填位置。`;
-    }
-    if (item.standIn || item.value === "unknown") {
-      return `看到了${name}，但网格不是基本${name}，请删掉后按 Shift+A 重新添加。`;
-    }
-    return item.value == null ? `还没有${name}，请把鼠标移进视口按 Shift+A 添加` : `${name}的类型不对`;
-  }
-  const field = FIELD_NAME[item.field] ?? item.field;
-  const axis = item.axis ? `${item.axis.toUpperCase()} ` : "";
-  if (item.value == null) return `还没有读到${name}的${axis}${field}`;
-  const amount =
-    typeof item.delta === "number" ? String(Math.round(Math.abs(item.delta) * 1000) / 1000) : "";
-  let extra = "";
-  if (
-    item.field === "dimensions" &&
-    typeof item.value === "number" &&
-    typeof item.target === "number" &&
-    item.target > 0
-  ) {
-    if (Math.abs(item.value / item.target - 2) < 0.25) {
-      extra = "（尺寸偏大了一倍：确认改的是视口 N 侧栏里的「尺寸」，而不是右下角属性栏里的「缩放」）";
-    } else if (item.value >= 1.8 && item.target <= 0.5) {
-      extra = `（当前还是默认的约 2 米大小，请先在 N 侧栏「尺寸」改成 ${item.target}）`;
-    }
-  } else if (
-    item.field === "location" &&
-    typeof item.value === "number" &&
-    typeof item.target === "number"
-  ) {
-    if (item.axis === "z" && item.target > 0.02) {
-      if (item.value > 0 && Math.abs(item.target / item.value - 10) < 2.5) {
-        extra = `（Z 高度差了十倍，检查是不是多输了一个 0，应为 ${item.target} 米）`;
-      } else if (Math.abs(item.value / item.target - 10) < 2.5) {
-        extra = `（Z 高度大了十倍，检查小数点位置，应为 ${item.target} 米）`;
-      }
-    }
-    if (!extra) {
-      extra =
-        item.role === "lamp-base"
-          ? "（请把底座落稳到台面：位置 X 0、Y -0.12、Z 0.015）"
-          : `（目标为 ${item.target} 米）`;
-    }
-  }
-  return `${name}的 ${axis}${field}差了 ${amount}${extra}`.replaceAll("  ", " ");
 }
 
 /** 过关句跟着所选意图，不用关卡里那句固定反馈。 */

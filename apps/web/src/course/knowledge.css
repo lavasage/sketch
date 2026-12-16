@@ -135,7 +135,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  height: calc(100% - 52px);
+  height: calc(100% - 38px);
   padding: 0 20px 12px;
   box-sizing: border-box;
 }
@@ -144,18 +144,24 @@
   margin: 0;
 }
 .receipt-frames {
-  display: flex;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   flex: 1;
   gap: 18px;
   min-height: 0;
 }
 .receipt-frame {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  flex: 1;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
   min-width: 0;
   gap: 8px;
 }
+.receipt-terms { --page-depth: max(96px, 22vh); font:16px/1.65 var(--font-body); }
+.receipt-terms b { color:#89523d; font-weight:500; }
+.receipt-terms small { color:#755e4d; }
 .receipt-frame figcaption,
 .receipt-terms p {
   display: flex;
@@ -182,34 +188,17 @@
   object-fit: contain;
 }
 
-.gain-practice-heading,
 .receipt-controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 22px;
+  border-bottom: 1px solid var(--pencil-2h);
+  padding-bottom: 8px;
 }
-.gain-practice-heading button,
-.receipt-controls button,
-.receipt-terms button {
-  border: 1px solid var(--pencil-2h);
-  background: var(--paper);
-  padding: 3px 10px;
-  color: var(--blue-pencil);
-  cursor: pointer;
-}
-.receipt-controls button[aria-pressed="true"] {
-  color: var(--paper);
-  background: var(--blue-pencil);
-}
-.artwork-dialog .receipt-controls button,
-.artwork-dialog .receipt-terms button {
-  margin: 0;
-}
-.receipt-controls a {
-  color: var(--blue-pencil);
-  margin-inline-start: auto;
-}
+.artwork-dialog :is(.receipt-controls,.receipt-terms) button { margin:0; padding:5px 0; border:0; background:none; color:var(--pencil-4b); font: 500 18px/1.6 var(--font-display); cursor:pointer; }
+.artwork-dialog .receipt-controls button:is([aria-pressed="true"],:hover) { color:#983b27; text-decoration:underline; text-underline-offset:6px; }
+.receipt-controls a { color:#893c28; margin-inline-start:auto; }
 .receipt-sheet select {
   max-width: 100%;
   font: inherit;

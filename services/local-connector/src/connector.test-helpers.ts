@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect } from "vitest";
-import lightUnit from "../../../docs/design/levels/light-unit.levels.json" with { type: "json" };
+import lightUnit from "../../../curriculum/levels/light-unit.levels.json" with { type: "json" };
 import type { ClassroomStartup, LaunchedProcess } from "./blender.ts";
 import { Connector, type ConnectorOptions } from "./connector.ts";
 import type { ErrorCode } from "./protocol.ts";
@@ -479,7 +479,7 @@ export async function openLessonExercise(
   lessonId: string,
   restartFromAttemptId?: string,
   version = "0.2",
-): Promise<OpenedLesson> {
+): Promise<OpenedLesson & { command: Record<string, unknown> }> {
   if (test.browser.cookie === null) await test.browser.bootstrap();
   if (test.extension.bearer === null) await pairTestWindow(test);
   const created = await expectStatus(createAttempt(test.browser, {
@@ -502,6 +502,7 @@ export interface CheckSceneOptions {
   height?: number;
   captureMs?: number;
   withFrame?: boolean;
+  lessonId?: string;
   stepId?: string;
   lightType?: "POINT" | "AREA";
   intentId?: string;
@@ -524,6 +525,7 @@ export async function checkScene(
   const captureMs = options.captureMs ?? 180;
   const commandId = nextId();
   await expectStatus(queueCommand(test.browser, opened.attemptId, commandId, "read_scene", {
+    ...(options.lessonId ? { lessonId: options.lessonId } : {}),
     ...(options.stepId ? { stepId: options.stepId } : {}),
     ...(options.intentId ? { intentId: options.intentId } : {}),
   }), 202);
@@ -694,7 +696,7 @@ export async function openExercise(
     type: "open_exercise", document, outcome: "succeeded",
     result: { snapshot: snapshotFor(sessionId, attemptId) },
   }), 200);
-  return { exercisePath, document };
+  return { exercisePath, document, command };
 }
 
 export function grayPng(width: number, height: number): Buffer {

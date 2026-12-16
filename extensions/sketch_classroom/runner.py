@@ -6,6 +6,7 @@ Blender 的 `bpy` 只能在主线程碰，所以线程只负责搬数据：
 """
 
 import datetime
+import json
 import os
 import queue
 import threading
@@ -18,6 +19,19 @@ import bpy
 from . import api, classroom_view, creation, detect, frame, goal_ghost, guide_hud, guides_overlay, roles, window_control
 
 POLL_INTERVAL = 1.0
+MAX_RECEIPT_RETRIES = 3
+
+
+def _lease_active(expires):
+    if not isinstance(expires, str):
+        return False
+    try:
+        deadline = datetime.datetime.fromisoformat(expires.replace("Z", "+00:00"))
+        return deadline > datetime.datetime.now(datetime.timezone.utc)
+    except (ValueError, TypeError):
+        return False
+
+
 # 窗口状态 1 秒探一次就够：网页每 450ms 取一次 /viewport，不需要更勤。
 WINDOW_PROBE_INTERVAL = 1.0
 # 能力事件按批上报：攒够 8 条或过了 2 秒就送，既不用每条一个请求，也不会让账本落后太多。
@@ -105,19 +119,17 @@ def run_command(command):
             scene = bpy.context.scene
             if lesson in (roles.COMPOSITION_PLACE, roles.COMPOSITION_SIZE, roles.COMPOSITION_POSITION):
                 active = scene.get(roles.COMPOSITION_LESSON_ATTR)
-            elif isinstance(lesson, str) and lesson.startswith("space-"):
+            elif isinstance(lesson, str) and lesson.startswith(("space-", "perspective-")):
                 active = scene.get(guides_overlay.LESSON_ATTR)
             else:
                 active = lesson
             if active != lesson:
-                raise roles.RoleError("different_project", "请先在网页打开当前步骤的练习。")
+                raise roles.RoleError("different_project", "请在「课堂 → 选择练习」打开当前步骤。")
         if kind == "read_scene":
             if lesson == creation.LESSON:
                 creation.require_owner(command)
             _ensure_guards()
             result = {"snapshot": _as_snapshot(command)}
-            if lesson == roles.COMPOSITION_PLACE:
-                goal_ghost.refresh(bpy.context.scene, result["snapshot"], command.get("goalGhost"))
             if roles.template_identity() is not None and bpy.data.filepath:
                 _save_mainfile(report_failure=True)
             # 检查顺带出一张「我的画面」。连接器给了路径才拍，拍不出来不影响判分。
@@ -171,7 +183,7 @@ def _reveal_window(focus):
 
 
 _CAMERA_FIELDS = {
-    "perspective-03-pitch": ("rotation",),
+    "perspective-03-pitch": (),
     "composition-02-where": ("rotation",),
     "perspective-04-ortho": (),
     "space-03-depth-of-field": (),
@@ -232,15 +244,22 @@ def _open_exercise(command):
                     code="unsaved_changes",
                     message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
                 )
-        bpy.ops.wm.open_mainfile(filepath=target)
+        result = bpy.ops.wm.open_mainfile(filepath=target)
+        if "FINISHED" not in result or not roles.same_path(bpy.data.filepath, target):
+            return Outcome(False, code="invalid_request", message="未切换到目标练习，请重新打开。")
     # 切到当前步骤的角色表，保留同一份练习中学生已经摆好的静物。
     lesson_id = command.get("lessonId") or command.get("practiceLessonId")
     from .student_objects import apply_isolate, ensure_requested_subjects
 
+    guide = command.get("sceneGuide")
     setup_file = os.path.join(os.path.dirname(target), "setup.json")
-    if os.path.isfile(setup_file):
+    setup = None
+    if isinstance(guide, dict) and isinstance(guide.get("objects"), list):
+        setup = json.dumps({"objects": guide["objects"] if guide.get("bindRoles", True) else []})
+    elif os.path.isfile(setup_file):
         with open(setup_file, encoding="utf-8") as handle:
             setup = handle.read()
+    if setup is not None:
         if bpy.context.scene.get("sketch_setup") != setup:
             bpy.context.scene["sketch_setup"] = setup
         apply_isolate(bpy.context.scene)
@@ -259,6 +278,7 @@ def _open_exercise(command):
     _ensure_guards()
     _apply_lesson_operability(lesson_id)
     goal_ghost.show_volume(bpy.context.scene)
+    goal_ghost.show_guide(bpy.context.scene, lesson_id, guide)
     guides_overlay.activate(lesson_id, bpy.context.scene)
     _collapse_file_browser()
     classroom_view.show_rendered(bpy.context.scene)
@@ -326,8 +346,12 @@ class Runner(object):
         self._pumping = False
         self._last_flush = 0.0
         self._thread = None
+        self._wake = threading.Event()
         self._stop = threading.Event()
         self._generation = 0
+        self.mark_image = (None, None)
+        self.practice = {}
+        self.practice_action = None
         self._guide_revision = "0"
         # 视窗：统一收口为独立窗口唤起与实测窗口状态上报。
         self.window_mode = None
@@ -336,6 +360,7 @@ class Runner(object):
         self.window_hwnd = 0
         self.window_probed_at = 0.0
         self.window_hint_revision = 0
+        self._guide_check_id = None
         _current = self
 
     # ------------------------------------------------------------- 生命周期
@@ -347,10 +372,14 @@ class Runner(object):
             self.token = token
             self.instance_id = instance_id
             if changed:
+                self.practice = {}
+                self.practice_action = None
                 self._generation += 1
                 self._guide_revision = "0"
         if changed:
+            self._guide_check_id = None
             guide_hud.set_guide(None)
+            guide_hud.set_feedback("")
         return changed
 
     def _set_document(self, document):
@@ -362,6 +391,20 @@ class Runner(object):
         snapshot = dict(report) if isinstance(report, dict) else None
         with self._state_lock:
             self.window_report = snapshot
+
+    def practice_request(self, action):
+        with self._state_lock:
+            if self.practice_action or self.practice.get("busy") or not self.online or self.superseded:
+                return False
+            self.practice_action = {**action, "revision": self.practice.get("revision")}
+            self._wake.set()
+        classroom_view.redraw()
+        return True
+
+    def _practice_poll(self):
+        with self._state_lock:
+            return {"menu": bool(self.practice.get("menu")), "revision": self.practice.get("revision"),
+                    "action": self.practice_action}
 
     def _poll_snapshot(self):
         with self._state_lock:
@@ -386,6 +429,7 @@ class Runner(object):
 
     def stop(self):
         self._stop.set()
+        self._wake.set()
         self._thread = None
         self.online = False
 
@@ -397,10 +441,11 @@ class Runner(object):
 
     def _loop(self):
         """纯网络轮询线程：严禁触碰 bpy 或任何 Blender UI 对象。"""
-        while not self._stop.is_set():
+        while not self._stop.is_set() and self._thread is threading.current_thread():
+            self._wake.clear()
             try:
                 generation, base_url, token, instance_id, document, window_report, guide_revision = self._poll_snapshot()
-                self._drain_outbox(base_url, token, instance_id)
+                self._drain_outbox(base_url, token, instance_id, generation)
                 if token and instance_id and base_url:
                     try:
                         response = api.poll(
@@ -410,6 +455,7 @@ class Runner(object):
                             document,
                             window_report,
                             guide_revision,
+                            self._practice_poll(),
                         )
                         if generation == self._generation:
                             self.queue.put(("poll", response, generation))
@@ -418,15 +464,22 @@ class Runner(object):
                             self.queue.put(("error", exc, generation))
             except Exception:
                 traceback.print_exc()
-            self._stop.wait(POLL_INTERVAL)
+            self._wake.wait(POLL_INTERVAL)
 
-    def _drain_outbox(self, base_url, token, instance_id):
-        while True:
+    def _drain_outbox(self, base_url, token, instance_id, generation):
+        # Retry only on a later poll. Never re-run a Blender command to recover a receipt.
+        for _ in range(self.outbox.qsize()):
             try:
-                kind, payload = self.outbox.get_nowait()
+                kind, payload, owner, expires, retries = self.outbox.get_nowait()
             except queue.Empty:
                 return
+            if owner != generation or generation != self._generation:
+                if owner == self._generation:
+                    self.outbox.put((kind, payload, owner, expires, retries))
+                continue
             if not base_url or not token:
+                continue
+            if kind == "receipt" and not _lease_active(expires):
                 continue
             try:
                 if kind == "capabilities":
@@ -444,7 +497,11 @@ class Runner(object):
                 # 否则缓冲会一直卡着同一批旧事件。
                 if kind == "capabilities" and exc.status == 0:
                     self._requeue_capabilities(payload["events"])
-                self.queue.put(("error", exc))
+                if (kind == "receipt" and (exc.status == 0 or 500 <= exc.status < 600)
+                        and retries < MAX_RECEIPT_RETRIES and _lease_active(expires)):
+                    self.outbox.put((kind, payload, owner, expires, retries + 1))
+                    continue
+                self.queue.put(("error", exc, generation))
 
     # ------------------------------------------------------------- 主线程侧
 
@@ -466,6 +523,8 @@ class Runner(object):
                 if generation and generation[0] != self._generation:
                     continue
                 if kind == "error":
+                    if self.online:
+                        classroom_view.redraw()
                     self.online = False
                     self.last_error = str(payload)
                     if payload.code == "extension_outdated" and self._on_update:
@@ -473,23 +532,51 @@ class Runner(object):
                     continue
                 if payload.get("extensionUpdate") and self._on_update:
                     self._on_update(self.base_url)
+                if not self.online:
+                    classroom_view.redraw()
                 self.online = True
                 self.last_error = ""
                 self.superseded = bool(payload.get("superseded"))
+                if self.superseded or "practice" in payload:
+                    with self._state_lock:
+                        if self.superseded:
+                            self.practice = {}
+                            self.practice_action = None
+                        else:
+                            self.practice = {**self.practice, **payload["practice"]}
+                            if self.practice_action and self.practice.get("request") == self.practice_action["id"]:
+                                self.practice_action = None
+                    classroom_view.redraw()
                 if "activeGuide" in payload:
                     with self._state_lock:
                         self._guide_revision = payload["activeGuideRevision"]
                     guide_hud.set_guide(payload["activeGuide"])
+                if self.superseded or "practice" in payload:
+                    guide_hud.set_feedback(self.practice.get("message", ""), self.practice)
                 hint = payload.get("windowHint")
                 if isinstance(hint, dict):
                     self._apply_window_hint(hint)
                 if payload.get("command"):
-                    executed += 1
-                    self._handle_command(payload["command"])
+                    if self._handle_command(payload["command"]):
+                        executed += 1
+                self._apply_guide_verdict(payload.get("sceneGuidePassed"))
             self._probe_window()
             return executed
         finally:
             self._pumping = False
+
+    def _apply_guide_verdict(self, verdict):
+        if not isinstance(verdict, dict) or verdict.get("passed") is not True:
+            return
+        command_id = verdict.get("commandId")
+        path = verdict.get("exercisePath")
+        scene = bpy.context.scene
+        if (not isinstance(command_id, str) or not command_id or command_id != self._guide_check_id
+                or not isinstance(path, str) or not path or not roles.same_path(bpy.data.filepath, path)
+                or not goal_ghost.has_guide(scene)):
+            return
+        self._guide_check_id = None
+        goal_ghost.set_guide_visible(scene, False)
 
     # ------------------------------------------------------------- 视窗唤起
 
@@ -552,12 +639,24 @@ class Runner(object):
         self.window_probed_at = now
 
     def _handle_command(self, command):
+        expires = command.get("leaseExpiresAt")
+        if not _lease_active(expires):
+            self.last_error = "这次操作已过期，请回到课堂重新检查。"
+            return False
+        owner = self._generation
         self.last_command = command.get("type")
         # 打开新练习会把文件换掉，旧练习的尾巴要在换之前排出去，
         # 否则连接器已经看到新文档，会以 attempt_not_connected 拒收。
         if command.get("type") == "open_exercise":
             self._flush_capabilities(force=True)
         outcome = run_command(command)
+        if outcome.ok and command.get("type") == "open_exercise":
+            self._guide_check_id = None
+        elif (command.get("type") == "read_scene" and command.get("lessonId")
+              and goal_ghost.has_guide(bpy.context.scene, command["lessonId"])):
+            self._guide_check_id = command.get("commandId") if outcome.ok else None
+        if outcome.ok and command.get("annotationCapture"):
+            self.mark_image = (command["commandId"], command.get("framePath"))
         receipt = {
             "protocolVersion": api.PROTOCOL_VERSION,
             "instanceId": self.instance_id,
@@ -572,11 +671,13 @@ class Runner(object):
             receipt["result"] = outcome.result
         else:
             receipt["error"] = {"code": outcome.code, "message": outcome.message}
-        self.outbox.put(("receipt", receipt))
+        self.outbox.put(("receipt", receipt, owner, expires, 0))
         if outcome.ok and command.get("attemptId") and command.get("exercisePath"):
             self.bind_attempt(command["attemptId"], command["exercisePath"])
         # 打开文件后计时器仍要活着，这里顺手把文档刷成新状态。
         self._set_document(roles.document())
+        self._wake.set()
+        return True
 
     # ------------------------------------------------------------- 能力账本
 
@@ -633,7 +734,7 @@ class Runner(object):
             batch = self._pending_events[:200]
             self._pending_events = self._pending_events[200:]
         self._last_flush = time.time()
-        self.outbox.put(("capabilities", {"attemptId": self.attempt_id, "events": batch}))
+        self.outbox.put(("capabilities", {"attemptId": self.attempt_id, "events": batch}, self._generation, None, 0))
 
     def _requeue_capabilities(self, events):
         with self._events_lock:

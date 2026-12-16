@@ -3,14 +3,12 @@ import { readFile, stat } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { crc32, inflateSync } from "node:zlib";
-import { CREATION_ASSESSMENTS, fail, type HomeworkBody, type Snapshot } from "../protocol.ts";
+import { fail, type HomeworkBody, type Snapshot } from "../protocol.ts";
 import type { CommandRecord, HomeworkRecord } from "../store.ts";
 import { streamFile } from "./http.ts";
 import { type ConnectorContext, studentCacheDir } from "./types.ts";
 
 type FinishFiles = { render: string; project: string };
-const assessmentOptions = new Set(CREATION_ASSESSMENTS);
-const creationSteps = ["theme", "compose", "contrast", "submit"];
 const prefix = "/local-blender/v1/homework/";
 
 export function creationPaths(ctx: ConnectorContext, attemptId: string, commandId: string) {
@@ -19,21 +17,6 @@ export function creationPaths(ctx: ConnectorContext, attemptId: string, commandI
     creationRenderPath: join(dir, "final.png"),
     creationProjectPath: join(dir, "final.blend"),
   };
-}
-
-export function requireCreationSteps(ctx: ConnectorContext, attemptId: string) {
-  const done = Object.values(ctx.store.read().homework).filter(
-    (record) =>
-      record.attemptId === attemptId && record.lessonId === "creation-01" && record.passed,
-  );
-  if (!creationSteps.slice(0, 3).every((id) => done.some((record) => record.stepId === id))) {
-    fail(
-      409,
-      "creation_adjustment",
-      "请先为布置静物、构图和光影材质三步打勾，再提交结业作品。",
-    );
-  }
-  return done;
 }
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -189,8 +172,7 @@ export async function checkCreationHomework(
   const step = request.stepId;
   const snapshot = command.result?.["snapshot"] as Snapshot | undefined;
   if (
-    !step ||
-    !creationSteps.includes(step) ||
+    step !== "submit" ||
     step !== command.stepId ||
     command.type !== "read_scene" ||
     !snapshot
@@ -204,38 +186,12 @@ export async function checkCreationHomework(
     fail(409, "creation_adjustment", "窗口已经切换，请在当前窗口重新检查这一步。");
   }
   const input = (raw ?? {}) as Record<string, unknown>;
-  const creation: NonNullable<HomeworkRecord["creation"]> = {};
-  if (step === "theme" || step === "submit") {
-    creation.theme = studentText(input["theme"], 120, "请填写本次静物的主题，限 120 字。");
-  }
-  if (step === "submit") {
-    const done = requireCreationSteps(ctx, command.attemptId);
-    // 作业在字典末尾追加，同一毫秒内再次打勾也以最后一次为准。
-    const latestTheme = done.reverse().find((item) => item.stepId === "theme")?.creation?.theme;
-    if (latestTheme !== creation.theme) {
-      fail(409, "creation_adjustment", "主题已经改变，请先返回第一步确认新主题。");
-    }
-    creation.reflection = studentText(
-      input["reflection"],
-      600,
-      "请写一句话说明你做了什么，让画面更贴切你选择的主题，限 600 字。",
-    );
-    const selected = input["selfAssessment"];
-    if (!Array.isArray(selected) || selected.length === 0 || selected.length > assessmentOptions.size ||
-        !selected.every((item): item is string => typeof item === "string" && assessmentOptions.has(item)) ||
-        new Set(selected).size !== selected.length) {
-      fail(400, "creation_adjustment", "请勾选至少一项素描自评。");
-    }
-    creation.selfAssessment = selected;
-    creation.files = await acceptFiles(ctx, command, snapshot);
-  }
-  return {
-    creation,
-    score: 1,
-    passed: true,
-    stars: step === "submit" ? 3 : 1,
-    terms: step === "submit" ? [{ id: "artist-statement", hit: 1 }] : null,
-  };
+  const theme = studentText(input["theme"], 120, "请先选择作品主题。");
+  const title = studentText(input["title"], 120, "请为作品命名。");
+  const reflection = studentText(input["reflection"], 600, "请写一句作品自评。");
+  const files = await acceptFiles(ctx, command, snapshot);
+  // passed 表示文件已归档。创作不参与评分。
+  return { creation: { theme, title, reflection, files }, score: 0, passed: true, stars: null, terms: null };
 }
 
 /** Archives are immutable. Cache verified digests until the filesystem signals a modification. */
@@ -272,7 +228,7 @@ export async function creationView(ctx: ConnectorContext, record: HomeworkRecord
   const valid = await verifiedCreationPaths(ctx, record);
   return {
     creation: {
-      ...(data.selfAssessment && { selfAssessment: data.selfAssessment }),
+      ...(data.title ? { title: data.title } : {}),
       ...(data.theme ? { theme: data.theme } : {}),
       ...(data.reflection ? { reflection: data.reflection } : {}),
       ...(valid

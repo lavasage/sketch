@@ -254,7 +254,17 @@ def snapshot(session_id, attempt_id):
         if right_wall is not None:
             result["studioObservation"]["wallRightVisible"] = right_wall.visible_get(view_layer=view_layer)
     if members is not None:
-        inside, outside = work_volume.split(scene, members, bpy.context.evaluated_depsgraph_get())
+        # Keep slightly sunken props in the readback so grading can give a vertical correction.
+        lesson = scene.get("sketch_lesson_id")
+        below_table = 0
+        if isinstance(lesson, str):
+            if lesson.startswith(("composition-", "structure-")) or lesson == "space-01-layers":
+                below_table = .05  # Include placement mistakes for directional feedback.
+            elif lesson.startswith(("space-", "material-")):
+                below_table = .005  # Preserve accepted supports in follow-up exercises.
+        inside, outside = work_volume.split(
+            scene, members, bpy.context.evaluated_depsgraph_get(), below_table=below_table
+        )
         result["added"] = added_objects(scene, inside, outside)
         volume = work_volume.read(scene)
         if volume is not None:
@@ -315,8 +325,9 @@ def snapshot(session_id, attempt_id):
             viewportRotation=rotation,
             viewportCardinal=_view_cardinal(rotation),
         )
-        if "orthographicSubjectVisible" in view:
-            result["orthographicSubjectVisible"] = view["orthographicSubjectVisible"]
+        for key in ("orthographicSubjectVisible", "perspectiveSubjectVisible", "verticalPointVisible"):
+            if key in view:
+                result[key] = view[key]
         camera = scene.camera
         if camera is not None and camera.type == "CAMERA":
             result["cameraAlignDeg"] = _align_degrees(camera, rotation)
@@ -421,11 +432,17 @@ def capture_view_state():
                 # 画幅比例按「高／宽」给：出图时高度 = 1200 × 这个数。
                 "frameAspect": round(float(area.height) / float(area.width), 6),
             }
-            if view.view_perspective == "ORTHO" and scene.get(PRACTICE_LESSON_ATTR) == "perspective-04-ortho":
+            pitch = view.view_perspective == "PERSP" and scene.get("sketch_lesson_id") == "perspective-03-pitch"
+            if pitch:
+                from .guides_overlay import vertical_vanishing_point, point_in_view
+                region = next(r for r in area.regions if r.type == "WINDOW")
+                point = vertical_vanishing_point(view.perspective_matrix, region.width, region.height)
+                result["verticalPointVisible"] = point_in_view(point, region.width, region.height)
+            if pitch or (view.view_perspective == "ORTHO" and scene.get(PRACTICE_LESSON_ATTR) == "perspective-04-ortho"):
                 model = next((obj for obj in scene.objects if obj.get(ROLE_ATTR) == "perspective-box"), None)
-                visible = _ortho_subject_visible(view.perspective_matrix, model)
+                visible = _subject_visible(view.perspective_matrix, model, pitch)
                 if visible is not None:
-                    result["orthographicSubjectVisible"] = visible
+                    result["perspectiveSubjectVisible" if pitch else "orthographicSubjectVisible"] = visible
             return result
     raise RoleError(
         "viewport_missing",
@@ -433,21 +450,21 @@ def capture_view_state():
     )
 
 
-def _ortho_subject_visible(projection, model):
+def _subject_visible(projection, model, perspective):
     # A stale matrix can still describe a perspective view before Blender redraws the region.
-    if any(abs(projection[3][axis]) > 1e-6 for axis in range(3)):
+    if any(abs(projection[3][axis]) > 1e-6 for axis in range(3)) != perspective:
         return None
     if model is None or not model.visible_get():
         return False
     matrix = projection @ model.matrix_world
     points = [matrix @ Vector((*corner, 1.0)) for corner in model.bound_box]
-    if any(abs(point.w) < 1e-6 for point in points):
+    if any(point.w < 1e-6 for point in points):
         return False
     for axis in (0, 1, 2):
         coords = [point[axis] / point.w for point in points]
         low, high = min(coords), max(coords)
         covered = min(1.0, high) - max(-1.0, low)
-        if covered <= 0 or covered < (high - low) * 0.5:
+        if covered <= 0 or covered < (high - low) * (.95 if perspective else .5):
             return False
         if axis < 2 and covered < 0.04:
             return False
@@ -657,6 +674,12 @@ def _apply_spec_guards(spec):
         camera_bounds = rule.get("cameraBounds")
         if isinstance(camera_bounds, dict):
             _set_camera_clamp(obj, camera_bounds)
+    composition = scene.get(COMPOSITION_LESSON_ATTR)
+    if composition in (COMPOSITION_PLACE, COMPOSITION_SIZE, COMPOSITION_POSITION):
+        movable = composition == COMPOSITION_PLACE
+        for obj in scene.objects:
+            if obj.type == "MESH" and obj.get(ROLE_ATTR) in ("subject-cube", "subject-sphere"):
+                _lock_transforms(obj, dict(translate=movable, rotate=movable, scale=movable))
     return {
         "lockedObjects": locked,
         "operableRoles": sorted(unlocked),

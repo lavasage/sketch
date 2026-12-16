@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import studioDoc from "../../../../docs/design/levels/studio-frame.levels.json";
+import studioDoc from "../../../../curriculum/levels/studio-frame.levels.json";
 import { resolveLevel, scoreLevel } from "./score-reference.js";
 import {
   intentResultLine,
@@ -36,14 +36,7 @@ function placed(level: (typeof doc.levels)[number], patch: Record<string, unknow
       },
     },
     cameras,
-    added: (level.setup?.objects ?? []).map((object) => ({
-      name: object.role,
-      role: object.role,
-      primitive: object.primitive,
-      location: object.location,
-      dimensions: object.dimensions,
-      rotationDeg: object.rotationDeg ?? [0, 0, 0],
-    })),
+    added: level.setup ? structuredClone(studioDoc.referenceSubjects) : [],
   };
 }
 

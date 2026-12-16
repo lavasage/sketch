@@ -55,7 +55,13 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
     const poll = await pollExtension(desktop, "0.2", test.instanceId, document);
     const command = poll.body["command"] as Record<string, unknown>;
     expect(command["lessonId"]).toBe(lessonId);
-    if (options["goalGhost"]) expect(command["goalGhost"]).toEqual(options["goalGhost"]);
+    if (type === "open_exercise" && lessonId === "composition-00-place") {
+      expect(command["sceneGuide"]).toMatchObject({ kind: "placement", objects: [
+        { role: "subject-cube" }, { role: "subject-sphere" },
+      ] });
+    } else {
+      expect(command["sceneGuide"]).toBeUndefined();
+    }
     document = exerciseDocument(String(command["exercisePath"]));
     const initial = snapshotFor(sessionId, attemptId);
     const result: Record<string, unknown> = { snapshot: initial };
@@ -95,9 +101,7 @@ it("构图三步共享副本，意图与实机画面按关卡归档", async () =
     return commandId;
   }
   await run("open_exercise", "composition-00-place");
-  const previewId = await run("read_scene", "composition-00-place", {
-    goalGhost: { roles: ["subject-cube"] },
-  });
+  const previewId = await run("read_scene", "composition-00-place");
   await run("open_exercise", "composition-02-where");
   const commandId = await run("read_scene", "composition-02-where", {
     intentId: ["left", "top-loose"],

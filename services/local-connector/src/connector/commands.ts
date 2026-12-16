@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { parseCompositionCommand } from "../composition.ts";
 import {
   CLASSROOM_ADDON_VERSION,
+  CLASSROOM_TIMING,
   type BrowserCommandType,
   type CommandType,
   type ExtensionCommandView,
@@ -27,9 +28,10 @@ import type { AttemptRecord, CommandRecord, ConnectorState } from "../store.ts";
 import {
   attemptUnit,
   isSpaceLesson,
+  sceneGuideFor,
   studioRoomSample,
 } from "./lessons.ts";
-import { creationPaths, requireCreationSteps } from "./creation.ts";
+import { creationPaths } from "./creation.ts";
 import { annotationLabels, framePath, renderPath } from "./media.ts";
 import { startBlender } from "./pairing.ts";
 import {
@@ -244,9 +246,6 @@ export async function enqueueCommand(
       fail(409, "extension_outdated", `请在准备工具页更新至课堂插件 ${requiredVersion} 或更高版本，再重新接入这份练习。`);
     }
   }
-  if (lessonId === "creation-01" && type === "read_scene" && stepId === "submit") {
-    requireCreationSteps(ctx, attempt.attemptId);
-  }
   requireConnectedAttempt(ctx, attempt, type === "open_exercise");
 
   const command = queuedCommand(ctx, attempt.attemptId, commandId, {
@@ -410,12 +409,14 @@ async function dispatchNext(
       addonVersion !== null &&
       isSemanticVersion(addonVersion) &&
       compareVersions(addonVersion, "0.2.7") >= 0;
-    const leaseExpiresAt = iso(
-      new Date(now.getTime() + (creationFinal ? 300_000 : litFrame ? LIT_FRAME_LEASE_MS : LEASE_MS)),
-    );
+    const leaseMs = creationFinal ? CLASSROOM_TIMING.graduation
+      : command.type === "open_exercise" ? CLASSROOM_TIMING.open
+      : litFrame ? LIT_FRAME_LEASE_MS : LEASE_MS;
+    const leaseExpiresAt = iso(new Date(now.getTime() + leaseMs));
     const dispatched = await ctx.store.mutate((next) => {
       const record = next.commands[command.commandId];
-      if (record?.state !== "queued") return false;
+      if (record?.state !== "queued" ||
+          Date.parse(record.queuedAt) + CLASSROOM_TIMING.queue <= ctx.hooks.now().getTime()) return false;
       record.state = "running";
       record.dispatchedAt = iso(now);
       record.leaseId = leaseId;
@@ -428,6 +429,7 @@ async function dispatchNext(
     if (!dispatched) continue;
     ctx.extension.inFlight = { commandId: command.commandId, leaseId, leaseExpiresAt };
 
+    const sceneGuide = command.type === "open_exercise" ? sceneGuideFor(command.lessonId ?? attempt.lessonId) : undefined;
     return {
       sessionId: attempt.ownerSessionId,
       attemptId: attempt.attemptId,
@@ -448,7 +450,7 @@ async function dispatchNext(
       ...(creationFinal ? creationPaths(ctx, attempt.attemptId, command.commandId) : {}),
       ...(artifactPath ? { artifactPath } : {}),
       ...(command.lessonId ? { lessonId: command.lessonId } : {}),
-      ...(command.composition?.goalGhost ? { goalGhost: command.composition.goalGhost } : {}),
+      ...(sceneGuide ? { sceneGuide } : {}),
       ...(command.composition?.intentId === undefined
         ? {}
         : { intentId: command.composition.intentId }),
@@ -548,8 +550,9 @@ export async function sweep(ctx: ConnectorContext): Promise<void> {
   const now = ctx.hooks.now().getTime();
   const state = ctx.store.read();
   const expiredLease = (command: CommandRecord) =>
-    command.state === "running" &&
-    command.leaseExpiresAt !== null && Date.parse(command.leaseExpiresAt) <= now;
+    (command.state === "queued" && Date.parse(command.queuedAt) + CLASSROOM_TIMING.queue <= now) ||
+    (command.state === "running" &&
+      command.leaseExpiresAt !== null && Date.parse(command.leaseExpiresAt) <= now);
   if (!Object.values(state.commands).some(expiredLease) &&
       expiredSessions(ctx, state, now).length === 0 && commandsToPrune(state).length === 0) {
     return;
@@ -561,7 +564,7 @@ export async function sweep(ctx: ConnectorContext): Promise<void> {
       command.state = "failed";
       command.error = {
         code: "execution_unknown",
-        message: command.type === "read_scene"
+        message: !command.leaseId ? "这次操作等待过久，未发送到 Blender。" : command.type === "read_scene"
           ? "连接器没有收到回执，请再读取一次。"
           : "连接器没有收到回执，这条写指令不再自动重试，请重新读取当前状态。",
       };

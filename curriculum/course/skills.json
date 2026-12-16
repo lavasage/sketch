@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "note": "Blender 能力清单。ID 沿用 P0-34 探针命名；检测信号与阈值以 Sandbox/Verify/sketch-p0-34/probe/detection-table.json 为准。掌握：在达成画面目标的实练中用过；熟练：在三个不同实练中用过。",
+  "rules": {
+    "masteredWhen": "used-in-passed-exercise",
+    "fluentAfterExercises": 3,
+    "stepMergeGapSec": 0.5
+  },
+  "skills": [
+    {
+      "id": "view.orbit",
+      "name": "视图环绕",
+      "unit": "studio",
+      "phase": "A",
+      "keys": "鼠标中键拖动",
+      "menu": "视图 → 导航 → 环绕",
+      "card": "像绕着静物台走一圈。按住鼠标中键拖动，换一个座位看静物。"
+    },
+    {
+      "id": "view.pan",
+      "name": "视图平移",
+      "unit": "studio",
+      "phase": "A",
+      "keys": "Shift + 鼠标中键拖动",
+      "menu": "视图 → 导航 → 平移",
+      "card": "静物跑出视线时，平移把它请回中央，就像挪一挪画板。"
+    },
+    {
+      "id": "view.zoom",
+      "name": "视图缩放",
+      "unit": "studio",
+      "phase": "A",
+      "keys": "滚轮",
+      "menu": "视图 → 导航 → 缩放",
+      "card": "走近看细节，退远看整体。素描要常常退后几步看整体关系。"
+    },
+    {
+      "id": "view.axis",
+      "name": "前／侧／顶视图",
+      "unit": "studio",
+      "phase": "A",
+      "keys": "小键盘 1／3／7",
+      "menu": "视图 → 视点",
+      "card": "正前、正侧、正上方三个标准视角，帮你看清形体真实的比例。"
+    },
+    {
+      "id": "view.visibility",
+      "name": "开关图层显隐",
+      "unit": "studio",
+      "phase": "A",
+      "keys": "大纲视图右侧眼睛图标（或按 H 隐藏 / Alt+H 显示）",
+      "menu": "大纲视图 → 隐藏/显示物体",
+      "card": "从侧面观察静物被墙壁挡住时，点大纲视图里「右墙」旁的眼睛图标即可临时隐藏遮挡物。"
+    },
+    {
+      "id": "select.object",
+      "name": "选择",
+      "unit": "composition",
+      "phase": "A",
+      "keys": "鼠标左键单击",
+      "menu": "选择",
+      "card": "先选中，再操作。被选中的物体会亮出橙色轮廓。"
+    },
+    {
+      "id": "camera.view",
+      "name": "相机视图",
+      "unit": "composition",
+      "phase": "A",
+      "keys": "小键盘 0",
+      "menu": "视图 → 摄像机",
+      "card": "相机视图就是你的画纸，框里看到的就是这张画的全部。"
+    },
+    {
+      "id": "camera.align",
+      "name": "相机对齐视图",
+      "unit": "composition",
+      "phase": "A",
+      "keys": "Ctrl + Alt + 小键盘 0",
+      "menu": "视图 → 对齐视图 → 活动摄像机对齐当前视角",
+      "card": "在视口里找到满意的座位，一键把相机搬过来。"
+    },
+    {
+      "id": "camera.lens",
+      "name": "焦距",
+      "unit": "composition",
+      "phase": "A",
+      "keys": "绿色相机图标 → 镜头 → 焦距",
+      "menu": "属性 → 物体数据（摄像机） → 镜头",
+      "card": "焦距越长，静物在画面里越大，透视越平缓；越短则越小、透视越强。"
+    },
+    {
+      "id": "transform.move",
+      "name": "移动",
+      "unit": "composition",
+      "phase": "A",
+      "keys": "G，或 N 面板 → 条目 → 变换 → 位置",
+      "menu": "物体 → 变换 → 移动",
+      "card": "按 G 后移动鼠标，单击确定，右键取消。"
+    },
+    {
+      "id": "transform.move.axisY",
+      "name": "轴向约束",
+      "unit": "light",
+      "phase": "A",
+      "keys": "G 之后按 X／Y／Z",
+      "menu": "物体 → 变换 → 移动（约束轴）",
+      "card": "只沿一个方向移动，其他方向保持不动，调灯位时最常用。"
+    },
+    {
+      "id": "transform.rotate",
+      "name": "旋转",
+      "unit": "composition",
+      "phase": "A",
+      "keys": "R",
+      "menu": "物体 → 变换 → 旋转",
+      "card": "按 R 转动物体或相机，再按 X／Y／Z 只绕一根轴转。"
+    },
+    {
+      "id": "transform.scale",
+      "name": "缩放",
+      "unit": "structure",
+      "phase": "B",
+      "keys": "S",
+      "menu": "物体 → 变换 → 缩放",
+      "card": "按 S 放大缩小，用来比较形体之间的比例。"
+    },
+    {
+      "id": "select.light",
+      "name": "选择灯光",
+      "unit": "light",
+      "phase": "A",
+      "keys": "在视口或大纲视图里单击灯光",
+      "menu": "大纲视图",
+      "card": "灯是这张画的光源。选中它，才能决定光从哪里来。"
+    },
+    {
+      "id": "light.energy",
+      "name": "灯光强度",
+      "unit": "light",
+      "phase": "A",
+      "keys": "属性面板 → 灯光 → 功率",
+      "menu": "属性 → 物体数据（灯光） → 功率",
+      "card": "主光与辅光的强弱比，决定亮面与暗面的反差。"
+    },
+    {
+      "id": "light.size",
+      "name": "灯光大小",
+      "unit": "light",
+      "phase": "A",
+      "keys": "属性面板 → 灯光 → 半径",
+      "menu": "属性 → 物体数据（灯光） → 半径",
+      "card": "光源越大，明暗交界线和投影边缘越柔和；越小越硬。"
+    },
+    {
+      "id": "shading.mode",
+      "name": "视图着色模式",
+      "unit": "structure",
+      "phase": "A",
+      "keys": "Z 轮盘菜单",
+      "menu": "视口右上角着色按钮",
+      "card": "线框模式能看穿形体，找出被挡住的结构线。"
+    },
+    {
+      "id": "shading.material",
+      "name": "渲染预览",
+      "unit": "light",
+      "phase": "A",
+      "keys": "Z → 渲染",
+      "menu": "视口右上角着色按钮",
+      "card": "切到「渲染」，观察灯光照出的亮面、灰面、暗面和投影。"
+    },
+    {
+      "id": "view.perspective",
+      "name": "透视／正交切换",
+      "unit": "perspective",
+      "phase": "B",
+      "keys": "小键盘 5",
+      "menu": "视图 → 透视／正交",
+      "card": "正交视图没有近大远小，对比之下更容易看出透视怎样改变形体。"
+    },
+    {
+      "id": "object.add",
+      "name": "添加基本体",
+      "unit": "structure",
+      "phase": "B",
+      "keys": "Shift + A",
+      "menu": "添加 → 网格",
+      "card": "复杂的物体都能先概括成立方体、圆柱、球、圆锥。"
+    },
+    {
+      "id": "object.duplicate",
+      "name": "复制",
+      "unit": "structure",
+      "phase": "B",
+      "keys": "Shift + D",
+      "menu": "物体 → 复制物体",
+      "card": "复制一个形体，再移动、缩放，搭出新的结构。"
+    },
+    {
+      "id": "mesh.edit",
+      "name": "编辑网格",
+      "unit": "structure",
+      "phase": "B",
+      "keys": "Tab 进入编辑模式",
+      "menu": "编辑模式 → 网格",
+      "card": "在编辑模式里用环切、内插或倒角修改形体的边和面。"
+    },
+    {
+      "id": "camera.dof",
+      "name": "景深与对焦",
+      "unit": "space",
+      "phase": "C",
+      "keys": "绿色相机图标 → 景深",
+      "menu": "属性 → 物体数据（摄像机） → 景深",
+      "card": "对焦在主体上，让近处实、远处虚，画面就有了空间。"
+    },
+    {
+      "id": "render.image",
+      "name": "渲染出图",
+      "unit": "creation",
+      "phase": "C",
+      "keys": "F12",
+      "menu": "渲染 → 渲染图像",
+      "card": "把相机里的画面渲染成一张图，作为你的素描参考。"
+    },
+    {
+      "id": "file.save",
+      "name": "保存文件",
+      "unit": "creation",
+      "phase": "C",
+      "keys": "Ctrl + S",
+      "menu": "文件 → 保存",
+      "card": "保存你摆好的静物，下次还能接着画。"
+    },
+    {
+      "id": "light.add",
+      "name": "添加灯光",
+      "unit": "light",
+      "phase": "B",
+      "keys": "Shift A → 灯光",
+      "menu": "添加 → 灯光",
+      "card": "往场景里加一盏灯，再决定它是哪一种。"
+    },
+    {
+      "id": "light.type",
+      "name": "切换灯光种类",
+      "unit": "light",
+      "phase": "B",
+      "keys": "属性面板 → 灯光 → 类型",
+      "menu": "属性 → 物体数据（灯光）→ 点光／日光／聚光／面光",
+      "card": "点光像灯泡，日光像太阳，聚光像舞台追光，面光像窗户。"
+    },
+    {
+      "id": "light.color",
+      "name": "灯光颜色与色温",
+      "unit": "light",
+      "phase": "B",
+      "keys": "属性面板 → 灯光 → 颜色",
+      "menu": "属性 → 物体数据（灯光）→ 颜色",
+      "card": "暖光偏黄，冷光偏蓝。素描里看的是它带来的明暗变化。"
+    },
+    {
+      "id": "material.assign",
+      "name": "新建并指定材质",
+      "unit": "material",
+      "phase": "B",
+      "keys": "属性面板 → 材质 → 新建",
+      "menu": "属性 → 材质 → 新建",
+      "card": "选中物体，给它一块自己的材质。"
+    },
+    {
+      "id": "material.roughness",
+      "name": "调糙度",
+      "unit": "material",
+      "phase": "B",
+      "keys": "红色球形图标「材质」→ 表(曲)面 → 糙度",
+      "menu": "属性 → 材质 → 表(曲)面 → 糙度",
+      "card": "越粗糙，高光越大越软；越光滑，高光越小越锐。"
+    },
+    {
+      "id": "material.metallic",
+      "name": "调金属度",
+      "unit": "material",
+      "phase": "B",
+      "keys": "红色球形图标「材质」→ 表(曲)面 → 金属度",
+      "menu": "属性 → 材质 → 表(曲)面 → 金属度",
+      "card": "金属会把周围的环境映进来。"
+    },
+    {
+      "id": "material.value",
+      "name": "调固有色深浅",
+      "unit": "material",
+      "phase": "B",
+      "keys": "红色球形图标「材质」→ 表(曲)面 → 基础色",
+      "menu": "属性 → 材质 → 表(曲)面 → 基础色",
+      "card": "只调明度，看同一束光下深色和浅色物体的差别。"
+    }
+  ]
+}

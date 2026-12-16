@@ -1,3 +1,4 @@
+import { retryOriginal } from "./course-preview";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function ArtworkDialog({
@@ -63,6 +64,9 @@ export function ArtworkZoom({
   className?: string;
 }) {
   const [view, setView] = useState<"auto" | "detail" | "fit" | null>(null);
+  const [result, setResult] = useState<{ src: string; ok: boolean }>();
+  const pending = result?.src !== src;
+  const failed = !pending && !result.ok;
   const detail = view === "detail";
   const trigger = useRef<HTMLButtonElement>(null);
   return (
@@ -71,12 +75,30 @@ export function ArtworkZoom({
         ref={trigger}
         type="button"
         className={`artwork-zoom ${className}`}
-        aria-label={`放大查看：${caption}`}
+        aria-label={failed ? `重新加载：${caption}` : `放大查看：${caption}`}
+        aria-busy={pending}
+        onLoadCapture={(event) => {
+          if (event.target instanceof HTMLImageElement) setResult({ src, ok: true });
+        }}
+        onErrorCapture={(event) => {
+          if (event.target instanceof HTMLImageElement && !retryOriginal(event.target)) {
+            setResult({ src, ok: false });
+          }
+        }}
         aria-haspopup="dialog"
-        onClick={() => setView("auto")}
+        onClick={(event) => {
+          if (!failed) return setView("auto");
+          const image = event.currentTarget.querySelector("img");
+          if (image) {
+            setResult(undefined);
+            image.src = src;
+          }
+        }}
       >
         {children}
-        <span className="artwork-zoom-mark" aria-hidden="true" />
+        {pending || failed ? (
+          <span className="plate-state">{failed ? "图片未加载 · 点击重试" : "图片加载中…"}</span>
+        ) : <span className="artwork-zoom-mark" aria-hidden="true" />}
       </button>
       {view && (
         <ArtworkDialog

@@ -14,55 +14,6 @@
 .game-page-heading p {
   margin: 0;
 }
-.game-connection {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 8px;
-  row-gap: 0;
-  font-size: 14px;
-  line-height: 22px;
-}
-.game-connection strong {
-  color: var(--pencil-2b);
-  margin-left: 5px;
-  font-weight: 500;
-}
-.game-connection-line {
-  width: 70px;
-  border-bottom: var(--line) dashed var(--pencil-2h);
-}
-.game-connection[data-state="online"] .game-connection-line {
-  position: relative;
-  border-bottom: var(--line) solid var(--pencil-8b);
-}
-.game-connection[data-state="online"] .game-connection-line::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  top: -3px;
-  width: 7px;
-  height: 7px;
-  background: var(--blue-pencil);
-  border-radius: var(--radius-dot);
-}
-.game-connection[data-state="invalid"] strong,
-.game-connection-update {
-  color: var(--vermilion);
-  text-decoration: underline;
-}
-.game-connection[data-state="checking"] .game-connection-line {
-  border-color: var(--blue-pencil);
-  animation: pencil-line var(--dur-stroke) var(--ease-draw);
-}
-@keyframes pencil-line {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
 .blender-game .game-primary,
 .blender-game .game-secondary {
   display: inline-flex;
@@ -104,52 +55,6 @@
 .game-mark {
   font: 400 18px / 1.5 var(--font-note);
   margin-left: 6px;
-}
-.game-prepare {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(275px, 5fr);
-  gap: 21px;
-  align-items: start;
-}
-.game-install {
-  list-style: decimal-leading-zero;
-  padding: 8px 22px 8px 60px;
-  margin: 0;
-}
-.game-install li {
-  padding: 12px 0;
-}
-.game-install li + li {
-  border-top: 1px solid var(--pencil-2h);
-}
-.game-install li::marker {
-  font: 700 23px / 1.4 var(--font-display);
-  color: var(--pencil-2b);
-}
-.game-install h2 {
-  margin: 0;
-  font-size: 22px;
-  line-height: 32px;
-}
-.game-install p {
-  margin: 2px 0;
-}
-.game-preflight {
-  padding: 15px 18px;
-}
-.game-preflight h2 {
-  margin: 0 0 8px;
-}
-.game-setup-next {
-  margin: 16px 0;
-  overflow-wrap: anywhere;
-}
-.game-plugin-help {
-  margin-top: 16px;
-}
-.game-plugin-help h3 {
-  margin: 0 0 6px;
-  font: 700 16px / 24px var(--font-body);
 }
 .game-plugin-guide {
   margin: 0;
@@ -206,12 +111,6 @@
 }
 .game-page-heading > a {
   margin-top: 17px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .game-connection-line {
-    animation: none !important;
-  }
 }
 
 .game-repair {

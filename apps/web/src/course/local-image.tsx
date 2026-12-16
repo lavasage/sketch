@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchLocalBlob } from "../blender-classroom-live";
 
+// Simultaneously mounted cover, main frame and zoom can share a read. Never cache
+// a resolved image across a later refresh, project change or progress reset.
+const pendingImages = new Map<string, Promise<Blob>>();
+function readImage(src: string) {
+  const pending = pendingImages.get(src);
+  if (pending) return pending;
+  const request = fetchLocalBlob(src).finally(() => pendingImages.delete(src));
+  pendingImages.set(src, request);
+  return request;
+}
+
 /**
  * 本机连接器里的图（检查图、作业图）。
  *
@@ -34,7 +45,7 @@ export function LocalImage({
     let timer: number | undefined;
     let tries = 0;
     const load = () => {
-      void fetchLocalBlob(src)
+      void readImage(src)
         .then((blob) => {
           objectUrl = URL.createObjectURL(blob);
           if (active) setResource({ src, url: objectUrl });

@@ -16,6 +16,7 @@ import uuid
 import bpy
 from bpy.app.handlers import persistent
 
+from . import practice_ui
 from . import api, classroom_view, goal_ghost, guide_hud, guides_overlay, perspective_model, roles, runner, still_life, updates
 
 # 版本号唯一来源是 `api.ADDON_VERSION`，`blender_manifest.toml` 与它保持一致。
@@ -586,6 +587,20 @@ class SKETCH_OT_toggle_right_wall(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SKETCH_OT_toggle_scene_guide(bpy.types.Operator):
+    bl_idname = "sketch.toggle_scene_guide"
+    bl_label = "切换参照线"
+
+    @classmethod
+    def poll(cls, context):
+        return goal_ghost.has_guide(context.scene)
+
+    def execute(self, context):
+        scene = context.scene
+        goal_ghost.set_guide_visible(scene, not goal_ghost.guide_visible(scene))
+        return {"FINISHED"}
+
+
 class SKETCH_PT_classroom(bpy.types.Panel):
     bl_label = "Sketch · 画室"
     bl_space_type = "VIEW_3D"
@@ -594,7 +609,13 @@ class SKETCH_PT_classroom(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
+        if not guide_hud.suppressed():
+            practice_ui.controls(layout, _runner)
         guide_hud.draw_panel(layout, context)
+        if goal_ghost.has_guide(context.scene):
+            visible = goal_ghost.guide_visible(context.scene)
+            layout.operator("sketch.toggle_scene_guide", text="隐藏参照线" if visible else "显示参照线",
+                            icon="HIDE_ON" if visible else "HIDE_OFF")
         if SKETCH_OT_toggle_right_wall.poll(context):
             wall = perspective_model.right_wall(context.scene)
             hidden = wall.hide_get()
@@ -668,9 +689,7 @@ class SKETCH_PT_classroom(bpy.types.Panel):
             identity = None
         if identity:
             layout.label(text="练习模板：%s v%s" % identity, icon="SCENE_DATA")
-            if context.scene.get("sketch_unit") != "perspective":
-                layout.label(text="在视口拖动移动工具的绿色 Y 箭头。")
-                layout.label(text="也可以按 N，打开「条目 → 变换 → 位置 Y」。")
+
         else:
             layout.label(text="当前文件不是课堂练习", icon="INFO")
         if bpy.data.filepath:
@@ -700,6 +719,7 @@ class SKETCH_MT_classroom(bpy.types.Menu):
             layout.operator("sketch.pair_dialog", text="用配对码连接…", icon="URL")
             layout.label(text="课堂没起来时先启动课堂，再点接入", icon="INFO")
             return
+        practice_ui.controls(layout, _runner)
         state = "已连接" if _runner.online else "已配对，等待连接器"
         layout.label(text="状态：%s" % state, icon="CHECKMARK" if _runner.online else "SORTTIME")
         if _runner.superseded:
@@ -709,15 +729,15 @@ class SKETCH_MT_classroom(bpy.types.Menu):
         layout.operator("sketch.attach_window", text="接入此窗口", icon="LINKED")
         layout.operator("sketch.sync", text="立即同步", icon="FILE_REFRESH")
         layout.operator("sketch.locate_key", text="定位主光", icon="LIGHT")
-        if roles.template_identity() is not None:
-            layout.label(text="拖动视口里的绿色 Y 箭头")
-            layout.label(text="或按 N → 项目 → 变换 → 位置 Y")
+
         layout.separator()
         layout.operator("sketch.unpair", text="断开配对", icon="UNLINKED")
 
 
 def _draw_classroom_menu(self, context):
     self.layout.menu("SKETCH_MT_classroom", text="课堂")
+    if not guide_hud.suppressed():
+        practice_ui.controls(self.layout, _runner, compact=True)
 
 
 CLASSES = (
@@ -733,7 +753,9 @@ CLASSES = (
     SKETCH_OT_add_still_life,
     SKETCH_OT_still_life_material,
     SKETCH_OT_toggle_guide,
+    SKETCH_OT_toggle_scene_guide,
     SKETCH_OT_toggle_right_wall,
+    *practice_ui.CLASSES,
     SKETCH_PT_classroom,
     SKETCH_MT_classroom,
 )

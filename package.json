@@ -13,9 +13,11 @@
     "format:check": "prettier --check .",
     "test": "vitest run --configLoader runner",
     "dev": "pnpm --filter @sketch/web dev",
+    "test:distribution": "node tools/classroom-version.mjs --release && vitest run --configLoader runner --mode distribution services/local-connector/src/connector-companion.test.ts",
+    "version:check": "node tools/classroom-version.mjs",
     "test:e2e": "playwright test",
     "verify:local": "pnpm install --frozen-lockfile && pnpm check && pnpm test:e2e",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
+    "check": "pnpm version:check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
-import { openClassroom, mockConnector, onlineStatus } from "./helpers";
+import { openRecords, openClassroom, mockConnector, onlineStatus } from "./helpers";
 
 test("两点透视从未达成回到对应练步，失败、修正和重做均保留本次图证", async ({ page }) => {
   const lessonId = "perspective-02-corner";
@@ -55,7 +55,7 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
     if (path.endsWith("/answers")) return json({ answers: [] });
     return json({});
   });
-  await openClassroom(page, "#/unit/perspective/gain");
+  await openRecords(page, "透视");
   const point = page.getByRole("listitem").filter({ hasText: "两点透视与转角" });
   await point.getByRole("link", { name: "去练这一步" }).click();
   await expect(page.locator(".udo-step-copy[aria-current=step]")).toContainText("转到两点透视");
@@ -67,6 +67,9 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
     advice: expect.stringContaining("45°") }]);
   await expect(badge).toHaveCount(0);
   await check.click();
+  await expect(page.locator(".udo-step-card.is-active")).toHaveClass(/is-done/);
+  await expect(badge).toHaveCount(0);
+  await openRecords(page, "透视");
   await expect(badge).toHaveCount(1);
   await badge.click();
   const dialog = page.getByRole("dialog", { name: "两点透视与转角 · 学习凭据" });
@@ -80,12 +83,10 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
   await expect(dialog).toContainText("已做到");
   await dialog.getByRole("button", { name: /关闭/ }).click();
   await expect(badge).toBeFocused();
+  await openClassroom(page, "#/unit/perspective/practice?step=1");
   await check.click();
   await expect.poll(() => rows.length).toBe(3);
-  await page
-    .getByRole("navigation", { name: "课程环节" })
-    .getByRole("link", { name: /^得/ })
-    .click();
+  await openRecords(page, "透视");
   await expect(page.locator(".knowledge-summary")).toContainText("1 / 3 个知识点");
   await badge.click();
   await expect.poll(() => imageWidth("修正通过的实机作答图")).toBe(103);
@@ -99,8 +100,20 @@ test("两点透视从未达成回到对应练步，失败、修正和重做均�
   await expect(dialog.getByRole("img")).toHaveCount(2);
 });
 
+test("第一章总结只展示清单，不查询作答或打开凭据", async ({ page }) => {
+  const answers: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.endsWith("/answers")) answers.push(req.url());
+  });
+  await openClassroom(page, "#/unit/studio/gain");
+  const summary = page.locator(".gain-review");
+  await expect(summary.locator("li")).toHaveCount(10);
+  await expect(summary.locator("a, button, [role=button]")).toHaveCount(0);
+  await expect(summary.locator("strong")).toHaveCount(10);
+  expect(answers).toEqual([]);
+});
+
 for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
-  ["studio", "素描的定义与分类", "studio-02-identify", "select", "names", 0, "静物素描"],
   [
     "light",
     "明暗如何交代结构",
@@ -108,7 +121,7 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
     "mark-planes",
     "side",
     1,
-    "明暗可以为表现结构服务，不一定追求真实光照",
+    "布料沿手臂起伏的转折",
   ],
   [
     "creation",
@@ -117,10 +130,10 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
     "contrast",
     "lighting",
     1,
-    "一小块亮色紧贴深色，明暗差别很明显",
+    "让浅色花紧挨深色背景，减弱周围的对比",
   ],
 ] as const) {
-  test(`${unitId} 观察题凭据只展开对应实练的原图与评分`, async ({ page }) => {
+  test(`${unitId} 观察题凭据只展开对应实练的原图，结业创作不点评`, async ({ page }) => {
     let showMatch = false;
     const wrongFrame = "/local-blender/v1/frames/unrelated";
     let wrongImageReads = 0;
@@ -159,7 +172,7 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
             answers: [
               {
                 unitId,
-                questionId: `${unitId}:look`,
+                questionId: unitId === "light" ? "light:candle-study" : "creation:bouquet",
                 answeredAt: row.savedAt,
                 choice: choice,
                 answer: choice,
@@ -177,7 +190,9 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
       }
       return route.fulfill({ json: {} });
     });
-    await openClassroom(page, `#/unit/${unitId}/gain`);
+    await openRecords(page, unitId === "creation" ? "创作" : "光影");
+    // 画册可以显示当前作品封面，仅凭据内禁止请求其他步骤的原图。
+    const coverReads = wrongImageReads;
     const badge = page.getByRole("button", { name: `✓ ${title}`, exact: true });
     await badge.click();
     const dialog = page.getByRole("dialog");
@@ -194,10 +209,15 @@ for (const [unitId, title, lessonId, stepId, termId, choice, answerText] of [
     await dialog.getByRole("button", { name: "关闭凭据" }).click();
     showMatch = true;
     await badge.click();
-    await expect(dialog).toContainText("关联实练 · 未达标");
-    await expect(dialog).toContainText("完成 0%");
-    await expect(dialog.getByRole("img", { name: "关联实练 · 未达标的实机作答图" })).toBeVisible();
+    const label = unitId === "creation" ? "本次创作" : "关联实练 · 未达标";
+    await expect(dialog).toContainText(label);
+    if (unitId === "creation") {
+      await expect(dialog).not.toContainText(/未达标|完成 0%|逐项评分/);
+    } else {
+      await expect(dialog).toContainText("完成 0%");
+    }
+    await expect(dialog.getByRole("img", { name: label + "的实机作答图" })).toBeVisible();
     await expect(dialog).toContainText(`正确选项 · ${answerText}`);
-    expect(wrongImageReads).toBe(0);
+    expect(wrongImageReads).toBe(coverReads);
   });
 }

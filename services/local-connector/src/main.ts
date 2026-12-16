@@ -12,7 +12,7 @@ import { Connector } from "./connector.ts";
 import { readRemoteConfig } from "./connector/launch-config.ts";
 import { BROWSER_COMMAND_TYPES } from "./protocol.ts";
 
-// 端口口径见 TEAM.md：连接器演示实例 47821，网页演示 5188 由 Dev-Web 负责。
+// 端口口径见 Workspace/Coordination/Sketch/TEAM.md：连接器演示实例 47821，网页演示 5188 由 Dev-Web 负责。
 // 显式 `--port` 或 `SKETCH_LOCAL_PORT` 仍优先，验证实例用 47830–47839。
 const defaultPort = 47821;
 const repoRoot = join(import.meta.dirname, "..", "..", "..");

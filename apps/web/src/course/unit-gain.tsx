@@ -1,126 +1,49 @@
-import { useRef, useState } from "react";
-import { ArtworkDialog } from "./artwork-dialog";
-import { PracticeArchive } from "./practice-archive";
-import { practiceHash } from "./resume-page";
-import { unifiedDoSteps } from "./unified-do-steps";
-import { findPlan } from "../exercises/plan";
-import { findSkill, openDoLevels, units, type Unit } from "./course-data";
-import { KnowledgeSummary } from "./knowledge-summary";
-import { skillStatus, type Progress } from "./progress";
+import { PaperPages } from "./paper-pages";
+import glossary from "../../../../curriculum/course/glossary.json";
+import { LocalImage } from "./local-image";
+import { Masterpiece } from "./masterpiece";
+import { findSkill, type Unit } from "./course-data";
+import type { Progress } from "./progress";
 
-const skillLabels: Record<string, string> = {
-  proficient: "练得熟练",
-  mastered: "已达成",
-  seen: "用过，待巩固",
-  unseen: "暂无记录",
-};
+function Checklist({ title, items }: { title: string; items: readonly string[][] }) {
+  return (
+    <section aria-label={title}>
+      <h2>{title}</h2>
+      <ul className="gain-tools">
+        {items.map(([name, explanation]) => (
+          <li key={name}>
+            <strong>{name}</strong>
+            <span>{explanation}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function UnitGain({ unit, progress }: { unit: Unit; progress: Progress | undefined }) {
-  const steps = unifiedDoSteps(unit.id);
-  const [index, setIndex] = useState<number | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const step = index === null ? undefined : steps[index];
-  const { gain } = unit.steps;
-  const skills = [...gain.skills, ...(gain.optionalSkills ?? [])].flatMap(
-    (id) => findSkill(id) ?? [],
-  );
-  const levels = openDoLevels(unit);
-  const recordMessage = !progress ? "正在读取" : progress.unavailable ? "记录暂不可用" : undefined;
-  const toolsUnavailable = progress && progress.ledger === undefined;
-  const completed = levels.filter((id) => progress?.passedLessons.includes(id));
-  const hasFinalWork = unit.id === "creation" && progress?.completedUnits.includes(unit.id);
+  const { skills, optionalSkills } = unit.steps.gain;
+  const tools = [...skills, ...(optionalSkills ?? [])].flatMap((id) => {
+    const skill = findSkill(id);
+    return skill ? [[skill.name, skill.keys]] : [];
+  });
   return (
-    <section className="gain-sheet" aria-labelledby="unit-gain-title">
-      <header className="gain-heading">
-        <div>
-          <h1 id="unit-gain-title">{unit.question}</h1>
-          <p>{gain.takeaway}</p>
-        </div>
-        {unit.id !== units.at(-1)?.id && (
-          <a className="gain-album-link" href="#/portfolio">
-            查看我的画册
-          </a>
-        )}
-      </header>
-      <div className="gain-columns">
-        <section aria-labelledby="gain-practice-title">
-          <div className="gain-practice-heading">
-            <h2 id="gain-practice-title">Blender 实练</h2>
-            <button type="button" ref={trigger} aria-haspopup="dialog" onClick={() => setIndex(0)}>
-              回看我的前后原图
-            </button>
-          </div>
-          <p className="gain-record-count">
-            {recordMessage ?? `已通过 ${completed.length} / ${levels.length} 项练习`}
-          </p>
-          <ul className="gain-practices">
-            {levels.map((id) => (
-              <li key={id} data-passed={completed.includes(id) || undefined}>
-                <strong>{findPlan(id)?.title}</strong>
-                <span>{completed.includes(id) ? "已通过" : (recordMessage ?? "待通过")}</span>
-              </li>
-            ))}
-          </ul>
-          <h3 className="gain-tools-title">工具累计记录</h3>
-          <ul className="gain-tools">
-            {skills.map((skill) => {
-              const recorded = skillStatus(progress?.ledger ?? [], skill.id);
-              const archived =
-                hasFinalWork &&
-                recorded === "unseen" &&
-                (skill.id === "render.image"
-                  ? "成图已归档"
-                  : skill.id === "file.save"
-                    ? "创作文件已归档"
-                    : undefined);
-              const label =
-                archived ||
-                (recorded === "unseen" &&
-                  (toolsUnavailable ? "记录暂不可用" : !progress && "正在读取")) ||
-                skillLabels[recorded] ||
-                "暂无记录";
-              return (
-                <li key={skill.id}>
-                  <strong>{skill.name}</strong>
-                  <span>{skill.keys}</span>
-                  <small>{label}</small>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-        <KnowledgeSummary unitId={unit.id} />
-      </div>
-      {step && index !== null && (
-        <ArtworkDialog
-          title="我的实练原图"
-          onClose={() => {
-            setIndex(null);
-            trigger.current?.focus();
-          }}
-        >
-          <section className="receipt-sheet">
-            <h2>我的实练原图 · {unit.title}</h2>
-            <label>
-              选择步骤{" "}
-              <select value={index} onChange={(event) => setIndex(Number(event.target.value))}>
-                {steps.map((item, i) => (
-                  <option key={item.lessonId + item.stepId} value={i}>
-                    {i + 1} · {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <PracticeArchive
-              key={step.lessonId + step.stepId}
-              lessonId={step.lessonId}
-              stepId={step.stepId}
-              singleStep={steps.filter((item) => item.lessonId === step.lessonId).length === 1}
-              href={practiceHash(unit.id, index)}
-            />
-          </section>
-        </ArtworkDialog>
-      )}
+    <section className="gain-sheet" aria-label="本课收获">
+      <Masterpiece unit={unit} progress={progress} />
+      {unit.id === "creation" && progress?.work?.renderUrl ?
+        <section className="studio-review">
+          <h2 data-long={(progress.work.title?.length ?? 0) > 32}>《{progress.work.title}》</h2>
+          <LocalImage src={progress.work.renderUrl} alt="我的结业作品" />
+          <PaperPages>
+            <strong>创作主题　{progress.work.theme}</strong>
+            <p>{progress.work.reflection}</p>
+          </PaperPages>
+          <p>再眯起眼睛看两幅画。你的视线先停在哪里？是轮廓、明暗，还是前后遮挡把你引向那里？</p>
+        </section> :
+      <div className="gain-review">
+        <Checklist title="本课知识清单" items={glossary[unit.id as keyof typeof glossary]} />
+        <Checklist title="本课工具清单" items={tools} />
+      </div>}
     </section>
   );
 }

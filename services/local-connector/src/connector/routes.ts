@@ -22,6 +22,7 @@ import {
 } from "../protocol.ts";
 import type { AnswerRecord, AttemptRecord } from "../store.ts";
 import type { ViewportMode, ViewportRect, ViewportSlot } from "../viewport-bridge.ts";
+import { practiceAccess, showWebResult } from "./native-practice.ts";
 import { setActiveGuide } from "./active-guide.ts";
 import { createOrReuseAttempt, recordOutcome } from "./attempts.ts";
 import { enqueueCommand, enqueueSubmission, sweep } from "./commands.ts";
@@ -278,10 +279,34 @@ const apiRoutes: readonly ApiRoute[] = [
     }
     return submissionList(ctx, lessonId);
   }),
-  get("/capabilities", ({ ctx }) => ({
-    protocolVersion: PROTOCOL_VERSION,
-    capabilities: summarizeCapabilities(Object.values(ctx.store.read().attempts)),
-  })),
+  get("/capabilities", ({ ctx, url }) => {
+    const state = ctx.store.read();
+    if (url.searchParams.get("include") === "album") {
+      // Index only. Do not stat every historical screenshot or expose filesystem paths.
+      // Graduation always uses the original handler to verify both exported files.
+      const album = Object.values(state.homework)
+        .filter(row => row.lessonId !== "creation-01")
+        .map(({ lessonId, stepId, attemptId, passed, savedAt, homeworkId, imagePath, render }) => ({
+          lessonId, stepId, attemptId, passed, savedAt,
+          ...(passed && (imagePath || render) ? { preview: `/local-blender/v1/homework/${homeworkId}/image.png` } : {}),
+        }));
+      return { protocolVersion: PROTOCOL_VERSION, album };
+    }
+    // The home page needs pass evidence, not a filesystem check for every screenshot.
+    // Graduation still goes through homeworkView to verify both exported files.
+    const history = url.searchParams.get("include") === "progress" ? Object.values(state.homework) : undefined;
+    const access = history && practiceAccess(history);
+    const passedSteps = history
+      ? history
+          .filter((row) => row.lessonId !== "creation-01")
+          .map(({ attemptId, lessonId, stepId, passed }) => ({ attemptId, lessonId, stepId, passed }))
+      : undefined;
+    return {
+      protocolVersion: PROTOCOL_VERSION,
+      capabilities: summarizeCapabilities(Object.values(state.attempts)),
+      ...(access ? { passedSteps, free: access.free, limits: access.limits, cleared: access.cleared } : {}),
+    };
+  }),
   { method: "POST", path: "/progress/reset", run: async ({ ctx, request, response }) => {
     const body = await readObjectBody(request);
     const requestId = body["requestId"];
@@ -387,8 +412,9 @@ const attemptRoutes: Readonly<Record<string, RouteHandler<AttemptContext>>> = {
     if (!pic.path) fail(404, "frame_not_found", "这张画面仍在生成或已不在本机。");
     return sendFrameFile(response, pic.path);
   },
-  "POST 3 homework": async ({ response, writeAttempt }) => {
+  "POST 3 homework": async ({ ctx, response, writeAttempt }) => {
     const archived = await writeAttempt(archiveHomework);
+    if (archived.record) showWebResult(ctx, archived.record);
     sendJson(response, archived.status, archived.view);
   },
   "GET 3 homework": async ({ ctx, response, attempt }) => {
@@ -472,7 +498,7 @@ async function handleHomeworkRoutes(route: RouteContext): Promise<void> {
     return sendCreationFile(ctx, response, homework, segments[2]);
   }
   if (segments[2] === "image.png") {
-    return sendHomeworkFile(ctx, response, homework);
+    return sendHomeworkFile(ctx, response, homework, url.searchParams.get("size") === "album");
   }
 
   missingRoute();

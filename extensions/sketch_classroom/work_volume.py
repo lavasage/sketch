@@ -13,8 +13,11 @@ def read(scene):
     return json.loads(raw) if raw else None
 
 
-def split(scene, members, depsgraph):
+def split(scene, members, depsgraph, *, below_table=0):
     volume = read(scene)
+    if volume and below_table:
+        x, y, z = volume["min"]
+        volume["min"] = (x, y, z - below_table)
     inside, outside = [], []
     for obj in sorted(scene.objects, key=lambda item: item.name):
         if obj.type != "MESH" or obj in members:

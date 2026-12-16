@@ -67,7 +67,7 @@ describe("状态文件回读", () => {
   it.each([
     ["空文件", () => ""],
     ["长度不符", (content: string) => content.slice(0, -1)],
-    ["等长版本损坏", (content: string) => content.replace('"version": 1', '"version": 2')],
+    ["等长版本损坏", (content: string) => content.replace('"version":1', '"version":2')],
   ] as const)("快速校验拒绝%s并恢复上次状态", async (_case, corrupt) => {
     const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
     await store.mutate((state) => {

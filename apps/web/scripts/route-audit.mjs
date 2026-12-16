@@ -15,11 +15,11 @@ const viewports = [
 ];
 const sections = ["learn", "practice", "gain"];
 const load = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
-const manifest = load("../../../docs/design/course/course.manifest.json");
+const manifest = load("../../../curriculum/course/course.manifest.json");
 const addonUpdate = load("../public/downloads/sketch_classroom-update.json");
 const course = manifest.units;
 const chapterOf = new Map(course.flatMap(unit => unit.steps.practice.map(lesson => [lesson.level, unit])));
-const knowledge = load("../../../docs/design/course/knowledge-tree.json");
+const knowledge = load("../../../curriculum/course/knowledge-tree.json");
 const criteriaByLesson = new Map();
 for (const { levelId, criteria } of knowledge.units.flatMap(({ points }) =>
   points.flatMap(({ evidenceSources }) => evidenceSources),

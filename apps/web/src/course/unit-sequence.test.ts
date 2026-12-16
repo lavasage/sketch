@@ -1,7 +1,11 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { coverOf } from "./collection";
 import { describe, expect, it } from "vitest";
 import { exercisePlans } from "../exercises/plan";
-import { isReferenceId } from "./classroom-references";
-import { findUnit, openLessonIds, units } from "./course-data";
+import { sketchLecture } from "../i18n/sketch-lecture-zh-CN";
+import { isReferenceId, referencePlate } from "./classroom-references";
+import { imageForCourseImage, findUnit, openLessonIds, units } from "./course-data";
 import { adjacentPage, learnPages, pagePosition, pagesForUnit, predictOf, stepIds } from "./unit-sequence";
 
 describe("八个单元的课程页序", () => {
@@ -58,7 +62,7 @@ describe("八个单元的课程页序", () => {
   it("每张原有名作和结构细节都能在对应单元的讲义中打开", () => {
     const references: Record<string, string[]> = {
       studio: ["VIEW-01"], composition: ["CMP-01", "CMP-02"], perspective: ["PER-01", "PER-02", "PER-03"],
-      structure: ["STR-01"], light: ["LGT-04", "LGT-03"], space: ["SPC-01", "SPC-02"], creation: ["PRC-01"],
+      structure: ["structure-axis.svg"], light: ["LGT-04", "LGT-03"], space: ["SPC-01", "SPC-02"], creation: ["PRC-01"],
     };
     for (const [id, required] of Object.entries(references)) {
       const plates = findUnit(id)!.steps.learn.readings.flatMap((item) => item.plates.map(p => "reference" in p ? p.reference : p.image));
@@ -66,6 +70,28 @@ describe("八个单元的课程页序", () => {
       if (id === "structure") {
         expect(plates).toEqual(expect.arrayContaining(["structure-jar-rim-close.svg", "structure-book-detail-close.svg"]));
       }
+    }
+  });
+
+  it("课件、观察题和切换图不重复使用同一幅作品", () => {
+    const images = units.flatMap(({steps: {learn}}) => [
+      ...learn.readings.flatMap(reading => reading.plates.map(plate => "reference" in plate ? plate.reference : plate.image)),
+      ...("images" in learn.question ? learn.question.images ?? [] : [learn.question.image]),
+      learn.predict?.image,
+    ]).filter(Boolean);
+    for (const lecture of [sketchLecture.material, sketchLecture.perspective]) {
+      images.push(...lecture.observations.map(item => item.image));
+    }
+    const sources = units.map(coverOf);
+    for (const name of images) {
+      if (name) sources.push(isReferenceId(name) ? referencePlate(name).src : imageForCourseImage(name)!);
+    }
+    const seen = new Map<string, string>();
+    for (const src of sources) {
+      const file = new URL("../../public/" + src.slice(import.meta.env.BASE_URL.length), import.meta.url);
+      const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
+      expect(seen.get(hash), src).toBeUndefined();
+      seen.set(hash, src);
     }
   });
 

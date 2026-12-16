@@ -46,7 +46,10 @@ for (const [width, height] of viewports) {
     await complete.click();
     await expect(page.locator(".udo-status")).toContainText("选择或自拟主题");
     expect(records).toHaveLength(0);
-    await themeInput.selectOption("custom");
+    await themeInput.getByRole("button", { name: "心情" }).click();
+    await themeInput.getByRole("button", { name: "平静" }).click();
+    await expect(themeInput.getByRole("button", { name: "平静" })).toHaveAttribute("aria-pressed", "true");
+    await themeInput.getByRole("button", { name: "自拟" }).click();
     await page.getByRole("textbox", { name: "自拟主题", exact: true }).fill(theme);
     await page.getByRole("button", { name: "读取当前画面", exact: true }).click();
     await expect(page.locator(".udo-answer-slot img").first()).toBeVisible();
@@ -74,7 +77,9 @@ for (const [width, height] of viewports) {
     await openClassroom(page, "#/portfolio");
     const placard = page.locator(".album-final");
     await expect(placard).toContainText(statement.slice(0, 120));
-    await expect(placard).toContainText("3 星 · 完成结业创作");
+    await expect(placard).toContainText("已入册");
+    await expect(placard).toContainText("我的自评");
+    await expect(placard).not.toContainText(/星|★/);
     await expect(placard.getByRole("list", { name: "我的素描自评" })).toContainText("贴合所选主题");
     if (statement.length > 120) {
       await placard.getByRole("button", { name: /翻阅落款/ }).click();

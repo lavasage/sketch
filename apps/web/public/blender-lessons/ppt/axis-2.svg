@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680">
+<rect width="1120" height="680" fill="#faf7ef"/>
+<path d="M550,390 L376,297 L553,255 L729,298 L550,390" stroke="#353c38" stroke-width="3" stroke-linejoin="round" fill="#fdfbf3"/><path d="M550,390 L729,298 L729,410 L550,564 L550,390" stroke="#353c38" stroke-width="3" stroke-linejoin="round" fill="#8e9a90"/><path d="M550,390 L376,297 L376,408 L550,564 L550,390" stroke="#353c38" stroke-width="3" stroke-linejoin="round" fill="#d7d5c5"/>
+<path d="M24 135h1072" stroke="#688b83" stroke-width="2" stroke-dasharray="5 6"/>
+<path d="M550,390 L72,135" fill="none" stroke="#a3402a" stroke-width="2.5" stroke-dasharray="9 6"/><path d="M550,564 L72,135" fill="none" stroke="#a3402a" stroke-width="2.5" stroke-dasharray="9 6"/><path d="M729,298 L72,135" fill="none" stroke="#a3402a" stroke-width="2.5" stroke-dasharray="9 6"/><path d="M550,390 L1048,135" fill="none" stroke="#a3402a" stroke-width="2.5" stroke-dasharray="9 6"/><path d="M550,564 L1048,135" fill="none" stroke="#a3402a" stroke-width="2.5" stroke-dasharray="9 6"/><path d="M376,297 L1048,135" fill="none" stroke="#a3402a" stroke-width="2.5" stroke-dasharray="9 6"/>
+<circle cx="72" cy="135" r="8" fill="#ac402d"/><text x="72" y="113" text-anchor="middle" font-size="26" fill="#873b26">消失点1</text><circle cx="1048" cy="135" r="8" fill="#ac402d"/><text x="1048" y="113" text-anchor="middle" font-size="26" fill="#873b26">消失点2</text>
+</svg>

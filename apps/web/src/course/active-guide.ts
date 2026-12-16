@@ -1,7 +1,7 @@
 import type { ActiveGuide } from "../../../../services/local-connector/src/connector/active-guide";
 import { requestLocal } from "../blender-classroom-live";
 import type { Unit } from "./course-data";
-import type { DoStep } from "./unified-do-steps";
+import { guideText, type DoStep } from "./unified-do-steps";
 
 export function guideForStep(
   unit: Pick<Unit, "title" | "index">,
@@ -16,9 +16,7 @@ export function guideForStep(
     totalSteps,
     title: step.title,
     brief: step.brief,
-    tips: step.walkthrough.map(line => [
-      line.before, ...(line.kbd ?? []), line.after,
-    ].filter(Boolean).join(" ")),
+    tips: step.walkthrough.map(guideText),
     ...(step.demoCaption ? { demoCaption: step.demoCaption } : {}),
     ...(styleLabel ? { styleLabel } : {}),
   };

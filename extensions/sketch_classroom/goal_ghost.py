@@ -1,23 +1,23 @@
 """画室摆放的半透明目标轮廓。只画视口辅助线，不向场景添加物体。"""
 
-import json
 import math
 
 import bpy
-from mathutils import Euler, Vector
+from mathutils import Vector
 from contextlib import contextmanager
 
 from . import work_volume
 from .classroom_view import redraw
 from .overlay_draw import draw_batch, uniform_color
-from .student_objects import SETUP_ATTR
 
 _handler = None
 _scene = None
-_roles = ()
-_guides = ()
 _bounds = ()
 _hidden = False
+LAMP_LESSON = "structure-01-lamp-frame"
+_guide_lines = ()
+_guide_visible = False
+_lesson = None
 
 
 def segments(primitive):
@@ -39,49 +39,174 @@ def segments(primitive):
             yield from zip(ring, ring[1:] + ring[:1])
 
 
-def outline(target):
-    profile = target.get("profile")
-    if not profile:
-        dimensions = target["dimensions"]
-        for segment in segments(target["primitive"]):
-            yield [Vector([value * size for value, size in zip(point, dimensions)])
-                   for point in segment]
-        return
-    height = target["dimensions"][2]
-    rings = []
-    for index, radius in enumerate(profile):
-        z = (index / (len(profile) - 1) - 0.5) * height
-        rings.append([
-            Vector((radius * math.cos(i * math.tau / 32),
-                    radius * math.sin(i * math.tau / 32), z))
-            for i in range(32)
-        ])
-    for index in (0, len(rings) // 2, len(rings) - 1):
-        ring = rings[index]
+def _primitive_edges(primitive, dimensions):
+    for segment in segments(primitive):
+        yield [Vector([value * size for value, size in zip(point, dimensions)])
+               for point in segment]
+
+
+def _profile_edges(dimensions, profile):
+    width, depth, height = dimensions
+    directions = [(math.cos(angle), math.sin(angle))
+                  for angle in (math.tau * i / 32 for i in range(32))]
+    rings = [
+        [Vector((width * radius * x / 2, depth * radius * y / 2,
+                 height * (index / (len(profile) - 1) - .5))) for x, y in directions]
+        for index, radius in enumerate(profile)
+    ]
+    for ring in rings:
         yield from zip(ring, ring[1:] + ring[:1])
     for lower, upper in zip(rings, rings[1:]):
-        for index in range(0, 32, 4):
-            yield lower[index], upper[index]
+        yield from zip(lower[::8], upper[::8])
+
+
+def _lamp_edges(primitive, dimensions):
+    if primitive == "cube":
+        yield from _primitive_edges(primitive, dimensions)
+        return
+    width, depth, height = dimensions
+    lower = [
+        Vector((width / 2 * math.cos(angle), depth / 2 * math.sin(angle), -height / 2))
+        for angle in (math.tau * i / 32 for i in range(32))
+    ]
+    yield from zip(lower, lower[1:] + lower[:1])
+    if primitive == "cone":
+        apex = Vector((0, 0, height / 2))
+        yield from ((point, apex) for point in lower[::4])
+    else:
+        upper = [point + Vector((0, 0, height)) for point in lower]
+        yield from zip(upper, upper[1:] + upper[:1])
+        yield from zip(lower[::4], upper[::4])
+
+
+def lamp_lines(volume, guide):
+    """Convert a lesson's table-space guide into pairs of world-space dash vertices."""
+    if not volume or not isinstance(guide, dict):
+        return ()
+    targets = guide.get("objects")
+    radius = guide.get("radius")
+    if not isinstance(targets, list) or not isinstance(radius, (int, float)) or not 0 < radius < 1:
+        return ()
+    vertices = []
+    origin = _table_origin(volume)
+    for target in targets:
+        position = origin + Vector(target["location"])
+        primitive = target["primitive"]
+        if primitive not in ("cube", "cylinder", "cone"):
+            continue
+        _append_dashes(vertices, _lamp_edges(primitive, target["dimensions"]), position)
+        if target["role"] == "lamp-base":
+            _append_ring(vertices, position, origin.z + .001, radius)
+    return tuple(vertices)
+
+
+def _table_origin(volume):
+    low, high = volume["min"], volume["max"]
+    return Vector(((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]))
+
+
+def _append_dashes(vertices, edges, origin):
+    for start, end in edges:
+        count = max(1, math.ceil((end - start).length / .014))
+        for index in range(count):
+            vertices.extend(origin + start.lerp(end, (index + t) / count) for t in (0, .62))
+
+
+def _append_ring(vertices, center, z, radius):
+    for index in range(36):
+        for t in (0, .62):
+            angle = math.tau * (index + t) / 36
+            vertices.append(Vector((center.x + radius * math.cos(angle),
+                                    center.y + radius * math.sin(angle), z)))
+
+
+def guide_lines(volume, guide):
+    if not volume or not isinstance(guide, dict):
+        return ()
+    kind = guide["kind"]
+    if kind == "lamp":
+        return lamp_lines(volume, guide)
+    origin = _table_origin(volume)
+    vertices = []
+    for target in guide["objects"]:
+        position = origin + Vector(target["location"])
+        if kind in ("placement", "structure"):
+            primitive, dimensions = target["primitive"], target["dimensions"]
+            profile = target.get("profile")
+            if profile:
+                edges = _profile_edges(dimensions, profile)
+            elif primitive in ("cylinder", "cone"):
+                edges = _lamp_edges(primitive, dimensions)
+            else:
+                edges = _primitive_edges(primitive, dimensions)
+            _append_dashes(vertices, edges, position)
+            if target.get("radius"):
+                _append_ring(vertices, position, origin.z + .001, target["radius"])
+        elif kind == "layers":
+            width, depth = target["region"]
+            corners = [Vector((x * width / 2, y * depth / 2, .001))
+                       for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            _append_dashes(vertices, zip(corners, corners[1:] + corners[:1]), position)
+    return tuple(vertices)
+
+
+def has_guide(scene, lesson=None):
+    return bool(_guide_lines and scene and scene.as_pointer() == _scene
+                and (lesson is None or lesson == _lesson))
+
+
+def guide_visible(scene):
+    return has_guide(scene) and _guide_visible
+
+
+def set_guide_visible(scene, visible):
+    global _guide_visible
+    if has_guide(scene) and visible != _guide_visible:
+        _guide_visible = visible
+        redraw()
+
+
+def show_guide(scene, lesson, guide):
+    global _scene, _lesson, _guide_lines, _guide_visible
+    if _scene is not None and _scene != scene.as_pointer():
+        clear()
+    try:
+        _guide_lines = guide_lines(work_volume.read(scene), guide)
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        _guide_lines = ()
+    if _guide_lines:
+        _scene, _lesson, _guide_visible = scene.as_pointer(), lesson, True
+        _watch()
+
+
+def _watch():
+    global _handler
+    if not bpy.app.background and _handler is None:
+        _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_VIEW")
+    redraw()
 
 
 def draw():
     scene = bpy.context.scene
-    if _hidden or scene is None or scene.as_pointer() != _scene or not (_guides or _bounds):
+    if _hidden or scene is None or scene.as_pointer() != _scene:
+        return
+    guide_on = guide_visible(scene)
+    if not (_bounds or guide_on):
         return
     with uniform_color("LESS_EQUAL", initial_width=2.0) as shader:
         shader.bind()
         if _bounds:
             draw_batch(shader, (0.48, 0.75, 0.86, 0.25), "LINES", _bounds)
-        for coords, matched in _guides:
-            color = (0.30, 0.86, 0.42, 0.72) if matched else (0.22, 0.60, 1.0, 0.64)
-            draw_batch(shader, color, "LINES", coords)
+        if guide_on:
+            draw_batch(shader, (0.38, 0.38, 0.37, 0.67), "LINES", _guide_lines)
 
 
 def clear():
-    global _handler, _scene, _roles, _guides, _bounds
+    global _handler, _scene, _lesson, _bounds, _guide_lines, _guide_visible
     if _handler is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handler, "WINDOW")
-    _handler, _scene, _roles, _guides, _bounds = None, None, (), (), ()
+    _handler, _scene, _lesson, _bounds = None, None, None, ()
+    _guide_lines, _guide_visible = (), False
     redraw()
 
 
@@ -97,8 +222,8 @@ def hide_during_capture():
 
 
 def show_volume(scene):
-    global _handler, _scene, _bounds
-    if bpy.app.background:
+    global _scene, _bounds
+    if bpy.app.background or scene.get("sketch_lesson_id") == "space-01-layers":
         return
     volume = work_volume.read(scene)
     if not volume or not volume.get("showBounds"):
@@ -111,49 +236,4 @@ def show_volume(scene):
               for coordinate, lo, hi in zip(point, volume["min"], volume["max"]))
         for segment in segments("cube") for point in segment
     ]
-    if _handler is None:
-        _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_VIEW")
-    redraw()
-
-
-def refresh(scene, snapshot, request=None):
-    global _handler, _scene, _roles, _guides
-    if bpy.app.background:
-        return
-    if request is not None:
-        _roles = tuple(request.get("roles") or ())
-        _scene = scene.as_pointer()
-        # 显式空列表是「关掉轮廓」。只清空角色、留下旧的绘制回调，取消勾选后轮廓还在。
-        if not _roles:
-            clear()
-            return
-    if _scene != scene.as_pointer() or not _roles:
-        return
-    targets = json.loads(scene.get(SETUP_ATTR, "{}")).get("objects", [])
-    actual = {item["role"]: item for item in snapshot.get("added", [])}
-    guides = []
-    for target in targets:
-        role = target["role"]
-        if role not in _roles:
-            continue
-        location = Vector(target["location"])
-        rotation = Euler([math.radians(angle) for angle in target.get("rotationDeg", [0, 0, 0])])
-        matrix = rotation.to_matrix()
-        coords = [
-            location + matrix @ point
-            for edge in outline(target)
-            for point in edge
-        ]
-        if not coords:
-            continue
-        item = actual.get(role)
-        matched = item is not None and item["primitive"] == target["primitive"] and all(
-            all(abs(a - b) <= target.get("tolerance", {}).get(field, 0.05)
-                for a, b in zip(item[field], target[field]))
-            for field in ("location", "dimensions")
-        )
-        guides.append((coords, matched))
-    _guides = tuple(guides)
-    if _guides and _handler is None:
-        _handler = bpy.types.SpaceView3D.draw_handler_add(draw, (), "WINDOW", "POST_VIEW")
-    redraw()
+    _watch()

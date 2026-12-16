@@ -12,7 +12,7 @@ import { markAttemptProblem } from "./attempts.ts";
 import { checkCreationHomework, creationView } from "./creation.ts";
 import { streamFile } from "./http.ts";
 import { reviewHomeworkScore } from "./homework-score.ts";
-import { homeworkLesson } from "./lessons.ts";
+import { homeworkLesson, sceneGuideFor } from "./lessons.ts";
 import {
   MAX_FRAMES,
   RENDER_WAIT_MS,
@@ -260,8 +260,12 @@ export async function recordFrame(
     record.problem = null;
     record.updatedAt = iso(ctx.hooks.now());
   });
-  for (const filePath of dropped) await rm(filePath, { force: true }).catch(() => undefined);
+  await Promise.all(dropped.map(removePicture));
   return frame;
+}
+
+async function removePicture(filePath: string) {
+  await Promise.all([filePath, filePath + ".preview.jpg"].map(path => rm(path, { force: true }).catch(() => undefined)));
 }
 
 async function sendPng(
@@ -312,8 +316,7 @@ function comparisonView(record: HomeworkRecord, snapshot?: Snapshot) {
   const lesson = record.lessonId;
   const size = lesson === "composition-01-how-big";
   const position = lesson === "composition-02-where";
-  if (!size && !position && lesson !== "light-06-real-source" && lesson !== "light-07-contrast" &&
-      !(lesson === "creation-01" && record.stepId === "contrast")) return undefined;
+  if (!size && !position && lesson !== "light-06-real-source" && lesson !== "light-07-contrast") return undefined;
   if (snapshot?.viewport !== "CAMERA") return undefined;
   const camera = snapshot.objects["camera-main"];
   const lens = snapshot.cameras?.["camera-main"];
@@ -382,7 +385,10 @@ export async function homeworkViews(
       return delta !== 0 ? delta : right.index - left.index;
     });
   const views: Record<string, unknown>[] = [];
-  for (const item of ordered) views.push(await homeworkView(ctx, item.record));
+  // Preserve archive order without serializing independent filesystem checks.
+  for (let i = 0; i < ordered.length; i += 4) {
+    views.push(...await Promise.all(ordered.slice(i, i + 4).map(item => homeworkView(ctx, item.record))));
+  }
   return views;
 }
 
@@ -396,7 +402,7 @@ export async function archiveHomework(
   ctx: ConnectorContext,
   attempt: AttemptRecord,
   body: Record<string, unknown>,
-): Promise<{ status: number; view: Record<string, unknown> }> {
+): Promise<{ status: number; record?: HomeworkRecord; view: Record<string, unknown> }> {
   const request = parseHomeworkBody(body);
   const state = ctx.store.read();
 
@@ -501,6 +507,10 @@ export async function archiveHomework(
       .catch(() => false);
     if (copied) {
       imagePath = target;
+      // 预览缺失或旧插件只提供原图时，照常归档。
+      const preview = target + ".preview.jpg";
+      await copyFile(frame.filePath + ".preview.jpg", preview)
+        .catch(() => rm(preview, { force: true }).catch(() => undefined));
       image = { width: frame.width, height: frame.height, bytes: frame.bytes };
     } else {
       // 检查图可能已被轮转删掉：作业照建，只是没有画面。
@@ -530,18 +540,43 @@ export async function archiveHomework(
       : {}),
     ...(frame?.render ? { render: frame.render } : {}),
   };
+  // 只轮换新版练习图片，旧档、创作和每次检查的成绩保留。
+  const replaced: string[] = [];
+  if (imagePath && lessonId !== "creation-01" && record.originalOnly) record.rotatingImage = true;
   await ctx.store.mutate((next) => {
+    if (record.rotatingImage) {
+      for (const prior of Object.values(next.homework)) {
+        if (!prior.rotatingImage || !prior.imagePath || prior.lessonId !== lessonId ||
+            prior.stepId !== record.stepId || prior.intentId !== record.intentId ||
+            prior.passed !== record.passed || prior.homeworkId === record.homeworkId) continue;
+        const path = homeworkImagePath(ctx, prior.attemptId, prior.homeworkId);
+        if (prior.imagePath !== path) continue;
+        replaced.push(path);
+        prior.imagePath = prior.imageWidth = prior.imageHeight = prior.imageBytes = null;
+        delete prior.rotatingImage;
+      }
+    }
     next.homework[record.homeworkId] = record;
   }, { verify: "full" });
-  return { status: 201, view: await homeworkView(ctx, record) };
+  await Promise.all(replaced.map(removePicture));
+  if (sceneGuideFor(lessonId) && record.passed) {
+    ctx.extension.sceneGuidePassed = { exercisePath: attempt.exercisePath, commandId: command.commandId, passed: true };
+  }
+  return { status: 201, record, view: await homeworkView(ctx, record) };
 }
 
 export async function sendHomeworkFile(
   ctx: ConnectorContext,
   response: ServerResponse,
   record: HomeworkRecord,
+  preview = false,
 ): Promise<void> {
   const filePath = (await homeworkPicture(ctx, record)).path;
+  if (preview && filePath && filePath === record.imagePath) {
+    const jpg = filePath + ".preview.jpg";
+    const info = await fileInfo(jpg);
+    if (info && info.size < 1200000) return streamFile(response, jpg, info.size, "image/jpeg");
+  }
   return sendPng(response, filePath, { code: "homework_image_not_found", message: "这条作业的画面已不在本机。" });
 }
 

@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { dispatch, sweep } from "./connector/commands.ts";
-import { LEASE_MS } from "./connector/types.ts";
+import { CLASSROOM_TIMING } from "./protocol.ts";
 import { expectStatus, blankDocument, harness, nextId, openConnectedExercise } from "./connector.test-helpers.ts";
 import type { CommandRecord, ConnectorState, HomeworkRecord } from "./store.ts";
 
@@ -141,7 +141,9 @@ it("十路并发派发只交付一条，落盘失败释放锁，租约收敛后�
   expect(ctx.store.read().commands[second]?.state).toBe("queued");
   expect(await dispatch(ctx, blankDocument)).toBeNull();
 
-  test.clock.advance(LEASE_MS + 1);
+  test.clock.advance(CLASSROOM_TIMING.open - 1);
+  expect(await dispatch(ctx, { ...blankDocument, protectsPersonalWork: true })).toBeNull();
+  test.clock.advance(2);
   expect(await dispatch(ctx, { ...blankDocument, protectsPersonalWork: true })).toMatchObject({
     commandId: second,
   });

@@ -1,0 +1,812 @@
+{
+  "formatVersion": "0.3-draft",
+  "note": "手动摆放与建模练习。判分读取 Blender 快照，按关卡检查落点、形体或接合关系。",
+  "unit": {
+    "id": "modeling",
+    "title": "手动建模",
+    "courseUnits": ["composition", "structure"]
+  },
+  "template": {
+    "templateId": "studio-room",
+    "templateVersion": 1,
+    "source": "P0-48 画室静物台（studio-room.blend）",
+    "objects": {
+      "camera-main": {
+        "label": "相机",
+        "kind": "camera",
+        "bounds": {
+          "kind": "camera"
+        }
+      }
+    },
+    "workVolume": {
+      "surface": "table-top",
+      "inset": 0.02,
+      "height": 0.8,
+      "min": [-0.805, -0.57, 0],
+      "max": [0.805, 0.57, 0.8],
+      "showBounds": true
+    }
+  },
+  "levels": [
+    {
+      "id": "composition-00-place",
+      "courseUnit": "composition",
+      "index": 2,
+      "title": "摆静物",
+      "goal": "把立方体和球体摆到台面上，留出能看清两者轮廓的间隔。",
+      "mode": "hands-on",
+      "durationSec": 0,
+      "skills": [
+        "object.add",
+        "transform.scale",
+        "transform.move"
+      ],
+      "interaction": {
+        "operable": [
+          "subject-cube",
+          "subject-sphere"
+        ],
+        "locked": [
+          "key-light",
+          "fill-light",
+          "camera-main"
+        ],
+        "note": "画室环境锁定；学生自己添加的立方体和球可以动。"
+      },
+      "limits": {
+        "maxSteps": 40,
+        "maxAgentTurns": null,
+        "maxUndo": 20
+      },
+      "sceneGuide": {
+        "kind": "placement",
+        "objects": [
+          {
+            "role": "subject-cube",
+            "primitive": "cube",
+            "location": [
+              -0.2,
+              0,
+              0.125
+            ],
+            "dimensions": [
+              0.25,
+              0.25,
+              0.25
+            ],
+            "radius": 0.08
+          },
+          {
+            "role": "subject-sphere",
+            "primitive": "uv_sphere",
+            "location": [
+              0.15,
+              -0.1,
+              0.1
+            ],
+            "dimensions": [
+              0.2,
+              0.2,
+              0.2
+            ],
+            "radius": 0.08
+          }
+        ]
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "cube-shape",
+            "label": "立方体形状与大小",
+            "kind": "atLeast",
+            "quantity": "object.placementShape",
+            "object": "subject-cube",
+            "max": 0.25,
+            "maxAspect": 1.15,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "default": "按 S 对照虚线缩放立方体，保持各方向大小接近。"
+            }
+          },
+          {
+            "id": "cube-ground",
+            "label": "立方体贴台",
+            "kind": "atLeast",
+            "quantity": "object.tableBottom",
+            "object": "subject-cube",
+            "min": -0.005,
+            "max": 0.005,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "low": "立方体陷进台面了，按 G 再按 Z 向上提。",
+              "high": "立方体还悬着，按 G 再按 Z 向下移。"
+            }
+          },
+          {
+            "id": "cube-zone",
+            "label": "立方体落在左侧",
+            "kind": "atLeast",
+            "quantity": "object.guideRadius",
+            "object": "subject-cube",
+            "max": 1,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "default": "从上方看，按 G 把立方体中心移进左侧的虚线圈。"
+            }
+          },
+          {
+            "id": "sphere-shape",
+            "label": "球体形状与大小",
+            "kind": "atLeast",
+            "quantity": "object.placementShape",
+            "object": "subject-sphere",
+            "max": 0.25,
+            "maxAspect": 1.15,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "default": "按 S 对照虚线缩放球体，保持各方向大小接近。"
+            }
+          },
+          {
+            "id": "sphere-ground",
+            "label": "球体贴台",
+            "kind": "atLeast",
+            "quantity": "object.tableBottom",
+            "object": "subject-sphere",
+            "min": -0.005,
+            "max": 0.005,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "low": "球体陷进台面了，选中球，用「移动」工具向上拖蓝箭头。",
+              "high": "球体还悬着，选中球，用「移动」工具向下拖蓝箭头。"
+            }
+          },
+          {
+            "id": "sphere-zone",
+            "label": "球体落在右前方",
+            "kind": "atLeast",
+            "quantity": "object.guideRadius",
+            "object": "subject-sphere",
+            "max": 1,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "default": "从上方看，用「移动」工具拖红、绿箭头，把球心移进右前方的虚线圈。"
+            }
+          },
+          {
+            "id": "separation",
+            "label": "两件静物留出空隙",
+            "kind": "atLeast",
+            "quantity": "pair.primitiveClearance",
+            "of": [
+              "subject-cube",
+              "subject-sphere"
+            ],
+            "min": 0.005,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "default": "把立方体略往左、球略往右前移，让两件之间露出空隙。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "摆好了"
+          }
+        ]
+      },
+      "hints": [
+        {
+          "afterSec": 30,
+          "text": "按住鼠标中键拖动，绕到上方看落点，绕到侧面看是否贴台。"
+        }
+      ],
+      "feedback": [
+        {
+          "minScore": 0,
+          "text": "对照虚线调整大小和落点，再从侧面检查是否贴台。"
+        },
+        {
+          "minScore": 1,
+          "text": "两件静物都贴住台面，彼此留出了空隙。"
+        }
+      ],
+      "reset": {
+        "mode": "level-start",
+        "text": "清空台面，回到空的静物台。"
+      },
+      "reveal": null,
+      "promptCard": null
+    },
+    {
+      "id": "structure-01-lamp-frame",
+      "courseUnit": "structure",
+      "index": 1,
+      "title": "完整台灯",
+      "goal": "用方体做底座、圆柱做灯杆、圆锥做灯罩，从侧面看接缝贴实、从上面看同轴居中，再设为父子级。",
+      "mode": "hands-on",
+      "skills": ["object.add", "transform.move", "transform.scale"],
+      "lampGuide": {
+        "radius": 0.07,
+        "objects": [
+          {
+            "role": "lamp-base",
+            "primitive": "cube",
+            "location": [0, -0.12, 0.015],
+            "dimensions": [0.14, 0.14, 0.03]
+          },
+          {
+            "role": "lamp-rod",
+            "primitive": "cylinder",
+            "location": [0, -0.12, 0.13],
+            "dimensions": [0.03, 0.03, 0.2]
+          },
+          {
+            "role": "lamp-shade",
+            "primitive": "cone",
+            "location": [0, -0.12, 0.25],
+            "dimensions": [0.16, 0.16, 0.1]
+          }
+        ]
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "base-shape",
+            "label": "底座形状与大小",
+            "kind": "atLeast",
+            "quantity": "object.guideShape",
+            "object": "lamp-base",
+            "max": 0.25,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "让底座保持直立，按 S 对照虚线缩放。" }
+          },
+          {
+            "id": "ground",
+            "label": "底座贴住台面",
+            "kind": "atLeast",
+            "quantity": "object.bottomHeight",
+            "object": "lamp-base",
+            "min": -0.005,
+            "max": 0.005,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "low": "底座陷进台面了，按 G 再按 Z 向上移。",
+              "high": "底座还悬着，按 G 再按 Z 向下移。"
+            }
+          },
+          {
+            "id": "footprint",
+            "label": "底座中心落在圈内",
+            "kind": "atLeast",
+            "quantity": "object.guideRadius",
+            "object": "lamp-base",
+            "max": 1,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "按小键盘 7 从上方看，把底座中心移入虚线圈。" }
+          },
+          {
+            "id": "rod-shape",
+            "label": "灯杆形状与大小",
+            "kind": "atLeast",
+            "quantity": "object.guideShape",
+            "object": "lamp-rod",
+            "max": 0.25,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "让灯杆保持直立，按 S 对照虚线缩放。" }
+          },
+          {
+            "id": "axis",
+            "label": "灯杆移到底座中央",
+            "kind": "atLeast",
+            "quantity": "pair.axisAligned",
+            "of": ["lamp-rod", "lamp-base"],
+            "max": 0.012,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "按小键盘 7 从上方看，用 G 把灯杆移到底座中央。" }
+          },
+          {
+            "id": "contact",
+            "label": "灯杆接实底座",
+            "kind": "atLeast",
+            "quantity": "pair.verticalOverlap",
+            "of": ["lamp-rod", "lamp-base"],
+            "min": -0.006,
+            "max": 0.006,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "low": "灯杆和底座之间有空隙，按 G 再按 Z 下移灯杆。",
+              "high": "灯杆插得太深，按 G 再按 Z 上移灯杆。"
+            }
+          },
+          {
+            "id": "shade-shape",
+            "label": "灯罩形状与大小",
+            "kind": "atLeast",
+            "quantity": "object.guideShape",
+            "object": "lamp-shade",
+            "max": 0.25,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "让灯罩保持直立，按 S 对照虚线缩放。" }
+          },
+          {
+            "id": "shade-axis",
+            "label": "灯罩移到灯杆正上方",
+            "kind": "atLeast",
+            "quantity": "pair.axisAligned",
+            "of": ["lamp-shade", "lamp-rod"],
+            "max": 0.012,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "按小键盘 7 从上方看，用 G 把灯罩移到灯杆正上方。" }
+          },
+          {
+            "id": "shade-joint",
+            "label": "灯罩套住灯杆顶端",
+            "kind": "atLeast",
+            "quantity": "pair.verticalOverlap",
+            "of": ["lamp-shade", "lamp-rod"],
+            "min": 0.015,
+            "max": 0.045,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": {
+              "low": "灯罩太高，向下移一点，让灯杆伸进灯罩。",
+              "high": "灯罩太低，向上移一点，让灯杆只伸进一小段。"
+            }
+          },
+          {
+            "id": "parented",
+            "label": "灯杆跟随底座",
+            "kind": "atLeast",
+            "quantity": "object.parent",
+            "object": "lamp-rod",
+            "parent": "lamp-base",
+            "min": 1,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "先选灯杆和灯罩，最后加选底座。按 Ctrl + P 选「物体 (保持变换)」。" }
+          },
+          {
+            "id": "shade-parented",
+            "label": "灯罩跟随底座",
+            "kind": "atLeast",
+            "quantity": "object.parent",
+            "object": "lamp-shade",
+            "parent": "lamp-base",
+            "min": 1,
+            "hard": true,
+            "weight": 1,
+            "zero": 0.001,
+            "advice": { "default": "先选灯杆和灯罩，最后加选底座。按 Ctrl + P 选「物体 (保持变换)」。" }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "搭好了"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "frame",
+          "title": "骨架与灯罩",
+          "goal": "让底座贴台，灯杆居中，灯罩套住杆顶。按住鼠标中键拖动，可绕到侧面或顶上看对齐。",
+          "terms": [
+            "base-shape",
+            "ground",
+            "footprint",
+            "rod-shape",
+            "axis",
+            "contact",
+            "shade-shape",
+            "shade-axis",
+            "shade-joint"
+          ],
+          "hint": "G 自由移动、S 自由缩放、R 自由旋转，启动后再按 X、Y 或 Z 锁轴。"
+        },
+        {
+          "id": "assemble",
+          "title": "收尾 · 设为父子级",
+          "goal": "让底座带着灯杆与灯罩一起移动，各零件仍能各自选中。",
+          "terms": [
+            "parented",
+            "shade-parented"
+          ],
+          "hint": "在视口先选灯杆，按住 Shift 依次加选灯罩、底座，最后点底座。按 Ctrl+P 选「物体（保持变换）」。",
+          "done": "底座已经能带着灯杆与灯罩整组移动了。"
+        }
+      ]
+    },
+    {
+      "id": "structure-02-jar",
+      "courseUnit": "structure",
+      "index": 2,
+      "title": "陶罐",
+      "goal": "做出鼓起的罐肚、收窄的口沿和向内凹的罐口。",
+      "mode": "hands-on",
+      "skills": [
+        "mesh.edit"
+      ],
+      "sceneGuide": {
+        "kind": "structure",
+        "objects": [
+          {
+            "role": "jar",
+            "primitive": "cylinder",
+            "allowEditedMesh": true,
+            "location": [0.24, -0.04, 0.1],
+            "dimensions": [0.18, 0.18, 0.2],
+            "radius": 0.08,
+            "profile": [
+              0.66,
+              1,
+              0.96,
+              0.63,
+              0.52
+            ]
+          }
+        ]
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "outline",
+            "kind": "atLeast",
+            "quantity": "object.structureShape",
+            "object": "jar",
+            "max": 0.35,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "陶罐大致贴合轮廓",
+            "advice": {
+              "default": "用 S 缩放陶罐，让宽和高大致贴合参照线。"
+            }
+          },
+          {
+            "id": "placement",
+            "kind": "atLeast",
+            "quantity": "object.guideRadius",
+            "object": "jar",
+            "max": 1.000001,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "陶罐在参照区域内",
+            "advice": {
+              "default": "切到顶视图，用 G 移动陶罐，让中心落在台面虚线圈内。"
+            }
+          },
+          {
+            "id": "table-bottom",
+            "kind": "atLeast",
+            "quantity": "object.tableBottom",
+            "object": "jar",
+            "min": -0.005,
+            "max": 0.005,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "陶罐贴着台面",
+            "advice": {
+              "low": "陶罐陷进台面了。侧看，按 G 再按 Z 向上提一点。",
+              "high": "陶罐悬在台面上。侧看，按 G 再按 Z 向下移一点。"
+            }
+          },
+          {
+            "id": "jar-shape",
+            "kind": "atLeast",
+            "quantity": "mesh.jarShape",
+            "object": "jar",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "罐腹比罐口和罐底宽",
+            "advice": {
+              "default": "在编辑模式对照虚线，保留下圈和中间一圈的宽度，按 S 分别收窄罐口和罐底。"
+            }
+          },
+          {
+            "id": "rim",
+            "kind": "atLeast",
+            "quantity": "mesh.recessedRim",
+            "object": "jar",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "罐口有厚边并向内凹",
+            "advice": {
+              "default": "选中顶面，用 I 内插一圈口沿，再用 E 把内圈向下挤出。"
+            }
+          },
+          {
+            "id": "smooth",
+            "kind": "atLeast",
+            "quantity": "mesh.smooth",
+            "object": "jar",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "陶罐已平滑着色",
+            "advice": {
+              "default": "按 Tab 回到物体模式，右键选「平滑着色」。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "过了"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "id": "form",
+          "title": "罐形与凹口",
+          "goal": "做出鼓肚、窄口和向内凹的口沿。",
+          "terms": [
+            "outline",
+            "placement",
+            "table-bottom",
+            "jar-shape",
+            "rim"
+          ]
+        },
+        {
+          "id": "smooth",
+          "title": "收尾 · 平滑着色",
+          "goal": "让罐身的明暗过渡更连贯。",
+          "terms": [
+            "smooth",
+            "jar-shape",
+            "rim"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "structure-03-book",
+      "courseUnit": "structure",
+      "index": 3,
+      "title": "一本书",
+      "goal": "先做出书的长、宽、厚，再找书脊一侧做小倒角，让封面边有一点高低变化。",
+      "mode": "hands-on",
+      "skills": [
+        "mesh.edit"
+      ],
+      "sceneGuide": {
+        "kind": "structure",
+        "objects": [
+          {
+            "role": "book",
+            "primitive": "cube",
+            "allowEditedMesh": true,
+            "location": [-0.24, 0.04, 0.015],
+            "dimensions": [0.16, 0.22, 0.03],
+            "radius": 0.08
+          }
+        ]
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "outline",
+            "kind": "atLeast",
+            "quantity": "object.structureShape",
+            "object": "book",
+            "max": 0.35,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "书大致贴合轮廓",
+            "advice": {
+              "default": "用 S 缩放书，让宽和高大致贴合参照线。"
+            }
+          },
+          {
+            "id": "placement",
+            "kind": "atLeast",
+            "quantity": "object.guideRadius",
+            "object": "book",
+            "max": 1.000001,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "书在参照区域内",
+            "advice": {
+              "default": "切到顶视图，用 G 移动书，让中心落在台面虚线圈内。"
+            }
+          },
+          {
+            "id": "table-bottom",
+            "kind": "atLeast",
+            "quantity": "object.tableBottom",
+            "object": "book",
+            "min": -0.005,
+            "max": 0.005,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "书贴着台面",
+            "advice": {
+              "low": "书陷进台面了。侧看，按 G 再按 Z 向上提一点。",
+              "high": "书悬在台面上。侧看，按 G 再按 Z 向下移一点。"
+            }
+          },
+          {
+            "id": "bevelled",
+            "kind": "atLeast",
+            "quantity": "mesh.leftSpine",
+            "object": "book",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "书脊上侧的长棱有小倒角",
+            "advice": {
+              "default": "从斜上方同时看见书的顶面和左侧面。按 Tab，主键盘 2 切到选边，只选两面交接的长棱。按 Ctrl + B，轻拉出一条窄面。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "过了"
+          }
+        ]
+      },
+      "imageOnly": [
+        "封面阶差仍由画面观察。"
+      ]
+    },
+    {
+      "id": "structure-04-bull",
+      "courseUnit": "structure",
+      "index": 4,
+      "title": "用基本体概括静物",
+      "goal": "看《公牛图》怎样简化形体。用两个或三个基本体概括瓶腹和瓶颈，在参考花瓶左侧并排对照。",
+      "mode": "hands-on",
+      "skills": [
+        "object.add"
+      ],
+      "sceneGuide": {
+        "kind": "structure",
+        "bindRoles": false,
+        "objects": [
+          {
+            "role": "vase-body",
+            "primitive": "uv_sphere",
+            "location": [0.44, 0.14, 0.075],
+            "dimensions": [0.14, 0.14, 0.15],
+            "radius": 0.065
+          },
+          {
+            "role": "vase-neck",
+            "primitive": "cylinder",
+            "location": [0.44, 0.14, 0.17],
+            "dimensions": [0.062, 0.062, 0.06]
+          }
+        ]
+      },
+      "scoring": {
+        "terms": [
+          {
+            "id": "count",
+            "kind": "atLeast",
+            "quantity": "group.count",
+            "min": 2,
+            "max": 3,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "用了两个或三个基本体",
+            "advice": {
+              "default": "保留两个或三个基本体。可以用经纬球做瓶身，短柱做瓶颈。"
+            }
+          },
+          {
+            "id": "fit",
+            "kind": "atLeast",
+            "quantity": "group.guideFit",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "整体轮廓和并排位置大致正确",
+            "advice": {
+              "default": "从正面比较两件的宽和高，再从顶面确认新花瓶摆在左侧虚线内。"
+            }
+          },
+          {
+            "id": "table-bottom",
+            "kind": "atLeast",
+            "quantity": "group.tableBottom",
+            "min": -0.005,
+            "max": 0.005,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "瓶底贴着台面",
+            "advice": {
+              "low": "瓶底陷进台面了。侧看，按 G 再按 Z 向上提一点。",
+              "high": "瓶底悬在台面上。侧看，按 G 再按 Z 向下移一点。"
+            }
+          },
+          {
+            "id": "vase-shape",
+            "kind": "atLeast",
+            "quantity": "group.vaseShape",
+            "min": 1,
+            "zero": 0,
+            "weight": 1,
+            "hard": true,
+            "label": "窄瓶颈接在瓶腹上",
+            "advice": {
+              "default": "把较窄的短柱移到瓶身正上方，让瓶颈接住瓶身。"
+            }
+          }
+        ],
+        "passScore": 1,
+        "hardFloor": 1,
+        "stars": [
+          {
+            "stars": 1,
+            "minScore": 1,
+            "title": "过了"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 
 import bpy
 
+lightweight = False
 DEFAULT_VIEW = "sketch_default_view"
 
 
@@ -27,5 +28,5 @@ def show_rendered(scene):
                 shading = space.shading
                 shading.use_scene_lights = shading.use_scene_world = True
                 shading.use_scene_lights_render = shading.use_scene_world_render = True
-                shading.type = "RENDERED"
+                shading.type = "SOLID" if lightweight else "RENDERED"
                 space.overlay.show_relationship_lines = False

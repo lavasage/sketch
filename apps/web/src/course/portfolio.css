@@ -1,12 +1,12 @@
 /*
- * 我的画册（Portfolio）：一本会动的素描本 · 展览对开布局。
+ * 我的画册 · 目录与习作。
  * 固定 1920×1080 画布（SlideStage）内零内滚、y <= 1000、直角画框与 2px 裁纸控件。
  */
 .album-spread {
   --album-paper-light: color-mix(in srgb, var(--paper) 45%, white);
   box-sizing: border-box;
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 280px minmax(0, 1fr) 316px;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   column-gap: 32px;
   row-gap: 20px;
   height: 100%;
@@ -39,358 +39,177 @@
 }
 .album-progress-count {
   margin: 0;
-  padding: 3px 10px;
-  border: 1px solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  background: var(--paper-shade);
+  padding: 3px 0;
   color: var(--pencil-4b);
   font: 500 15px / 22px var(--font-body);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.album-header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: none;
-}
-.album-next-link {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1.5px solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  background: var(--album-paper-light);
-  color: var(--pencil-8b);
-  font: 500 15px / 22px var(--font-body);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.album-next-link:hover,
-.album-spread .album-final .album-artist-note button:hover {
-  border-color: var(--pencil-8b);
-  background: var(--paper-shade);
-}
-.album-spread .album-refresh {
-  min-height: 44px;
-  padding: 8px 16px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.album-spread .album-refresh:hover:not(:disabled),
-.album-spread .album-compare-btn:hover:not(:disabled),
-.album-spread .album-downloads > button:hover:not(:disabled),
-.album-review:hover {
-  background: var(--paper-shade);
-}
-.album a {
-  color: inherit;
-  text-underline-offset: 4px;
-}
-.album-spread .album-refresh,
-.album-empty a,
-.album-spread .album-compare-btn,
-.album-spread .album-downloads > button,
-.album-review {
-  border: 1.5px solid var(--pencil-8b);
-  border-radius: var(--radius-cut);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: 500 15px / 22px var(--font-body);
-}
-/* ---------- 左栏：作品集单元目录 01..08 ---------- */
-.album-index {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  min-height: 0;
-  border-top: 2px solid var(--pencil-8b);
-}
-.album-spread .album-index button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 82px;
-  padding: 10px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--pencil-2h);
-  border-radius: var(--radius-0);
-  background: transparent;
-  color: var(--pencil-8b);
-  text-align: left;
-  cursor: pointer;
-}
-.album-spread .album-index button:hover:not([aria-pressed="true"]) {
-  background: var(--album-paper-light);
-}
-.album-spread .album-index button[aria-pressed="true"] {
-  background: var(--paper-shade);
-  box-shadow: inset 3px 0 0 var(--pencil-8b);
-}
-.album-index button > small {
-  flex: none;
-  min-width: 22px;
-  color: var(--pencil-2b);
-  font: 500 14px / 1 var(--font-body);
-  font-variant-numeric: tabular-nums;
-}
-.album-thumb {
-  flex: none;
-  width: 48px;
-  height: 36px;
-  object-fit: cover;
-  border: 1px solid var(--pencil-2h);
-  border-radius: var(--radius-0);
-  background: var(--paper-shade);
-}
-.album-index strong {
-  color: var(--pencil-8b);
-  font: 700 21px / 28px var(--font-display);
-}
-.album-index-status {
+.sketchbook {
+  grid-column: 1/-1;
+  position: relative;
   display: grid;
-  gap: 2px;
-  margin-left: auto;
-  text-align: right;
-  white-space: nowrap;
-  color: var(--pencil-2b);
-  font: 500 14px / 18px var(--font-body);
+  grid-template-columns: 29% minmax(0,1fr);
+  min-height: 0;
+  background: var(--leaf);
+  border: 1px solid #d7cdbd;
+  box-shadow: var(--lift);
+  padding: 34px 46px 26px;
+  & :is(button,a) {
+    border: none;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: 500 18px/32px var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  & :is(button,a):hover:not(:disabled) { color: #a53623; background: transparent; }
+  & button:disabled { opacity: .36; cursor: default; }
 }
-.album-index-status small {
-  color: var(--pencil-hb);
-  font: 400 13px / 16px var(--font-body);
-  font-variant-numeric: tabular-nums;
-}
-/* ---------- 中栏：画框展示 + 作品铭牌 / 结业落款 ---------- */
-.album-work,
-.album-evidence,
-.album-history {
+.album-directory, .album-work {
+  display: grid;
+  min-height: 0;
   min-width: 0;
+  gap: 16px;
+  & header, & footer { display: flex; align-items: center; justify-content: space-between; }
+  & footer { border-top: 1px solid #d4c6b0; padding-top: 13px; }
+}
+.album-directory {
+  grid-template-rows: auto minmax(0,1fr) auto;
+  border-right: 1px solid var(--pencil-2h);
+  padding-right: 44px;
+  & h2 { font: 700 25px/38px var(--font-display); margin: 0; }
+  & header span { color: var(--pencil-4b); font-size: 16px; }
+}
+.album-index {
+  display: grid;
+  grid-template-rows: repeat(8,1fr);
+  & button {
+    display: grid;
+    grid-template-columns: 52px 1fr auto;
+    align-items: center;
+    border-top: 1px solid #dfd4c2;
+    text-align: left;
+  }
+  & small { font: italic 21px Georgia,serif; color: #887764; }
+  & strong { font: 600 23px/1.4 var(--font-display); }
+  & span { color: #847660; font: 17px var(--font-body); }
+  & [aria-pressed=true] strong { color: #a02f21; text-decoration: underline; text-underline-offset: 9px; }
 }
 .album-work {
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 16px;
-  height: 100%;
-  min-height: 0;
+  grid-template-rows: auto minmax(0,1fr) auto auto;
+  padding-left: 44px;
+  & header { font: 600 25px/36px var(--font-display); }
+  & header span:last-child, & footer span { color: var(--pencil-4b); font: 17px var(--font-note); }
 }
 .album-mat {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: fit-content;
-  max-width: 100%;
-  height: 100%;
-  max-height: 540px;
-  min-height: 0;
-  margin: 0 auto;
-  padding: 14px;
-  border: 1.5px solid var(--pencil-2h);
-  border-radius: var(--radius-0);
-  background: var(--album-paper-light);
-  box-shadow: var(--shadow-paper);
-}
-.album-mat:has(.album-empty) {
-  width: 100%;
-}
-.album-spread .album-zoom {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 240px;
-  max-width: 100%;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid var(--pencil-2h);
-  border-radius: var(--radius-0);
-  background: var(--pencil-8b);
-  cursor: zoom-in;
-}
-.album-spread .album-zoom:hover:not(:disabled) {
-  border-color: var(--pencil-8b);
-  background: var(--pencil-8b);
-}
-.album-zoom img {
-  display: block;
-  width: auto;
-  max-width: 100%;
-  height: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-.album-empty {
   display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 16px;
-  width: 100%;
-  height: 100%;
-  border: 1px dashed var(--pencil-hb);
-  background: var(--paper-shade);
+  min-height: 0;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  background: #ede6d9;
+  border: 1px solid #d8cfbf;
 }
-.album-empty strong {
-  color: var(--pencil-8b);
-  font: 700 28px / 36px var(--font-display);
-}
-.album-empty a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  padding: 6px 16px;
-  text-decoration: none;
-}
-.album-empty a:hover {
-  background: var(--album-paper-light);
+.sketchbook .album-zoom {
+  width: 100%; height: 100%; border-radius: 0; min-width: 0; cursor: zoom-in;
+  & img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  &:disabled { opacity: 1; }
 }
 .album-caption {
-  flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
+  grid-template-columns: minmax(0,1fr) auto;
   align-items: start;
-  gap: 24px;
-  padding: 18px 22px;
-  border: 1.5px solid var(--pencil-2h);
-  border-top: 2px solid var(--pencil-8b);
-  border-radius: var(--radius-0);
-  background: var(--album-paper-light);
-  box-shadow: var(--shadow-paper);
-  overflow-wrap: anywhere;
+  gap: 28px;
+  padding-top: 6px;
+  & h2 { margin: 0; font: 600 24px/36px var(--font-display); overflow-wrap: anywhere; }
+  & p { margin: 4px 0 0; font: 18px/28px var(--font-body); }
+  & .album-date { color: #7b6956; font-size: 16px; overflow-wrap: anywhere; }
+  --page-depth: 88px;
 }
-.album-caption h2 {
-  margin: 0;
+.album-history { display: flex; flex-wrap: wrap; width: 288px; justify-content: flex-end; gap: 8px 22px; }
+.album-history button, .album-empty a { color: #853524; }
+.album-downloads { display: flex; gap: 22px; }
+.album-empty { place-self: center; display: grid; text-align: center; gap: 20px; font: 24px var(--font-display); }
+
+.artwork-dialog:has(.album-detail) {
+  width: min(640px, 92vw);
+  height: fit-content;
+  max-height: 84vh;
+  padding: 28px 36px;
+  border-color: var(--pencil-2h);
   color: var(--pencil-8b);
-  font: 700 26px / 34px var(--font-display);
-  overflow-wrap: anywhere;
+  & > button { float: right; }
 }
-.album-caption .album-theme-title {
-  font-family: var(--font-body);
+.album-detail {
+  & h2 { margin: 0 100px 16px 0; font: 700 26px/1.45 var(--font-display); }
+  & > p { color: #796652; margin: 0 0 24px; }
 }
-.album-date,
-.album-score,
-.album-missing {
-  margin: 5px 0 0;
-  color: var(--pencil-2b);
-  font: 400 15px / 22px var(--font-body);
-  font-variant-numeric: tabular-nums;
+.work-editions {
+  border-top: 1px solid var(--pencil-2h);
+  padding: 12px 0;
+  & button { display:flex; align-items:baseline; justify-content:space-between; gap:12px; width:100%; text-align:left; padding:4px 0; background:none; border:0; font:600 18px/1.6 var(--font-display); cursor:pointer; }
+  & small, & summary { color:#786451; font: 15px/1.8 var(--font-body); cursor:pointer; }
+  & details { padding-left:18px; }
+  & :is(button:hover,button[aria-current],summary:hover) { color:#963b26; text-decoration:underline; text-underline-offset:5px; }
 }
-.album-score {
-  color: var(--pencil-4b);
-  font-weight: 500;
+.album-detail .album-evidence { border: none; padding: 0; }
+
+.album-records {
+  grid-column: 2;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 16px;
+  padding: 0 0 0 44px;
 }
-.album-final .album-graduation {
-  display: inline-flex;
+.album-records > header {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 4px;
-  margin: 0 0 8px;
-  padding: 3px 10px;
-  border: 1.5px solid var(--vermilion);
-  border-radius: var(--radius-cut);
-  background: color-mix(in srgb, var(--vermilion) 5%, var(--album-paper-light));
-  color: var(--vermilion);
-  font: 500 14px / 20px var(--font-body);
 }
-.album-final .album-artist-note {
-  margin: 12px 0 0;
-  padding: 10px 14px;
-  border-left: 2.5px solid var(--vermilion);
-  background: var(--paper);
-  color: var(--pencil-4b);
-  font: 400 19px / 1.65 var(--font-note);
-}
-.album-final .album-artist-note p {
+.album-records h2 {
   margin: 0;
-  font: inherit;
+  font: 700 25px/1.5 var(--font-display);
 }
-.album-spread .album-final .album-artist-note button {
-  min-height: 30px;
-  margin-top: 6px;
-  padding: 2px 8px;
-  border: 1px solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  background: var(--album-paper-light);
-  color: var(--pencil-4b);
-  font: 500 14px / 20px var(--font-body);
-  cursor: pointer;
-}
-.album-assessment {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  margin: 12px 0 0;
+.album-records .knowledge-summary {
+  border: none;
   padding: 0;
-  list-style: none;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+  column-gap: 32px;
 }
-.album-assessment li {
-  padding: 3px 10px;
-  border: 1px solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  background: var(--paper-shade);
-  color: var(--pencil-4b);
-  font: 400 14px / 20px var(--font-body);
+.album-records .knowledge-summary ul {
+  grid-column: 1;
+  align-content: start;
 }
-/* ---------- 作品操作与回看 ---------- */
-.album-history {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.album-records .knowledge-summary li {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--pencil-2h);
+  padding: 12px 0;
 }
-.album-history-field {
-  display: grid;
-  gap: 4px;
+.album-records .gain-example {
+  grid-area: 1 / 2 / 3;
+  grid-template: minmax(0, 1fr) auto / 1fr;
+  max-height: none;
+  margin: 0;
+}
+.album-records .knowledge-summary header p {
+  margin: 8px 0 18px;
   color: var(--pencil-2b);
-  font: 500 14px / 20px var(--font-body);
 }
-.album-history select {
-  box-sizing: border-box;
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 1.5px solid var(--pencil-2h);
-  border-radius: var(--radius-cut);
-  background: var(--paper);
-  color: var(--pencil-8b);
-  font: 400 15px / 22px var(--font-body);
+.album-records .knowledge-badge,
+.album-records > header button {
+  border: 0;
+  padding: 0;
+  color: var(--blue-pencil);
+  background: transparent;
 }
-.album-history select:focus-visible {
-  border-color: var(--blue-pencil);
+.album-records .knowledge-badge:hover,
+.album-records > header button:hover:not(:disabled) {
+  background: transparent;
+  text-decoration: underline;
 }
-.album-history small {
-  margin: 2px 0 0;
-  color: var(--pencil-2b);
-  font: 400 13px / 19px var(--font-body);
-}
-.album-spread .album-compare-btn,
-.album-spread .album-downloads > button {
-  width: 100%;
-  min-height: 40px;
-  padding: 7px 12px;
-  cursor: pointer;
-}
-.album-downloads {
-  display: grid;
-  gap: 8px;
-  margin-top: 2px;
-}
-.album-spread .album-downloads > button:first-child {
-  border-color: var(--pencil-8b);
-  background: var(--pencil-8b);
-  color: var(--paper);
-  box-shadow: var(--shadow-paper);
-}
-.album-spread .album-downloads > button:first-child:hover:not(:disabled) {
-  background: var(--pencil-4b);
-}
-.album-spread .album-downloads > button:first-child:active:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 2px 2px 0 var(--paper-shade);
-}
-/* ---------- 右栏：素描心得与实练清单 ---------- */
 .album-evidence {
   display: flex;
   flex-direction: column;
@@ -420,19 +239,13 @@
   padding: 0;
   list-style: none;
 }
-.album-evidence-point {
-  padding: 10px 12px;
-  border: 1px solid var(--pencil-2h);
-  border-left: 2.5px solid var(--blue-pencil);
-  border-radius: var(--radius-0);
-  background: var(--album-paper-light);
-}
+.album-evidence-point { padding: 8px 0; display:flex; align-items: baseline; justify-content: space-between; gap:12px; flex-wrap:wrap; }
 .album-evidence-title {
   display: block;
   color: var(--pencil-8b);
   font: 500 15px / 22px var(--font-body);
 }
-.album-spread .album-evidence-point button,
+.album-detail .album-evidence-point button,
 .album-evidence-point a {
   display: inline-flex;
   align-items: center;
@@ -449,7 +262,7 @@
   text-decoration: none;
   cursor: pointer;
 }
-.album-spread .album-evidence-point button:hover,
+.album-detail .album-evidence-point button:hover,
 .album-evidence-point a:hover {
   border-bottom-color: var(--pencil-8b);
   background: transparent;
@@ -475,7 +288,7 @@
   color: var(--pencil-8b);
   font-weight: 700;
 }
-.album-spread .album-evidence-more {
+.album-detail .album-evidence-more {
   align-self: flex-start;
   min-height: 32px;
   margin-top: 10px;
@@ -488,7 +301,7 @@
   font: 500 14px / 20px var(--font-body);
   cursor: pointer;
 }
-.album-spread .album-evidence-more:hover {
+.album-detail .album-evidence-more:hover {
   background: transparent;
   color: var(--pencil-4b);
 }
@@ -504,7 +317,7 @@
   text-decoration: none;
 }
 .album-offline {
-  grid-column: 2 / -1;
+  grid-column: 2;
   align-self: center;
   margin: 0;
   color: var(--pencil-2b);

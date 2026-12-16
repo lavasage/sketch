@@ -105,6 +105,7 @@ def has_left_spine(mesh, vertices):
     xs, ys, zs = zip(*vertices)
     left, top = min(xs), max(zs)
     length = max(ys) - min(ys)
+    thickness = top - min(zs)
     if length <= EPSILON:
         return False
 
@@ -145,8 +146,8 @@ def has_left_spine(mesh, vertices):
         if (
             abs(min(sx) - left) <= 0.0001
             and abs(max(sz) - top) <= 0.0001
-            and 0.002 <= max(sx) - min(sx) <= 0.02
-            and 0.002 <= max(sz) - min(sz) <= 0.02
+            and .04 * thickness <= max(sx) - min(sx) <= .5 * thickness
+            and .04 * thickness <= max(sz) - min(sz) <= .5 * thickness
         ):
             return True
     return False
@@ -159,14 +160,18 @@ def has_recessed_rim(vertices, profile):
     cx = (min(xs) + max(xs)) / 2
     cy = (min(ys) + max(ys)) / 2
     top = max(zs)
+    height = top - min(zs)
     outer = profile[-1]
+    if height <= EPSILON or outer <= EPSILON:
+        return False
     samples = [(math.hypot(x - cx, y - cy), top - z) for x, y, z in vertices]
     inner = [radius for radius, depth in samples
-             if depth < 0.0001 and 0.35 * outer <= radius <= outer - 0.003]
+             if depth <= .001 * height and .30 * outer <= radius <= .96 * outer]
     if len(inner) < 3:
         return False
     opening = max(inner)
-    return sum(radius <= opening + 0.001 and 0.008 <= depth <= 0.05
+    return sum(.72 * opening <= radius <= opening + .02 * outer
+               and .025 * height <= depth <= .42 * height
                for radius, depth in samples) >= 3
 
 

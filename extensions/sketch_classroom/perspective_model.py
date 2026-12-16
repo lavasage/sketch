@@ -23,11 +23,14 @@ def add_model(scene):
 
 
 def _select_model(model):
-    for obj in bpy.context.selected_objects:
-        if obj != model:
-            obj.select_set(False)
-    model.select_set(True)
-    bpy.context.view_layer.objects.active = model
+    # open_mainfile 后上下文可能没有 selected_objects，直接用当前视图层。
+    layer = bpy.context.view_layer
+    layer.update()
+    for obj in layer.objects:
+        if obj != model and obj.select_get(view_layer=layer):
+            obj.select_set(False, view_layer=layer)
+    model.select_set(True, view_layer=layer)
+    layer.objects.active = model
 
 
 def right_wall(scene):
@@ -40,19 +43,38 @@ def prepare_exercise(scene, lesson):
         model = add_model(scene)
     _select_model(model)
     previous = scene.get("sketch_lesson_id")
-    if previous is None:
-        angle = {"perspective-01-face": 18, "perspective-03-pitch": 45, "perspective-04-ortho": 45}
-        model.rotation_euler.z = math.radians(angle.get(lesson, 0))
-    if lesson == "perspective-04-ortho":
+    # A new exercise has its own starting pose. Reopening a saved attempt keeps the student's work.
+    fresh = previous != lesson
+    ortho = lesson == "perspective-04-ortho"
+    if fresh:
+        model.rotation_euler.z = math.radians({
+            "perspective-01-face": 18, "perspective-02-corner": 0,
+            "perspective-03-pitch": 45, "perspective-04-ortho": 30,
+        }[lesson])
+    pitch = lesson == "perspective-03-pitch"
+    if pitch or ortho:
         wall = right_wall(scene)
         if wall is not None:
             wall.hide_set(True)
-    else:
-        for window in bpy.context.window_manager.windows:
-            if window.scene == scene and window.screen:
-                for area in window.screen.areas:
-                    if area.type == "VIEW_3D":
-                        area.spaces.active.region_3d.view_perspective = "CAMERA"
+        if not fresh and ortho:
+            return
+    for window in bpy.context.window_manager.windows:
+        if window.scene != scene or not window.screen:
+            continue
+        for area in window.screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            view = area.spaces.active.region_3d
+            if pitch or ortho:
+                if pitch and not fresh and view.view_perspective == "PERSP":
+                    continue
+                from mathutils import Euler
+                view.view_perspective = "PERSP"
+                view.view_location = model.location
+                view.view_rotation = Euler((math.radians(87 if pitch else 68), 0, 0)).to_quaternion()
+                view.view_distance = .7
+            else:
+                view.view_perspective = "CAMERA"
 
 
 def _maquette_mesh():

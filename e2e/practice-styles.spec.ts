@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
-import { openClassroom, homeworkRow, mockArchive, viewports } from "./helpers";
+import { openRecords, openClassroom, homeworkRow, mockArchive, viewports } from "./helpers";
 
 const cards = [
   { unit: "composition", lesson: "composition-01-how-big", step: 1, initial: "balanced", caption: "均衡取景 · 75 mm", choices: [["open", "42", "疏朗取景 · 42 mm"], ["full", "94", "饱满取景 · 94 mm"]] },
@@ -53,7 +53,9 @@ for (const [width, height] of viewports) {
       const caption = page.locator(".udo-demo-caption");
       for (const [choice, target, variantCaption] of card.choices) {
         await select.selectOption(choice);
-        await expect(page.locator(".udo-guide-actions")).toContainText(target);
+        const guide = page.locator(".udo-guide-actions");
+        await expect(guide).toContainText(card.unit === "light" ? "功率" : card.step === 1 ? "焦距" : "旋转");
+        await expect(guide).not.toContainText(target);
         await expect(caption).toContainText(variantCaption);
         await expect(reference).not.toHaveAttribute("src", before!);
         await expect.poll(() => reference.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -71,15 +73,15 @@ for (const [width, height] of viewports) {
   });
 }
 
-test("得页保存两种光源的原图，避开换机位的历史检查", async ({ page }) => {
+test("画册保存两种光源的原图，避开换机位的历史检查", async ({ page }) => {
   const lesson = "light-06-real-source";
   await mockArchive(page, [
     original(lesson, 1, { intentId: "window", cameraView: "front" }),
     original(lesson, 2, { intentId: "window", cameraView: "side" }),
     original(lesson, 3, { intentId: "desk-lamp", cameraView: "front" }),
   ]);
-  await openClassroom(page, "#/unit/light/gain");
-  await page.getByRole("button", { name: "回看我的前后原图" }).click();
+  await openRecords(page, "光影");
+  await page.getByRole("button", { name: "按步骤回看原图" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("选择步骤").selectOption("4");
   await expect(dialog).toContainText("同一机位");
@@ -94,7 +96,7 @@ test("得页保存两种光源的原图，避开换机位的历史检查", async
   await expect(dialog.getByRole("img")).toHaveCount(2);
 });
 
-test("分包首次打开期间保留课程首页，页面标题随导航更新", async ({ page }) => {
+test("画册分包加载时显示进度并隐藏旧页面，页面标题随导航更新", async ({ page }) => {
   let unblock!: () => void;
   const gate = new Promise<void>(resolve => { unblock = resolve; });
   await page.route("**/assets/portfolio-*.js", async route => { await gate; await route.continue(); });
@@ -109,6 +111,11 @@ test("分包首次打开期间保留课程首页，页面标题随导航更新",
   const requested = page.waitForRequest("**/assets/portfolio-*.js");
   await portfolio.click();
   await requested;
-  try { await expect(portfolio).toBeVisible(); } finally { unblock(); }
+  try {
+    await expect(page.locator(".route-state")).toBeVisible();
+    await expect(portfolio).toBeHidden();
+  } finally {
+    unblock();
+  }
   await expect(page).toHaveTitle(/3D 光影画室.*我的画册|我的画册.*3D 光影画室/);
 });

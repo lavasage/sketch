@@ -503,6 +503,8 @@ const snapshotReadbacks = {
   lights: parseLights,
   viewport: field(opt(isViewPerspective), "快照 viewport 只能是 PERSP、ORTHO 或 CAMERA。"),
   viewportRotation: field(opt(isQuaternion), "快照 viewportRotation 必须是四元数。"),
+  verticalPointVisible: field(opt(bool), "竖向消失点可见状态必须是布尔值。"),
+  perspectiveSubjectVisible: field(opt(bool), "透视视口可见状态必须是布尔值。"),
   orthographicSubjectVisible: field(opt(bool), "快照中的正交视口可见状态必须是布尔值。"),
   viewportCardinal: field(opt(isViewportCardinal), "快照 viewportCardinal 无效。"),
   cameraAlignDeg: field(opt(nonNegative), "快照 cameraAlignDeg 必须是非负数。"),
@@ -750,13 +752,19 @@ function isCapabilityId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 64 && capabilityIdPattern.test(value);
 }
 
-export const CLASSROOM_ADDON_VERSION = "0.2.55";
-export const CREATION_ASSESSMENTS: readonly string[] = [
-  "构图主次明确",
-  "光影层次清楚",
-  "材质对比自然",
-  "贴合所选主题",
-];
+// Both endpoints share budgets. Queue time is separate from time spent in Blender.
+export const CLASSROOM_TIMING = {
+  queue: 60_000,
+  command: 15_000,
+  open: 45_000,
+  lighting: 50_000,
+  graduation: 300_000,
+  install: 30_000,
+  launch: 60_000,
+  responseGrace: 5_000,
+} as const;
+
+export const CLASSROOM_ADDON_VERSION = "0.2.58";
 
 function parseFrameAnnotation(value: unknown): Contract.FrameAnnotation | undefined {
   if (value === undefined) return undefined;

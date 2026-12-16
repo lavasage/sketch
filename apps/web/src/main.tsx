@@ -1,9 +1,9 @@
-import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { subscribeToProgressReset } from "./classroom/reset-progress";
 import { CourseHome } from "./course/course-home";
 import { findUnit } from "./course/course-data";
-import { placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
+import { readResume, placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
 import { learnPages } from "./course/unit-sequence";
 // Keep the full classroom cascade in teaching order as route chunks load.
 import "./classroom/student-manual.css";
@@ -17,6 +17,9 @@ import "./course/unified-do-workspace.css";
 import "./blender-lessons.css";
 import "./course/unit-progress-bar.css";
 import "./slide-stage.css";
+import "./course/course-cover.css";
+import "./course/collection.css";
+import "./course/studio-finish.css";
 
 /**
  * 课程网页入口。网页工作室与浏览器模拟关卡已按 P0-32 删除；
@@ -29,22 +32,32 @@ import "./slide-stage.css";
  * 地址栏也会变，但页面停在原地。
  */
 
+function RouteFailure() {
+  return (
+    <div className="route-state" role="alert">
+      页面加载失败
+      <button onClick={() => window.location.reload()}>重新加载</button>
+      <a href="#/">返回画室</a>
+    </div>
+  );
+}
+
 const loadClassroom = () =>
   import("./classroom/prepare-tools").then(({ BlenderClassroom }) => ({
     default: BlenderClassroom,
   }));
-const BlenderClassroom = lazy(loadClassroom);
+const BlenderClassroom = lazy(() => loadClassroom().catch(() => ({ default: RouteFailure })));
 const loadPortfolio = () =>
   import("./course/portfolio").then(({ Portfolio }) => ({ default: Portfolio }));
-const Portfolio = lazy(loadPortfolio);
+const Portfolio = lazy(() => loadPortfolio().catch(() => ({ default: RouteFailure })));
 const loadUnit = () =>
-  import("./course/unit-page").then(({ UnitPage }) => ({ default: UnitPage }));
-const UnitPage = lazy(loadUnit);
+  import("./course/unit-page").then(({ UnitRoute }) => ({ default: UnitRoute }));
+const UnitPage = lazy(() => loadUnit().catch(() => ({ default: RouteFailure })));
 
 type Route =
   | { kind: "home" }
-  | { kind: "portfolio" }
-  | { kind: "classroom" }
+  | { kind: "portfolio"; collection: boolean }
+  | { kind: "classroom"; welcome: boolean }
   | ({ kind: "unit"; unit: NonNullable<ReturnType<typeof findUnit>> } & ResumePlace);
 
 /** 旧资料库章节 → 现在所在的单元。 */
@@ -77,8 +90,8 @@ function readRoute(): Route {
     window.history.replaceState(null, "", url);
   }
 
-  if (url.hash === "#/portfolio") return { kind: "portfolio" };
-  if (url.hash === "#prepare") return { kind: "classroom" };
+  if (url.hash === "#/portfolio" || url.hash === "#/portfolio/collection") return { kind: "portfolio", collection: url.hash.endsWith("/collection") };
+  if (url.hash === "#prepare" || url.hash === "#welcome") return { kind: "classroom", welcome: url.hash === "#welcome" };
   const place = placeFromHash(url.hash);
   if (place) {
     const unit = findUnit(place.unitId);
@@ -89,6 +102,14 @@ function readRoute(): Route {
   }
   if (url.hash) replaceAddress("#/");
   return { kind: "home" };
+}
+
+// Only fetch the destination the student is about to open.
+function warmRoute({ target }: { target: EventTarget }) {
+  const hash = target instanceof Element ? target.closest("a")?.hash : undefined;
+  if (hash === "#prepare") void loadClassroom().catch(() => undefined);
+  else if (hash?.startsWith("#/portfolio")) void loadPortfolio().catch(() => undefined);
+  else if (hash?.startsWith("#/unit/")) void loadUnit().catch(() => undefined);
 }
 
 const STAGE_WIDTH = 1920;
@@ -109,42 +130,35 @@ function SlideStage({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("resize", fit);
   }, []);
   return (
-    <div className="slide-viewport">
+    <div className="slide-viewport" onPointerOver={warmRoute} onFocus={warmRoute}>
       <div className="slide-stage">{children}</div>
     </div>
   );
 }
 
 function App() {
-  const [route, setRoute] = useState<Route>(readRoute);
+  const [route, setRoute] = useState<Route>(() => {
+    const initial = readRoute();
+    if (initial.kind !== "home" || readResume()) return initial;
+    try {
+      if (localStorage.getItem("sketch.setup.ready")) return initial;
+    } catch {
+      // 禁用本地存储时仍可从开课页进入课程。
+    }
+    window.history.replaceState(null, "", "#welcome");
+    return { kind: "classroom", welcome: true };
+  });
   const [resetRevision, setResetRevision] = useState(0);
 
   useEffect(() => {
-    let navigation = 0;
-    const navigate = async () => {
-      const ticket = ++navigation;
-      const next = readRoute();
-      if (next.kind === route.kind || next.kind === "home") {
-        setRoute(next);
-        return;
-      }
-      const address = window.location.href;
-      // Keep the current classroom visible until the destination is available offline.
-      if (next.kind === "portfolio") await loadPortfolio();
-      if (next.kind === "classroom") await loadClassroom();
-      if (next.kind === "unit") await loadUnit();
-      if (ticket === navigation && address === window.location.href) {
-        startTransition(() => setRoute(next));
-      }
-    };
+    const navigate = () => setRoute(readRoute());
     window.addEventListener("hashchange", navigate);
     window.addEventListener("popstate", navigate);
     return () => {
-      navigation++;
       window.removeEventListener("hashchange", navigate);
       window.removeEventListener("popstate", navigate);
     };
-  }, [route.kind]);
+  }, []);
 
   useLayoutEffect(
     () =>
@@ -156,11 +170,19 @@ function App() {
     [],
   );
 
+  return (
+    <Suspense fallback={<div className="route-state" role="status">正在加载…</div>}>
+      <RouteContent route={route} resetRevision={resetRevision} />
+    </Suspense>
+  );
+}
+
+function RouteContent({ route, resetRevision }: { route: Route; resetRevision: number }) {
   switch (route.kind) {
     case "portfolio":
-      return <Portfolio />;
+      return <Portfolio collection={route.collection} />;
     case "classroom":
-      return <BlenderClassroom />;
+      return <BlenderClassroom welcome={route.welcome} />;
     case "unit":
       return <UnitPage key={route.unitId} unit={route.unit} step={route.step} page={route.page} practiceStep={route.practiceStep} />;
     default:
@@ -172,6 +194,6 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <SlideStage>
-      <Suspense fallback={null}><App /></Suspense>
+      <App />
     </SlideStage>,
   );

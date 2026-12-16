@@ -17,6 +17,73 @@ describe("作业归档 v0.2", () => {
   const check = (test: Harness, opened: OpenedLesson, options: CheckSceneOptions = {}) =>
     checkScene(test, opened, options);
 
+  it("台灯首次和重复开练下发同一轮廓，只在复核通过后通知对应窗口隐藏", async () => {
+    const test = await harness({ withStructureTemplates: true });
+    const lessonId = "structure-01-lamp-frame";
+    const first = await openLessonExercise(test, lessonId);
+    const opened = await openLessonExercise(test, lessonId);
+    expect(opened.command["sceneGuide"]).toEqual(first.command["sceneGuide"]);
+    const guide = opened.command["sceneGuide"] as {
+      radius: number; objects: { role: string; location: number[]; dimensions: number[] }[];
+    };
+    expect(guide.objects).toHaveLength(3);
+    const poll = async () => (await expectStatus(
+      pollExtension(test.extension, "0.2", test.instanceId, opened.document), 200,
+    )).body["sceneGuidePassed"];
+    for (const pass of [false, true]) {
+      const added = guide.objects.map((obj, i) => ({
+        ...obj, name: obj.role, rotationDeg: [0, 0, 0], parent: i ? "lamp-base" : null,
+        dimensions: obj.dimensions.map(v => v * 1.1),
+        location: [pass ? .06 : guide.radius + .01, obj.location[1], obj.location[2]! * 1.1],
+      }));
+      const { commandId } = await check(test, opened, {
+        stepId: lessonId, snapshot: { ...snapshotFor(opened.sessionId, opened.attemptId), added },
+      });
+      const saved = await archiveOk(test, opened.attemptId, {
+        homeworkId: commandId, commandId, lessonId, stepId: lessonId, score: 1, passed: true, stars: 1,
+      });
+      expect(saved["passed"]).toBe(pass);
+      expect(await poll()).toEqual(pass ? { passed: true, commandId, exercisePath: opened.exercisePath } : undefined);
+      expect(await poll()).toBeUndefined();
+    }
+  });
+
+  it.each([
+    { lessonId: "composition-00-place", kind: "placement" },
+    { lessonId: "space-01-layers", kind: "layers" },
+  ])("$lessonId 开练下发参照，只有合格的检查才回执隐藏", async ({ lessonId, kind }) => {
+    const test = await harness({ withCompositionTemplate: true, withRoomTemplates: true, withStructureTemplates: true });
+    if (test.extension.identity) test.extension.identity.addonVersion = CLASSROOM_ADDON_VERSION;
+    const opened = await openLessonExercise(test, lessonId);
+    const guide = opened.command["sceneGuide"] as {
+      kind: string; objects: { role: string; primitive: string; location: number[]; dimensions?: number[] }[];
+    };
+    expect(guide.kind).toBe(kind);
+    const initial = snapshotFor(opened.sessionId, opened.attemptId);
+    const camera = {
+      location: [0, -1, .45], rotationQuaternion: [Math.SQRT1_2, Math.SQRT1_2, 0, 0], scale: [1, 1, 1],
+    };
+    for (const valid of [false, true]) {
+      const added = guide.objects.map(({ role, primitive, location, dimensions }, index) => ({
+        name: role, role, primitive, location, tableLocation: location,
+        dimensions: dimensions ?? [.12, .12, .12], rotationDeg: [0, 0, 0],
+        tableBounds: { min: [0, 0, index === 0 && !valid ? .05 : 0], max: [1, 1, 1] },
+      }));
+      const { commandId } = await check(test, opened, {
+        lessonId, stepId: lessonId, withFrame: false,
+        snapshot: { ...initial, added, objects: { ...initial.objects as object, "camera-main": camera } },
+      });
+      const saved = await archiveOk(test, opened.attemptId, {
+        homeworkId: commandId, commandId, lessonId, stepId: lessonId, score: 1, passed: true, stars: 1,
+      });
+      expect(saved["passed"]).toBe(valid);
+      const poll = await expectStatus(pollExtension(test.extension, "0.2", test.instanceId, opened.document), 200);
+      expect(poll.body["sceneGuidePassed"]).toEqual(valid
+        ? { passed: true, commandId, exercisePath: opened.exercisePath }
+        : undefined);
+    }
+  });
+
   it.each([
     { name: "选中台面静物", selectedRole: "shape-cube", passed: true, submittedStars: 0 },
     { name: "未选中", selectedRole: null, passed: false, submittedStars: 0 },
@@ -280,6 +347,25 @@ describe("作业归档 v0.2", () => {
 
     const detail = await expectStatus(test.browser.get(`/homework/${String(archived.body["homeworkId"])}`), 200);
     expect(detail.body["homeworkId"]).toBe(archived.body["homeworkId"]);
+  });
+
+  it("重复检查只轮换同一结果的实机图，保留成绩与另一种结果", async () => {
+    const test = await harness({ withCourseTemplate: true });
+    const lessonId = "light-01-shadow-tile";
+    const opened = await openLessonExercise(test, lessonId);
+    for (const pass of [false, true, false, true]) {
+      const { commandId } = await check(test, opened, {
+        cameraLens: 50, ...(pass ? { snapshot: solvedShadow(opened) } : {}),
+      });
+      const saved = await archiveOk(test, opened.attemptId, {
+        homeworkId: commandId, commandId, lessonId, score: Number(pass), passed: pass,
+      });
+      expect(saved["passed"]).toBe(pass);
+    }
+    const result = await test.browser.get("/homework?lessonId=" + lessonId);
+    const rows = result.body["homework"] as { available: boolean; passed: boolean }[];
+    expect(rows.map(row => row.passed)).toEqual([true, false, true, false]);
+    expect(rows.map(row => row.available)).toEqual([true, true, false, false]);
   });
 
   it("同一次检查只归档一次，同一作业号重试是幂等的", async () => {

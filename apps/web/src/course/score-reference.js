@@ -1,1 +1,1 @@
-export { checkSetup, resolveLevel, scoreLevel } from "../../../../docs/design/levels/tools/score.mjs";
+export { resolveLevel, scoreLevel } from "../../../../curriculum/levels/tools/score.mjs";

@@ -10,7 +10,7 @@ API_PREFIX = "/local-blender/v1"
 PROTOCOL_VERSION = "0.2"
 
 # 版本号唯一来源：`blender_manifest.toml` 的 version 与它保持一致（打包脚本按 manifest 命名 ZIP）。
-ADDON_VERSION = "0.2.55"
+ADDON_VERSION = "0.2.58"
 # 本进程的会话 ID：每个 Blender 进程启动时随机生成一次，整个运行期不变。
 # 连接器靠它区分「哪扇窗口」，两个窗口共用一份配对凭据时也只有它能分得开。
 EXTENSION_SESSION = str(uuid.uuid4())
@@ -95,11 +95,13 @@ def attach(base_url, instance_id, document, blender_version, confirm=False):
     return _post_extension(base_url, "attach", body)
 
 
-def poll(base_url, token, instance_id, document, window=None, guide_revision=None):
+def poll(base_url, token, instance_id, document, window=None, guide_revision=None, practice=None):
     """轮询携带文档和窗口实测状态，接收指令与窗口请求。"""
     body = _request(instance_id, document=document)
     if isinstance(window, dict) and window:
         body["window"] = window
+    if practice is not None:
+        body["practice"] = practice
     if guide_revision is not None:
         body["activeGuideRevision"] = guide_revision
     return _post_extension(base_url, "poll", body, token)

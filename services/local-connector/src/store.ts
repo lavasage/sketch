@@ -126,8 +126,9 @@ export interface HomeworkRecord {
   annotation?: FrameAnnotation;
   creation?: {
     theme?: string;
+    title?: string;
     reflection?: string;
-    selfAssessment?: string[];
+
     files?: { render: string; project: string };
   };
   score: number;
@@ -140,6 +141,7 @@ export interface HomeworkRecord {
    */
   terms: HomeworkTerm[] | null;
   /** 复制过来的作业图；合法缺图时为 null，成绩照留。 */
+  rotatingImage?: true;
   imagePath: string | null;
   imageWidth: number | null;
   imageHeight: number | null;
@@ -323,7 +325,7 @@ export function emptyState(): ConnectorState {
 
 const stateFileName = "state.json";
 const lockFileName = "connector.lock";
-const stateHeader = Buffer.from('{\n  "version": 1,');
+const stateHeader = Buffer.from('{"version":1,');
 type VerifyLevel = "full" | "fast";
 
 function isAlive(pid: number): boolean {
@@ -456,7 +458,7 @@ export class StateStore {
 
   private async persist(state: ConnectorState, before: ConnectorState, verify: VerifyLevel): Promise<void> {
     // 旧档的键顺序可能不同。写出固定的版本头供快速回读。
-    const content = JSON.stringify(Object.assign({ version: 1 }, state), null, 2);
+    const content = JSON.stringify(Object.assign({ version: 1 }, state));
     await this.replace(content);
     try {
       if (verify === "full") {
@@ -493,7 +495,7 @@ export class StateStore {
     } catch (error) {
       let cause = error;
       try {
-        await this.replace(JSON.stringify(before, null, 2));
+        await this.replace(JSON.stringify(before));
       } catch (restoreError) {
         cause = new AggregateError([error, restoreError], "状态文件恢复失败。");
       }

@@ -5,8 +5,8 @@ import { expect, test } from "vitest";
 
 const root = resolve(import.meta.dirname, "../../..");
 const retiredScripts = new Set([
-  "docs/design/course/check.mjs",
-  "docs/design/levels/tools/score-structure-snapshots.mjs",
+  "curriculum/course/check.mjs",
+  "curriculum/levels/tools/score-structure-snapshots.mjs",
   "extensions/sketch_classroom/tools/build_structure_samples.py",
   "extensions/sketch_classroom/tools/check_studio_room.py",
   "services/local-connector/scripts/check-studio-room.mjs",

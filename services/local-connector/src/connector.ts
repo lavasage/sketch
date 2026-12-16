@@ -220,7 +220,7 @@ export class Connector {
   /**
    * 把当前地址写进状态目录。
    *
-   * 端口只有一个：挂载模式跟着网页走，独立运行时默认 47821（见 TEAM.md 的端口表）。
+   * 端口只有一个：挂载模式跟着网页走，独立运行时默认 47821（见 Workspace/Coordination/Sketch/TEAM.md 的端口表）。
    * 学生不该被要求记住这件事：扩展的配对框留空时会读这个文件。写不下来也不影响上课，还有手填地址这条退路。
    */
   private async announceEndpoint(): Promise<void> {

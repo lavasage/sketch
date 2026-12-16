@@ -1,36 +1,18 @@
 import { useEffect, useState } from "react";
 import {
   courseTitle,
-  drawingStages,
-  findUnit,
-  imageForCourseImage,
   nextUnit,
-  openDoLevels,
   units,
 } from "./course-data";
 import { loadProgress, type Progress } from "./progress";
 import { readResume, resumeHash } from "./resume-page";
 import { CourseTopbarHome } from "./topbar";
 
-/** 新画纸和旧进度都从清单里的起稿图开始，只换当前阶段的图。 */
-function StillLife({ stageIndex }: { stageIndex: number }) {
-  const outline = drawingStages[1]!;
-  const stage = drawingStages[Math.max(stageIndex, 1)];
-  const drawing = stage?.image ? stage : outline;
-  return (
-    <figure className="still-life">
-      <img
-        className="still-life-image"
-        src={imageForCourseImage(drawing.image)}
-        alt={`静物素描 · 当前阶段：${drawing.title}`}
-      />
-    </figure>
-  );
-}
+import { coverOf, creditOf, useCollection } from "./collection";
 
 export function CourseHome() {
+  const collection = useCollection();
   const [progress, setProgress] = useState<Progress | undefined>();
-  const [progressStatus, setProgressStatus] = useState<"loading" | "ready" | "offline">("loading");
 
   useEffect(() => {
     let active = true;
@@ -44,12 +26,11 @@ export function CourseHome() {
       pending = false;
       if (!active) return;
       if (value.unavailable) {
-        setProgressStatus("offline");
+        setProgress(undefined);
         retry = window.setTimeout(() => void refresh(), 4000);
         return;
       }
       setProgress(value);
-      setProgressStatus("ready");
     }
     const onFocus = () => void refresh();
     void refresh();
@@ -61,14 +42,13 @@ export function CourseHome() {
     };
   }, []);
 
-  const completed = progress?.completedUnits ?? [];
+  const completed = progress?.clearedUnits ?? [];
   const passedLessons = progress?.passedLessons ?? [];
-  const stageIndex = progress?.stageIndex ?? -1;
-  const resume = nextUnit(completed);
+  const pending = nextUnit(completed);
   const last = readResume();
-  const saved = last && !completed.includes(last.unitId) ? last : undefined;
-  const savedUnit = saved ? findUnit(saved.unitId) : undefined;
-  const hasProgress = passedLessons.length > 0 || Boolean(saved);
+  const resume = pending ?? units.find(unit => unit.id === last?.unitId) ?? units[0];
+  const saved = last && (!completed.includes(last.unitId) || completed.length === units.length) ? last : undefined;
+  const hasProgress = passedLessons.length > 0 || saved?.unitId === resume?.id;
 
   useEffect(() => {
     document.title = `${courseTitle} · 课程主页`;
@@ -78,83 +58,37 @@ export function CourseHome() {
     <main className="blender-course course-home">
       <CourseTopbarHome />
 
-      <div className="course-spread">
-        <section className="course-drawing" aria-labelledby="course-title">
-          <h1 id="course-title">学素描，顺手学会 Blender</h1>
-          <StillLife stageIndex={stageIndex} />
-          <div className="course-actions">
-            <a className={hasProgress ? "course-secondary" : "course-primary"} href="#prepare">
-              准备工具
-            </a>
-            {(saved || resume) && (
-              <a
-                className={hasProgress ? "course-primary" : "course-secondary"}
-                href={saved ? resumeHash(saved) : `#/unit/${resume?.id ?? "studio"}/learn`}
-              >
-                {saved ? "继续上次" : hasProgress ? "继续学习" : "走进画室"}
-                {(savedUnit ?? resume) && (savedUnit ?? resume)?.title !== "走进画室" && (
-                  <span className="course-primary-name">{(savedUnit ?? resume)?.title}</span>
-                )}
-              </a>
-            )}
-            <a className="course-secondary" href="#/portfolio">我的画册</a>
-          </div>
-          <p className="course-progress-note" role="status">
-            {progressStatus === "loading" && "正在读取学习进度…"}
-            {progressStatus === "offline" && "暂时读不到学习进度。连接恢复后会自动更新。"}
-            {progressStatus === "ready" &&
-              !hasProgress &&
-              "准备好 Blender 后，可以从「走进画室」开始。"}
-          </p>
-        </section>
-        <nav className="course-directory" aria-labelledby="course-directory-title">
-          <h2 id="course-directory-title">课程目录</h2>
-          <ol className="course-unit-list">
-            {units.map((unit) => {
-              const done = completed.includes(unit.id);
-              const current = hasProgress && (savedUnit ?? resume)?.id === unit.id;
-              const doLevels = openDoLevels(unit);
-              const passedCount = doLevels.filter((id) => passedLessons.includes(id)).length;
-              const state = done ? "done" : current ? "current" : "open";
-              const status = done
-                ? "已学"
-                : progressStatus !== "ready" && !progress
-                  ? progressStatus === "loading"
-                    ? "读取中"
-                    : "待核实"
-                  : current
-                    ? "正在学"
-                    : "未学";
-              const entry = (
-                <>
-                  <span className="course-unit-index">
-                    {String(unit.index + 1).padStart(2, "0")}
+      <nav className="print-desk" aria-label="课程目录">
+        <ol>
+          {units.map((unit) => {
+            const locked = pending && unit.index > pending.index;
+            const current = resume?.id === unit.id;
+            const number = String(unit.index + 1).padStart(2, "0");
+            const label = current && hasProgress ? "继续学习" : "";
+            return (
+              <li key={unit.id} data-unit={unit.id}>
+                <a className="print-link" aria-current={current ? "step" : undefined}
+                  href={locked ? undefined : current && saved?.unitId === unit.id ? resumeHash(saved) : `#/unit/${unit.id}/learn`}
+                  aria-disabled={locked || undefined} role={locked ? "link" : undefined}
+                  title={locked ? `请先通过「${resume?.title}」的实操` : undefined}
+                  aria-description={unit.question}>
+                  <span className="chapter-print">
+                    <img src={coverOf(unit)}
+                      alt="" draggable={false} />
+                    <span className="print-caption">
+                      <i>{number}</i>
+                      <strong>{unit.title}</strong>
+                      {!locked && completed.includes(unit.id) && <span className="print-seal" role="img" aria-label="本章已通过" />}
+                      {current && <span className="print-resume">{label} →</span>}
+                    </span>
+                    {collection.has(unit.id) && <small className="print-credit">{creditOf(unit)}</small>}
                   </span>
-                  <span className="course-unit-title">{unit.title}</span>
-                  <span className="course-unit-question">{unit.question}</span>
-                  <span className="course-unit-details">
-                    {status}
-                    {doLevels.length > 0 && (progressStatus === "ready" || progress)
-                      ? ` · 练习 ${passedCount}/${doLevels.length}`
-                      : ""}
-                  </span>
-                </>
-              );
-              return (
-                <li key={unit.id} data-state={state}>
-                  <a
-                    className="course-unit-entry"
-                    href={`#/unit/${unit.id}/learn`}
-                    aria-current={current ? "step" : undefined}
-                  >
-                    {entry}
-                  </a>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
-      </div>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
     </main>
   );
 }

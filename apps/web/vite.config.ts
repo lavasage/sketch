@@ -5,7 +5,7 @@ import { localBlender } from "./vite-local-blender";
 
 function browserScoring(): Plugin {
   const reference = normalizePath(
-    fileURLToPath(new URL("../../docs/design/levels/tools/score.mjs", import.meta.url)),
+    fileURLToPath(new URL("../../curriculum/levels/tools/score.mjs", import.meta.url)),
   );
   return {
     name: "sketch-browser-scoring",

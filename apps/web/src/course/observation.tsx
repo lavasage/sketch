@@ -1,3 +1,4 @@
+import { previewFor } from "./course-preview";
 import { useState } from "react";
 import { LessonChoices, readLessonAnswer, writeLessonAnswer } from "./lesson-choices";
 import { ArtworkZoom } from "./artwork-dialog";
@@ -41,6 +42,7 @@ export function Observation({ lessonId }: { lessonId: LessonId }) {
               >
                 <img
                   src={pptRoot + artwork.image}
+                  srcSet={previewFor(pptRoot + artwork.image)}
                   alt={artwork.alt}
                   onLoad={({ currentTarget: image }) => {
                     image.parentElement?.style.setProperty(
@@ -83,28 +85,18 @@ export function Observation({ lessonId }: { lessonId: LessonId }) {
             <p>{lecture.intro}</p>
           </div>
           <h2>{lesson.question}</h2>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (answer) update({ ...answer, checked: true });
-            }}
-          >
-            <fieldset>
-              <legend className="lecture-sr-only">选择一个答案</legend>
-              <LessonChoices
-                lecture
-                name={`observation-${lessonId}`}
-                options={lecture.choices}
-                choice={answer?.choice}
-                locked={answer?.checked}
-                correct={lecture.correct}
-                onChoose={(choice) => update({ choice, checked: false })}
-              />
-            </fieldset>
-            <button type="submit" className="accent" disabled={!answer || answer.checked}>
-              查看结果
-            </button>
-          </form>
+          <fieldset className="unit-choices">
+            <legend className="lecture-sr-only">选择一个答案</legend>
+            <LessonChoices
+              name={`observation-${lessonId}`}
+              options={lecture.choices}
+              choice={answer?.choice}
+              locked={answer?.checked}
+              correct={lecture.correct}
+              onChoose={(choice) => update({ choice, checked: true })}
+            />
+          </fieldset>
+
           <div
             className="lecture-feedback"
             data-correct={correct}
@@ -112,7 +104,7 @@ export function Observation({ lessonId }: { lessonId: LessonId }) {
             role="status"
           >
             <strong>
-              {answer?.checked ? (correct ? "判断正确" : "再想一想") : "作答前，试一试"}
+              {answer?.checked ? (correct ? "答对了。" : "再想一想") : "作答前，试一试"}
             </strong>
             <p>{answer?.checked ? lecture.explanation : lecture.beforeAnswer}</p>
           </div>

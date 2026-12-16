@@ -9,6 +9,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
   let holdReceipt = false;
   let releaseReceipt: (() => void) | undefined;
   let openLesson = "";
+  let nativeStep: { revision: string; lessonId: string; stepId: string } | undefined;
   let focused = 0;
   const opens: string[] = [];
   await mockConnector(page, async (request, { pathname, searchParams }, route, send) => {
@@ -18,6 +19,7 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
         protocolVersion: "0.2",
         blender: { state: "ready" },
         extension: {
+          nativePractice: !!nativeStep, nativeStep,
           protectsPersonalWork,
           state: online ? "online" : "offline",
           selection: {
@@ -62,6 +64,10 @@ async function classroom(page: Page, initiallyOnline = false, protectsPersonalWo
     return send({});
   });
   return {
+    native: (lessonId: string) => {
+      openLesson = lessonId;
+      nativeStep = { revision: lessonId, lessonId, stepId: lessonId };
+    },
     connect: () => { online = true; selected = true; }, block: () => { unsaved = true; },
     installPlugin: () => { protectsPersonalWork = true; },
     rejectRequest: () => { rejectOpen = true; },
@@ -104,7 +110,7 @@ test("首次连接后回到原来的两点透视步骤，回执到达才显示�
   await openClassroom(page, "#/unit/perspective/practice");
   await page.getByRole("button", { name: /第 \d+ 步 · 转到两点透视/ }).click();
   const original = await page.locator(".udo-title").innerText();
-  await page.getByRole("button", { name: "连接本地 Blender", exact: true }).click();
+  await page.locator(".topbar-setup").click();
   await expect(page).toHaveURL(/#prepare$/);
   await page.getByRole("button", { name: "启动并连接 Blender", exact: true }).click();
   await expect(page.getByText("正在连接…", { exact: true }).first()).toBeVisible();
@@ -112,14 +118,14 @@ test("首次连接后回到原来的两点透视步骤，回执到达才显示�
   mock.connect();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   mock.hold();
-  await page.getByRole("link", { name: /返回.*第 \d+ 步/ }).click();
+  await page.getByRole("link", { name: "已连接，进入画室" }).click();
   await expect(page.locator(".udo-title")).toHaveText(original);
   await expect(page.getByText("正在准备本步场景…", { exact: true })).toBeVisible();
   await expect.poll(mock.waiting).toBe(true);
   expect(mock.opens).toEqual(["perspective-02-corner"]);
   mock.release();
   await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "在 Blender 中练习", exact: true }).click();
+  await page.getByRole("button", { name: "切到 Blender", exact: true }).click();
   await expect.poll(mock.focuses).toBe(1);
   expect(mock.opens).toEqual(["perspective-02-corner"]);
 });
@@ -148,7 +154,7 @@ test("空间遮挡按学生选择的成图意图读场景，缩略图与放大�
   await expect(page.locator(".udo-layer-names")).toHaveText("大纲：前景「数学课本」 · 中景「手捏小罐」 · 后景「后景圆柱」");
   for (const intent of ["overlap", "apart"]) {
     await choice.selectOption(intent);
-    const path = `/blender-lessons/levels/practice/07-2${intent === "apart" ? "-apart" : ""}.jpg`;
+    const path = `./blender-lessons/levels/practice/07-2${intent === "apart" ? "-apart" : ""}.jpg`;
     await expect(thumbnail.getByRole("img")).toHaveAttribute("src", path);
     await thumbnail.click();
     await expect(page.getByRole("dialog").getByRole("img")).toHaveAttribute("src", path);
@@ -164,7 +170,7 @@ for (const [width, height] of viewports) {
     await page.setViewportSize({ width, height });
     const mock = await classroom(page, false, false, "0.2.35");
     await openClassroom(page, "#/unit/perspective/practice?step=1");
-    await page.getByRole("button", { name: "连接本地 Blender", exact: true }).click();
+    await page.locator(".topbar-setup").click();
     await expect(page).toHaveURL(/#prepare$/);
 
     const card = page.getByRole("region", { name: "连接 Blender" });
@@ -173,8 +179,13 @@ for (const [width, height] of viewports) {
     const launch = card.getByRole("button", { name: "重新启动 Blender", exact: true });
     await expect(launch).toBeEnabled();
     await expectPrepareActionInView(launch, card, scrollport);
+    await expect(card.locator("#prepare-help")).toBeHidden();
+    await expect(card.locator(".game-primary")).toHaveCount(1);
+    await page.route("**/downloads/sketch_classroom-update.json", route => route.fulfill({json:{version:currentAddonVersion}}));
+    await card.getByRole("button",{name:"连接帮助"}).click();
+    await card.getByText("覆盖安装课堂插件",{exact:true}).click();
     const download = card.getByRole("link", { name: "下载课堂插件 ZIP" });
-    await expect(download).toHaveAttribute("href", "/downloads/sketch_classroom.zip");
+    await expect(download).toHaveAttribute("href", "./downloads/sketch_classroom.zip");
     await expect(page.getByRole("link", { name: "下载课堂插件 ZIP" })).toHaveCount(1);
     const guide = card.getByRole("list", { name: "覆盖安装课堂插件" });
     await expect(guide).toBeVisible();
@@ -267,7 +278,7 @@ for (const [width, height] of viewports) {
     expect(mock.opens).toEqual([]);
     await details.click();
     await expect(detailsPanel.getByText(currentAddonVersion, { exact: true })).toBeVisible();
-    await card.getByRole("link", { name: "返回练习 · 第 2 步" }).click();
+    await card.getByRole("link", { name: "已连接，进入画室" }).click();
     await expect(page).toHaveURL(/\/perspective\/practice\?step=1$/);
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
     expect(mock.opens).toEqual(["perspective-02-corner"]);
@@ -281,14 +292,19 @@ test("已接入的 Blender 窗口覆盖安装后，可就地重新连接", async
   await expect(card.getByText("需要更新", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "启动并连接 Blender", exact: true })).toBeEnabled();
   mock.installPlugin();
+  await card.getByRole("button",{name:"连接帮助"}).click();
   await card.getByRole("button", { name: "重新连接", exact: true }).click();
   await expect(card.getByText("已连接", { exact: true })).toBeVisible();
 });
 
-test("首次手动安装在右卡沿用同一条 Blender 菜单路径", async ({ page }) => {
+test("手动安装仅在连接帮助中展开", async ({ page }) => {
   await classroom(page);
   await openClassroom(page, "#prepare");
   const card = page.getByRole("region", { name: "连接 Blender" });
+  await expect(card.getByRole("link", { name: "下载课堂插件 ZIP" })).toHaveCount(0);
+  await page.route("**/downloads/sketch_classroom-update.json", route => route.fulfill({json:{version:currentAddonVersion}}));
+  await card.getByRole("button",{name:"连接帮助"}).click();
+  await card.getByText("手动安装课堂插件",{exact:true}).click();
   await expect(card.getByRole("link", { name: "下载课堂插件 ZIP" })).toBeVisible();
   const guide = card.getByRole("list", { name: "手动安装课堂插件" });
   await expect(guide.getByRole("listitem")).toHaveText([
@@ -305,7 +321,7 @@ test("设备在线且当前工程已经是本步时，直接续练并保持原�
   await openClassroom(page, "#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-title")).toHaveText("转到两点透视");
   await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "在 Blender 中练习", exact: true }).click();
+  await page.getByRole("button", { name: "切到 Blender", exact: true }).click();
   await expect.poll(mock.focuses).toBe(1);
   expect(mock.opens).toEqual([]);
 });
@@ -330,7 +346,7 @@ test("保存后重试立即清除红字，第二次开练回执挂起时只显�
   mock.resolveChanges();
   mock.hold();
   try {
-    await page.getByRole("button", { name: "在 Blender 中练习", exact: true }).click();
+    await page.getByRole("button", { name: "重试打开", exact: true }).click();
     expect(await warning.count()).toBe(0);
     await expect.poll(mock.waiting).toBe(true);
     expect(mock.opens).toEqual(["perspective-02-corner", "perspective-02-corner"]);
@@ -348,11 +364,47 @@ test("在线个人工程拒绝切换时显示保存或放弃指引，仅在学�
   await openClassroom(page, "#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-status")).toContainText(/保存.*放弃/);
   await expect(page.getByText("场景已就绪", { exact: true })).toHaveCount(0);
-  const target = page.getByRole("button", { name: "在 Blender 中练习", exact: true });
+  const target = page.getByRole("button", { name: "重试打开", exact: true });
   await expect(target).toBeEnabled();
   expect(mock.opens).toEqual(["perspective-02-corner"]);
   mock.resolveChanges();
   await target.click();
   await expect.poll(mock.focuses).toBe(1);
   expect(mock.opens).toEqual(["perspective-02-corner", "perspective-02-corner"]);
+});
+
+test("Blender 内切章后旧网页停止检查，不会自动抢回练习", async ({ page }) => {
+  const client = await classroom(page, true);
+  await openClassroom(page, "#/unit/space/practice?step=0");
+  await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
+  client.native("material-04-glass");
+  await expect(page.getByText(/Blender 已换到其他步骤/)).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole("button", { name: "检查这一步", exact: true })).toBeDisabled();
+  expect(client.opens).toEqual(["space-01-layers"]);
+  await page.getByRole("button", { name: "恢复本步" }).click();
+  await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
+  expect(client.opens).toEqual(["space-01-layers", "space-01-layers"]);
+});
+
+test("新版助手准备页指向原生课堂菜单", async ({ page }) => {
+  const client = await classroom(page, true);
+  client.native("space-01-layers");
+  await openClassroom(page, "#prepare");
+  await expect(page.getByText(/课堂 → 选择练习/)).toBeVisible();
+});
+
+test("准备页默认只有一个主操作，帮助不提供不匹配的插件", async ({page})=>{
+  await classroom(page,false,false,"0.2.35");
+  await page.route("**/downloads/sketch_classroom-update.json",route=>route.fulfill({json:{version:"0.2.35"}}));
+  await openClassroom(page,"#prepare");
+  const card=page.getByRole("region",{name:"连接 Blender"});
+  await expect(card.locator(".game-primary")).toHaveCount(1);
+  await expect(card.locator("#prepare-help")).toBeHidden();
+  await card.locator(".prepare-photo img").evaluate((img: HTMLImageElement)=>img.decode());
+  await card.getByRole("button",{name:"连接帮助"}).click();
+  await card.getByText("覆盖安装课堂插件",{exact:true}).click();
+  await expect(card.getByText(/暂无匹配的插件包/)).toBeVisible();
+  await expect(card.getByRole("link",{name:"下载课堂插件 ZIP"})).toHaveCount(0);
+  await card.getByRole("button",{name:"收起帮助"}).click();
+  await expect(card.locator('.prepare-art[data-mode="tools"] .desk-tools')).toBeVisible();
 });

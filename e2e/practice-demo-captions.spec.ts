@@ -11,13 +11,18 @@ for (const [width, height] of viewports) {
     await page.setViewportSize({ width, height });
     for (const { file, unit, step, caption } of cards) {
       await openClassroom(page, `#/unit/${unit}/practice?step=${step}`);
-      const text = page.locator(".udo-demo-caption");
+      const text = page.locator(unit === "light" ? ".udo-demo-caption" : ".udo-guide-eyebrow");
       await expect(text).toBeVisible();
-      await expect(text).toContainText(caption);
-      await expect(text).toContainText("放大本步示范图");
+      if(unit === "light") await expect(text).toContainText(caption);
+      else await expect(page.locator(".udo-demo-caption")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "放大本步示范图" })).toHaveCount(0);
+      await expect(page.locator(".udo-answer-head strong")).toHaveText("我的画面");
+      await expect(page.locator(".udo-answer-slot")).toBeEmpty();
       const thumbnail = page.locator(".udo-step-card.is-active .udo-step-thumb");
       const preview = thumbnail.locator("img");
-      await expect(preview).toHaveAttribute("src", `/blender-lessons/levels/practice/${file}.jpg`);
+      // Vite 开发页使用根路径，静态站必须保留子目录相对路径。
+      const base = await page.locator('script[src="/@vite/client"]').count() ? "/" : "./";
+      await expect(preview).toHaveAttribute("src", `${base}blender-lessons/levels/practice/${file}.jpg`);
       await preview.evaluate((img: HTMLImageElement) => img.decode());
 
       const layout = await text.evaluate(async element => {
@@ -56,6 +61,7 @@ for (const [width, height] of viewports) {
       await thumbnail.click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText(caption);
       await expect(dialog.getByRole("img")).toHaveAttribute("src", (await preview.getAttribute("src"))!);
       await dialog.getByRole("img").evaluate((img: HTMLImageElement) => img.decode());
       await page.screenshot({ path: testInfo.outputPath(`${width}x${height}-${file}-lightbox.png`) });

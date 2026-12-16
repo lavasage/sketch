@@ -1,5 +1,5 @@
 import { isGraduationWork as graduation, type HomeworkEntry } from "../blender-classroom-live";
-import { findPlan } from "../exercises/plan";
+import { findPlan, latestCheck } from "../exercises/plan";
 import { openDoLevels, type Unit } from "./course-data";
 import { lessonIdsForUnit } from "./knowledge-tree";
 import { unifiedDoSteps } from "./unified-do-steps";
@@ -7,28 +7,37 @@ import { practiceStyleGroup, styleFromRecord } from "./practice-styles";
 
 export { graduation };
 
-export function lessonPassed(lessonId: string, records: readonly HomeworkEntry[]) {
-  const passed = records.filter((entry) => entry.lessonId === lessonId && entry.passed);
-  if (lessonId === "creation-01") return passed.some(graduation);
-  if (passed.some((entry) => !entry.stepId)) return true;
-  const plan = findPlan(lessonId);
-  if (!plan) return false;
-  const required = unifiedDoSteps(plan.unit).filter(
-    (step) => step.lessonId === lessonId && step.scored,
-  );
-  const byAttempt = new Map<string, Set<string>>();
-  for (const entry of passed) {
-    const steps = byAttempt.get(entry.attemptId) ?? new Set<string>();
-    if (entry.stepId) steps.add(entry.stepId);
-    byAttempt.set(entry.attemptId, steps);
-  }
-  return (
-    required.length > 0 &&
-    [...byAttempt.values()].some((steps) => required.every((step) => steps.has(step.stepId)))
-  );
+export type PassEvidence = Pick<HomeworkEntry, "attemptId" | "lessonId" | "stepId" | "passed" | "creation"> & { savedAt?: string };
+
+// Records arrive newest first. A retry replaces the verdict for that step only.
+export function latestStepPassed(rows: readonly PassEvidence[], lessonId: string, stepId: string) {
+  const latest = latestCheck(rows, lessonId, stepId);
+  return Boolean(latest?.passed && (stepId !== "submit" || graduation(latest)));
 }
 
-export function orderedWork(unit: Unit, records: readonly HomeworkEntry[]) {
+export function lessonPassed(lessonId: string, records: readonly PassEvidence[]) {
+  if (lessonId === "creation-01") return records.some(row => row.lessonId === lessonId && row.passed && graduation(row));
+  const plan = findPlan(lessonId);
+  if (!plan) return false;
+  const required = unifiedDoSteps(plan.unit).filter(step => step.lessonId === lessonId && step.scored);
+  return required.length > 0 && required.every(step => latestStepPassed(records, lessonId, step.stepId));
+}
+
+/** 同一练习只统计最近一次尝试，已完成的整关兼容旧版无步号记录。 */
+export function practiceStepStates(unit: Unit, completed: readonly string[], rows: readonly PassEvidence[]) {
+  const steps = unifiedDoSteps(unit.id);
+  return steps.map(step => {
+    if (completed.includes(step.lessonId)) return true;
+    return latestStepPassed(rows, step.lessonId, step.stepId);
+  });
+}
+
+export function practiceProgress(unit: Unit, completed: readonly string[], rows: readonly PassEvidence[]) {
+  const states = practiceStepStates(unit, completed, rows);
+  return { passed: states.filter(Boolean).length, total: states.length };
+}
+
+export function orderedWork<T extends Pick<HomeworkEntry, "lessonId" | "savedAt">>(unit: Unit, records: readonly T[]) {
   const lessons = [...openDoLevels(unit), ...lessonIdsForUnit(unit.id)];
   return records
     .filter((row) => lessons.includes(row.lessonId))
@@ -39,25 +48,13 @@ export function orderedWork(unit: Unit, records: readonly HomeworkEntry[]) {
 export function nextPracticeStep(
   unit: Unit,
   passedLessons: readonly string[],
-  rows: readonly HomeworkEntry[],
+  rows: readonly PassEvidence[],
 ) {
   const lessonId = openDoLevels(unit).find((id) => !passedLessons.includes(id));
   if (!lessonId) return undefined;
-  const latestAttempt = rows.find((row) => row.lessonId === lessonId)?.attemptId;
-  const passedSteps = new Set(
-    rows
-      .filter(
-        (row) =>
-          row.lessonId === lessonId &&
-          row.attemptId === latestAttempt &&
-          row.passed &&
-          (row.lessonId !== "creation-01" || row.stepId !== "submit" || graduation(row)),
-      )
-      .map((row) => row.stepId),
-  );
   const steps = unifiedDoSteps(unit.id);
   const index = steps.findIndex(
-    (step) => step.lessonId === lessonId && step.scored && !passedSteps.has(step.stepId),
+    (step) => step.lessonId === lessonId && step.scored && !latestStepPassed(rows, lessonId, step.stepId),
   );
   const step = steps[index];
   return step && { index, title: step.title };

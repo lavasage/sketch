@@ -47,6 +47,14 @@ function mockOnlineConnector(pageUrl = "https://classroom.example/") {
 }
 
 describe("远端连接器会话", () => {
+  it("助手不可达时并发探测只发一次会话请求，不继续发业务请求", async () => {
+    const { fetchMock } = mockOnlineConnector();
+    fetchMock.mockRejectedValue(new TypeError("offline"));
+    const results = await Promise.allSettled([requestLocal("/status"), requestLocal("/capabilities")]);
+    expect(results.map((item) => item.status)).toEqual(["rejected", "rejected"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("先建会话再带 Bearer 重扫，后续 GET 复用同一令牌", async () => {
     const { fetchMock } = mockOnlineConnector();
     const status = { protocolVersion: "0.2", blender: { state: "ready" }, extension: { state: "offline" } };

@@ -6,19 +6,46 @@ import { unifiedDoSteps } from "./unified-do-steps";
 
 vi.mock("../blender-classroom-live", () => ({ requestLocal: vi.fn() }));
 
-it("做书小窗写明各轴数值、选边视角和倒角顺序", () => {
+it("构图先用快捷键摆立方体，再用移动工具摆球", () => {
+  const steps = unifiedDoSteps("composition");
+  const { tips } = guideForStep({ index: 1, title: "构图" }, steps[0]!, 0, steps.length);
+  expect(tips[0]).toMatch(/立方体.*按 G/);
+  expect(tips[1]).toMatch(/经纬球.*四向箭头.*移动.*红、绿箭头/);
+  expect(tips[2]).toMatch(/蓝箭头.*贴台/);
+});
+
+it("做书小窗写明虚线摆放、选边视角和倒角顺序", () => {
   const steps = unifiedDoSteps("structure");
   const { tips } = guideForStep({ index: 3, title: "结构" }, steps[2]!, 2, steps.length);
   const text = tips.join(" ");
-  expect(text).toMatch(/尺寸.*X 填 0\.16、Y 填 0\.22、Z 填 0\.03.*位置.*X 填 -0\.24、Y 填 0\.04、Z 填 0\.015/);
-  expect(text).toMatch(/Ctrl \+ A.*缩放.*Tab.*主键盘数字 2.*Alt \+ A.*书顶面左边那条最长棱.*亮橙色.*Ctrl \+ B.*宽度.*0\.006.*回车.*Tab.*检查/);
+  expect(text).toMatch(/S、Y.*S、Z.*虚线.*贴台/);
+  expect(text).not.toMatch(/填|0\.006/);
+  expect(text).toMatch(/Ctrl \+ A.*缩放.*Tab.*主键盘数字 2.*Alt \+ A.*书顶面左边那条最长棱.*亮橙色.*Ctrl \+ B.*窄斜面.*确认.*Tab.*检查/);
 });
 
-it("透视指导可以找回条目并在课堂侧栏重新隐藏右墙", () => {
+it("随行小窗沿用 Blender 4.5 中文材质层级及当前衬纸", () => {
+  const tips = unifiedDoSteps("material").map((step, index) =>
+    guideForStep({ index: 5, title: "材质" }, step, index, 5).tips.join(" "));
+  for (const text of tips) expect(text).toContain("表(曲)面");
+  expect(tips[3]).toMatch(/玻璃杯.*表\(曲\)面 → 透射.*权重.*拖过中点/);
+  expect(tips.join(" ")).not.toMatch(/斜条纹|红色棋盘球/);
+});
+
+it("空间小窗指向前后虚线框、横移和斜上方视角", () => {
+  const steps = unifiedDoSteps("space");
+  const text = guideForStep({ index: 6, title: "空间" }, steps[0]!, 0, steps.length).tips.join(" ");
+  expect(text).toMatch(/G → Y.*书拉向台前.*花瓶推向台后.*陶罐留在中间/);
+  expect(text).toMatch(/G、X.*鼠标中键.*小键盘 0/);
+  expect(text).not.toMatch(/位置 Y|填为|0\.22/);
+});
+
+it("透视四步依次复位、转角、俯拍和切换正交", () => {
   const steps = unifiedDoSteps("perspective");
   const guide = (i: number) => guideForStep({ index: 2, title: "透视" }, steps[i]!, i, steps.length).tips.join(" ");
-  expect(guide(0)).toMatch(/没看到「条目」.*左键点一下建筑方盒/);
-  expect(guide(3)).toMatch(/课堂.*显示右墙.*隐藏右墙/);
+  expect(guide(0)).toMatch(/建筑方盒.*Alt \+ R.*正面朝向相机/);
+  expect(guide(1)).toMatch(/建筑方盒.*R.*Z.*墙角/);
+  expect(guide(2)).toMatch(/用户透视.*鼠标中键.*屋顶.*竖线.*消失点/);
+  expect(guide(3)).toMatch(/用户透视.*小键盘 5.*用户正交/);
 });
 
 it("从当前步骤和风格变体同步完整的快捷键及示范图注", () => {
@@ -29,7 +56,7 @@ it("从当前步骤和风格变体同步完整的快捷键及示范图注", () =
   expect(guide).toMatchObject({
     unitTitle: "02 构图", stepNumber: 2, totalSteps: steps.length,
     styleLabel: "疏朗", demoCaption: "疏朗取景 · 42 mm",
-    tips: [expect.stringContaining("小键盘 0"), expect.stringContaining("42 毫米")],
+    tips: [expect.stringContaining("小键盘 0"), expect.stringContaining("约占画面一成")],
   });
 });
 

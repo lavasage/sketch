@@ -45,6 +45,8 @@ export type ConnectionStatus = {
   };
   viewport?: { state: string };
   extension: {
+    nativePractice?: boolean;
+    nativeStep?: { revision: string; lessonId: string; stepId: string; unit?: string; index?: number; choiceId?: string };
     state: string;
     protectsPersonalWork?: boolean;
     lastSeenAt?: string | null;
@@ -275,7 +277,7 @@ export const errorRecovery: Record<string, string> = {
   extension_unpaired: "课堂还没连上 Blender。在准备工具页启动 Blender，或在已开窗口的「课堂」面板接入。",
   object_missing: "练习里的参考形体不见了。请重新打开练习。",
   duplicate_role: "练习里有重复的参考物体。请重新打开练习。",
-  unsaved_changes: "个人工程有未保存的修改。请先在 Blender 中保存，或自行放弃修改并关闭个人工程，再点「在 Blender 中练习」。",
+  unsaved_changes: "个人工程有未保存的修改。请先在 Blender 中保存，或自行放弃修改并关闭个人工程，再点「重试打开」。",
   execution_unknown: "Blender 还没完成操作。请切回选定的窗口查看是否有弹窗，再试一次。",
   session_not_target: "当前处理的是另一扇 Blender 窗口。请切回原先选定的窗口再试。",
   selection_required:

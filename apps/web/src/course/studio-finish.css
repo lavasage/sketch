@@ -1,0 +1,196 @@
+/* 课内共用的纸面、图标和交互。 */
+.blender-course,
+.blender-game {
+  --ink-learn: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 9q2-1 4 .2M5 12q2-1 4 .2%22%2F%3E%3Cpath d%3D%22M15 4v9l2-2 2 2V4%22 fill%3D%22%23b34028%22 stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E");
+  --ink-practice: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M4 9v12h15V11M3 7h7M6 18l5-1 10-12-3-2L8 15zM8 15l3 2%22%2F%3E%3Cpath d%3D%22M16 6l3 2M5 20q8-2 13-1%22 stroke%3D%22%23b34028%22%2F%3E%3C%2Fsvg%3E");
+  --ink-gain: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M3 5h17v15H3zM6 16l4-6 3 4 2-2 3 4M12 5V2%22%2F%3E%3Cpath d%3D%22M16 16h6v6h-6z%22 fill%3D%22%23b34028%22 stroke%3D%22none%22%2F%3E%3Ccircle cx%3D%2216%22 cy%3D%229%22 r%3D%221.4%22 fill%3D%22%23b34028%22 stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E");
+  --ink-note: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M3 19q3-3 3-8L20 2l-6 14q-6 0-11 3zm1-1 6-6M8 10l6 5%22%2F%3E%3Ccircle cx%3D%2211%22 cy%3D%2211%22 r%3D%221.2%22%2F%3E%3Cpath stroke%3D%22%23b34028%22 d%3D%22M2 22q10-3 19-2%22%2F%3E%3C%2Fsvg%3E");
+  --ink-eye: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M1 12q11-15 22 0Q12 26 1 12Z%22%2F%3E%3Ccircle cx%3D%2212%22 cy%3D%2212%22 r%3D%224%22%2F%3E%3Ccircle cx%3D%2212%22 cy%3D%2212%22 r%3D%221.8%22 fill%3D%22%23b34028%22 stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E");
+  --ink-frame: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M2 9V4h6m8 0h6v5M2 15v5h6m8 0h6v-5M6 16l4-6 3 4 2-2 3 4Z%22%2F%3E%3Ccircle cx%3D%2216%22 cy%3D%228%22 r%3D%221.6%22 fill%3D%22%23b34028%22 stroke%3D%22none%22%2F%3E%3C%2Fsvg%3E");
+  --ink-lens: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Ccircle cx%3D%2210%22 cy%3D%2210%22 r%3D%227.4%22%2F%3E%3Cpath d%3D%22M6 9q.6-3 4-3M15 15l6 6%22%2F%3E%3Cpath stroke%3D%22%23b34028%22 stroke-width%3D%223.2%22 d%3D%22M17 17l4.4 4.4%22%2F%3E%3C%2Fsvg%3E");
+  --ink-arrow: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 viewBox%3D%220 0 24 24%22 fill%3D%22none%22 stroke%3D%22%233f372e%22 stroke-width%3D%221.55%22 stroke-linecap%3D%22round%22 stroke-linejoin%3D%22round%22%3E%3Cpath d%3D%22M1 12Q13 11 22 12M14 6l8 6-8 6%22%2F%3E%3C%2Fsvg%3E");
+  --mat: linear-gradient(113deg, #ede6d7, #e5dbc9);
+  --leaf: linear-gradient(115deg, #fffdf7, #faf6ed 68%, #f8f2e7);
+  --lift: 0 1px 2px #4d361425, 3px 6px 14px -5px #4b321a30;
+}
+.unit-page[data-chapter] {
+  & :is(.slide-spread, .slide-band, .lecture-grid, .gain-sheet) {
+    background: var(--leaf);
+    box-shadow: var(--lift);
+    border-color: #d7cdbd;
+  }
+  & .slide-plate {
+    background: var(--mat);
+    box-shadow: inset -10px 0 14px -13px #674a283d;
+  }
+  & .slide-band .slide-plate:has(figure:nth-child(3)) {
+    gap: 44px;
+  }
+  & .slide-plate button.artwork-zoom {
+    box-shadow:
+      0 0 0 10px #fffdf6,
+      1px 3px 5px 10px #392c1926,
+      5px 12px 22px 5px #3b291723;
+  }
+  & .slide-plate figcaption {
+    border-top-color: transparent;
+    color: #564c40;
+  }
+  & .artwork-zoom-mark {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 0;
+    background: #fffcf3f2 var(--ink-lens) center/26px no-repeat;
+    box-shadow: 0 2px 6px #241c153d;
+  }
+  & .artwork-zoom-mark::before,
+  & .artwork-zoom-mark::after {
+    content: none;
+  }
+  & .slide-eyebrow a {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    width: 78px;
+  }
+  & .slide-eyebrow a::before,
+  & .reading-tip strong::before,
+  & .udo-guide-eyebrow::before,
+  & .udo-answer-head strong::before,
+  & .gain-art-label > span::before,
+  & .slide-plate figcaption::before {
+    content: "";
+    display: inline-block;
+    vertical-align: middle;
+    width: 25px;
+    height: 25px;
+    background: var(--tool) center/contain no-repeat;
+  }
+  & [data-stage="learn"] {
+    --tool: var(--ink-learn);
+  }
+  & [data-stage="practice"],
+  & .udo-guide-eyebrow {
+    --tool: var(--ink-practice);
+  }
+  & [data-stage="gain"],
+  & .gain-art-label > span {
+    --tool: var(--ink-gain);
+  }
+  & .udo-answer-head strong {
+    --tool: var(--ink-frame);
+  }
+  & .slide-plate figcaption {
+    --tool: var(--ink-eye);
+  }
+  & .reading-tip strong {
+    --tool: var(--ink-note);
+  }
+  &
+    :is(
+      .reading-tip strong,
+      .udo-guide-eyebrow,
+      .udo-answer-head strong,
+      .gain-art-label > span,
+      .slide-plate figcaption
+    )::before {
+    margin-right: 9px;
+    position: relative;
+    top: -2px;
+  }
+  & .slide-stage-check {
+    right: -3px;
+  }
+  & .reading-heading::before {
+    content: none;
+  }
+  & .reading-sections section {
+    border-image: linear-gradient(90deg, #c6bba9, #d8cdbb80, transparent) 1;
+  }
+  & .reading-tip {
+    border-color: transparent;
+    padding-left: 0;
+    background: linear-gradient(transparent 97%, #b9a88933 97%) 0 0/100% 32px;
+  }
+  & .reading-tip strong {
+    font: 600 19px/1.4 var(--font-display);
+  }
+  & .reading-tip p {
+    line-height: 32px;
+  }
+  & .unit-choices legend,
+  & .slide-kicker {
+    color: #99311e;
+    font: 600 18px/1.5 var(--font-display);
+  }
+  & .unit-choices label > span {
+    position: relative;
+  }
+  & .unit-choices label:has(input:enabled):hover > span {
+    text-decoration: underline;
+    text-decoration-color: #99836a;
+    text-underline-offset: 5px;
+  }
+  & .lecture-toggles button[aria-pressed="true"]::after,
+  & .unit-choices label[data-selected] > span::after,
+  & .udo-step-copy[aria-current] .udo-step-name::after {
+    content: "";
+    position: absolute;
+    inset: auto -3px -5px;
+    height: 6px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 6' preserveAspectRatio='none'%3E%3Cpath fill='%23b33922' d='M0 4Q75 0 154 2T240 3Q150 3 100 3L33 4Z'/%3E%3Cpath stroke='%23bc4932' opacity='.6' fill='none' d='M7 5Q75 2 222 4'/%3E%3C/svg%3E")
+      center/100% 100% no-repeat;
+  }
+  & .lecture-toggles button[aria-pressed="true"]::after {
+    inset: auto 4px 0;
+  }
+  & .lecture-observe figcaption {
+    color: var(--pencil-4b);
+  }
+  & .unit-choices label:has(input:disabled) {
+    cursor: default;
+  }
+  & .slide-answer .unit-feedback,
+  & .lecture-quiz .lecture-feedback {
+    border: 0;
+    background: transparent;
+    padding-inline: 0;
+    color: var(--pencil-4b);
+  }
+  & .lecture-quiz .lecture-feedback strong {
+    color: #99311e;
+  }
+  & .slide-answer .unit-feedback::before {
+    content: "";
+    display: inline-block;
+    vertical-align: middle;
+    width: 24px;
+    height: 24px;
+    margin-right: 9px;
+    background: var(--ink-note) center/contain no-repeat;
+  }
+  & .gain-print {
+    background: var(--mat);
+  }
+  & .gain-print img {
+    filter: drop-shadow(2px 3px 5px #39291636);
+  }
+  & .course-footer > :is(a, button):nth-child(2)::before,
+  & .course-footer > a:last-child::after {
+    width: 29px;
+    height: 24px;
+    border: 0;
+    background: var(--ink-arrow) center/100% 100% no-repeat;
+    transform: none;
+  }
+  & .course-footer > :is(a, button):nth-child(2)::before {
+    transform: rotate(180deg);
+  }
+  & .artwork-zoom:is(:hover, :focus-visible) .artwork-zoom-mark {
+    transform: none;
+    background-color: #fffdf6;
+    outline: 1px solid #826449;
+  }
+}

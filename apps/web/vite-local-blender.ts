@@ -6,7 +6,7 @@
  * 同源，既不用反代改写 Host/Origin，也不存在「两个端口谁先起」的顺序问题。
  *
  * 不设这个变量时退回反代：把 `/local-blender` 反代到 `SKETCH_CONNECTOR_ORIGIN`
- * （默认 47821，见 TEAM.md 端口表）。这条路要求连接器另占端口，用 `--port`
+ * （默认 47821，见 Workspace/Coordination/Sketch/TEAM.md 端口表）。这条路要求连接器另占端口，用 `--port`
  * 换一个再指过来，用于连接器在别的终端里单独跑的场景。
  *
  * 连接器对浏览器请求做三重校验：环回地址、Host 必须是它自己、POST 的 Origin

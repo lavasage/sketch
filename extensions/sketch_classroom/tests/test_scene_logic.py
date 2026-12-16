@@ -45,7 +45,9 @@ class PerspectiveStartTests(unittest.TestCase):
         scene = MagicMock()
         scene.objects = [model]
         scene.get.side_effect = {}.get
-        context = SimpleNamespace(selected_objects=[], view_layer=SimpleNamespace(objects=Mock()),
+        view_objects = MagicMock()
+        view_objects.__iter__.return_value = iter((model,))
+        context = SimpleNamespace(view_layer=SimpleNamespace(objects=view_objects, update=Mock()),
                                   window_manager=SimpleNamespace(windows=[]))
         with patch.object(perspective_model.bpy, "context", context):
             perspective_model.prepare_exercise(scene, "perspective-01-face")
@@ -55,26 +57,28 @@ class PerspectiveStartTests(unittest.TestCase):
             perspective_model.prepare_exercise(scene, "perspective-01-face")
             self.assertEqual(model.rotation_euler.z, 0)
 
-    def test_each_step_selects_the_box_and_only_ortho_hides_the_right_wall(self):
+    def test_each_step_selects_the_box_and_orbit_steps_hide_the_right_wall(self):
         model, other, wall = Mock(), Mock(), Mock()
         model.get.return_value = perspective_model.MODEL_ROLE
         scene = MagicMock()
         scene.objects = [model]
         scene.get.side_effect = {"sketch_lesson_id": "perspective-02-corner",
                                  perspective_model.ROOM_OBJECTS_ATTR: {"wall-right": wall}}.get
-        layer = SimpleNamespace(objects=SimpleNamespace(active=other))
-        context = SimpleNamespace(selected_objects=[other], view_layer=layer,
-                                  window_manager=SimpleNamespace(windows=[]))
+        view_objects = MagicMock(active=other)
+        view_objects.__iter__.side_effect = lambda: iter((model, other))
+        layer = SimpleNamespace(objects=view_objects, update=Mock())
+        context = SimpleNamespace(view_layer=layer, window_manager=SimpleNamespace(windows=[]))
         with patch.object(perspective_model.bpy, "context", context):
             for lesson in ("perspective-01-face", "perspective-02-corner", "perspective-03-pitch",
                            "perspective-04-ortho"):
                 with self.subTest(lesson=lesson):
                     perspective_model.prepare_exercise(scene, lesson)
-                    other.select_set.assert_called_with(False)
-                    model.select_set.assert_called_with(True)
+                    other.select_set.assert_called_with(False, view_layer=layer)
+                    model.select_set.assert_called_with(True, view_layer=layer)
                     self.assertIs(layer.objects.active, model)
-                    if lesson == "perspective-04-ortho":
+                    if lesson in ("perspective-03-pitch", "perspective-04-ortho"):
                         wall.hide_set.assert_called_once_with(True)
+                        wall.hide_set.reset_mock()
                     else:
                         wall.hide_set.assert_not_called()
 
@@ -182,6 +186,11 @@ class GuideHudTests(unittest.TestCase):
         _, compact = guide_hud.hud_layout(guide, 1500, 900, 270, 1, measure, collapsed=True)
         self.assertEqual(len(compact), 1)
         self.assertIn("转到两点透视", compact[0][3])
+        for message, color in [("已通过", guide_hud.MINT), ("未通过 · 把主光移到右侧", guide_hud.GOLD)]:
+            guide.update(feedback=message, action="下一步" if message == "已通过" else "检查这一步")
+            _, rows = guide_hud.hud_layout(guide, 1500, 900, 270, 1, measure)
+            self.assertEqual(rows[2][3:], (message, color))
+            self.assertIn(guide["action"], rows[-1][3])
         self.assertIsNone(guide_hud.hud_layout(guide, 30, 20, 0, 1, measure))
 
     def test_required_material_and_structure_tips_fit_in_typical_viewports(self):

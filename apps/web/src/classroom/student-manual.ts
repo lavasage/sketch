@@ -3,17 +3,14 @@ export const MANUAL_URL = `${import.meta.env.BASE_URL}downloads/${encodeURICompo
 
 export function organizeStudentManual(markdown: string) {
   const sections = [...markdown.matchAll(/^## ([一二三四五六])、/gm)];
-  const shortcutsStart = /^### 2\. 零基础必背/m.exec(markdown)?.index;
-  const interfaceStart = sections[2]?.index;
+  const shortcutsStart = /^## 三、常用操作/m.exec(markdown)?.index;
   const unitsStart = sections[3]?.index;
   const albumStart = sections[4]?.index;
   if (
     sections.map((section) => section[1]).join("") !== "一二三四五六" ||
     shortcutsStart === undefined ||
-    interfaceStart === undefined ||
     unitsStart === undefined ||
     albumStart === undefined ||
-    shortcutsStart <= interfaceStart ||
     shortcutsStart >= unitsStart
   ) {
     throw new Error("手册分区不完整");

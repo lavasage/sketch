@@ -1,0 +1,155 @@
+.slide-viewport:has(.course-home) {
+  background: linear-gradient(129deg, #f0eadd, #dfd5c5);
+}
+.slide-stage:has(> .course-home) { box-shadow: none; }
+.slide-stage > .course-home {
+  grid-template-rows: 146px minmax(0, 1fr);
+  background: transparent;
+}
+.slide-stage > .course-home::before { content: none; }
+.slide-viewport:has(.course-home)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../../public/blender-lessons/levels/paper-grain.svg");
+  opacity: .15;
+  pointer-events: none;
+}
+.slide-stage .course-home .course-header {
+  position: relative;
+  height: 146px;
+  padding-inline: 64px;
+  border: 0;
+  z-index: 20;
+}
+.course-home .course-brand-maker { width: 156px; }
+.course-home .topbar-action-link { min-width: 52px; height: 52px; font-size: 17px; }
+.course-home .topbar-action-link :is(img, .studio-tool-icon) { width: 31px; height: 31px; }
+.course-home .course-header h1 {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font: 700 78px/1.3 var(--font-display);
+  letter-spacing: -.045em;
+  white-space: nowrap;
+}
+.print-desk ol {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.print-desk li {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  z-index: var(--layer, 1);
+}
+/* 相纸的位置按 1920 × 1080 画布手工排定，键盘顺序仍跟随课程清单。 */
+.print-desk [data-unit="studio"]      { --x: 91px; --y: 142px; --w: 332px; --h: 421px; --tilt: -8deg; }
+.print-desk [data-unit="composition"] { --x: 448px; --y: 190px; --w: 480px; --h: 377px; --tilt: 5deg; --layer: 2; }
+.print-desk [data-unit="perspective"] { --x: 950px; --y: 154px; --w: 495px; --h: 390px; --tilt: -5deg; }
+.print-desk [data-unit="structure"]   { --x: 1505px; --y: 135px; --w: 302px; --h: 463px; --tilt: 8deg; --layer: 2; }
+.print-desk [data-unit="light"]       { --x: 86px; --y: 611px; --w: 431px; --h: 404px; --tilt: 6deg; }
+.print-desk [data-unit="material"]    { --x: 538px; --y: 603px; --w: 292px; --h: 429px; --tilt: -7deg; --layer: 2; }
+.print-desk [data-unit="space"]       { --x: 866px; --y: 586px; --w: 472px; --h: 380px; --tilt: 6deg; --layer: 3; }
+.print-desk [data-unit="creation"]    { --x: 1350px; --y: 642px; --w: 478px; --h: 370px; --tilt: -5deg; }
+.print-desk li:has([aria-current]) { z-index: 5; }
+.print-desk li:is(:hover, :focus-within) { z-index: 10; }
+.print-link {
+  display: block;
+  height: 100%;
+  transform: rotate(var(--tilt));
+  text-decoration: none;
+}
+.chapter-print {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 49px 35px;
+  width: 100%;
+  height: 100%;
+  padding: 20px 20px 0;
+  background: linear-gradient(115deg, #fffdf7, #faf6ec 72%, #f5efe2);
+  box-shadow: 0 1px 2px #38271750, 2px 5px 6px #51341924, 7px 15px 28px -8px #44332542;
+  transition: transform .26s cubic-bezier(.2,.7,.2,1), box-shadow .26s;
+}
+.chapter-print::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("../../public/blender-lessons/levels/paper-grain.svg");
+  mix-blend-mode: multiply;
+  opacity: .15;
+  pointer-events: none;
+}
+.chapter-print img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.print-desk [data-unit="studio"] img { object-position: center top; }
+.print-credit {
+  padding-left: 4px;
+  color: #66594a;
+  font: 400 18px/1.2 var(--font-display);
+}
+.print-desk [data-unit="structure"] img { object-fit: contain; }
+.print-desk :is([data-unit="studio"], [data-unit="structure"], [data-unit="material"]) .print-caption { gap: 5px; }
+.print-desk [data-unit="studio"] [aria-current] strong { font-size: 26px; }
+.print-desk :is([data-unit="studio"], [data-unit="structure"], [data-unit="material"]) .print-resume { font-size: 18px; }
+.print-caption {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+.print-caption i { font: italic 23px Georgia, serif; color: var(--pencil-2b); }
+.print-caption strong { font: 400 30px/1 var(--font-note); }
+.print-link[aria-disabled] { cursor: not-allowed; }
+.print-link[aria-disabled] .chapter-print img { opacity: .72; }
+.print-seal {
+  position: absolute;
+  right: 25px;
+  bottom: 41px;
+  width: 54px;
+  height: 54px;
+  background: url("./completion-seal.svg") center / contain no-repeat;
+  transform: rotate(-9deg);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+.print-desk li:nth-child(even) .print-seal { transform: rotate(5deg); bottom: 44px; }
+.print-desk li:nth-child(3n) .print-seal { transform: rotate(-5deg); right: 31px; }
+.chapter-print:not(:has(.print-credit)) .print-caption { grid-row: 2 / 4; }
+.print-desk li .chapter-print:not(:has(.print-credit)) .print-seal { bottom: 16px; }
+.print-caption:has(.print-seal) .print-resume { display: none; }
+.print-resume {
+  margin-left: auto;
+  font: 500 21px/1.4 var(--font-note);
+  color: #a13624;
+}
+.print-link[aria-current] .chapter-print::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: 36px;
+  width: 32px;
+  height: 68px;
+  background: linear-gradient(#721f13 4px, #bc422c 7px, #ae3221);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 79%, 0 100%);
+}
+.course-home .print-link:focus-visible { outline: 0; }
+.print-link:focus-visible .chapter-print { outline: 3px solid var(--blue-pencil); outline-offset: 5px; }
+.print-link[href]:is(:hover, :focus-visible) .chapter-print {
+  transform: rotate(calc(-1 * var(--tilt))) translateY(-13px) scale(1.025);
+  box-shadow: 1px 3px 6px #48352427, 6px 18px 23px #49382132, 11px 29px 52px #4b372435;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chapter-print { transition: none; }
+  .print-link[href]:is(:hover, :focus-visible) .chapter-print { transform: none; }
+}

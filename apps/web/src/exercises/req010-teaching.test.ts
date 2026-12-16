@@ -2,23 +2,21 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { unifiedDoSteps } from "../course/unified-do-steps";
-import { placementFeedback } from "./backend";
-import { checkSetup, resolveLevel, scoreLevel } from "../course/score-reference.js";
-import modeling from "../../../../docs/design/levels/modeling.levels.json";
-import lighting from "../../../../docs/design/levels/light-unit.levels.json";
+import { resolveLevel, scoreLevel } from "../course/score-reference.js";
+import modeling from "../../../../curriculum/levels/modeling.levels.json";
+import lighting from "../../../../curriculum/levels/light-unit.levels.json";
 describe("REQ-024 零基础纠偏", () => {
   it("空台先提示添加两件静物", () => {
-    const setup = modeling.levels.find(level => level.id === "composition-00-place")!.setup;
-    const feedback = placementFeedback(checkSetup(setup, { objects: {} }).items.filter(item => !item.ok));
-    expect(feedback.map(term => term.label)).toEqual(["添加立方体", "添加经纬球"]);
-    expect(feedback.every(term => term.advice?.includes("Shift+A → 网格"))).toBe(true);
+    const level = modeling.levels.find(level => level.id === "composition-00-place")!;
+    const feedback = new Set(scoreLevel(level, { objects: {} }).terms.map(item => item.advice));
+    expect([...feedback]).toEqual([expect.stringMatching(/立方体.*Shift\+A/), expect.stringMatching(/经纬球.*Shift\+A/)]);
   });
 
   it("已有越界立方体时优先调整现有尺寸", () => {
-    const [gap] = placementFeedback([{ role: "subject-cube", field: "primitive", value: "cube",
-      ok: false, outOfBounds: true, actualDimensions: [2, 2, 2] }]);
-    expect(gap?.label).toBe("检查立方体");
-    expect(gap?.advice).toContain("太大或偏出了台面");
+    const level = modeling.levels.find(level => level.id === "composition-00-place")!;
+    const gap = scoreLevel(level, { outside: [{ primitive: "cube", dimensions: [2, 2, 2] }] })
+      .terms.find(item => item.id === "cube-shape");
+    expect(gap?.advice).toContain("太大或偏出了台面，按 S 缩小或用 G 移回");
     expect(gap?.advice).not.toContain("Shift+A");
   });
 

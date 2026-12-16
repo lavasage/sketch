@@ -1,10 +1,3 @@
-.game-prepare-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-
 .student-manual {
   position: fixed;
   inset: 0;
@@ -67,7 +60,9 @@
   font-size: 16px;
 }
 
-.blender-game .student-manual-tabs button {
+.student-manual[open] button { background: transparent; border: 0; font: 500 17px/1.6 var(--font-display); cursor: pointer; }
+.student-manual[open] button:hover, .student-manual[open] button[aria-current] { color: #973b27; text-decoration: underline; text-underline-offset: 6px; }
+.student-manual .student-manual-tabs button {
   padding-inline: 12px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -75,8 +70,8 @@
   color: var(--pencil-2b);
 }
 
-.blender-game .student-manual-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--pencil-8b);
+.student-manual .student-manual-tabs button[aria-selected="true"] {
+  border-bottom-color: #973b27;
   color: var(--pencil-8b);
   font-weight: 700;
 }
@@ -95,21 +90,24 @@
   flex: 0 0 auto;
   width: min(230px, 26%);
   padding: 16px;
-  overflow: auto;
+  display: grid;
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  max-height: 440px;
   border-inline-end: 1px solid var(--pencil-2h);
-  background: var(--paper-shade);
+  background: var(--paper-light);
 }
 
-.blender-game .student-manual-contents button {
+.student-manual .student-manual-contents button {
   display: block;
   width: 100%;
-  padding: 8px 12px;
-  border: 0;
+  padding: 0 12px;
+  min-height: 0;
+  border-bottom: 1px solid var(--pencil-2h);
   background: transparent;
   text-align: start;
 }
 
-.blender-game .student-manual-contents button:hover:not(:disabled) {
+.student-manual .student-manual-contents button:hover:not(:disabled) {
   background: var(--paper);
 }
 
@@ -117,15 +115,10 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 28px clamp(16px, 4vw, 52px) 36px;
-  scrollbar-gutter: stable;
-  scrollbar-color: var(--pencil-hb) var(--paper);
-}
-
-.student-manual-reader:focus-visible {
-  outline-offset: -4px;
+  padding: 24px clamp(16px, 4vw, 52px) 12px;
+  & .paper-pages { height: 100%; display: grid; grid-template-rows: minmax(0,1fr) 38px; max-width: 840px; margin: auto; }
+  & .paper-columns { height: 100%; }
+  & .paper-turn { justify-content: center; }
 }
 
 .student-manual-text {
@@ -140,12 +133,7 @@
   margin-top: 0;
 }
 
-.blender-game .student-manual-text h1 {
-  font-size: 30px;
-  line-height: 1.5;
-}
-
-.blender-game .student-manual-text h2 {
+.student-manual .student-manual-text h2 {
   font-size: 25px;
   line-height: 1.5;
 }
@@ -154,9 +142,6 @@
   margin-bottom: 14px;
 }
 
-.student-manual-text section {
-  scroll-margin-top: 28px;
-}
 
 .student-manual-text blockquote {
   margin-inline: 0;

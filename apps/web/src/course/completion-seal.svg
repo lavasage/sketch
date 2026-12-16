@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
+  <filter id="ink" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency=".32 .48" numOctaves="3" seed="31" result="grain"/>
+    <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="edge"/>
+    <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  3 1 0 0 -1.18"/>
+    <feComposite in="edge" operator="in"/>
+  </filter>
+  <g filter="url(#ink)" fill="#b52e1b">
+    <path fill-rule="evenodd" d="M4 3 51 2Q54 3 53 8L54 50Q53 54 49 53L3 54 2 6ZM6 6 6 50 50 49 49 5Z"/>
+    <path fill-rule="evenodd" d="M8 8 47 7 48 47 8 48ZM11 40 22 17 29 31 36 22 46 41 36 30 28 40 22 27ZM33 15a4 4 0 1 0 8 0 4 4 0 1 0-8 0ZM14 44 44 42 43 45Z"/>
+  </g>
+</svg>

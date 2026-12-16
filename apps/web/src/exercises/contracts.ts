@@ -1,13 +1,13 @@
 /** 统一分步练习工作区使用的本机连接器数据。 */
 import type { HomeworkImageState } from "../homework-image";
-import type { IntentOption, ScoreReport, SetupReport } from "../course/practice-score";
+import type { IntentOption, ScoreReport } from "../course/practice-score";
 import type { HomeworkEntry } from "../blender-classroom-live";
 
-export type { HomeworkImageState, IntentOption, ScoreReport, SetupReport };
+export type { HomeworkImageState, IntentOption, ScoreReport };
 
 /** 课程单元 ID，与课程清单 `units[].id` 一致。 */
-export type UnitId =
-  "studio" | "composition" | "perspective" | "structure" | "light" | "material" | "space" | "creation";
+import type { UnitId } from "./plan";
+export type { UnitId };
 
 /** 打开练习后的引用，同一单元的多关可以共用一份 attempt。 */
 export type AttemptRef = {
@@ -23,7 +23,7 @@ export type CheckRequest = {
   /** 单组意图是字符串，两组意图按顺序给数组。 */
   intentId?: string | string[];
   stepId: string;
-  creation?: { theme: string; reflection?: string; selfAssessment?: string[] };
+  creation?: { theme: string; title: string; reflection?: string };
   annotation?: { commandId: string; frameId: string; marks: ImageMark[] };
 };
 
@@ -53,7 +53,6 @@ export type CheckResult = {
   homework: HomeworkEntry;
   homeworkId: string;
   checkedAt: string;
-  setup?: SetupReport;
   score?: ScoreReport;
   image: ExerciseImage;
   annotation?: Pick<NonNullable<CheckRequest["annotation"]>, "frameId" | "marks">;

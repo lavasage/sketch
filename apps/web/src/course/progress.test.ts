@@ -32,7 +32,7 @@ function lessonOf(url: string) {
 function connectorWith(passedLessons: string[]): Route {
   return (url) => {
     if (url.endsWith("/status")) return statusResponse("att-1");
-    if (url.endsWith("/capabilities")) return { capabilities: [] };
+    if (url.endsWith("/capabilities?include=progress")) return { capabilities: [] };
     if (url.includes("/homework?lessonId=")) {
       const lesson = lessonOf(url);
       const passed = lesson !== null && passedLessons.includes(lesson);
@@ -162,13 +162,24 @@ describe("loadProgress · 关卡过关与单元完成（开放名单口径）", 
   it("仅工具账本不可读时保留已通过的正式作业", async () => {
     const homework = connectorWith(["studio-02-identify"]);
     mockFetch((url) => {
-      if (url.endsWith("/capabilities")) throw new Error("unavailable");
+      if (url.endsWith("/capabilities?include=progress")) throw new Error("unavailable");
       return homework(url);
     });
     const progress = await loadProgress();
     expect(progress.completedUnits).toContain("studio");
     expect(progress.unavailable).toBeFalsy();
     expect(progress.ledger).toBeUndefined();
+  });
+
+  it("批量进度只单查结业作品，缺少成品时不计结业", async () => {
+    const stub = mockFetch((url) => url.endsWith("/capabilities?include=progress")
+      ? { capabilities: [], passedSteps: [
+          { lessonId: "studio-02-identify", attemptId: "a" },
+          { lessonId: "creation-01", attemptId: "b", stepId: "submit" },
+        ] }
+      : connectorWith([])(url));
+    expect((await loadProgress()).passedLessons).toEqual(["studio-02-identify"]);
+    expect(stub.mock.calls.filter(([url]) => String(url).includes("/homework?"))).toHaveLength(1);
   });
 
   it("读取全课进度时不拉取当前打开的实练画面", async () => {

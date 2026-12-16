@@ -3,5 +3,3 @@ dist
 coverage
 playwright-report
 test-results
-# Preserve the authoritative product specification as authored.
-/产品设计与技术方案书.md

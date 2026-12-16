@@ -78,8 +78,8 @@ export const blenderLessons = [
     source: {
       slides: "第 14 页",
       title: "从反射观察材质 · Blender 延伸",
-      note: "观察维梅尔《戴珍珠耳环的少女》中耳环集中的亮部，再看织物较宽、较柔和的亮部。以两种亮部为线索，在 Blender 里固定灯光与形体，单独改变球体糙度。",
-      images: [{ filename: "image32.jpeg", caption: "维梅尔《戴珍珠耳环的少女》" }],
+      note: "比较玻璃杯的窄亮边与织物上较宽、较柔和的亮部。以两种亮部为线索，在 Blender 里固定灯光与形体，单独改变球体糙度。",
+      images: [{ filename: "glassware.jpg", caption: "赫达《牡蛎、银杯与玻璃器皿》" }],
     },
     steps: [
       "在渲染预览中比较 Glossy 和 Matte 两个同尺寸球体，找出高光边界。",

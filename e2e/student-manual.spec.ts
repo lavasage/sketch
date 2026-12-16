@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 const filename = "3D 光影画室-学生自学使用手册.md";
 const manualUrl = `/downloads/${encodeURIComponent(filename)}`;
 const statuses = [
-  { label: "未连接", state: "offline", selection: { state: "waiting" } },
+  { label: "待启动", state: "offline", selection: { state: "waiting" } },
   {
     label: "需要更新",
     state: "offline",
@@ -40,22 +40,14 @@ async function openPrepare(page: Page, status = statuses[0]!) {
   await openClassroom(page, "#prepare");
   const card = page.getByRole("region", { name: "连接 Blender" });
   await expect(card.getByText(status.label, { exact: true })).toBeVisible();
-  if (status.state === "offline") {
-    await expect(card.getByRole("link", { name: "下载课堂插件 ZIP" })).toBeVisible();
-  }
+  await expect(card.locator("#prepare-help")).toBeHidden();
   return card;
 }
 
 async function expectUnclippedPrepare(page: Page) {
-  const heading = page.locator(".game-page-heading");
-  const title = heading.getByRole("heading", { name: "准备工具", exact: true });
-  const trigger = heading.getByRole("button", { name: "学生自学手册", exact: true });
-  await expect(trigger).toBeVisible();
-  const titleBox = (await title.boundingBox())!;
-  const buttonBox = (await trigger.boundingBox())!;
-  expect(buttonBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width);
-  expect(buttonBox.y).toBeGreaterThanOrEqual(titleBox.y - 1);
-  expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(titleBox.y + titleBox.height + 1);
+  const trigger = page.getByRole("button", { name: "学生自学手册", exact: true });
+  await expect(trigger).toHaveCount(1);
+  await expect(page.locator(".course-header").getByRole("button", { name: "学生自学手册" })).toBeVisible();
 
   expect(
     await page.locator(".game-main").evaluate((main) => {
@@ -75,6 +67,7 @@ async function expectUnclippedPrepare(page: Page) {
         )
         .map((box) => box.className || box.tagName);
       const clipped = [...main.querySelectorAll("button, a[href], summary")]
+        .filter(control => !control.closest("[hidden]"))
         .filter((control) => !control.closest("details:not([open])") || control.matches("summary"))
         .filter((control) => {
           const rect = control.getBoundingClientRect();
@@ -109,6 +102,7 @@ for (const viewport of [
       await page.setViewportSize(viewport);
       const card = await openPrepare(page, status);
       await expectUnclippedPrepare(page);
+      await card.getByRole("button", { name: "连接帮助" }).click();
       const summaries = card.locator("details > summary");
       for (const summary of [...(await summaries.all()), summaries.first()]) {
         await summary.click();
@@ -119,7 +113,7 @@ for (const viewport of [
       const trigger = page.getByRole("button", { name: "学生自学手册", exact: true });
       await trigger.click();
       const dialog = page.getByRole("dialog", { name: "3D 光影画室 · 学生自学手册" });
-      await expect(dialog.getByRole("heading", { name: /课前 5 分钟准备/ })).toBeVisible();
+      await expect(dialog.getByRole("heading", { name: /二、课前准备/ })).toBeVisible();
       await expect(dialog.getByRole("button", { name: "关闭", exact: true })).toBeInViewport();
       await page.keyboard.press("Escape");
       await expect(trigger).toBeFocused();
@@ -142,51 +136,52 @@ test("离线阅读四区、定位八单元、下载原文并关闭回焦", async
   const close = dialog.getByRole("button", { name: "关闭", exact: true });
   await expect(dialog).toBeVisible();
   await expect(close).toBeFocused();
-  await expect(panel.getByRole("heading", { name: /课前 5 分钟准备/ })).toBeVisible();
-  await expect(panel.getByText("网页课堂界面分工", { exact: false })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: /二、课前准备/ })).toBeVisible();
+  await expect(panel.getByText("网页和 Blender 各看哪里", { exact: false })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("manual-1366-prepare.png") });
-  const reader = panel.locator(".student-manual-reader");
+  const reader = panel.locator(".paper-pages");
   await reader.press("PageDown");
-  await expect.poll(() => reader.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await expect(reader.locator(".paper-turn span")).toContainText("2 /");
   await expect(page.locator(".game-main")).toHaveJSProperty("scrollTop", 0);
 
   const firstTab = dialog.getByRole("tab", { name: "课前准备与界面" });
   await firstTab.focus();
   await firstTab.press("ArrowRight");
-  await expect(dialog.getByRole("tab", { name: "必背快捷键" })).toBeFocused();
-  await expect(panel.getByRole("columnheader", { name: "没有小键盘的替代方式" })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: "常用操作" })).toBeFocused();
+  await expect(panel.getByText("没有小键盘的替代方式")).toBeVisible();
   await expect(
-    panel.getByText("务必先把鼠标移回中间的三维视口区域", { exact: false }),
+    panel.getByText("把鼠标移到三维视口再按键", { exact: false }),
   ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("manual-1366-shortcuts.png") });
 
-  await dialog.getByRole("tab", { name: "八单元 35 步指南" }).click();
+  await dialog.getByRole("tab", { name: "八单元练习指南" }).click();
   const contents = panel.getByRole("navigation", { name: "八单元目录" });
   await expect(contents.getByRole("button")).toHaveCount(8);
-  await contents.getByRole("button", { name: "单元 08｜赏析与创作" }).click();
+  expect(await contents.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await contents.getByRole("button", { name: "单元 08｜创作" }).click();
   await expect(
-    panel.locator("section:focus").getByRole("heading", { name: /^单元 08｜/ }),
+    panel.locator("section").getByRole("heading", { name: /^单元 08｜/ }),
   ).toBeInViewport();
-  await expect(panel.getByText("为作品落款", { exact: true })).toBeVisible();
+  await expect(panel.getByText("作品名称留到入册时再取", { exact: false })).toBeVisible();
   await expect(page).toHaveURL(/#prepare$/);
   await expect(page.locator(".game-main")).toHaveJSProperty("scrollTop", 0);
   await page.screenshot({ path: testInfo.outputPath("manual-1366-unit-08.png") });
   await contents.getByRole("button", { name: "单元 01｜走进画室" }).click();
   await expect(
-    panel.locator("section:focus").getByRole("heading", { name: /^单元 01｜/ }),
+    panel.locator("section").getByRole("heading", { name: /^单元 01｜/ }),
   ).toBeInViewport();
 
   const album = dialog.getByRole("tab", { name: "画册与常见问题" });
   await album.click();
   await expect(album).toHaveAttribute("aria-selected", "true");
-  await expect(panel.getByText("保存作品文件", { exact: false })).toBeVisible();
-  await expect(panel.getByText("能离线使用吗？", { exact: true })).toBeVisible();
+  await expect(panel.getByText("下载 .blend", { exact: false })).toBeVisible();
+  await expect(panel.getByText("换电脑前需要保存什么？", { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("manual-1366-album.png") });
 
   const link = dialog.getByRole("link", { name: "下载完整手册 (.md)" });
-  await expect(link).toHaveAttribute("href", manualUrl);
+  await expect(link).toHaveAttribute("href", `.${manualUrl}`);
   await link.press("Shift+Tab");
-  await expect(reader).toBeFocused();
+  await expect(panel.getByRole("button", { name: "下一页" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();
   const source = await readFile(resolve("apps/web/public/downloads", filename));
@@ -221,5 +216,5 @@ test("手册资源暂时不可读时能原地重试", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toHaveText("手册暂时无法读取。");
   await dialog.getByRole("button", { name: "重试读取" }).click();
-  await expect(dialog.getByRole("heading", { name: /课前 5 分钟准备/ })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: /二、课前准备/ })).toBeVisible();
 });

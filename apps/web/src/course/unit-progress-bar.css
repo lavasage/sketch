@@ -130,3 +130,6 @@ a.unit-progress-item:focus-visible {
     transition: none;
   }
 }
+
+.unit-progress-item[aria-disabled] { opacity: .56; cursor: not-allowed; }
+.course-footer .course-secondary[aria-disabled] { opacity: .55; cursor: not-allowed; }

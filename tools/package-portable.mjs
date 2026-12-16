@@ -97,14 +97,14 @@ export async function copyConnector(repoRoot, root, scoring) {
   for (const name of [
     "score.mjs", "score-geometry.mjs", "score-geometry-self-test.mjs", "score-mesh.mjs", "score-placement.mjs",
   ]) {
-    await copy(join(repoRoot, "docs/design/levels/tools", name), join(scoring, name));
+    await copy(join(repoRoot, "curriculum/levels/tools", name), join(scoring, name));
   }
   const catalogs = ["modeling", "batch3", "batch4", "light-unit", "studio-frame"];
   for (const name of catalogs) {
     const file = `${name}.levels.json`;
-    await copy(join(repoRoot, "docs/design/levels", file), join(scoring, file));
+    await copy(join(repoRoot, "curriculum/levels", file), join(scoring, file));
   }
-  const catalogImport = new RegExp(`(?:\\.\\.\\/)+docs/design/levels/(${catalogs.join("|")})\\.levels\\.json`, "g");
+  const catalogImport = new RegExp(`(?:\\.\\.\\/)+curriculum/levels/(${catalogs.join("|")})\\.levels\\.json`, "g");
   // 发布目录独立于仓库，需要将判分脚本导入指向随包副本。
   for await (const file of files(source)) {
     if (!file.endsWith(".ts") || /\.test(?:-helpers)?\.ts$/.test(file)) continue;
@@ -116,7 +116,7 @@ export async function copyConnector(repoRoot, root, scoring) {
     await writeFile(
       target,
       code.replace(
-        /["'](?:\.\.\/)+docs\/design\/levels\/tools\/score\.mjs["']/g,
+        /["'](?:\.\.\/)+curriculum\/levels\/tools\/score\.mjs["']/g,
         JSON.stringify(specifier),
       ).replace(
         catalogImport,

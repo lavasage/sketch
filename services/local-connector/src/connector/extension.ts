@@ -26,6 +26,7 @@ import {
   parseWindowReport,
 } from "../protocol.ts";
 import type { AttemptRecord, CommandRecord, FrameRecord } from "../store.ts";
+import { nativePractice } from "./native-practice.ts";
 import { guideDelta } from "./active-guide.ts";
 import { markAttemptProblem } from "./attempts.ts";
 import { dispatch, failCommand, finishCommand, latestPointShadowCommand, sweep } from "./commands.ts";
@@ -132,6 +133,7 @@ async function poll(
   const hostPid = identity.hostPid ?? previous?.hostPid;
   ctx.extension.sessions[sessionKey] = {
     lastSeenAt: now,
+    nativePractice: !!body["practice"],
     addonVersion: identity.addonVersion ?? previous?.addonVersion ?? null,
     ...(hostPid ? { hostPid } : {}),
     document,
@@ -165,11 +167,16 @@ async function poll(
   const windowReport = parseWindowReport(body["window"]);
   if (windowReport !== null) ctx.viewport.noteDesktop(windowReport);
 
+  const practice = targetSession ? await nativePractice(ctx, targetSession, body["practice"]) : {};
   const command = await dispatch(ctx, document);
+  const verdict = ctx.extension.sceneGuidePassed;
+  if (verdict) delete ctx.extension.sceneGuidePassed;
   return {
     protocolVersion: PROTOCOL_VERSION,
     command,
     superseded: false,
+    ...practice,
+    ...(verdict && document?.path && samePath(document.path, verdict.exercisePath) ? { sceneGuidePassed: verdict } : {}),
     ...updateHint,
     // 网页点「独立窗口」／「嵌回网页」时，插件按这条把窗口摆好。
     windowHint: ctx.viewport.pendingHint(),
@@ -332,7 +339,8 @@ async function receiveReceipt(
     if (command.state === outcome) return;
     fail(409, "receipt_conflict", "这条指令已经结束，不接受相反结果。");
   }
-  if (command.leaseId === null || command.leaseId !== leaseId) {
+  if (command.leaseId === null || command.leaseId !== leaseId || !command.leaseExpiresAt ||
+      Date.parse(command.leaseExpiresAt) <= ctx.hooks.now().getTime()) {
     fail(409, "receipt_conflict", "租约已失效或被更新，回执不再接受。");
   }
 

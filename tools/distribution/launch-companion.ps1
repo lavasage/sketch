@@ -11,9 +11,6 @@ $env:SKETCH_COMPANION_HOME = $installRoot
 $port = if ($env:SKETCH_COMPANION_PORT) { [int]$env:SKETCH_COMPANION_PORT } else { 47821 }
 if ($port -lt 1 -or $port -gt 65535 -or $port -in @(47844, 47846)) { throw "本机助手端口无效。" }
 $statePath = Join-Path $installRoot "process-$port.json"
-$node = Join-Path $root "runtime\node.exe"
-$main = Join-Path $root "app\connector\main.ts"
-$manifest = Get-Content (Join-Path $root "产物清单.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 $mutex = New-Object System.Threading.Mutex($false, "Local\SketchClassroomCompanion-$port")
 
 function Test-OwnProcess($record) {
@@ -33,6 +30,50 @@ function Test-PortAvailable {
     finally { $listener.Stop() }
 }
 
+function Start-CompanionVersion($root, $build) {
+    $node = Join-Path $root "runtime\node.exe"
+    $main = Join-Path $root "app\connector\main.ts"
+    if (-not (Test-PortAvailable)) { throw "端口 $port 已被其他程序占用，请关闭该程序后重试。" }
+
+    $log = Join-Path $installRoot "connector-$port.log"
+    $errorLog = Join-Path $installRoot "connector-$port.error.log"
+    $arguments = @(
+        ('"{0}"' -f $main),
+        "--port", $port,
+        "--web", ('"{0}"' -f (Join-Path $root "app\web")),
+        "--updates", ('"{0}"' -f (Join-Path $root "extension")),
+        "--templates", ('"{0}"' -f (Join-Path $root "app\templates")),
+        "--package-build", $build
+    )
+    $start = @{
+        FilePath = $node; ArgumentList = $arguments; WorkingDirectory = $root
+        WindowStyle = "Hidden"; RedirectStandardOutput = $log; RedirectStandardError = $errorLog; PassThru = $true
+    }
+    $process = Start-Process @start
+    try {
+        # main.ts writes this line only after it binds the port and announces the endpoint.
+        for ($attempt = 0; $attempt -lt 240; $attempt++) {
+            if ($process.HasExited) { throw "本机助手未能启动。请查看 $errorLog" }
+            if (Select-String -LiteralPath $log -Pattern "http://127.0.0.1:$port/local-blender/v1" -SimpleMatch -Quiet) {
+                @{
+                    pid = $process.Id; node = $node; started = $process.StartTime.Ticks.ToString()
+                    build = $build
+                } | ConvertTo-Json | Set-Content -LiteralPath "$statePath.tmp" -Encoding UTF8
+                Move-Item -LiteralPath "$statePath.tmp" -Destination $statePath -Force
+                return
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        throw "等待本机助手启动超时。请查看 $errorLog"
+    } catch {
+        if (-not $process.HasExited) {
+            Stop-Process -InputObject $process -ErrorAction SilentlyContinue
+            [void]$process.WaitForExit(5000)
+        }
+        throw
+    }
+}
+
 $locked = $false
 try {
     try { $locked = $mutex.WaitOne(90000) }
@@ -44,47 +85,40 @@ try {
         try { $record = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json }
         catch { Write-Warning "本机助手进程记录不可读。" }
     }
+    $manifest = Get-Content -LiteralPath (Join-Path $root "产物清单.json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($file in @("runtime\node.exe", "app\connector\main.ts")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) {
+            throw "助手文件不完整，请重新解压下载包。"
+        }
+    }
     $previous = Test-OwnProcess $record
+    $fallback = $null
+    if ($record -and $record.build -cmatch "^[a-f0-9]{64}$" -and $record.build -ne $manifest.packageBuild) {
+        $oldRoot = Join-Path $installRoot "versions\$($record.build)"
+        $oldNode = Join-Path $oldRoot "runtime\node.exe"
+        if ($record.node -eq $oldNode -and (Test-Path -LiteralPath $oldNode -PathType Leaf)) {
+            $fallback = $oldRoot
+        }
+    }
     if ($previous) {
         if ($record.build -eq $manifest.packageBuild) { return }
-        $versions = (Join-Path $installRoot "versions") + "\"
-        if (-not $previous.Path.StartsWith($versions, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "端口 $port 正由另一份助手使用，请关闭那份助手后重试。"
-        }
+        if (-not $fallback) { throw "端口 $port 正由另一份助手使用，请关闭那份助手后重试。" }
         Stop-Process -InputObject $previous
-        $previous.WaitForExit(5000) | Out-Null
+        if (-not $previous.WaitForExit(5000)) { throw "旧助手仍在退出，请稍后重试。" }
     }
-    if (-not (Test-PortAvailable)) { throw "端口 $port 已被其他程序占用，请关闭该程序后重试。" }
-
-    $log = Join-Path $installRoot "connector-$port.log"
-    $errorLog = Join-Path $installRoot "connector-$port.error.log"
-    $arguments = @(
-        ('"{0}"' -f $main),
-        "--port", $port,
-        "--web", ('"{0}"' -f (Join-Path $root "app\web")),
-        "--updates", ('"{0}"' -f (Join-Path $root "extension")),
-        "--templates", ('"{0}"' -f (Join-Path $root "app\templates")),
-        "--package-build", $manifest.packageBuild
-    )
-    $start = @{
-        FilePath = $node; ArgumentList = $arguments; WorkingDirectory = $root
-        WindowStyle = "Hidden"; RedirectStandardOutput = $log; RedirectStandardError = $errorLog; PassThru = $true
-    }
-    $process = Start-Process @start
-    # main.ts writes this line only after it binds the port and announces the endpoint.
-    for ($attempt = 0; $attempt -lt 200; $attempt++) {
-        if ($process.HasExited) { throw "本机助手未能启动。请查看 $errorLog" }
-        if (Select-String -LiteralPath $log -Pattern "http://127.0.0.1:$port/local-blender/v1" -SimpleMatch -Quiet) {
-            @{
-                pid = $process.Id; node = $node; started = $process.StartTime.Ticks.ToString()
-                build = $manifest.packageBuild
-            } | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding UTF8
-            return
+    try {
+        Start-CompanionVersion $root $manifest.packageBuild
+    } catch {
+        if (-not $fallback -or -not (Test-PortAvailable)) { throw }
+        $reason = $_.Exception.Message
+        $failedLog = Join-Path $installRoot "connector-$port.error.log"
+        if (Test-Path -LiteralPath $failedLog) {
+            Copy-Item -LiteralPath $failedLog -Destination "$failedLog.upgrade" -Force -ErrorAction SilentlyContinue
         }
-        Start-Sleep -Milliseconds 250
+        try { Start-CompanionVersion $fallback $record.build }
+        catch { throw "升级失败，旧助手也未能恢复。请重新安装。$reason $($_.Exception.Message)" }
+        throw "新版未能启动，已恢复旧助手。$reason"
     }
-    if (-not $process.HasExited) { Stop-Process -InputObject $process }
-    throw "等待本机助手启动超时。请查看 $errorLog"
 } finally {
     if ($locked) { $mutex.ReleaseMutex() }
     $mutex.Dispose()

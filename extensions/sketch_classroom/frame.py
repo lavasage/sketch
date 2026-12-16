@@ -220,6 +220,26 @@ def _remove(path):
         pass
 
 
+def _album_preview(path, size):
+    """单独生成画册预览，交作业、标点和放大仍使用未改动的 PNG。"""
+    target = path + ".preview.jpg"
+    _remove(target)
+    try:
+        image = bpy.data.images.load(path, check_existing=False)
+        try:
+            ratio = min(1.0, TARGET_WIDTH / max(size))
+            if ratio < 1:
+                image.scale(*(max(1, round(edge * ratio)) for edge in size))
+            image.file_format = "JPEG"
+            image.filepath_raw = target
+            image.save()
+        finally:
+            bpy.data.images.remove(image)
+    except Exception:
+        _remove(target)
+        traceback.print_exc()
+
+
 def capture_viewport(path, annotation_lesson=None):
     """取一张「现在这块 3D 视窗」的实机原图，返回回执字段。
 
@@ -256,6 +276,8 @@ def capture_viewport(path, annotation_lesson=None):
     if byte_count <= 0:
         _remove(path)
         return _unavailable("screenshot_failed")
+    if byte_count > 1024 * 1024:
+        _album_preview(path, size)
     annotation = None
     if annotation_lesson:
         try:

@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+﻿import { PaperPages } from "./paper-pages";
+import { useState } from "react";
 import { criterionLabel } from "../exercises/backend";
 import { LocalImage } from "./local-image";
 import { type CheckFrame, workDate } from "./portfolio-records";
@@ -6,14 +7,12 @@ import { practiceStyleGroup, styleFromRecord } from "./practice-styles";
 
 function Frame({ data, label }: { data: CheckFrame; label: string }) {
   const [failed, setFailed] = useState(false);
-  const [termPage, setTermPage] = useState(0);
   const [notePage, setNotePage] = useState<number | null>(null);
   const note = Array.from(data.reflection ?? "");
   const notePages = Math.ceil(note.length / 120);
   const style = styleFromRecord(data.lessonId, data.intentId);
-  const terms = data.terms ?? [];
-  const perPage = terms.some(term => term.advice) ? 1 : 3;
-  const pages = Math.ceil(terms.length / perPage);
+  const creating = data.lessonId === "creation-01";
+  const terms = creating ? [] : data.terms ?? [];
   return (
     <figure className="receipt-frame">
       <figcaption>
@@ -38,26 +37,20 @@ function Frame({ data, label }: { data: CheckFrame; label: string }) {
           <p>{failed ? "这次检查的实机原图暂时无法读取。" : "这次检查未留存实机原图。"}</p>
         )}
       </div>
-      <div className="receipt-terms" aria-label="判分证据">
+      <div className="receipt-terms" aria-label={creating ? "创作记录" : "判分证据"}>
         {note.length > 0 && <button onClick={() => setNotePage(notePage === null ? 0 : null)}>
           {notePage === null ? "读当时的手记" : "回看原图"}
         </button>}
-        {!terms.length && <p>这次检查未留存逐项评分。</p>}
-        {terms.slice(termPage * perPage, (termPage + 1) * perPage).map((term, i) => (
+        {!creating && !terms.length && <p>这次检查未留存逐项评分。</p>}
+        <PaperPages>{terms.map((term, i) => (
           <div key={term.id}>
             <p>
               <b>{term.hit >= 1 ? "✓ 达标" : "待调整"}</b>
-              {term.label ?? criterionLabel(data.lessonId!, term.id) ?? `判分项 ${termPage * perPage + i + 1}`}
-              <span>{term.hit >= 1 ? "已做到" : `完成 ${Math.round(term.hit * 100)}%`}</span>
+              {term.label ?? criterionLabel(data.lessonId!, term.id) ?? `判分项 ${i + 1}`}
             </p>
             {term.advice && term.hit < 1 && <small>{term.advice}</small>}
           </div>
-        ))}
-        {pages > 1 && (
-          <button onClick={() => setTermPage((termPage + 1) % pages)}>
-            翻看判分项 · {termPage + 1}/{pages}
-          </button>
-        )}
+        ))}</PaperPages>
       </div>
     </figure>
   );
@@ -78,8 +71,9 @@ export function OriginalFrames({
   const fixed =
     current.passed && before && !before.passed && before.attemptId === current.attemptId;
   const pair = before?.frameUrl && current.frameUrl;
-  const beforeLabel = before?.passed ? "此前通过" : "此前未达标";
-  const afterLabel = label ?? (fixed ? "修正通过" : current.passed ? "本次通过" : "本次未达标");
+  const creating = current.lessonId === "creation-01";
+  const beforeLabel = creating ? "上次创作" : before?.passed ? "此前通过" : "此前未达标";
+  const afterLabel = creating ? "本次创作" : label ?? (fixed ? "修正通过" : current.passed ? "本次通过" : "本次未达标");
   return (
     <>
       <div className="receipt-controls">
@@ -105,7 +99,7 @@ export function OriginalFrames({
             </button>
           ))}
         <a href={href} onClick={(e) => e.currentTarget.closest("dialog")?.close()}>
-          回练这一步补拍
+          返回练习
         </a>
       </div>
       <div className="receipt-frames">

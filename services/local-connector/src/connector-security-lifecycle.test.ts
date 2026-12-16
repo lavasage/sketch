@@ -239,7 +239,20 @@ describe("请求来源校验", () => {
 });
 
 describe("浏览器会话维护", () => {
-  it.each(["offline", "window", "queued"] as const)(
+  it("未过期的排队操作仍保留所属练习会话", async () => {
+    const test = await harness();
+    const { attemptId, sessionId } = await openConnectedExercise(test);
+    const recent = new HttpClient(test.base);
+    await recent.bootstrap();
+    await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
+    await test.connector["ctx"].store.mutate((state) => {
+      state.sessions[sessionId]!.expiresAt = test.clock.current.toISOString();
+    });
+    await expectStatus(getStatus(recent), 200);
+    expect((await readState<ConnectorState>(test)).sessions[sessionId]).toBeDefined();
+  });
+
+  it.each(["offline", "window", "expired-queue"] as const)(
     "回收过期会话并保留近期会话和正在使用的练习（%s）",
     async (activity) => {
       const test = await harness();
@@ -252,7 +265,7 @@ describe("浏览器会话维护", () => {
       await recent.bootstrap();
       const recentId = recent.cookie?.split("=")[1] ?? "";
 
-      if (activity === "queued") {
+      if (activity === "expired-queue") {
         await expectStatus(queueCommand(test.browser, attemptId, nextId(), "read_scene"), 202);
       }
       test.clock.advance(SESSION_TTL_MS * 0.75);
@@ -274,7 +287,7 @@ describe("浏览器会话维护", () => {
       const saved = await readState<ConnectorState>(test);
       expect(saved.sessions[idleId]).toBeUndefined();
       expect(saved.sessions[recentId]).toBeDefined();
-      expect(Object.hasOwn(saved.sessions, sessionId)).toBe(activity !== "offline");
+      expect(Object.hasOwn(saved.sessions, sessionId)).toBe(activity === "window");
       expect(saved.attempts[attemptId]).toBeDefined();
     },
   );
@@ -447,6 +460,18 @@ describe("指令白名单、去重与路径", () => {
     expect(artifactPath.startsWith(join(test.dataDir, "student-cache", "submissions") + sep)).toBe(
       true,
     );
+  });
+
+  it("队列过期后恢复心跳也不再下发旧操作", async () => {
+    const test = await harness();
+    const { attemptId, exercisePath } = await openConnectedExercise(test);
+    const commandId = nextId();
+    await expectStatus(queueCommand(test.browser, attemptId, commandId, "read_scene"), 202);
+    test.clock.advance(60_001);
+    expect(await pollCommand(test, "0.1", exerciseDocument(exercisePath, false))).toBeNull();
+    const result = await test.browser.get(`/attempts/${attemptId}/commands/${commandId}`);
+    expect(result.body["state"]).toBe("failed");
+    expectErrorCode(result, "execution_unknown");
   });
 
   it("租约过期不重派写指令，按执行未知收尾", async () => {

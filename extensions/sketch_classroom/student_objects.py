@@ -589,7 +589,8 @@ def added_objects(scene, included, excluded):
                     and not primitive.startswith("asset-cloth-"))
                 or (
                     primitive == "unknown"
-                    and primitive_from_name(obj.name) == requirement["primitive"]
+                    and (primitive_from_name(obj.name) == requirement["primitive"]
+                         or requirement.get("allowEditedMesh"))
                 )
             )
         ]

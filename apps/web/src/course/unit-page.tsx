@@ -1,10 +1,12 @@
+import { useCollection } from "./collection";
+import { previewFor } from "./course-preview";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { LessonChoices, readLessonAnswer, writeLessonAnswer } from "./lesson-choices";
 import { ArtworkZoom } from "./artwork-dialog";
 import { recordAnswerEvidence } from "./knowledge";
 import { UnitGain } from "./unit-gain";
 import { isReferenceId, referencePlate } from "./classroom-references";
-import { courseTitle, imageForCourseImage, type Unit } from "./course-data";
+import { courseTitle, imageForCourseImage, nextUnit, type Unit } from "./course-data";
 import { CourseFooter } from "./course-footer";
 import { UnifiedDoWorkspace } from "./unified-do-workspace";
 import { readPredict, savePredictFirst } from "./journal";
@@ -40,6 +42,7 @@ function Slide({
               <ArtworkZoom src={image.src} caption={image.alt} credit={image.credit}>
                 <img
                   src={image.src}
+                  srcSet={previewFor(image.src)}
                   alt={image.alt}
                   onLoad={({ currentTarget }) => {
                     const ratio = currentTarget.naturalWidth / currentTarget.naturalHeight;
@@ -109,7 +112,6 @@ function PredictStep({ unit }: { unit: Unit }) {
       <fieldset className="unit-choices">
         <legend>你的猜测</legend>
         <LessonChoices
-          plain
           name={`predict-${unit.id}`}
           options={predict.options}
           choice={saved?.choice}
@@ -130,13 +132,16 @@ function PredictStep({ unit }: { unit: Unit }) {
 
 function QuestionSlide({ unit }: { unit: Unit }) {
   const question = unit.steps.learn.question;
-  const key = `sketch.look.${unit.id}`;
+  const key = `sketch.look.${unit.id}` + ("id" in question ? "." + question.id : "");
   const [saved, setSaved] = useState(() => readLessonAnswer(key));
   const choice = saved?.choice;
   const checked = saved?.checked ?? false;
-  const update = (answer: LookAnswer) => {
+  const choose = (index: number) => {
+    if (checked) return;
+    const answer: LookAnswer = { choice: index, checked: true };
     setSaved(answer);
     writeLessonAnswer(key, answer);
+    void recordAnswerEvidence({ unitId: unit.id, choice: index, answer: question.answer });
   };
   const images =
     "images" in question ? (question.images ?? []) : question.image ? [question.image] : [];
@@ -158,30 +163,17 @@ function QuestionSlide({ unit }: { unit: Unit }) {
           choice={choice}
           locked={checked}
           correct={question.answer}
-          onChoose={(index) => update({ choice: index, checked: false })}
+          onChoose={choose}
         />
       </fieldset>
       <div className="slide-answer">
-        <button
-          type="button"
-          className="course-primary"
-          disabled={choice === undefined || checked}
-          onClick={() => {
-            if (choice === undefined || checked) return;
-            update({ choice, checked: true });
-            // 作答即取证：先写连接器（正式来源），本地只做缓存；揭晓后不再重答。
-            void recordAnswerEvidence({ unitId: unit.id, choice, answer: question.answer });
-          }}
-        >
-          {choice === undefined ? "先选一个答案" : checked ? "已揭晓" : "看解释"}
-        </button>
         <p
           className={`unit-feedback${checked && choice === question.answer ? " is-right" : ""}`}
           role="status"
           data-pending={!checked || undefined}
         >
           {checked
-            ? `${choice === question.answer ? "看对了。" : "再看一眼："}${question.explain}`
+            ? `${choice === question.answer ? "答对了。" : "再看一眼："}${question.explain}`
             : question.cue}
         </p>
       </div>
@@ -202,17 +194,42 @@ function LearnSlide({ unit, page }: { unit: Unit; page: LearnPage }) {
   }
 }
 
-export function UnitPage({
-  unit,
-  step,
-  page,
-  practiceStep,
-}: {
+function useReadPages(unitId: string, count: number, page: number | undefined) {
+  const key = "sketch.read." + unitId;
+  const [complete, setComplete] = useState("");
+  useEffect(() => {
+    function refresh() {
+      try {
+        const seen = new Set((localStorage.getItem(key) ?? "").split(",").filter(Boolean));
+        if (page !== undefined && !seen.has(String(page))) {
+          seen.add(String(page));
+          localStorage.setItem(key, [...seen].join(","));
+        }
+        const done = Array.from({ length: count }, (_, i) => seen.has(String(i))).every(Boolean);
+        setComplete(done ? key : "");
+      } catch {
+        setComplete("");
+      }
+    }
+    refresh();
+    function sync(event: StorageEvent) {
+      if (event.key === key || event.key === null) refresh();
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [key, count, page]);
+  return complete === key;
+}
+
+type UnitProps = {
   unit: Unit;
   step: StepId;
   page: number;
   practiceStep?: number | undefined;
-}) {
+};
+
+export function UnitRoute(props: UnitProps) {
+  const { unit, step } = props;
   const [progress, setProgress] = useState<Progress>();
   const [revision, setRevision] = useState(0);
   const refreshProgress = useCallback(() => setRevision((current) => current + 1), []);
@@ -226,6 +243,17 @@ export function UnitPage({
     };
   }, [unit.id, step, revision]);
 
+  const pending = nextUnit(progress?.clearedUnits ?? []);
+  const locked = pending && unit.index > pending.index;
+  useEffect(() => {
+    if (locked && progress) window.location.replace("#/");
+  }, [locked, progress]);
+  if (locked || (step === "practice" && !progress)) return <div className="route-state" role="status">正在核对学习进度…</div>;
+  return <UnitPage {...props} progress={progress} refreshProgress={refreshProgress} />;
+}
+
+export function UnitPage({ unit, step, page, practiceStep, progress, refreshProgress = () => {} }:
+  UnitProps & { progress?: Progress | undefined; refreshProgress?: () => void }) {
   useEffect(() => {
     document.title = `${unit.title} · ${courseTitle}`;
   }, [unit]);
@@ -237,9 +265,15 @@ export function UnitPage({
     clearReconnect();
   }, [unit, step, page, practiceStep]);
 
-  const learning = step === "learn" ? learnPages(unit)[page] : undefined;
+  const pages = learnPages(unit);
+  const learning = step === "learn" ? pages[page] : undefined;
+  const done = {
+    learn: useReadPages(unit.id, pages.length, learning ? page : undefined),
+    practice: unit.id !== "creation" && progress?.completedUnits.includes(unit.id),
+    gain: useCollection().has(unit.id),
+  };
   return (
-    <main className="blender-course unit-page unit-slides">
+    <main className="blender-course unit-page unit-slides" data-chapter={unit.id}>
       <CourseTopbarUnit center={<UnitProgressBar unit={unit} progress={progress} />} />
       <div className="unit-body" data-slide-step={step}>
         <nav className="slide-eyebrow" aria-label="课程环节">
@@ -256,7 +290,7 @@ export function UnitPage({
               aria-current={id === step ? "step" : undefined}
             >
               {{ learn: "学", practice: "练", gain: "得" }[id]}
-              {id === "practice" && progress?.completedUnits.includes(unit.id) && (
+              {done[id] && (
                 <span className="slide-stage-check" role="img" aria-label="已完成">
                   ✓
                 </span>
@@ -269,6 +303,7 @@ export function UnitPage({
           {step === "practice" && (
             <UnifiedDoWorkspace
               unit={unit}
+              limit={progress?.limits?.[unit.id] ?? 0}
               practiceStep={practiceStep}
               onArchived={refreshProgress}
             />
@@ -276,7 +311,7 @@ export function UnitPage({
           {step === "gain" && <UnitGain unit={unit} progress={progress} />}
         </div>
       </div>
-      <CourseFooter unit={unit} step={step} page={page} />
+      <CourseFooter unit={unit} step={step} page={page} passed={Boolean(progress?.clearedUnits?.includes(unit.id))} />
     </main>
   );
 }
