@@ -96,6 +96,10 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, t
     feedback = guide.get("feedback", "")
     action = guide.get("action", "")
     ink = MINT if feedback in {"已通过", "作品已存入画册"} else GOLD
+    if feedback == "已通过" and guide.get("title") == "对比点光和面光":
+        feedback = "已通过 · 回到课程页，并排比较两张图的影子边缘。"
+    if feedback.startswith("点光已记录"):
+        ink = MINT
     if action == "返回画室":
         feedback = "本单元练习已完成"
         ink = MINT
@@ -129,7 +133,12 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, t
     instructions = guide["tips"]
     if action == "返回画室":
         instructions = instructions[-2:] if guide["unitTitle"] == "07 空间" else []
+    notes = []
+    note_size = round(12 * scale)
     for tip in instructions:
+        if tip.startswith("* "):
+            notes.extend((note_size, line, GRAPHITE, 16) for line in wrap(tip, note_size))
+            continue
         lines = wrap(tip, body_size, inner - indent)
         tips.append([
             (body_size, ("•  " if i == 0 else "    ") + line, BODY, 22 if i == len(lines) - 1 else 18)
@@ -147,7 +156,10 @@ def hud_layout(guide, width, height, sidebar, scale, measure, collapsed=False, t
     if inner - indent >= body_size and height_for(rows) <= max(max_height, extended_height):
         cue = f"↖  视口顶栏「{action}」" if action else FOOTER
         footer = [(meta_size, line, GOLD if action else GRAPHITE, 18) for line in wrap(cue, meta_size)]
-        if height_for(rows + footer) <= max_height:
+        limit = max(max_height, extended_height)
+        if height_for(rows + notes + footer) <= limit:
+            rows += notes
+        if height_for(rows + footer) <= (limit if notes else max_height):
             rows += footer
     else:
         # Reserve room for the notice before showing any complete operation.
@@ -306,7 +318,7 @@ def draw_panel(layout, context):
     size = round(13 * scale)
     available = max(30, context.region.width - round(45 * scale))
     for text in (_feedback, _title(_guide), _guide["title"], _guide.get("styleLabel"), _guide["brief"],
-                 *(f"{index}  {tip}" for index, tip in enumerate(_guide["tips"], 1)),
+                 *(tip if tip.startswith("* ") else f"{index}  {tip}" for index, tip in enumerate(_guide["tips"], 1)),
                  f'本步示范 · {_guide["demoCaption"]}' if _guide.get("demoCaption") else None):
         if text:
             column = card.column(align=True)

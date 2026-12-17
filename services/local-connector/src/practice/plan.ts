@@ -55,7 +55,7 @@ export const exercisePlans: ExercisePlan[] = [
   plan("light-04-kinds", "light", "光的种类", {
     terms: [term("point", "记录同机位点光硬影"), term("area", "记录面光软影")],
   }),
-  plan("light-06-real-source", "light", "模拟真实光源", {
+  plan("light-06-real-source", "light", "用灯光表现窗边与桌前的静物", {
     terms: [term("type", "灯光种类"), term("direction", "来光高度"), term("energy", "灯光强度"), term("warmth", "灯光冷暖")],
   }),
   plan("light-07-contrast", "light", "强度与对比", {

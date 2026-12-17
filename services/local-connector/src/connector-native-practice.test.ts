@@ -17,6 +17,15 @@ it("先练视口导航，再按虚线拉伸瓶身和连接瓶颈", () => {
   expect(tips("structure-04-bull")).toMatch(/经纬球.*按 S 再按 Z.*拉长.*贴台.*柱体.*嵌入.*正面.*侧面/);
 });
 
+it("光影区分记录和判分，按所选光源提供明确数值", () => {
+  const tips = (id: string, choice = 0) => nativeGuide(cards.findIndex(c => c.step.lessonId === id), choice).tips.join(" ");
+  expect(tips("light-04-kinds")).toMatch(/记录点光.*面光.*检查这一步/);
+  expect(tips("light-06-real-source")).toContain("F3F9FF");
+  expect(tips("light-06-real-source", 1)).toContain("FFEDD3");
+  expect(tips("light-07-contrast")).toMatch(/40 瓦.*20 瓦/);
+  expect(tips("light-07-contrast", 1)).toMatch(/40 瓦.*6 瓦/);
+});
+
 it("空间成图指明输出属性、取景、检查和渲染结果的保存入口", () => {
   const guide = nativeGuide(cards.findIndex(c => c.step.lessonId === "space-05-finish"), 0);
   expect(guide.tips.join(" ")).toMatch(/打印机.*输出属性.*格式.*主相机.*按 G.*两次 Z.*检查这一步.*F12.*渲染结果窗口.*图像 → 另存为.*PNG.*建模窗口.*保存副本/);
@@ -32,7 +41,7 @@ it("八单元 练习入口的原生指导和风格选择不要求返回网页", 
       const guide = nativeGuide(index, choice);
       expect(JSON.stringify(guide)).not.toContain("网页");
       expect(guide.tips.every(tip => tip.length > 0 && tip.length <= 360)).toBe(true);
-      if (card.step.lessonId !== "space-05-finish") {
+      if (!["space-05-finish", "light-04-kinds", "light-06-real-source", "light-07-contrast"].includes(card.step.lessonId)) {
         expect(guide.tips.join(" "), card.step.lessonId).not.toMatch(/(?:填入?|填为|输入|设为|改为|[XYZ]\s*=)\s*-?\d/);
       }
       expect(guide.styleLabel).toBe(card.choices[choice]?.label);

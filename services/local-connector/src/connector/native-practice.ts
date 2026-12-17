@@ -66,7 +66,15 @@ async function save(ctx: ConnectorContext, s: State, job: Job, marks?: unknown) 
   s.message = feedback(record ?? ctx.store.read().homework[String(view.homeworkId)]!);
 }
 
-function feedback({ passed, terms, lessonId, stepId }: HomeworkRecord) {
+function needsPoint(ctx: ConnectorContext, lessonId?: string) {
+  if (lessonId !== "light-04-kinds") return false;
+  const attempt = attemptForSlot(ctx, resolveLesson(ctx, lessonId).slot);
+  return !Object.values(ctx.store.read().homework).reverse()
+    .find(row => row.attemptId === attempt?.attemptId && row.lessonId === lessonId)?.pointShadowCommandId;
+}
+
+function feedback({ passed, terms, lessonId, stepId, commandId, pointShadowCommandId }: HomeworkRecord) {
+  if (pointShadowCommandId === commandId) return "点光已记录 · 请切换到面光";
   if (passed) return stepId === "submit" ? "作品已存入画册" : "已通过";
   const miss = terms?.find(term => term.hit < 1);
   const advice = miss?.advice || (miss?.label ? "再调整一下「" + miss.label + "」" :
@@ -175,7 +183,7 @@ async function start(ctx: ConnectorContext, s: State, action: Record<string, unk
   await enqueueCommand(ctx, attempt, { commandId: id, type: "read_scene", lessonId, stepId, intentId: choices[s.choice]?.intent });
   s.busy = { id, index, choice: s.choice, creation };
   s.frame = null;
-  s.message = stepId === "submit" ? "正在保存作品…" : "正在检查…";
+  s.message = stepId === "submit" ? "正在保存作品…" : needsPoint(ctx, lessonId) ? "正在记录点光…" : "正在检查…";
 }
 
 // Called inside the selected window's serialized poll. Never wait for a receipt
@@ -209,6 +217,6 @@ export async function nativePractice(ctx: ConnectorContext, session: string, raw
   if (input.revision === s.revision && !action && input.menu) return {};
   const { revision, index, choice, message, frame, request } = s;
   const { available, canAdvance, returnUnit, free } = practiceAccess(Object.values(ctx.store.read().homework), index);
-  return { practice: { available, canAdvance, free, returnUnit: returnUnit ?? null, revision, index, choice, message, frame, request, busy: !!s.busy,
+  return { practice: { recordPoint: needsPoint(ctx, cards[index]?.step.lessonId), available, canAdvance, free, returnUnit: returnUnit ?? null, revision, index, choice, message, frame, request, busy: !!s.busy,
     ...(!input.menu ? { menu } : {}) } };
 }

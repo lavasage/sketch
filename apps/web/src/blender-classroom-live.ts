@@ -214,6 +214,7 @@ export async function submitOutcome(
 
 /** P0-37 作业记录：一次评分一条，画面由连接器从同一次检查的回执复制留存。 */
 export type HomeworkEntry = {
+  pointShadowCommandId?: string;
   homeworkId: string;
   attemptId: string;
   lessonId: string;

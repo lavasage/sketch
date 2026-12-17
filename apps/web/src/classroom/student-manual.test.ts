@@ -8,7 +8,7 @@ const source = file.toString("utf8");
 
 it("校验本版手册的文件字节，并将全文无损分成四个阅读分区", () => {
   expect(createHash("sha256").update(file).digest("hex")).toBe(
-    "456733a4733ceb3064209adaa3567b3fe7dc2ef03bba5573beba07c316acff77",
+    "a551fcda84f45859453c73c39722945cedc3fe144d38ca2a06903f375545bbf5",
   );
   const { prepare, shortcuts, units, album } = organizeStudentManual(source);
 

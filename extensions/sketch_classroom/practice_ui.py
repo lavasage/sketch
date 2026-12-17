@@ -131,6 +131,8 @@ CLASSES = (SKETCH_OT_practice, SKETCH_OT_preview, SKETCH_OT_mark_frame, *CHAPTER
 
 
 def check_label(card, state):
+    if state.get("recordPoint"):
+        return "记录点光"
     if card.get("labels"):
         return "重新拍摄" if state.get("frame") else "开始标注"
     return "收入画册" if card["form"] == "submit" else "检查这一步"
@@ -177,7 +179,7 @@ def controls(layout, worker, compact=False):
             row.operator("sketch.mark_frame", text="在图上标记", icon="GREASEPENCIL", depress=True)
         if not compact or not state.get("frame"):
             label = check_label(card, state)
-            button(row, label, "check", index, "IMAGE_DATA" if card["form"] else "CHECKMARK", primary=primary == label)
+            button(row, label, "check", index, "IMAGE_DATA" if card["form"] or state.get("recordPoint") else "CHECKMARK", primary=primary == label)
         if not compact and can_open(state, index - 1):
             button(row, "上一步", "open", index - 1, "TRIA_LEFT")
         if unit := state.get("returnUnit"):

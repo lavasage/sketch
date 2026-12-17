@@ -27,7 +27,8 @@ it("随行小窗沿用 Blender 4.5 中文材质层级及当前衬纸", () => {
   const tips = unifiedDoSteps("material").map((step, index) =>
     guideForStep({ index: 5, title: "材质" }, step, index, 5).tips.join(" "));
   for (const text of tips) expect(text).toContain("表(曲)面");
-  expect(tips[3]).toMatch(/玻璃杯.*表\(曲\)面 → 透射.*权重.*拖过中点/);
+  for (const text of tips.slice(3)) expect(text).toMatch(/向下滚动.*高光.*透射.*小三角.*权重/);
+  expect(tips[3]).toMatch(/玻璃杯.*权重.*拖过中点/);
   expect(tips.join(" ")).not.toMatch(/斜条纹|红色棋盘球/);
 });
 

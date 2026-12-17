@@ -173,6 +173,17 @@ class GuideHudTests(unittest.TestCase):
             with self.subTest(text=text, width=width):
                 self.assertEqual(guide_hud.wrap_text(text, width, len), expected)
 
+    def test_material_note_is_smaller_and_follows_operations(self):
+        guide = {"unitTitle": "06 材质", "stepNumber": 5, "totalSteps": 5, "title": "配材质",
+                 "tips": ["选中静物。", "* 材质栏为空时，点「新建」。", "调整糙度。"]}
+        _, rows = guide_hud.hud_layout(guide, 1440, 800, 0, 1, lambda size, text: len(text) * size)
+        operations = [row for row in rows if row[3].startswith("•")]
+        self.assertEqual(len(operations), 2)
+        note = next(row for row in rows if row[3].startswith("*"))
+        self.assertLess(note[2], operations[-1][2])
+        self.assertLess(note[1], operations[-1][1])
+        self.assertEqual(note[4], guide_hud.GRAPHITE)
+
     def test_places_expanded_and_collapsed_guide_away_from_gizmo_and_sidebar(self):
         guide = {"unitTitle": "03 透视", "stepNumber": 2, "totalSteps": 4, "title": "转到两点透视",
                  "tips": ["点选建筑方盒，按 N 修改旋转。", "观察窗带向两侧收拢。"]}

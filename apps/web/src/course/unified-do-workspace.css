@@ -204,6 +204,24 @@
   min-height: 0;
   overflow: hidden;
 }
+.udo-shadow-pair {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.udo-root .udo-shadow-pair button {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.udo-shadow-pair img { width: 100%; height: 100%; object-fit: contain; }
+.udo-shadow-pair span { padding: .4em; }
 .udo-root .udo-answer-image {
   position: absolute;
   inset: 0;

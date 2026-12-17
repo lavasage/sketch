@@ -971,6 +971,23 @@ test("02-2 和 02-3 拒绝画面前方的多余遮挡物，并保持原构图意
   }
 });
 
+test("按课堂给出的灯位、色值和瓦数能完成两种布光和主辅光练习", () => {
+  const current = snapshot();
+  current.added = [roomCube()];
+  const linear = hex => hex.match(/../g).map(s => ((parseInt(s, 16) / 255 + 0.055) / 1.055) ** 2.4);
+  for (const [intentId, type, size, energy, hex] of [
+    ["window", "AREA", .5, 40, "F3F9FF"], ["desk-lamp", "POINT", .03, 80, "FFEDD3"],
+  ]) {
+    current.lights = { "key-light": { type, size, energy, color: linear(hex),
+      location: [-.45, -.48, .535], direction: [.15, .585, -.615] } };
+    assert.equal(scoreLevel(batch3.get("light-06-real-source"), current, { intentId }).passed, true);
+  }
+  for (const [intentId, energy] of [["soft", 20], ["strong", 6]]) {
+    current.lights = { "key-light": { energy: 40 }, "fill-light": { energy } };
+    assert.equal(scoreLevel(batch3.get("light-07-contrast"), current, { intentId }).passed, true);
+  }
+});
+
 test("同台侧窗和台灯各有灯位、灯型及冷暖目标，切回默认及旧档仍可满分", () => {
   const level = batch3.get("light-06-real-source");
   const current = snapshot();

@@ -357,7 +357,7 @@ function AlbumPage({ unit, album, turn }: { unit: Unit; album: Album; turn: (id:
               <button key={item.homeworkId} type="button" aria-current={row === item ? "true" : undefined}
                 onClick={() => { select(item.homeworkId); setHistory(false); }}>
                 <span>{item.creation?.title || workTitle(item)}</span>
-                <small>{!creating && (item.passed ? "通过 · " : "待调整 · ")}{workDate(item.savedAt)}</small>
+                <small>{!creating && (item.pointShadowCommandId === item.commandId ? "点光对照 · " : item.passed ? "通过 · " : "待调整 · ")}{workDate(item.savedAt)}</small>
               </button>
             );
             return <div key={key} className="work-editions">
@@ -373,7 +373,7 @@ function AlbumPage({ unit, album, turn }: { unit: Unit; album: Album; turn: (id:
       {details && row && <ArtworkDialog title="练习记录" closeLabel="返回画册" onClose={() => setDetails(false)}>
         <div className="album-detail">
           <h2>{workTitle(row)}</h2>
-          <p>{workDate(row.savedAt)}　{!creating && (row.passed ? "已通过" : "待调整")}</p>
+          <p>{workDate(row.savedAt)}　{!creating && (row.pointShadowCommandId === row.commandId ? "点光对照" : row.passed ? "已通过" : "待调整")}</p>
           <WorkEvidence unit={unit} album={album} row={row} select={id => { select(id); setDetails(false); }} />
         </div>
       </ArtworkDialog>}

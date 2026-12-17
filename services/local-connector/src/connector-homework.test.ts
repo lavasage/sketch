@@ -218,6 +218,30 @@ describe("作业归档 v0.2", () => {
     expect(items.find(row => row["commandId"] === second.commandId)?.["intentId"]).toBe(other);
   });
 
+  it("记录点光后，面光过小和重新检查都保留同一张硬影", async () => {
+    const test = await harness({ withRoomTemplates: true });
+    const lessonId = "light-04-kinds";
+    const opened = await openLessonExercise(test, lessonId);
+    const save = async (type: string, size: number) => {
+      const snapshot = {
+        ...snapshotFor(opened.sessionId, opened.attemptId),
+        lights: { "key-light": { type, size, energy: 40, color: [1,1,1], location: [-.45,-.48,.735] } },
+        added: [{ name: "方体", role: "subject-cube", primitive: "cube", location: [-.3,.105,.12], dimensions: [.24,.24,.24], rotationDeg: [0,0,0] }],
+      };
+      const { commandId } = await check(test, opened, { stepId: lessonId, cameraLens: 45, snapshot });
+      return archiveOk(test, opened.attemptId, {
+        commandId, homeworkId: commandId, lessonId, stepId: lessonId, passed: true, score: 1,
+        terms: [{ id: "point", hit: 1 }, { id: "area", hit: 1 }],
+      });
+    };
+    const point = await save("POINT", .01);
+    const pointShadowCommandId = point["commandId"];
+    expect(point).toMatchObject({ passed: false, pointShadowCommandId });
+    expect(await save("AREA", .1)).toMatchObject({ passed: false, pointShadowCommandId });
+    expect(await save("AREA", .3)).toMatchObject({ passed: true, pointShadowCommandId });
+    expect((await test.browser.get(`/homework/${pointShadowCommandId}`)).body["imageState"]).toBe("ready");
+  });
+
   it("灯型对照只从本副本已检查的点光回执取证，跳过开练初值", async () => {
     const test = await harness({ withRoomTemplates: true });
     const opened = await openLessonExercise(test, "light-04-kinds");

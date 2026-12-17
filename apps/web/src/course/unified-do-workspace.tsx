@@ -89,6 +89,9 @@ const realPhoto = (entry: HomeworkEntry | undefined) => originalShotOf(entry).ur
 type Evaluation = { ok: boolean; title: string; desc: string; advice?: string[] };
 
 function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined): Evaluation {
+  const row = result?.homework ?? entry;
+  if (row?.pointShadowCommandId && row.pointShadowCommandId === row.commandId)
+    return { ok: false, title: "点光已记录", desc: "保持灯位不动，切换到面光，尺寸设为 0.3 米，再检查这一步。" };
   const prefix = `第 ${index + 1} 步`;
   if (result?.score?.passed ?? entry?.passed) {
     return { ok: true, title: `${prefix}已到位`,
@@ -593,7 +596,12 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
   const status = feedback?.step === currentStepKey ? feedback : undefined;
   const hasGrade = Boolean(lastCheckResult?.score || entry);
   const savedMarks = current.annotate && evaluation.ok && !currentPhoto?.capture && hasGrade;
-  const previousPhoto = (unit.id === "light" || unit.id === "space" || unit.id === "material") &&
+  const comparingLights = current.lessonId === "light-04-kinds";
+  const hardShadow = comparingLights && checkedHomework?.passed && checkedHomework.pointShadowCommandId &&
+    !currentPhoto?.capture && shotUrl === realPhoto(checkedHomework)
+      ? realPhoto(exactEntries.find(row => row.attemptId === checkedHomework.attemptId &&
+          row.commandId === checkedHomework.pointShadowCommandId)) : undefined;
+  const previousPhoto = !comparingLights && (unit.id === "light" || unit.id === "space" || unit.id === "material") &&
     !current.annotate && checkedHomework && !currentPhoto?.capture && shotUrl === realPhoto(checkedHomework)
       ? exactEntries.find(row => row.attemptId === checkedHomework.attemptId &&
           row.homeworkId !== checkedHomework.homeworkId && row.savedAt <= checkedHomework.savedAt &&
@@ -618,10 +626,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
     : preparing || (busy === "open" && !selectedScene?.ready) ? "正在准备本步场景…"
     : selectedScene?.ready ? "场景已就绪" : "场景暂未打开";
   const copy = workCopy[creating ? "submission" : "practice"];
-  const { action: actionLabel, read: readLabel, saved: savedLabel } = copy;
+  const recordPoint = comparingLights && (!checkedHomework?.pointShadowCommandId ||
+    (liveAttempt && liveAttempt.attemptId !== checkedHomework.attemptId));
+  const actionLabel = recordPoint ? "记录点光" : copy.action;
+  const readLabel = copy.read;
+  const savedLabel = checkedHomework?.pointShadowCommandId && checkedHomework.pointShadowCommandId === checkedHomework.commandId
+    ? "点光已记录" : copy.saved;
   const savedPrefix = hasGrade ? savedLabel + "。" : "";
   const canSubmit = !disabled && selectedScene?.ready;
   function pictureStatus() {
+    if (hardShadow && !failedImages.has(hardShadow) && !photoFailed) return "比较两张图中投影远端的边缘。点击图片可放大。";
     if (photoFailed && (!liveCapture?.image.url || shotUrl !== liveCapture.image.url)) {
       return `${savedPrefix}本次画面打不开，请点「${readLabel}」。`;
     }
@@ -645,7 +659,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
       return current.annotate ? "也可在 Blender 顶栏点「开始标注」。" : "可直接在 Blender 顶栏检查和换步。";
     return selectedScene?.ready ? `在 Blender 完成操作后，点「${actionLabel}」。` : "";
   }
-  const busyMessage = { open: undefined, retake: "正在读取 Blender 画面…", check: copy.busy };
+  const busyMessage = { open: undefined, retake: "正在读取 Blender 画面…", check: recordPoint ? "正在记录点光…" : copy.busy };
   const statusMessage = busy === "open" && preparing ? "" :
     selectedScene?.error ?? (busy && busyMessage[busy]) ?? status?.message ?? pictureStatus();
   function markPrompt() {
@@ -783,7 +797,16 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
             ))}
           </div>
           <div className={`udo-answer-slot${shotUrl ? " is-filled" : ""}`}>
-            {shotUrl ? (
+            {shotUrl && hardShadow && !failedImages.has(hardShadow) ? (
+              <div className="udo-shadow-pair">
+                {([["点光 · 硬影", hardShadow], ["面光 · 软影", shotUrl]] as const).map(([title, image]) => (
+                  <button type="button" key={title} onClick={event => openZoom({ title, image }, event.currentTarget)}>
+                    <LocalImage src={image} alt={title} onFailed={() => setFailedImages(previous => new Set([...previous, image]))} />
+                    <span>{title}</span>
+                  </button>
+                ))}
+              </div>
+            ) : shotUrl ? (
               <button
                 type="button"
                 className={`udo-answer-image${canMark ? " is-annotating" : ""}`}

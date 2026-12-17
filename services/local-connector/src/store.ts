@@ -111,6 +111,7 @@ interface AttemptOutcome {
  * **不参与检查图那 12 张的轮转**，学生重开练习后仍能打开。
  */
 export interface HomeworkRecord {
+  pointShadowCommandId?: string;
   homeworkId: string;
   attemptId: string;
   /** 归到哪一关；列表按它跨 attemptId 汇总。 */

@@ -6,35 +6,6 @@ from mathutils import Vector
 from .student_objects import ROLE_ATTR, ROOM_OBJECTS_ATTR, _find_student_primitive
 
 
-def _window_outline(scene):
-    # A flat decal on the rear wall, with no members between the light and the subject.
-    members = scene[ROOM_OBJECTS_ATTR]
-    if members.get("window-outline"):
-        return
-    vertices, faces = [], []
-    for left, bottom, right, top in (
-        (-2.68, 0.18, -2.64, 0.75), (-1.78, 0.18, -1.74, 0.75),
-        (-2.64, 0.18, -1.78, 0.22), (-2.64, 0.71, -1.78, 0.75),
-        (-2.23, 0.22, -2.20, 0.71),
-    ):
-        start = len(vertices)
-        vertices.extend((x, 2.498, z) for x, z in
-                        ((left, bottom), (right, bottom), (right, top), (left, top)))
-        faces.append(tuple(range(start, start + 4)))
-    mesh = bpy.data.meshes.new("窗洞平面线")
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    outline = bpy.data.objects.new("侧窗轮廓", mesh)
-    scene.collection.objects.link(outline)
-    material = bpy.data.materials.new("浅灰窗沿")
-    material.diffuse_color = (0.70, 0.70, 0.70, 1)
-    mesh.materials.append(material)
-    outline.visible_shadow = False
-    outline.hide_select = True
-    outline[ROLE_ATTR] = "window-outline"
-    members["window-outline"] = outline
-
-
 def prepare(scene, lesson_id):
     """The tile lesson keeps its own calibrated actors, markers and lighting."""
     members = scene.get(ROOM_OBJECTS_ATTR)
@@ -85,8 +56,6 @@ def prepare(scene, lesson_id):
             key.data.type = "POINT"
             key.data.shadow_soft_size = 0.005
     window = lesson_id == "light-06-real-source"
-    if window:
-        _window_outline(scene)
     camera = scene.camera
     camera.location = center + (Vector((0.65, -1.05, 0.28)) if window else Vector((-0.63, -0.94, 0.62)))
     target = center + (Vector((0, 0, 0.04)) if window else Vector((-0.055, 0.035, -0.035)))

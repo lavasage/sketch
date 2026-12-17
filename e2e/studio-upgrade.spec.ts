@@ -41,18 +41,17 @@ test("保存的空间标记不会再催学生重新读取画面", async ({ page 
   await expect(page).toHaveURL(/space\/practice\?step=4$/);
 });
 
-test("光影对比只切换同次练习的两张图", async ({ page }) => {
+test("光影对比自动并排显示同次练习的点光和面光", async ({ page }) => {
   const lesson = "light-04-kinds";
-  await mockArchive(page, [homeworkRow(3, lesson), homeworkRow(2, lesson, lesson, {attemptId: "other"}),
+  await mockArchive(page, [homeworkRow(3, lesson, lesson, {pointShadowCommandId: "check-1"}), homeworkRow(2, lesson, lesson, {attemptId: "other"}),
     homeworkRow(1, lesson, lesson, {passed: false}), ...priorWork("light")]);
+  await page.route("**/capabilities?include=progress", route => route.fulfill({json: {
+    capabilities: [], cleared: ["studio","composition","perspective","structure"], limits: { light: 3 }, passedSteps: [],
+  }}));
   await openClassroom(page, "#/unit/light/practice?step=3");
-  const picture = page.locator(".udo-answer-image img");
-  const width = () => picture.evaluate((img: HTMLImageElement) => img.naturalWidth);
-  await expect.poll(width).toBe(403);
-  await page.getByRole("button", { name: "对比上次" }).click();
-  await expect.poll(width).toBe(401);
-  await page.getByRole("button", { name: "回到本次" }).click();
-  await expect.poll(width).toBe(403);
+  const pair = page.locator(".udo-shadow-pair img");
+  await expect.poll(() => pair.evaluateAll(images => images.map(img => (img as HTMLImageElement).naturalWidth))).toEqual([401, 403]);
+  await expect(page.getByRole("button", { name: "对比上次" })).toHaveCount(0);
 });
 test("封面未收藏时隐藏署名、居中且仅首章可进入，当前课只有一枚书签", async ({ page }) => {
   await page.route("**/local-blender/v1/**", route => route.abort());

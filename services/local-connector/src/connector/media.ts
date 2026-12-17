@@ -357,6 +357,7 @@ export async function homeworkView(
     passed: record.passed,
     savedAt: record.savedAt,
     // 旧作业没有明细：回 null，让网页明确区分「没有证据」与「证据为空」。
+    pointShadowCommandId: record.pointShadowCommandId,
     terms: record.terms ?? null,
     imageState: pic.state,
     ...(originalOnly
@@ -521,7 +522,10 @@ export async function archiveHomework(
     fail(409, "annotation_frame_expired", "标记的画面已找不到。请重新读取本步画面。");
   }
 
+  const pointId = command.result?.["pointShadowCommandId"];
   const record: HomeworkRecord = {
+    ...(lessonId === "light-04-kinds" && typeof pointId === "string" &&
+      grade.terms?.some(term => term.id === "point" && term.hit >= 1) ? { pointShadowCommandId: pointId } : {}),
     homeworkId: request.homeworkId,
     attemptId: attempt.attemptId,
     lessonId,
@@ -548,6 +552,7 @@ export async function archiveHomework(
       for (const prior of Object.values(next.homework)) {
         if (!prior.rotatingImage || !prior.imagePath || prior.lessonId !== lessonId ||
             prior.stepId !== record.stepId || prior.intentId !== record.intentId ||
+            (prior.pointShadowCommandId === prior.commandId) !== (record.pointShadowCommandId === record.commandId) ||
             prior.passed !== record.passed || prior.homeworkId === record.homeworkId) continue;
         const path = homeworkImagePath(ctx, prior.attemptId, prior.homeworkId);
         if (prior.imagePath !== path) continue;
