@@ -172,8 +172,12 @@ def controls(layout, worker, compact=False):
     if card:
         if compact and classroom_view.lightweight:
             row.operator("sketch.preview", text="恢复渲染", icon="SHADING_RENDERED")
-        if card["choices"]:
-            row.menu("SKETCH_MT_choices", text=card["choices"][state["choice"]], icon="DOWNARROW_HLT")
+        choices = card["choices"]
+        if choices:
+            menu = row.row(align=True)
+            if compact:
+                menu.ui_units_x = max(map(len, choices)) + 2
+            menu.menu("SKETCH_MT_choices", text=choices[state["choice"]])
         if state.get("frame"):
             row.operator_context = "INVOKE_DEFAULT"
             row.operator("sketch.mark_frame", text="在图上标记", icon="GREASEPENCIL", depress=True)

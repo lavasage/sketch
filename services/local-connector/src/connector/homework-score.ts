@@ -66,7 +66,7 @@ export function gradeScene(
   // 认物的视角分项只属于指定步骤。没有步号的旧回执不能按整关空分项得满分。
   if (!snapshot || (lessonId === "studio-02-identify" && !stepId)) return unverifiedGrade;
 
-  const intentId = command.lightIntent ?? command.overlapIntent ?? command.composition?.intentId;
+  const intentId = command.lightIntent ?? command.composition?.intentId;
   const shadowId = command.result?.["pointShadowCommandId"];
   const shadow = typeof shadowId === "string" ? state.commands[shadowId] : undefined;
   const pointShadow =

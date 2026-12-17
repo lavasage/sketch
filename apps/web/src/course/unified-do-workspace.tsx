@@ -124,9 +124,8 @@ function EvaluationFeedback({ evaluation }: { evaluation: Evaluation }) {
   );
 }
 
-type OverlapIntent = "apart" | "overlap";
-function StepThumbnail({ step, overlapIntent, full }: { step: DoStep; overlapIntent: OverlapIntent; full?: boolean }) {
-  const file = overlapIntent === "apart" && step.apartThumbnail ? step.apartThumbnail : step.thumbnail;
+function StepThumbnail({ step, full }: { step: DoStep; full?: boolean }) {
+  const file = step.thumbnail;
   const src = `${import.meta.env.BASE_URL}blender-lessons/levels/practice/${file}`;
   return <img src={src} srcSet={full ? undefined : previewFor(src)} alt={step.thumbTag}
     onError={event => retryOriginal(event.currentTarget)} />;
@@ -191,7 +190,6 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
   const [captures, setCaptures] = useState<Record<string, StepCapture>>({});
   const [draft, setDraft] = useState<{ frameId: string; marks: ImageMark[] }>();
   const [styleChoices, setStyleChoices] = useState<Record<string, string>>({});
-  const [chosenOverlap, setChosenOverlap] = useState<OverlapIntent>();
   const [activeMarkSlot, setActiveMarkSlot] = useState<number | null>(null);
   const [busy, setBusy] = useState<StepOperation>();
   const [feedback, setFeedback] = useState<{ step: string; message: string; error?: boolean }>();
@@ -378,8 +376,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
     if (!scene || scene.windowId !== windowId || scene.step !== currentStepKey) return;
     const sameCard = native.lessonId === current.lessonId && native.stepId === current.stepId;
     if (native.choiceId && sameCard) {
-      if (current.lessonId === "space-02-overlap") setChosenOverlap(native.choiceId === "overlap" ? "overlap" : "apart");
-      else setStyleChoices({ ...styleChoices, [current.lessonId]: native.choiceId });
+      setStyleChoices({ ...styleChoices, [current.lessonId]: native.choiceId });
     } else if (lessons.includes(native.lessonId)) {
       reloadHomework();
       onArchived();
@@ -413,10 +410,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
     return style?.id === selectedStyle.id;
   }
   const entry = practiceEntries?.find(row => belongsToStep(row, current) && matchesStyle(row));
-  const overlapIntent = chosenOverlap ?? (entry?.intentId === "overlap" ? "overlap" : "apart");
-  const guideStyle = current.lessonId === "space-02-overlap"
-    ? (overlapIntent === "apart" ? "分开" : "轻挡中景")
-    : selectedStyle?.label;
+  const guideStyle = selectedStyle?.label;
   const guide = useMemo(() => guideForStep(unit, current, stepIndex, steps.length, guideStyle),
     [unit, current, stepIndex, steps.length, guideStyle]);
   const latestGuide = useRef(guide);
@@ -537,7 +531,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
         }
         creation = creationSubmission(sheet);
       }
-      const intentId = current.lessonId === "space-02-overlap" ? overlapIntent : selectedStyle?.intent;
+      const intentId = selectedStyle?.intent;
       const next = await backend.check({
         ...attemptStep(attempt, current),
         ...(creation ? { creation } : {}),
@@ -724,7 +718,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
                   title={step.thumbTag}
                   aria-label={`放大第 ${index + 1} 步参考示范图`}
                   onClick={(event) => zoomStep(step, index, event.currentTarget)}>
-                  <StepThumbnail step={step} overlapIntent={overlapIntent} />
+                  <StepThumbnail step={step} />
                 </button>
               </div>
             );
@@ -774,27 +768,21 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
             {unit.id === "space" && roster?.length ? (
               <span className="udo-layer-names" title={roster.join(" · ")}>大纲：{roster.join(" · ")}</span>
             ) : null}
-            {[
-              group && selectedStyle && { label: group.prompt, value: selectedStyle.id, options: group.options,
-                choose: (value: string) => {
-                  setStyleChoices({ ...styleChoices, [current.lessonId]: value });
+            {group && selectedStyle && (
+              <label className="udo-style-choice">{group.prompt}
+                <select value={selectedStyle.id} disabled={disabled} onChange={event => {
+                  setStyleChoices({ ...styleChoices, [current.lessonId]: event.target.value });
                   setFeedback(undefined);
                   setCaptures(previous => {
                     const next = { ...previous };
                     delete next[currentStepKey];
                     return next;
                   });
-                } },
-              current.lessonId === "space-02-overlap" && { label: "我要保留的画面", value: overlapIntent,
-                options: [{ id: "apart", label: "分开" }, { id: "overlap", label: "轻挡中景" }],
-                choose: (value: string) => setChosenOverlap(value === "overlap" ? "overlap" : "apart") },
-            ].map(choice => choice && (
-              <label className="udo-style-choice" key={choice.label}>{choice.label}
-                <select value={choice.value} disabled={disabled} onChange={event => choice.choose(event.target.value)}>
-                  {choice.options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+                }}>
+                  {group.options.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 </select>
               </label>
-            ))}
+            )}
           </div>
           <div className={`udo-answer-slot${shotUrl ? " is-filled" : ""}`}>
             {shotUrl && hardShadow && !failedImages.has(hardShadow) ? (
@@ -911,7 +899,7 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
             {(zoom.image || zoom.step) && (
               <div className={zoom.image ? "udo-lightbox-image" : "udo-lightbox-diagram"}>
                 {zoom.image ? <LocalImage src={zoom.image} alt={zoom.title} />
-                  : zoom.step && <StepThumbnail full step={zoom.step} overlapIntent={overlapIntent} />}
+                  : zoom.step && <StepThumbnail full step={zoom.step} />}
               </div>
             )}
           </div>

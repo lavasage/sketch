@@ -764,7 +764,7 @@ export const CLASSROOM_TIMING = {
   responseGrace: 5_000,
 } as const;
 
-export const CLASSROOM_ADDON_VERSION = "0.2.59";
+export const CLASSROOM_ADDON_VERSION = "0.2.60";
 
 function parseFrameAnnotation(value: unknown): Contract.FrameAnnotation | undefined {
   if (value === undefined) return undefined;

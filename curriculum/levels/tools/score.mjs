@@ -109,8 +109,6 @@ export function frameQuantity(name, term, ctx) {
     const { forward } = cameraBasis(view);
     if (dot(sub(worldPlacement(snapshot, back).location, worldPlacement(snapshot, front).location), forward) <= 0) return NaN;
     const backArea = span(b.minU, b.maxU) * span(b.minV, b.maxV);
-    const gap = Math.max(b.minU - a.maxU, a.minU - b.maxU);
-    if (term.signedGap && gap > 0) return -gap / (b.maxU - b.minU);
     const area =
       rangeOverlap(a.minU, a.maxU, b.minU, b.maxU) * rangeOverlap(a.minV, a.maxV, b.minV, b.maxV);
     if (term.clearTop && area > 0 && a.maxV > b.maxV - term.clearTop * (b.maxV - b.minV)) return NaN;

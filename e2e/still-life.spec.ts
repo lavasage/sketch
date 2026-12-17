@@ -32,17 +32,8 @@ test("课程起稿原图保留露出的底边，圆锥止于方体、方体止�
 });
 
 test("空间两张同机位示范中，书挡住罐腹并保留罐口", async ({ page }) => {
-  await openClassroom(page, "#/unit/space/practice?step=1");
-  const choice = page.getByRole("combobox", { name: "我要保留的画面" });
-  const thumbnail = page.getByRole("button", { name: "放大第 2 步参考示范图" });
-  const urls: string[] = [];
-  for (const intent of ["apart", "overlap"]) {
-    await choice.selectOption(intent);
-    await thumbnail.click();
-    const image = page.getByRole("dialog").getByRole("img", { name: "遮挡示范" });
-    urls.push((await image.getAttribute("src"))!);
-    await page.keyboard.press("Escape");
-  }
+  await openClassroom(page);
+  const urls = ["07-2-apart.jpg", "07-2.jpg"].map(file => "./blender-lessons/levels/practice/" + file);
   const counts = await page.evaluate(async paths => {
     const [separated, overlapped] = await Promise.all(paths.map(async path => {
       const image = new Image();

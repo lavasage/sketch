@@ -161,7 +161,7 @@ function queuedCommand(
   attemptId: string,
   commandId: string,
   fields: Pick<CommandRecord,
-    "type" | "explanation" | "submissionId" | "lessonId" | "stepId" | "composition" | "overlapIntent" | "lightIntent">,
+    "type" | "explanation" | "submissionId" | "lessonId" | "stepId" | "composition" | "lightIntent">,
 ): CommandRecord {
   return {
     commandId, attemptId, ...fields,
@@ -216,17 +216,12 @@ export async function enqueueCommand(
     (attempt.sharedSpace && isSpaceLesson(explicitLesson) ? explicitLesson : attempt.lessonId) ??
     (typeof explicitLesson === "string" ? explicitLesson : undefined);
   const lightIntent = type === "read_scene" ? readLightIntent(attempt.lessonId, body["intentId"]) : undefined;
-  const overlapIntent = type === "read_scene" && lessonId === "space-02-overlap"
-    ? body["intentId"] : undefined;
-  if (overlapIntent !== undefined && overlapIntent !== "apart" && overlapIntent !== "overlap" && overlapIntent !== "touch") {
-    fail(400, "invalid_request", "请选择要保留的遮挡关系。");
-  }
   const stepId = type === "capture_view" || type === "read_scene"
     ? parseStepId(body["stepId"])
     : undefined;
   const duplicate = findDuplicateCommand(ctx, commandId, attempt.attemptId, type, null);
   if (duplicate) {
-    if ((attempt.sharedSpace && duplicate.lessonId !== lessonId) || duplicate.stepId !== stepId || duplicate.lightIntent !== lightIntent || duplicate.overlapIntent !== overlapIntent ||
+    if ((attempt.sharedSpace && duplicate.lessonId !== lessonId) || duplicate.stepId !== stepId || duplicate.lightIntent !== lightIntent ||
         JSON.stringify(duplicate.composition) !== JSON.stringify(composition)) {
       fail(409, "request_conflict", "这次操作已经用于另一步。请重新操作。");
     }
@@ -253,7 +248,6 @@ export async function enqueueCommand(
     ...(stepId ? { stepId } : {}),
     type,
     ...(composition ? { composition } : {}),
-    ...(overlapIntent ? { overlapIntent } : {}),
     ...(lightIntent ? { lightIntent } : {}),
     explanation: null,
     submissionId: null,

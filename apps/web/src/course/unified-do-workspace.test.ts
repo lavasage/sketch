@@ -47,12 +47,8 @@ describe("REQ-012 每个单元只有一页「练」", () => {
         const file = `${String(u + 1).padStart(2, "0")}-${i + 1}.jpg`;
         expect(step.thumbnail).toBe(file);
         checkJpeg(file);
-        if (file === "07-2.jpg") {
-          expect(step.apartThumbnail).toBe("07-2-apart.jpg");
-          checkJpeg(step.apartThumbnail!);
-        }
         expect(html).toContain(`aria-label="放大第 ${i + 1} 步参考示范图"`);
-        expect(html).toContain(`<img src="${import.meta.env.BASE_URL}blender-lessons/levels/practice/${step.apartThumbnail ?? file}"`);
+        expect(html).toContain(`<img src="${import.meta.env.BASE_URL}blender-lessons/levels/practice/${file}"`);
       }
     }
   });
@@ -135,7 +131,7 @@ describe("REQ-012 每一步都讲得清、看得见", () => {
 
 describe("REQ-012 工作区与页面接线", () => {
   it("每个步骤卡右侧都渲染参考小图，点开有灯箱放大", () => {
-    expect(workspaceTsx).toContain("<StepThumbnail full step={zoom.step} overlapIntent={overlapIntent} />");
+    expect(workspaceTsx).toContain("<StepThumbnail full step={zoom.step} />");
     expect(workspaceTsx).toContain("udo-step-thumb");
     expect(workspaceTsx).toContain("udo-lightbox");
     expect(workspaceTsx).toContain("第 ${index + 1} 步 · ${step.title}");

@@ -130,7 +130,7 @@ test("首次连接后回到原来的两点透视步骤，回执到达才显示�
   expect(mock.opens).toEqual(["perspective-02-corner"]);
 });
 
-test("空间遮挡按学生选择的成图意图读场景，缩略图与放大图同步", async ({ page }) => {
+test("空间遮挡直接检查同一目标，缩略图与放大图同步", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.resumeLesson("space-02-overlap");
   await page.route("**/attempts/space-02-overlap/commands/*", route => route.fulfill({
@@ -145,24 +145,21 @@ test("空间遮挡按学生选择的成图意图读场景，缩略图与放大�
     intents.push(request.intentId);
     return route.fulfill({ json: {} });
   });
+  await page.route("**/capabilities?include=progress", route => route.fulfill({json: {
+    capabilities: [], cleared: ["studio","composition","perspective","structure","light","material"], limits: {space: 1}, passedSteps: [],
+  }}));
   await openClassroom(page, "#/unit/space/practice?step=1");
   const choice = page.getByRole("combobox", { name: "我要保留的画面" });
   const thumbnail = page.getByRole("button", { name: "放大第 2 步参考示范图" });
   const submit = page.getByRole("button", { name: "检查这一步" });
   await expect.poll(() => mock.opens).toEqual(["space-02-overlap"]);
-  await expect(choice).toHaveValue("apart");
+  await expect(choice).toHaveCount(0);
   await expect(page.locator(".udo-layer-names")).toHaveText("大纲：前景「数学课本」 · 中景「手捏小罐」 · 后景「后景圆柱」");
-  for (const intent of ["overlap", "apart"]) {
-    await choice.selectOption(intent);
-    const path = `./blender-lessons/levels/practice/07-2${intent === "apart" ? "-apart" : ""}.jpg`;
-    await expect(thumbnail.getByRole("img")).toHaveAttribute("src", path);
-    await thumbnail.click();
-    await expect(page.getByRole("dialog").getByRole("img")).toHaveAttribute("src", path);
-    await page.keyboard.press("Escape");
-    await submit.click();
-    await expect.poll(() => intents.at(-1)).toBe(intent);
-  }
-  expect(intents).toEqual(["overlap", "apart"]);
+  await thumbnail.click();
+  await expect(page.getByRole("dialog").getByRole("img")).toHaveAttribute("src", /07-2\.jpg$/);
+  await page.keyboard.press("Escape");
+  await submit.click();
+  await expect.poll(() => intents).toEqual([undefined]);
 });
 
 for (const [width, height] of viewports) {

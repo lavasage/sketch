@@ -82,19 +82,12 @@ async function classroom() {
   return { test, connect, ...await connect(DESKTOP_SESSION) };
 }
 
-it("空间摆法从顶栏切换后同步网页，网页也能切回分开", async () => {
-  const { test, poll, action } = await classroom();
-  await test.browser.bootstrap();
+it("空间遮挡直接比较相切与遮挡，无需选择摆法", () => {
   const index = cards.findIndex(c => c.step.lessonId === "space-02-overlap");
-  const apart = () => test.browser.post("/active-guide", nativeGuide(index, 0));
-  await expectStatus(apart(), 200);
-  expect((await poll()).practice?.choice).toBe(0);
-  const changed = await poll({ ...action("choose", index), choice: 1 });
-  expect(changed.practice?.choice).toBe(1);
-  expect(changed.command).toBeNull();
-  expect((await test.browser.get("/status")).body.extension).toMatchObject({ nativeStep: { choiceId: "overlap" } });
-  await expectStatus(apart(), 200);
-  expect((await poll()).practice?.choice).toBe(0);
+  expect(menu[index]?.choices).toEqual([]);
+  const guide = nativeGuide(index, 0);
+  expect(guide.styleLabel).toBeUndefined();
+  expect(guide.tips.join(" ")).toMatch(/空隙.*相切.*书边连续.*轮廓.*中断.*罐口/);
 });
 
 it("网页检查后，当前 Blender 窗口收到本次结果和调整提示", async () => {

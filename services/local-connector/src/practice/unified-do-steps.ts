@@ -29,7 +29,6 @@ export type DoStep = {
   walkthrough: readonly DoWalkthrough[];
   thumbnail: string;
   demoCaption?: string;
-  apartThumbnail?: string;
   thumbTag: string;
   /** 这一步是否进入判分；说明类步骤只做操作引导。 */
   scored: boolean;
@@ -412,15 +411,16 @@ const COPY: Record<string, Copy> = {
     "三层空间",
   ),
   "space-02-overlap": card(
-    "调前景与中景的遮挡",
-    "想让书和罐子分开，还是让书挡住罐子一角？先选你要的画面。",
+    "从轮廓判断前后关系",
+    "书和罐子刚好碰在一起时，能看出谁在前面吗？",
     [
-      "在 Blender 顶栏或网页选择摆法。没看到相机框就按<kbd>小键盘 0</kbd>。选前景书，按 G 再按 X 左右移动。",
-      "选「分开」，把书向左移，书和罐之间要有一道空隙。选「轻挡中景」，把书移向陶罐，让书只挡住罐子的下部，罐口仍完整露出。",
+      "在相机画框里观察。选「前景书」，按<kbd>G</kbd>再按 X，先向左移出空隙，再慢慢向右移。",
+      "书角刚碰到罐身时，两条轮廓相切，前后关系不清。再往右移，书边连续，罐身轮廓在书边中断，就能看出书在前面。",
+      "让书挡住罐身下部约五分之一，保留完整的罐口。书和罐都在画框内时，左键确认，点「检查这一步」。",
+      "* 没看到相机框时，按小键盘 0。",
     ],
     "07-2.jpg",
     "遮挡示范",
-    { apartThumbnail: "07-2-apart.jpg" },
   ),
   "space-03-depth-of-field": card(
     "开启景深对焦中景",

@@ -37,7 +37,7 @@ const commands: Record<string, ReactNode> = {
   "material-05-assign": <>逐件调整糙度和金属度。向下滚动，展开「高光」下方的「透射」，调整「权重」。</>,
 
   "space-01-layers": <><kbd>G</kbd>再按<kbd>Y</kbd>沿纵深移动静物，按<kbd>小键盘 0</kbd>回到相机视图比较远近。</>,
-  "space-02-overlap": <><kbd>G</kbd>再按<kbd>X</kbd>左右移动前景书，观察书角与陶罐轮廓是分开还是相交。</>,
+  "space-02-overlap": <><kbd>G</kbd>再按<kbd>X</kbd>横移前景书，从留缝到相切，再遮住罐底。观察哪条轮廓中断了，让书挡住罐身下部，露出完整罐口。</>,
   "space-03-depth-of-field": <>在相机属性里开启「景深」，用「聚焦到物体」旁的吸管选择焦点。</>,
   "space-04-mark-layers": <><kbd>小键盘 0</kbd>查看取景。网页读取画面后，从近到远点选物体内部，避开边缘。</>,
   "space-05-finish": <>点打印机图标定画幅。选主相机，按 <kbd>G</kbd> 再按两次 <kbd>Z</kbd> 拉远。通过后按 <kbd>F12</kbd>，在渲染窗口选「图像 → 另存为」。</>,

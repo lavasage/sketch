@@ -564,21 +564,20 @@ test("05-1 正确影位也必须有主光，旧光影关同样拦灭灯", () => 
   }
 });
 
-test("07-2 近切开场两种意图均拒，留缝与轻挡各有可通过动作及建议", () => {
+test("07-2 留缝和相切均需调整，遮住罐身下部即可通过", () => {
   const level = batch4.get("space-02-overlap");
   const current = snapshot();
   cameraConfig(current).projection = { type: "ORTHO", min: [-4, -4], max: [4, 4] };
   const book = added("front", "cube", [-1.48, -2, 1.65], [1, 1, 0.8]);
   current.added = [book, added("middle", "cylinder", [0, 0, 2], [2, 2, 2])];
-  const check = (intentId) => scoreLevel(level, current, { intentId });
-  for (const [x, apart, overlap] of [[-1.48, false, false], [-1.7, true, false], [-0.8, false, true]]) {
+  for (const [x, passed] of [[-1.48, false], [-1.7, false], [-0.8, true], [0, true]]) {
     book.location[0] = x;
-    for (const [intent, passed] of Object.entries({ apart, overlap })) {
-      const result = check(intent);
-      pass(result, passed, `${intent} X=${x}`);
-      if (x === -1.48) assert.match(result.terms[0].advice, intent === "apart" ? /空隙/ : /向右挪/);
-    }
+    const result = scoreLevel(level, current);
+    pass(result, passed, "book X=" + x);
+    if (x === -1.48) assert.match(result.terms[0].advice, /向右挪/);
   }
+  book.dimensions[0] = 2;
+  pass(scoreLevel(level, current), false, "书遮住罐身四成");
 });
 
 test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过，移到侧面 100% 通过", () => {

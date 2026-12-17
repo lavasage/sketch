@@ -74,7 +74,7 @@ export const exercisePlans: ExercisePlan[] = [
     ],
   }),
   plan("space-01-layers", "space", "摆出前、中、后三层", { terms: [term("order", "前、中、后由近到远")] }),
-  plan("space-02-overlap", "space", "遮挡", { terms: [term("overlap", "遮挡关系达到所选意图")] }),
+  plan("space-02-overlap", "space", "遮挡", { terms: [term("overlap", "书遮住罐身下部，罐口完整可见")] }),
   plan("space-03-depth-of-field", "space", "近实远虚", {
     terms: [term("focus", "对焦在中景"), term("enabled", "景深已打开"), term("aperture", "光圈在 1.2 到 8")],
   }),
