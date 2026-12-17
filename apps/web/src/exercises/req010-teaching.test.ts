@@ -28,9 +28,9 @@ describe("REQ-024 零基础纠偏", () => {
     expect(JSON.stringify(ortho.walkthrough)).toMatch(/摄像机透视.*0.*用户透视.*5.*用户正交/);
   });
 
-  it("06、08 操作卡沿用中文材质面板的糙度字段", () => {
-    for (const unit of ["material", "creation"]) {
-      const cards = JSON.stringify(unifiedDoSteps(unit));
+  it("材质操作卡和自由创作台的工具回顾沿用中文面板的糙度字段", () => {
+    const studio = readFileSync(resolve(import.meta.dirname, "../course/creation-sheet.tsx"), "utf8");
+    for (const cards of [JSON.stringify(unifiedDoSteps("material")), studio]) {
       expect(cards).toContain("糙度");
       expect(cards).not.toContain("粗糙度");
     }

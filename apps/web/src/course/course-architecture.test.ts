@@ -8,7 +8,7 @@ it("课程源码不再包含已撤下的比较页、反思页或离散页码刻�
   const removed = /(?:Compare|Reflect)Step\b|slide-tick(?:s|-)\b/;
   const sources = globSync("**/*.{ts,tsx,js,jsx,mjs,css}", {
     cwd: root,
-    exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/coverage/**"],
+    exclude: ["**/node_modules/**", "**/dist/**", "**/build/**", "**/coverage/**", "**/test-results/**", "**/.git/**"],
   });
   const matches = sources.filter((path) => {
     const source = readFileSync(resolve(root, path), "utf8");

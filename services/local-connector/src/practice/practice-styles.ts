@@ -29,7 +29,7 @@ function position(id: string, label: string, degrees: number, space: string): Op
     demoCaption: `静物${label} · ${space}侧留白（相机旋转 Z = ${degrees}°）`,
     walkthrough: [
       { before: "在大纲视图点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
-      { before: `按 R 再按 Z 轻转相机，左键确认。再按 R 连按两次 X 微调上下留白。看静物${space}边留出的空白，再看上下是否一样宽，然后检查。` },
+      { before: `按 R 再按 Z 轻转相机，左键确认。按 R 后连按两次 X，绕相机自身的横轴轻转，左键确认。看静物${space}边留出的空白，再看上下是否一样宽，然后检查。` },
     ],
   };
 }
