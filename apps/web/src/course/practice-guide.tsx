@@ -24,7 +24,7 @@ const commands: Record<string, ReactNode> = {
   "structure-04-bull": <><kbd>Shift + A</kbd>添加经纬球和柱体。按<kbd>小键盘 1</kbd>从正面比较瓶身和瓶颈的比例。</>,
 
   "light-01-shadow-tile": <><kbd>G</kbd>移动灯光，再按<kbd>X</kbd>左右移动，按<kbd>Y</kbd>前后移动，按<kbd>Z</kbd>改变高度。</>,
-  "move-light": <>选中主光，按<kbd>G</kbd>再按<kbd>X</kbd>左右移动，按 G 再按 Z 调高低。灯的位置决定方块哪一面受光。</>,
+  "move-light": <>选中主光，按<kbd>G</kbd>再按<kbd>X</kbd>把灯移到方块右侧。按 G 再按 Z 降低灯位，观察三个面的明暗。</>,
   "mark-planes": <><kbd>小键盘 0</kbd>查看取景。网页读取画面后，依次点亮面、灰面、暗面和投影。</>,
   "light-04-kinds": <>选中主光，点击绿色灯泡切换「点光」和「面光」。固定灯位，比较投影边缘的软硬。</>,
   "light-06-real-source": <>在灯光属性里选灯型，用「颜色」调冷暖，用「功率」调亮度。</>,

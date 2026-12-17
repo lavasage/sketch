@@ -592,7 +592,7 @@ test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过�
     return current;
   };
 
-  const expectedAdvice = /G 再按 X.*右侧.*调高度/;
+  const expectedAdvice = /G 再按 X.*右侧.*G 再按 Z.*降低灯位/;
 
   for (const [move, location] of [
     ["初始位置", [-0.45, -0.48, 0.735]],
@@ -608,6 +608,7 @@ test("REQ-010 PQA1: light-04-three-planes 主光停在初始位必判不通过�
     }
     assert.match(moved.advice, expectedAdvice, move);
   }
+  pass(scoreLevel(level, makeLightSnap([-0.35897, -0.48, 0.38155])), true, "从初始灯位向右移并降低主光");
   const side = scoreLevel(level, makeLightSnap([-1.2, -0.545, 0.8]));
   expectFields(side, { passed: true, score: 1, stars: 1 });
   const working = makeLightSnap([0.45, -0.45, 0.55]);
@@ -873,7 +874,7 @@ test("成图接受横幅与竖幅，每件都需要留在安全画框内", () =>
       item.location[0] = 20;
       const cropped = scoreLevel(level, current);
       assert.equal(cropped.passed, false);
-      assert.match(cropped.terms.find((term) => term.id === `${item.role}-margin`).advice, /画框/);
+      assert.match(cropped.terms.find((term) => term.id === `${item.role}-margin`).advice, /画框|框边/);
       item.location[0] = originalX;
     }
   }

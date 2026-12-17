@@ -176,7 +176,7 @@ function buildTermAdvice(
     case "light.type":
       return "请选中主光，在右侧绿色灯泡「数据」里切换为本步要求的灯光种类。";
     case "light.displacement":
-      return "主光还未明显移动，请把主光移到方体侧上方。按 G 再按 X 左右移，G、Z 调高低。";
+      return "主光移动的距离还不够。按 G 再按 X 把灯移到方块右侧，确认后按 G 再按 Z 降低灯位。";
     default:
       return spec?.label
         ? `「${spec.label}」未达标${num !== undefined ? `（当前读数 ${Number(num.toFixed(2))}）` : ""}，对照本步示范调整后再检查`
