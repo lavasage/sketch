@@ -854,6 +854,17 @@ test("配材质只接受三个指定角色及各自正确的质感", () => {
   assert.equal(check().passed, false);
 });
 
+test("景深示范的光圈值可通过，试焦书本后必须对准陶罐", () => {
+  const current = snapshot();
+  const check = (focus, aperture) => {
+    cameraConfig(current).dof = { enabled: true, focus, aperture };
+    return scoreLevel(batch4.get("space-03-depth-of-field"), current).passed;
+  };
+  assert.equal(check("front", 2.8), false);
+  assert.equal(check("middle", 2.8), true);
+  assert.equal(check("middle", 0.5), false);
+});
+
 test("成图接受横幅与竖幅，每件都需要留在安全画框内", () => {
   const level = batch4.get("space-05-finish");
   const current = snapshot();
@@ -873,7 +884,7 @@ test("成图接受横幅与竖幅，每件都需要留在安全画框内", () =>
       item.location[0] = 20;
       const cropped = scoreLevel(level, current);
       assert.equal(cropped.passed, false);
-      assert.match(cropped.terms.find((term) => term.id === `${item.role}-margin`).advice, /画框|框边/);
+      assert.match(cropped.terms.find((term) => term.id === `${item.role}-margin`).advice, /框边.*向下移动鼠标.*3%/);
       item.location[0] = originalX;
     }
   }

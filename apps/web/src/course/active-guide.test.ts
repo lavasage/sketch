@@ -28,8 +28,17 @@ it("随行小窗沿用 Blender 4.5 中文材质层级及当前衬纸", () => {
     guideForStep({ index: 5, title: "材质" }, step, index, 5).tips.join(" "));
   for (const text of tips) expect(text).toContain("表(曲)面");
   for (const text of tips.slice(3)) expect(text).toMatch(/向下滚动.*高光.*透射.*小三角.*权重/);
-  expect(tips[3]).toMatch(/玻璃杯.*权重.*拖过中点/);
+  expect(tips[3]).toMatch(/玻璃杯.*权重.*调到 1/);
   expect(tips.join(" ")).not.toMatch(/斜条纹|红色棋盘球/);
+});
+
+it("从网页打开标注练习时，视口小窗也能独立指引操作", () => {
+  for (const unit of ["light", "space"] as const) {
+    const step = unifiedDoSteps(unit).find(item => item.annotate)!;
+    const tips = guideForStep({ index: 0, title: unit }, step, 0, 1).tips.join(" ");
+    expect(tips).toMatch(/开始标注.*在图上标记.*退格键.*回车键检查/);
+    expect(tips).not.toContain("回网页");
+  }
 });
 
 it("空间小窗指向前后虚线框、横移和斜上方视角", () => {

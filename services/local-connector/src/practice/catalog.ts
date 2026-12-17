@@ -21,13 +21,7 @@ export function nativeGuide(index: number, choice: number): ActiveGuide {
   const { step, unitTitle, stepNumber, totalSteps, choices } = cards[index]!;
   const variant = styledStep(step, practiceStyleGroup(step.lessonId)?.options[choice]);
   const tips = variant.walkthrough.map(guideText);
-  let brief = variant.brief;
-  if (step.annotate) {
-    brief = "按顺序点选" + step.annotateLabels!.map(mark => mark.label).join("、") + "。";
-    const start = step.unit === "light" ? [tips[0]!] : [];
-    tips.splice(0, tips.length, ...start, "没看到相机框就按小键盘 0。点「开始标注」，再点「在图上标记」。",
-      brief + "退格撤销，回车检查。");
-  }
+  const brief = variant.brief;
   const label = choices[choice]?.label;
   return {
     unitTitle, stepNumber, totalSteps, title: step.title, brief, tips,

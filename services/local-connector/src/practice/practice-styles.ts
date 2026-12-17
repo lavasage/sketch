@@ -17,7 +17,7 @@ function framing(id: string, label: string, lens: number, observation: string): 
     demoCaption: `${label}取景 · ${lens} mm`,
     walkthrough: [
       { before: "在大纲视图点「主相机」。鼠标回到视口，没看到相机画框就按", kbd: ["小键盘 0"], after: "看取景。" },
-      { before: `点绿色相机图标，打开「镜头」，慢慢拖动「焦距」，对照画框观察。${observation}看清后点检查。` },
+      { before: `点绿色相机图标，打开「镜头」，先试用 ${lens} 毫米焦距。主体太小就增大焦距，太大就减小。${observation}看清后点检查。` },
     ],
   };
 }
