@@ -28,16 +28,17 @@ test("画册仅请求索引中本章有记录的关卡，回看复用详情", as
   });
   await openClassroom(page, "#/portfolio");
   const chapters = page.locator(".album-index button");
-  await expect(page.getByText("成绩已存，尚缺画面")).toBeVisible();
+  await expect(page.getByText("练习已记录，未找到原图")).toBeVisible();
   await chapters.last().click();
   await chapters.first().click();
-  await expect(page.getByText("成绩已存，尚缺画面")).toBeVisible();
+  await expect(page.getByText("练习已记录，未找到原图")).toBeVisible();
   expect(requests).toEqual(["creation-01", "studio-02-identify"]);
 });
 
 test("预览缺失时直接显示原图", async ({ page }) => {
   let missed = 0;
   await page.route("**/previews/**", route => { missed++; return route.abort(); });
+  await mockConnector(page, (_, _url, _route, json) => json({ capabilities: [], cleared: ["studio"], passedSteps: [], homework: [], submissions: [] }));
   await openClassroom(page, "#/unit/composition/learn");
   const image = page.locator("figure button img").first();
   await expect.poll(() => image.evaluate((el: HTMLImageElement) =>
