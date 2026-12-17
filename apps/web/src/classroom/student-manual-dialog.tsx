@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { PaperPages } from "../course/paper-pages";
-import { MANUAL_FILENAME, MANUAL_URL, organizeStudentManual } from "./student-manual";
+import { MANUAL_FILENAME, organizeStudentManual } from "./student-manual";
+
+const MANUAL_URL = `${import.meta.env.BASE_URL}downloads/${encodeURIComponent(MANUAL_FILENAME)}`;
 
 const tabs = [
   { id: "prepare", label: "课前准备与界面" },
