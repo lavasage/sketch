@@ -1,3 +1,4 @@
+import { resumeThrough } from "./helpers";
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { currentAddonVersion, mockConnector, openClassroom, viewports } from "./helpers";
 
@@ -107,6 +108,7 @@ async function expectPrepareActionInView(action: Locator, card: Locator, scrollp
 
 test("首次连接后回到原来的两点透视步骤，回执到达才显示场景就绪", async ({ page }) => {
   const mock = await classroom(page);
+  await resumeThrough(page,"perspective",1);
   await openClassroom(page, "#/unit/perspective/practice");
   await page.getByRole("button", { name: /第 \d+ 步 · 转到两点透视/ }).click();
   const original = await page.locator(".udo-title").innerText();
@@ -166,7 +168,8 @@ for (const [width, height] of viewports) {
   test(`旧插件缓存且 Blender 已关闭时，从练习经准备页直接启动并连接 · ${width}×${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     const mock = await classroom(page, false, false, "0.2.35");
-    await openClassroom(page, "#/unit/perspective/practice?step=1");
+    await resumeThrough(page, "perspective", 1);
+  await openClassroom(page, "#/unit/perspective/practice?step=1");
     await page.locator(".topbar-setup").click();
     await expect(page).toHaveURL(/#prepare$/);
 
@@ -188,7 +191,7 @@ for (const [width, height] of viewports) {
     await expect(guide).toBeVisible();
     await expect(guide.getByRole("listitem")).toHaveText([
       /sketch_classroom\.zip.*下载.*文件夹/,
-      /编辑 → 偏好设置 → 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip.*覆盖安装.*Edit → Preferences → Get Extensions → Install from Disk\.\.\./,
+      /编辑 \/ 偏好设置 \/ 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip.*覆盖安装.*Edit \/ Preferences \/ Get Extensions \/ Install from Disk\.\.\./,
       /回到本页.*重新启动 Blender.*重新连接/,
     ]);
     const bounds = await card.evaluate((element) => {
@@ -306,15 +309,16 @@ test("手动安装仅在连接帮助中展开", async ({ page }) => {
   const guide = card.getByRole("list", { name: "手动安装课堂插件" });
   await expect(guide.getByRole("listitem")).toHaveText([
     /sketch_classroom\.zip.*下载.*文件夹/,
-    /编辑 → 偏好设置 → 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip/,
+    /编辑 \/ 偏好设置 \/ 获取扩展.*右上角.*从磁盘安装….*sketch_classroom\.zip/,
     /回到本页.*启动并连接 Blender/,
   ]);
-  await expect(page.getByText("编辑 → 偏好设置 → 获取扩展", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("编辑 / 偏好设置 / 获取扩展", { exact: true })).toHaveCount(1);
 });
 
 test("设备在线且当前工程已经是本步时，直接续练并保持原场景", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.resumeLesson("perspective-02-corner");
+  await resumeThrough(page, "perspective", 1);
   await openClassroom(page, "#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-title")).toHaveText("转到两点透视");
   await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
@@ -326,6 +330,7 @@ test("设备在线且当前工程已经是本步时，直接续练并保持原�
 test("连接器直接拒绝未保存的个人工程也停留在本步", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.rejectRequest();
+  await resumeThrough(page, "perspective", 1);
   await openClassroom(page, "#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-status")).toContainText(/保存.*放弃/);
   await expect(page.getByRole("button", { name: "检查这一步", exact: true })).toBeDisabled();
@@ -336,6 +341,7 @@ test("连接器直接拒绝未保存的个人工程也停留在本步", async ({
 test("保存后重试立即清除红字，第二次开练回执挂起时只显示准备状态", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.block();
+  await resumeThrough(page, "perspective", 1);
   await openClassroom(page, "#/unit/perspective/practice?step=1");
   const warning = page.locator('.udo-status[data-error="true"]');
   await expect(warning).toContainText(/保存.*放弃/);
@@ -358,6 +364,7 @@ test("保存后重试立即清除红字，第二次开练回执挂起时只显�
 test("在线个人工程拒绝切换时显示保存或放弃指引，仅在学生手动重试后打开", async ({ page }) => {
   const mock = await classroom(page, true);
   mock.block();
+  await resumeThrough(page, "perspective", 1);
   await openClassroom(page, "#/unit/perspective/practice?step=1");
   await expect(page.locator(".udo-status")).toContainText(/保存.*放弃/);
   await expect(page.getByText("场景已就绪", { exact: true })).toHaveCount(0);
@@ -372,6 +379,7 @@ test("在线个人工程拒绝切换时显示保存或放弃指引，仅在学�
 
 test("Blender 内切章后旧网页停止检查，不会自动抢回练习", async ({ page }) => {
   const client = await classroom(page, true);
+  await resumeThrough(page, "space", 0);
   await openClassroom(page, "#/unit/space/practice?step=0");
   await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
   client.native("material-04-glass");
@@ -387,7 +395,7 @@ test("新版助手准备页指向原生课堂菜单", async ({ page }) => {
   const client = await classroom(page, true);
   client.native("space-01-layers");
   await openClassroom(page, "#prepare");
-  await expect(page.getByText(/课堂 → 选择练习/)).toBeVisible();
+  await expect(page.getByText(/课堂 \/ 选择练习/)).toBeVisible();
 });
 
 test("准备页默认只有一个主操作，帮助不提供不匹配的插件", async ({page})=>{

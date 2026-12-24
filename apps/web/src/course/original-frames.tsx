@@ -5,6 +5,10 @@ import { LocalImage } from "./local-image";
 import { type CheckFrame, workDate } from "./portfolio-records";
 import { practiceStyleGroup, styleFromRecord } from "./practice-styles";
 
+function pointReference(frame?: CheckFrame) {
+  return !!frame?.pointShadowCommandId && frame.commandId === frame.pointShadowCommandId;
+}
+
 function Frame({ data, label }: { data: CheckFrame; label: string }) {
   const [failed, setFailed] = useState(false);
   const [notePage, setNotePage] = useState<number | null>(null);
@@ -12,7 +16,7 @@ function Frame({ data, label }: { data: CheckFrame; label: string }) {
   const notePages = Math.ceil(note.length / 120);
   const style = styleFromRecord(data.lessonId, data.intentId);
   const creating = data.lessonId === "creation-01";
-  const terms = creating ? [] : data.terms ?? [];
+  const terms = creating || pointReference(data) ? [] : data.terms ?? [];
   return (
     <figure className="receipt-frame">
       <figcaption>
@@ -41,7 +45,7 @@ function Frame({ data, label }: { data: CheckFrame; label: string }) {
         {note.length > 0 && <button onClick={() => setNotePage(notePage === null ? 0 : null)}>
           {notePage === null ? "读当时的手记" : "回看原图"}
         </button>}
-        {!creating && !terms.length && <p>这次检查未留存逐项评分。</p>}
+        {!creating && !pointReference(data) && !terms.length && <p>这次检查未留存逐项评分。</p>}
         <PaperPages>{terms.map((term, i) => (
           <div key={term.id}>
             <p>
@@ -72,8 +76,8 @@ export function OriginalFrames({
     current.passed && before && !before.passed && before.attemptId === current.attemptId;
   const pair = before?.frameUrl && current.frameUrl;
   const creating = current.lessonId === "creation-01";
-  const beforeLabel = creating ? "上次创作" : before?.passed ? "此前通过" : "此前未达标";
-  const afterLabel = creating ? "本次创作" : label ?? (fixed ? "修正通过" : current.passed ? "本次通过" : "本次未达标");
+  const beforeLabel = pointReference(before) ? "点光对照" : creating ? "上次创作" : before?.passed ? "此前通过" : "此前未达标";
+  const afterLabel = pointReference(current) ? "点光对照" : pointReference(before) && current.passed ? "面光已通过" : creating ? "本次创作" : label ?? (fixed ? "修正通过" : current.passed ? "本次通过" : "本次未达标");
   return (
     <>
       <div className="receipt-controls">

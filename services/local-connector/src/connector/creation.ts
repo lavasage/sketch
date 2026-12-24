@@ -177,13 +177,13 @@ export async function checkCreationHomework(
     command.type !== "read_scene" ||
     !snapshot
   ) {
-    fail(409, "creation_adjustment", "请从当前创作步骤重新检查。");
+    fail(409, "creation_adjustment", "请回到自由创作台，重新点击「收入画册」。");
   }
   if (
     !command.extensionSession ||
     command.extensionSession !== ctx.store.read().pairing?.targetSession
   ) {
-    fail(409, "creation_adjustment", "窗口已经切换，请在当前窗口重新检查这一步。");
+    fail(409, "creation_adjustment", "窗口已经切换，请在当前窗口重新入册。");
   }
   const input = (raw ?? {}) as Record<string, unknown>;
   const theme = studentText(input["theme"], 120, "请先选择作品主题。");
@@ -248,7 +248,7 @@ export async function sendCreationFile(
   name: string,
 ) {
   const paths = await verifiedCreationPaths(ctx, record);
-  if (!paths) fail(404, "submission_not_found", "结业成图或作品文件已找不到，请重新提交。");
+  if (!paths) fail(404, "submission_not_found", "找不到成图或工程文件，请回到创作台重新入册。");
   const png = name === "final.png";
   const file = png ? paths.creationRenderPath : paths.creationProjectPath;
   const info = await stat(file);

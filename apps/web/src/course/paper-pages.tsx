@@ -33,9 +33,9 @@ export function PaperPages({ children }: { children: ReactNode }) {
       </div>
     </div>
     {count > 1 && <div className="paper-turn">
-      <button type="button" aria-label="上一页" disabled={!current} onClick={() => turn(current - 1)}>←</button>
+      <button type="button" aria-label="上一页" disabled={!current} onClick={() => turn(current - 1)}>上页</button>
       <span aria-live="polite">{current + 1} / {count}</span>
-      <button type="button" aria-label="下一页" disabled={current === count - 1} onClick={() => turn(current + 1)}>→</button>
+      <button type="button" aria-label="下一页" disabled={current === count - 1} onClick={() => turn(current + 1)}>下页</button>
     </div>}
   </div>;
 }

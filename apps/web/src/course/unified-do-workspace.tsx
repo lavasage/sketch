@@ -386,6 +386,8 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
       if (native.unit && native.index !== undefined) {
         activeBlenderLesson.current = { lessonId: native.lessonId, windowId };
         window.location.hash = practiceHash(native.unit, native.index);
+      } else {
+        setStepScene({ ready: false, error: "Blender 已换到其他步骤。要继续当前练习，请点「恢复本步」。" });
       }
       return;
     }

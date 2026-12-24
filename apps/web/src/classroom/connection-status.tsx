@@ -29,7 +29,7 @@ export function prepareView({
       title: "可以开始练习了",
       label: "已连接",
       hint: status?.extension.nativePractice
-        ? "在 Blender 中点「课堂 → 选择练习」即可开练。"
+        ? "在 Blender 中点「课堂 / 选择练习」即可开练。"
         : "练习时保持 Blender 打开，网页就能读取你的画面。",
     };
   if (waking && !status)
@@ -47,29 +47,27 @@ export function prepareView({
       hint: "窗口打开后会自动连接，请稍候。",
     };
   if (!status) {
-    if (failed)
+    if (!online) {
       return {
         state: "offline",
-        title: "还没找到本机助手",
+        title: failed ? "还没找到课堂助手" : "连接课堂助手",
         label: "未连接",
-        hint: online
-          ? "双击「安装并启动助手.cmd」，允许浏览器访问本地网络。"
-          : "请在电脑上启动本机助手。使用离线课堂时，双击「启动课堂.cmd」。",
+        hint: "已安装助手时，点击「启动已安装的助手」。首次使用请从在线课堂下载助手，解压后双击「安装并启动助手.exe」。",
       };
-    if (online && downloaded)
+    }
+    if (failed || downloaded) {
       return {
         state: "offline",
-        title: "安装本机助手",
+        title: failed ? "还没找到课堂助手" : "安装课堂助手",
         label: "未连接",
-        hint: "解压整个压缩包，双击「安装并启动助手.cmd」。若浏览器询问是否允许访问本地网络，请确认是课程网站后选择「允许」。",
+        hint: "完整解压后，双击「安装并启动助手.exe」。\n若弹窗询问是否允许访问本地网络，选择允许。\n安装完成后，回到这里检测连接。",
       };
+    }
     return {
       state: "offline",
-      title: "打开本机助手",
+      title: "准备 Blender",
       label: "未连接",
-      hint: online
-        ? "下载并安装 Windows 本机助手。助手会检查 Blender 和课堂插件，缺少时自动安装。首次安装请保持联网。"
-        : "已安装可直接唤醒。使用离线课堂时，双击「启动课堂.cmd」。",
+      hint: "课堂助手将这台电脑上的 Blender 接入在线课堂。\n下载后完整解压，双击「安装并启动助手.exe」。\n适用于 Windows，安装时请保持联网。",
     };
   }
   if (!blenderLaunchReady(status))
@@ -82,17 +80,17 @@ export function prepareView({
   if (classroomPluginNeedsUpdate(status))
     return {
       state: "update",
-      title: retryUpdate ? "请更新本机助手" : "连接 Blender",
+      title: retryUpdate ? "请更新课堂助手" : "连接 Blender",
       label: "需要更新",
       hint: retryUpdate
-        ? "保存作品并关闭 Blender，解压新版助手后双击「安装并启动助手.cmd」。"
+        ? "保存作品并关闭 Blender。下载新版助手，完整解压后双击「安装并启动助手.exe」。"
         : windowSelected(status)
           ? "请先保存作品，助手会在启动时更新插件。"
           : "助手会在启动时更新课堂插件。",
     };
   return {
     state: "ready",
-    title: "本机助手已就绪",
+    title: "课堂助手已就绪",
     label: "待启动",
     hint: "启动 Blender 后会自动连接。",
   };

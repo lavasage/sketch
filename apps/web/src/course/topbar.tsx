@@ -103,9 +103,14 @@ function StudioLink() {
   );
 }
 
-function SetupLink() {
+function SetupLink({ home }: { home: boolean }) {
+  const [firstVisit] = useState(() => {
+    try { return home && !localStorage.getItem("sketch.setup.ready") && !readResume(); }
+    catch { return home; }
+  });
   const { state: connection } = useBlenderConnection();
   const inSetup = typeof window !== "undefined" && ["#prepare", "#welcome"].includes(window.location.hash);
+  const invite = firstVisit && connection === "disconnected";
   const label = { connected: "已连接", disconnected: "未连接", checking: "检测中" }[connection];
   return (
     <a
@@ -113,12 +118,13 @@ function SetupLink() {
       href="#prepare"
       aria-current={inSetup ? "page" : undefined}
       data-conn={connection}
-      aria-label={`准备 Blender（${label}）`}
+      aria-label={invite ? "准备 Blender（未连接），首次配置" : `准备 Blender（${label}）`}
+      data-invite={invite || undefined}
       onClick={() => rememberReconnect(window.location.hash)}
     >
       <img src={topbarRoot + "/setup.png"} alt="" aria-hidden="true" width={24} height={24} />
       <span className="topbar-conn-dot" aria-hidden="true" />
-      <span className="topbar-action-label" aria-live="polite">{label}</span>
+      <span className="topbar-action-label" aria-live="polite">{invite ? "首次配置 Blender" : label}</span>
     </a>
   );
 }
@@ -152,7 +158,7 @@ function PaletteIcon() {
   );
 }
 
-function Toolbar() {
+function Toolbar({ home = false }: { home?: boolean }) {
   const hash = typeof window === "undefined" ? "" : window.location.hash;
   const [manualOpen, setManualOpen] = useState(false);
   const saved = readResume();
@@ -180,18 +186,19 @@ function Toolbar() {
         aria-label="课堂练习" data-tip="课堂练习" aria-current={hash.includes("/practice") ? "page" : undefined}>
         <PaletteIcon />
       </a>
-      <SetupLink />
+      <SetupLink home={home} />
     </>
   );
 }
 
-export function CourseTopbarHome() {
+export function CourseTopbarHome({ setup = false }: { setup?: boolean }) {
   return (
     <header className="course-header">
       <img className="course-brand-maker" src={topbarRoot + "/sheencity.png"} alt="光辉城市" />
-      <h1>{courseTitle}</h1>
+      <h1>{courseTitle.replace("3D ", "3D")}</h1>
+      {setup && <a className="studio-back" href="#/" aria-label="返回素描工作室" />}
       <nav aria-label="课程导航">
-        <Toolbar />
+        <Toolbar home />
       </nav>
     </header>
   );

@@ -16,7 +16,7 @@ async function fits(dialog: Locator) {
 }
 
 for (const [width, height] of viewports) {
-  test(`${width}×${height} 画册按步骤切换本人原图，回看独立创作过程`, async ({ page }) => {
+  test(`${width}×${height} 画册按步骤切换原图，放大创作成图并对照早期习作`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const studio = "studio-02-identify";
     const space = "space-05-finish";
@@ -55,23 +55,23 @@ for (const [width, height] of viewports) {
     await expect.poll(widths).toEqual([409]);
     await dialog.getByLabel("选择步骤").selectOption("2");
     await expect.poll(widths).toEqual([408]);
-    await expect(dialog.getByRole("link", { name: "回练这一步补拍" })).toHaveAttribute("href", /step=2$/);
+    await expect(dialog.getByRole("link", { name: "返回练习" })).toHaveAttribute("href", /step=2$/);
     await dialog.getByLabel("选择步骤").selectOption("1");
     await expect(dialog).toContainText("尚未留下这一步的实练记录");
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", {name:"返回作品"}).click();
+    await page.getByRole("button", {name:/返回习作/}).click();
     const chapters = page.getByRole("navigation", { name: "作品集单元" });
     await expect(chapters.getByRole("button", { name: /空间/ })).toHaveAttribute("aria-pressed", "true");
     await chapters.getByRole("button").last().click();
-    await expect(page.locator(".album-final")).toContainText("我转动前景，让后面的瓶肩露出来。");
-    await page.getByRole("button", { name: "回看创作过程原图" }).click();
-    await expect.poll(widths).toEqual([405]);
-    await expect(dialog.getByRole("link", { name: "回练这一步补拍" })).toHaveAttribute("href", /step=2$/);
+    await expect(page.locator(".album-caption")).toContainText("我转动前景，让后面的瓶肩露出来。");
+    await page.getByRole("button",{name:"放大这张作品"}).click();
+    await expect.poll(widths).toEqual([410]);
     await page.keyboard.press("Escape");
-    await page.getByRole("navigation", { name: "作品集单元" }).getByRole("button", { name: /走进画室/ }).click();
-    await page.getByLabel("回看作业").selectOption("hw-2");
-    await page.getByRole("button", { name: "回看前后原图" }).click();
+    await chapters.getByRole("button", { name: /走进画室/ }).click();
+    await page.getByRole("button",{name:"选择习作"}).click();
+    await dialog.getByRole("button",{name:/点选一件静物.*通过/}).click();
+    await page.getByRole("button", { name: "对照原图" }).click();
     await expect.poll(widths).toEqual([401, 402]);
     await dialog.getByRole("button", { name: "只看后图" }).click();
     await expect.poll(widths).toEqual([402]);

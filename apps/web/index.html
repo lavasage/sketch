@@ -2,10 +2,82 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (() => {
+        const show = (failed) => {
+          const entry = document.getElementById("studio-entry");
+          if (!entry || entry.dataset.failed) return;
+          const message = failed ? "今天画室好像没开门呢，请检查网络过后再刷新试试吧~" : "今天的画室有点乱，再稍等一下哦~";
+          if (failed) {
+            entry.dataset.failed = "true";
+            entry.setAttribute("role", "alert");
+          }
+          entry.setAttribute("aria-label", message);
+          entry.querySelector(".sk-status").textContent = message;
+        };
+        const fail = ({ target }) => {
+          if (target instanceof HTMLScriptElement && target.type === "module" ||
+              target instanceof HTMLLinkElement && target.rel === "stylesheet") {
+            if (document.getElementById("studio-entry")) show(true);
+            else document.addEventListener("DOMContentLoaded", () => show(true), { once: true });
+          }
+        };
+        const timer = setTimeout(() => show(false), 30000);
+        window.addEventListener("error", fail, true);
+        window.addEventListener("studio-ready", () => {
+          clearTimeout(timer);
+          window.removeEventListener("error", fail, true);
+        }, { once: true });
+      })();
+      try {
+        if (sessionStorage.getItem("sketch.entry.ready")) document.documentElement.dataset.returning = "true";
+      } catch {}
+    </script>
     <title>3D 光影画室 · 课程主页</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>#pc-note{display:none}@media(max-width:760px) and (pointer:coarse){#pc-note{display:block;position:fixed;bottom:0;left:0;right:0;padding:8px 12px;z-index:9999;background:#382d22;color:white;font:14px/1.5 sans-serif;pointer-events:none}}</style>
   </head>
   <body>
+    <style>
+      @font-face{font-family:StudioTitle;src:url("./src/paper-fonts/serif-0.woff2") format("woff2");font-weight:700;font-display:swap}
+      body:has(#studio-entry){background:#f4efe6;margin:0}
+      #studio-entry{position:fixed;inset:0;z-index:99999;background:#f4efe6;isolation:isolate;color:#332b23;animation:paper-show .25s .18s both;overflow:hidden}
+      #studio-entry::before,.slide-viewport:has(.course-home,.studio-setup)::after{content:"";position:absolute;inset:0;background:center/cover url("./src/course/atelier.webp");opacity:.28;pointer-events:none;z-index:-1}
+      #studio-entry::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#f5efe3 0%,#f5efe3a6 20%,transparent 61%),linear-gradient(118deg,transparent 15%,#fff3c844 35%,transparent 56%);animation:window-light 9s ease-in-out infinite alternate}
+      html[data-returning] #studio-entry:not(.done){animation-delay:1.2s}
+      #studio-entry .signature{position:absolute;bottom:9%;left:6%;font:700 clamp(38px,5.2vw,104px)/1.25 StudioTitle,SimSun,serif;letter-spacing:-.045em}
+      .signature small{display:block;font:normal .25em/2 Georgia,serif;letter-spacing:.23em;color:#734832}
+      .studio-wait{display:flex;align-items:center;gap:1em;position:absolute;right:5%;bottom:8%;font:clamp(15px,1.25vw,26px)/1.6 SimSun,serif;letter-spacing:.09em;color:#593d2d}
+      .studio-wait::before{content:"";width:2.2em;height:1.25em;transform:skewX(-30deg);background:repeating-linear-gradient(90deg,#9f3926 0 2px,transparent 2px 6px);animation:hatch 2.4s ease-in-out infinite}
+      #studio-entry[data-failed] .studio-wait::before{display:none}
+      #studio-entry .dust{position:absolute;border-radius:50%;background:#fffbe9;box-shadow:0 0 6px #fff9dd;animation:float-grain 8s ease-in-out infinite}
+      #studio-entry.done{animation:paper-out .35s both;pointer-events:none}
+      @keyframes float-grain{0%,100%{opacity:0;transform:translate(0,25px)}50%{opacity:.95}95%,100%{opacity:0;transform:translate(30px,-46px)}}
+      @keyframes hatch{0%{clip-path:inset(0 100% 0 0)}48%,62%{clip-path:inset(0)}100%{clip-path:inset(0 0 0 100%)}}
+      @keyframes window-light{to{opacity:.72}}
+      @keyframes paper-show{from{opacity:0}to{opacity:1}}
+      @keyframes paper-out{to{opacity:0}}
+      @media(prefers-reduced-motion:reduce){#studio-entry,#studio-entry *,#studio-entry::after,.studio-wait::before{animation:none!important}}
+    </style>
+    <div id="studio-entry" role="status" aria-label="正在准备画室">
+      <div class="signature" aria-hidden="true"><small>STUDIO OF LIGHT &amp; SHADE</small>3D光影画室</div>
+      <div class="studio-wait"><span class="sk-status">正在准备画室</span></div>
+    </div>
+    <script>
+      (() => {
+        const entry = document.getElementById("studio-entry");
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        for (let i=0;i<54;i++) {
+          const mote = document.createElement("i");
+          mote.className = "dust";
+          const x = 5 + Math.random()*55;
+          const size = 1 + Math.random()*3;
+          mote.style.cssText = `left:${x}%;top:${x*.6 + Math.random()*38}%;width:${size}px;height:${size}px;animation-delay:-${Math.random()*8}s`;
+          entry.append(mote);
+        }
+      })();
+    </script>
+    <aside id="pc-note" role="note">请在 Windows 电脑上学习。练习需使用课堂助手和 Blender 4.5。</aside>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

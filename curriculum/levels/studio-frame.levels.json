@@ -202,7 +202,7 @@
       "reveal": {
         "work": "素描的分类：静物、人物、风景、石膏",
         "slide": "3",
-        "image": "ppt/image4.png",
+        "image": "ppt/table-outline.jpg",
         "caption": "换一个观察位置，挡住的轮廓也会变。回看自己的三张图，指出哪一段边最容易说明前后。"
       },
       "promptCard": null,
@@ -389,8 +389,8 @@
       "reveal": {
         "work": "构图：主次、间距与留白",
         "slide": "10",
-        "image": "ppt/image24.webp",
-        "caption": "课件第 10 页比较了同一组物体的不同取法：主体的大小和留白不同，画面给人的感觉也不同。"
+        "image": "ppt/eye-path.svg",
+        "caption": "比较两种构图中的视线路径：主体的大小和留白不同，画面给人的感觉也不同。"
       },
       "promptCard": null,
       "start": {
@@ -640,8 +640,8 @@
       "reveal": {
         "work": "构图：主次、间距与留白",
         "slide": "10",
-        "image": "ppt/image24.webp",
-        "caption": "回到课件第 10 页，对照你的画面：主体位置、形体间距与四周留白分别是怎样处理的。"
+        "image": "ppt/eye-path.svg",
+        "caption": "再看构图图解，对照你的画面：主体位置、形体间距与四周留白分别是怎样处理的。"
       },
       "promptCard": null,
       "start": {

@@ -19,7 +19,9 @@ export function UnitProgressBar({
           const levels = openDoLevels(item);
           const passed = levels.filter((id) => progress?.passedLessons.includes(id)).length;
           const number = String(item.index + 1).padStart(2, "0");
-          const status = locked ? `请先通过「${pending.title}」的实操` : completed
+          const status = locked ? `请先通过「${pending.title}」的实操` : item.id === "creation"
+            ? (completed ? "作品已入册" : "自由创作")
+            : completed
             ? "实练已完成"
             : !progress
               ? "正在读取练习记录"

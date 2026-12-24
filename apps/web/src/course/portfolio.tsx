@@ -341,9 +341,9 @@ function AlbumPage({ unit, album, turn }: { unit: Unit; album: Album; turn: (id:
           </>}
         </div>
         <footer className="folio">
-          <button disabled={!unit.index} onClick={() => turn(units[unit.index - 1]!.id)}>← 上一单元</button>
+          <button disabled={!unit.index} onClick={() => turn(units[unit.index - 1]!.id)}>上一单元</button>
           <span>{String(unit.index + 1).padStart(2, "0")}　/　08</span>
-          <button disabled={unit.index === units.length - 1} onClick={() => turn(units[unit.index + 1]!.id)}>下一单元 →</button>
+          <button disabled={unit.index === units.length - 1} onClick={() => turn(units[unit.index + 1]!.id)}>下一单元</button>
         </footer>
       </section>
 
@@ -558,9 +558,9 @@ function AlbumBrowser({ selected, select }: {
           </nav>
           <footer>
             <button type="button" disabled={!album} onClick={() => setReview(!review)}>
-              {review ? "← 返回习作" : "学习记录"}
+              {review ? "返回习作" : "学习记录"}
             </button>
-            <a href={resumeHash({ unitId: unit.id, step: "gain", page: 0 })}>回看本课 →</a>
+            <a href={resumeHash({ unitId: unit.id, step: "gain", page: 0 })}>回看本课</a>
           </footer>
         </div>
         {album && review ? (

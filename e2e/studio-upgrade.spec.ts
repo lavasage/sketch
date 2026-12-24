@@ -1,3 +1,4 @@
+import { resumeThrough, returningStudent } from "./helpers";
 import { exercisePlans, unitTitles, type UnitId } from "../services/local-connector/src/practice/plan";
 import { expect, test } from "@playwright/test";
 import { homeworkRow, mockArchive, onlineStatus, openClassroom } from "./helpers";
@@ -10,7 +11,8 @@ function priorWork(unit: UnitId) {
 
 test("画室首页单一入口，顶栏图标可由键盘访问并续练", async ({ page }) => {
   await mockArchive(page, []);
-  await openClassroom(page);
+  await returningStudent(page);
+  await openClassroom(page,"#/");
   const actions = page.locator(".print-link[aria-current]");
   await expect(actions).toHaveCount(1);
   await expect(actions).toContainText("走进画室");
@@ -23,6 +25,7 @@ test("画室首页单一入口，顶栏图标可由键盘访问并续练", async
     await expect.poll(() => icon.evaluate(el => getComputedStyle(el, "::after").opacity)).toBe("1");
   }
   await mockArchive(page, priorWork("space"));
+  await resumeThrough(page,"space",1);
   await openClassroom(page, "#/unit/space/practice?step=1");
   await expect(page.locator('[data-chapter="space"]')).toBeVisible();
   await page.getByRole("link", { name: "返回素描工作室" }).click();
@@ -33,6 +36,7 @@ test("画室首页单一入口，顶栏图标可由键盘访问并续练", async
 
 test("保存的空间标记不会再催学生重新读取画面", async ({ page }) => {
   await mockArchive(page, [homeworkRow(1, "space-04-mark-layers"), ...priorWork("space")]);
+  await resumeThrough(page,"space",4);
   await openClassroom(page, "#/unit/space/practice?step=3");
   await expect(page.locator(".udo-answer-image img")).toBeVisible();
   await expect(page.locator(".udo-marks-bar")).toHaveCount(0);
@@ -55,7 +59,8 @@ test("光影对比自动并排显示同次练习的点光和面光", async ({ pa
 });
 test("封面未收藏时隐藏署名、居中且仅首章可进入，当前课只有一枚书签", async ({ page }) => {
   await page.route("**/local-blender/v1/**", route => route.abort());
-  await openClassroom(page);
+  await returningStudent(page);
+  await openClassroom(page,"#/");
   const cards = page.locator(".print-link");
   await expect(cards).toHaveCount(8);
   await expect(page.locator(".print-link[aria-current]")).toHaveCount(1);
@@ -95,10 +100,12 @@ test("封面未收藏时隐藏署名、居中且仅首章可进入，当前课�
   await expect(page).toHaveURL(/#prepare$/);
 });
 
-test("通过后重练失败，首页保留印章、次章和下一课入口，不显示单课进度", async ({ page }) => {
+test("通过后重练失败，首页保留首次通关印章、次章和下一课入口，不显示单课进度", async ({ page }) => {
   const rows = priorWork("composition");
   await mockArchive(page, [homeworkRow(1, "studio-02-identify", "front", { passed: false }), ...rows]);
-  await openClassroom(page);
+  await resumeThrough(page,"composition",0);
+  await returningStudent(page);
+  await openClassroom(page,"#/");
   await expect(page.locator(".print-link[href]")).toHaveCount(2);
   await expect(page.locator('[data-unit="studio"] .print-seal')).toHaveCount(1);
   await expect(page.locator(".print-progress,.print-hatching")).toHaveCount(0);
@@ -120,7 +127,8 @@ test("连接入口常驻首页和课内页，无需悬停即可识别", async ({
         : { protocolVersion: "0.3", blender: { state: "ready" }, extension: { state: "offline", selection: old ? { state: "selected_offline", addonVersion: "0.2.48" } : undefined } }
       : { capabilities: [], homework: [], submissions: [], answers: [] } });
   });
-  await openClassroom(page);
+  await returningStudent(page);
+  await openClassroom(page,"#/");
   const setup = page.locator(".topbar-setup");
   await expect(setup).toHaveText("未连接");
   await expect(setup).toBeVisible();

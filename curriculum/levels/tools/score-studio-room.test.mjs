@@ -267,7 +267,7 @@ test("灯杆必须是底座的子级，合并不算通过", () => {
   assert.equal(read("object.parent", { object: "lamp-rod", parent: "lamp-base" }, current), 0);
 });
 
-test("公牛图只数没有角色的基本体，外框贴着素材", () => {
+test("花瓶概括只数没有角色的基本体，外框贴着素材", () => {
   const current = snapshot();
   current.added.push({
     ...added(null, "asset-vase", [0, 0, 0.1], [0.12, 0.12, 0.2]),
@@ -363,7 +363,7 @@ test("真实光源有新灯时读新灯，没有新灯时读主光", () => {
   assert.ok(elevation > 45, `仰角 ${elevation} 应来自学生新灯`);
 });
 
-test("无 scene 配置的第三批关卡判分不抛 groundPlaneZ，公牛图优先使用真实 bounds", () => {
+test("无 scene 配置的第三批关卡判分不抛 groundPlaneZ，花瓶概括优先使用真实 bounds", () => {
   const current = snapshot();
   const bounds = { min: [-0.06, -0.06, 0], max: [0.06, 0.06, 0.25] };
   const dimensions = [0.12, 0.12, 0.25];

@@ -18,7 +18,7 @@ if (-not (Test-Path -LiteralPath $target -PathType Container)) {
     try {
         foreach ($entry in Get-ChildItem -LiteralPath $source) {
             if ($entry.Name -in @("runtime", "app", "extension", "tools", "licenses", "产物清单.json") -or
-                $entry.Extension -eq ".cmd") {
+                $entry.Name -eq "安装并启动助手.exe") {
                 Copy-Item -LiteralPath $entry.FullName -Destination $stage -Recurse
             }
         }

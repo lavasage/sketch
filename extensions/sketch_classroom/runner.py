@@ -124,7 +124,7 @@ def run_command(command):
             else:
                 active = lesson
             if active != lesson:
-                raise roles.RoleError("different_project", "请在「课堂 → 选择练习」打开当前步骤。")
+                raise roles.RoleError("different_project", "请在「课堂 / 选择练习」打开当前步骤。")
         if kind == "read_scene":
             if lesson == creation.LESSON:
                 creation.require_owner(command)

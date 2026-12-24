@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { homeworkRow, mockArchive, openClassroom } from "./helpers";
+import { returningStudent, homeworkRow, mockArchive, openClassroom } from "./helpers";
 import { readFileSync } from "node:fs";
 const manifest: typeof import("../curriculum/course/course.manifest.json") = JSON.parse(
   readFileSync("curriculum/course/course.manifest.json", "utf8"),
@@ -33,7 +33,8 @@ test("完成、领取、回看、刷新与集齐导出", async ({ page }) => {
       return row;
     });
   await mockArchive(page, rows);
-  await openClassroom(page);
+  await returningStudent(page);
+  await openClassroom(page,"#/");
   await expect(page.locator(".print-seal")).toHaveCount(8);
   await expect(page.locator(".print-credit")).toHaveCount(0);
   for (const unit of manifest.units) {

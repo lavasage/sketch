@@ -1,4 +1,5 @@
-/** node tools/package-companion.mjs --out <空目录> --origins https://course.example */
+import { platformOrigins, checkPlatformOrigins } from "./platform-origins.mjs";
+/** node tools/package-companion.mjs --out <空目录> --origins platform */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -29,10 +30,13 @@ const templates = resolve(values.templates ?? join(repo, "apps/web/public/blende
 const downloads = resolve(values.downloads ?? join(repo, "apps/web/public/downloads"));
 const plugin = join(downloads, "sketch_classroom.zip");
 const checkPortable = portableCheck(repo, homedir(), out, templates);
+if (values.origins === "platform") values.origins = platformOrigins.join(",");
 const origins = parseRemoteOrigins(values.origins ?? "");
 if (values.origins?.split(",").some((origin) => parseRemoteOrigins(origin).length !== 1)) {
   throw new Error("--origins 只接受逗号分隔的精确 HTTPS 来源。");
 }
+
+checkPlatformOrigins(origins, true);
 
 async function resolveOutput(path) {
   try {
@@ -96,21 +100,22 @@ async function build(root) {
   await copy(join(downloads, "sketch_classroom-update.json"), join(root, "extension/sketch_classroom-update.json"));
 
   await mkdir(join(root, "tools"));
-  for (const [script, entry] of [
-    ["install-companion", "安装并启动助手"],
-    ["launch-companion", "启动助手"],
-  ]) {
+  for (const script of ["install-companion", "launch-companion"]) {
     const source = await readFile(join(distribution, script + ".ps1"), "utf8");
     await writeFile(join(root, "tools", script + ".ps1"), "\uFEFF" + source.replace(/^\uFEFF/, ""));
-    // Only the installer registers the wake protocol. Keep one entry point for students.
-    if (script !== "install-companion") continue;
-    await writeFile(join(root, entry + ".cmd"), [
-      "@echo off", "setlocal",
-      'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\\' + script + '.ps1" %*',
-      'if errorlevel 1 (pause & exit /b 1)',
-      'timeout /t 5 >nul 2>nul', 'exit /b 0', "",
-    ].join("\r\n"), "ascii");
   }
+  const entry = join(root, "安装并启动助手.exe");
+  const launcher = join(dirname(root), "Installer.cs");
+  const source = await readFile(join(distribution, "Installer.cs"), "utf8");
+  await writeFile(launcher, "\uFEFF" + source.replace("INSTALL_HASH", await digest(join(root, "tools/install-companion.ps1"))));
+  run(join(process.env.SystemRoot, "Microsoft.NET/Framework64/v4.0.30319/csc.exe"), [
+    "/nologo", "/target:exe", "/platform:x64", "/win32icon:" + join(distribution, "studio.ico"), "/out:" + entry, launcher,
+  ]);
+  const thumbprint = process.env.SKETCH_SIGN_THUMBPRINT;
+  if (thumbprint) {
+    run("signtool.exe", ["sign", "/sha1", thumbprint, "/fd", "SHA256", "/tr", "http://timestamp.digicert.com", "/td", "SHA256", entry]);
+    run("signtool.exe", ["verify", "/pa", entry]);
+  } else console.warn("未配置代码签名证书，安装入口仅供测试。");
   await copy(join(distribution, "companion-readme.txt"), join(root, "licenses/使用说明.txt"));
 
   if (blenderDir) await cp(blenderDir, join(root, "blender"), { recursive: true });

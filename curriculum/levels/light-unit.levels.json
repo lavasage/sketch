@@ -281,9 +281,9 @@
         }
       },
       "reveal": {
-        "work": "伦勃朗《戴软帽的自画像》（蚀刻版画）",
+        "work": "伦勃朗《戴羽饰绒帽的自画像》（蚀刻版画）",
         "slide": "第 11 页",
-        "image": "ppt/image27.webp",
+        "image": "ppt/rembrandt-1942-874.jpg",
         "caption": "伦勃朗的画里，光也是从一侧来，暗部和投影都落在背光的一侧。你刚才在立方体上看到的，正是同一个道理。"
       },
       "promptCard": null,
@@ -455,9 +455,9 @@
         }
       },
       "reveal": {
-        "work": "伦勃朗《戴软帽的自画像》（蚀刻版画）",
+        "work": "伦勃朗《戴羽饰绒帽的自画像》（蚀刻版画）",
         "slide": "第 11 页",
-        "image": "ppt/image27.webp",
+        "image": "ppt/rembrandt-1942-874.jpg",
         "caption": "主光从画面左侧斜上方来，暗侧颊上留出一小块亮三角。主辅比拉大，暗部才不是灰。"
       },
       "promptCard": null
@@ -604,7 +604,7 @@
       "reveal": {
         "work": "丢勒《枕头习作》（钢笔画）",
         "slide": "第 11 页",
-        "image": "ppt/image28.webp",
+        "image": "ppt/durer-pillows.webp",
         "caption": "暗部没有死黑，褶皱靠一层层排线推开。受光与背光各占一半时，形最立得住。"
       },
       "promptCard": {

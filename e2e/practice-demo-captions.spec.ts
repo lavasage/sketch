@@ -1,3 +1,4 @@
+import { resumeThrough } from "./helpers";
 import { expect, test } from "@playwright/test";
 import { openClassroom, viewports } from "./helpers";
 
@@ -9,7 +10,9 @@ const cards = [
 for (const [width, height] of viewports) {
   test(`${width}×${height} 列表态图注字号足够、文字完整且无需内滚`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
+    await page.route("**/local-blender/v1/**", r => r.fulfill({json:{homework:[],answers:[],capabilities:[]}}));
     for (const { file, unit, step, caption } of cards) {
+      await resumeThrough(page, "light", 2);
       await openClassroom(page, `#/unit/${unit}/practice?step=${step}`);
       const text = page.locator(unit === "light" ? ".udo-demo-caption" : ".udo-guide-eyebrow");
       await expect(text).toBeVisible();

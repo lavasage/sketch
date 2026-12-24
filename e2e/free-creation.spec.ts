@@ -1,9 +1,10 @@
+import { resumeThrough } from "./helpers";
 import { expect, test } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
 import { openClassroom, mockConnector, onlineStatus, viewports } from "./helpers";
 
 for (const [width, height] of viewports) {
-  test(`${width}×${height} 自主完成素描四步，结业画册保存主题和落款`, async ({ page }) => {
+  test(`${width}×${height} 自由创作选题、落款、入册并回看`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const lessonId = "creation-01";
     const attemptId = "free-creation";
@@ -37,61 +38,32 @@ for (const [width, height] of viewports) {
         return reply({ homework: searchParams.get("lessonId") === lessonId ? records : [] });
       return reply({ answers: [], frames: [], capabilities: [], submissions: [] });
     });
+    await resumeThrough(page, "creation", 0);
     await openClassroom(page, "#/unit/creation/practice?step=0");
     await expect(page.getByText("场景已就绪", { exact: true })).toBeVisible();
-    const complete = page.getByRole("button", { name: /完成这一步/ });
-    const submit = page.getByRole("button", { name: "提交结业作品", exact: true });
-    const card = page.locator(".udo-step-copy");
-    const themeInput = page.getByLabel("创作主题");
-    await complete.click();
-    await expect(page.locator(".udo-status")).toContainText("选择或自拟主题");
+    await expect(page.locator(".udo-step-copy")).toHaveCount(0);
+    await expect(page.getByText("检查这一步")).toHaveCount(0);
+    await page.getByRole("button",{name:"自拟主题"}).click();
+    await page.getByLabel("自拟主题").fill(theme);
+    await page.getByRole("button",{name:"选用"}).click();
+    await expect(page.getByText(theme,{exact:true})).toBeVisible();
+    await page.getByRole("button",{name:"收入画册",exact:true}).click();
+    await page.getByLabel("作品名",{exact:true}).fill("午后");
+    await page.getByLabel("我的自评").fill(statement);
     expect(records).toHaveLength(0);
-    await themeInput.getByRole("button", { name: "心情" }).click();
-    await themeInput.getByRole("button", { name: "平静" }).click();
-    await expect(themeInput.getByRole("button", { name: "平静" })).toHaveAttribute("aria-pressed", "true");
-    await themeInput.getByRole("button", { name: "自拟" }).click();
-    await page.getByRole("textbox", { name: "自拟主题", exact: true }).fill(theme);
-    await page.getByRole("button", { name: "读取当前画面", exact: true }).click();
-    await expect(page.locator(".udo-answer-slot img").first()).toBeVisible();
-    for (const [i, id] of ["theme", "compose", "contrast"].entries()) {
-      await card.nth(i).click();
-      await complete.click();
-      await expect.poll(() => records[0]?.stepId).toBe(id);
-    }
-    await card.nth(3).click();
-    const assessment = page.getByRole("checkbox", { name: "贴合所选主题" });
-    const note = page.getByRole("textbox", { name: /写一句话说明/ });
-    await note.fill(statement);
-    await submit.click();
-    await expect(page.locator(".udo-status")).toContainText("至少勾选一项素描自评");
-    expect(records).toHaveLength(3);
-    await note.fill(" ");
-    await assessment.check();
-    await submit.click();
-    await expect(page.locator(".udo-status")).toContainText("请写一句话");
-    expect(records).toHaveLength(3);
-    await note.fill(statement);
-    await submit.click();
-    await expect.poll(() => records[0]?.stepId).toBe("submit");
-    expect(records[0]?.creation).toMatchObject({ theme, reflection: statement, selfAssessment: ["贴合所选主题"] });
+    await page.getByRole("button",{name:"确认入册"}).click();
+    await expect(page.getByText("已收入我的画册")).toBeVisible();
+    expect(records).toHaveLength(1);
+    expect(records[0]?.creation).toMatchObject({theme, title:"午后", reflection:statement});
     await openClassroom(page, "#/portfolio");
-    const placard = page.locator(".album-final");
-    await expect(placard).toContainText(statement.slice(0, 120));
-    await expect(placard).toContainText("已入册");
-    await expect(placard).toContainText("我的自评");
-    await expect(placard).not.toContainText(/星|★/);
-    await expect(placard.getByRole("list", { name: "我的素描自评" })).toContainText("贴合所选主题");
-    if (statement.length > 120) {
-      await placard.getByRole("button", { name: /翻阅落款/ }).click();
-      await expect(placard).toContainText(statement.slice(120));
-    }
-    const overflow = await placard.evaluate(element => {
-      const rect = element.getBoundingClientRect();
-      return rect.right > innerWidth || rect.bottom > innerHeight ||
-        element.scrollHeight > element.clientHeight + 1 ||
-        element.scrollWidth > element.clientWidth + 1;
-    });
-    expect(overflow).toBe(false);
-    await expect(page.getByText(theme, { exact: true }).first()).toBeVisible();
+    await page.getByRole("navigation",{name:"作品集单元"}).getByRole("button",{name:/创作/}).click();
+    const placard = page.locator(".album-caption");
+    await expect(placard).toContainText("午后");
+    await expect(placard).toContainText(theme);
+    await expect(placard).toContainText(statement.slice(0,20));
+    await expect(placard).not.toContainText("已通过");
+    await expect(placard.getByText("保存工程")).toBeVisible();
+    await expect(placard.getByText("保存成图")).toBeVisible();
+    expect(await placard.evaluate(e => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   });
 }

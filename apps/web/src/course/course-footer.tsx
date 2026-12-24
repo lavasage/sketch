@@ -55,7 +55,7 @@ export function CourseFooter({
   }, [previousHref, nextHref]);
 
   return (
-    <nav className="course-footer" aria-label="课件导航">
+    <nav className="course-footer" aria-label="课程导航">
       <div
         className="course-footer-track"
         role="progressbar"

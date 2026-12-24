@@ -32,8 +32,8 @@ const references = [
   ["透视", "从正面转到侧面，比较两组边的收拢方向。", "R、Z 绕竖轴旋转 · 小键盘 5 切换正交与透视"],
   ["结构", "把复杂形体拆成大块，从侧面检查接合处。", "Shift + A 添加 · S、Z 调高度 · 小键盘 3 看侧面"],
   ["光影", "光从哪边来？看看投影能否把视线引向主角。", "选主光，G、X 左右移 · G、Z 调高度 · Z 选渲染"],
-  ["材质", "比较高光的大小与边缘，区分光滑和粗糙。", "材质属性 → 表(曲)面 → 糙度、金属度"],
-  ["空间", "让前景稍微遮住中景，看看远近感怎样变化。", "选主相机 → 相机属性 → 景深 → 聚焦到物体"],
+  ["材质", "比较高光的大小与边缘，区分光滑和粗糙。", "材质属性 / 表(曲)面 / 糙度、金属度"],
+  ["空间", "让前景稍微遮住中景，看看远近感怎样变化。", "选主相机，打开相机属性 / 景深 / 聚焦到物体"],
 ] as const;
 
 export function StudioReference() {
@@ -84,7 +84,7 @@ export function CreationSheet({ draft, onEdit, disabled }: SheetProps) {
             value={custom} onChange={event => setCustom(event.target.value)} />
           <button type="submit" disabled={disabled || !custom.trim()}>选用</button>
         </form>
-        <div className="studio-options"><button type="button" onClick={() => setMode("words")}>← 从主题词中选</button></div>
+        <div className="studio-options"><button type="button" onClick={() => setMode("words")}>从主题词中选</button></div>
       </>}
     </section>
     <textarea aria-label="我的构思" placeholder="想让人先看到什么？"
@@ -107,7 +107,7 @@ export function AlbumSpread({ draft, onEdit, disabled, saved, image, onBack, onS
         <strong role="status">已收入我的画册</strong>
         <h1 data-long={draft.title.length > 28}>《{draft.title}》</h1>
         <PaperPages><p>{draft.reflection}</p></PaperPages>
-        <a className="course-primary" href="#/unit/creation/gain">查看本课收获 →</a>
+        <a className="course-primary" href="#/unit/creation/gain">查看本课收获</a>
       </> : <>
         <h1>为作品落款</h1>
         <label>作品名<input autoFocus placeholder="给这幅作品起个名字" maxLength={120} disabled={disabled}
@@ -115,7 +115,7 @@ export function AlbumSpread({ draft, onEdit, disabled, saved, image, onBack, onS
         <label>我的自评<textarea placeholder="第一眼看到了什么？它怎样呼应你的主题？" maxLength={600} disabled={disabled}
           value={draft.reflection} onChange={e => onEdit({ ...draft, reflection: e.target.value })}/></label>
         <div role="status">{message}</div>
-        <footer><button type="button" className="udo-link" disabled={disabled} onClick={onBack}>← 继续创作</button>
+        <footer><button type="button" className="udo-link" disabled={disabled} onClick={onBack}>继续创作</button>
           <button type="button" className="course-primary" disabled={disabled} onClick={onSave}>确认入册</button></footer>
       </>}
     </div>

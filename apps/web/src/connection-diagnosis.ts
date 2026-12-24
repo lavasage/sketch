@@ -135,7 +135,7 @@ const templates: Record<Exclude<DiagnosisKind, "healthy">, Omit<Diagnosis, "kind
   },
   connector_unsupported: {
     title: "连接器版本不支持这一步",
-    detail: "请关闭当前课堂，再从最新版课堂文件夹打开「启动课堂」。",
+    detail: "请下载新版助手，完整解压后双击「安装并启动助手.exe」。",
     action: "update_connector",
   },
   extension_outdated: {
@@ -271,7 +271,7 @@ export const errorRecovery: Record<string, string> = {
   attempt_not_connected: "这份练习还没在 Blender 里连上。先点「打开练习」。",
   different_project: "选定的 Blender 窗口打开了别的工程。请先保存手头的编辑，再从这一步打开课堂练习。",
   edit_in_progress: "请先确认或取消 Blender 里的操作。若还在编辑模式，按 Tab 回到物体模式，再检查。",
-  unsupported_command: "这一步需要新版课堂。请从最新版课堂文件夹打开「启动课堂」。",
+  unsupported_command: "请更新课堂助手，刷新课程页面后再试。",
   viewport_missing: "请从任务栏切回选定的 Blender 窗口，确认能看到 3D 视图，再拍一张。",
   blender_unavailable: "Blender 没能启动。请到准备工具页检查安装路径，再试一次。",
   extension_unpaired: "课堂还没连上 Blender。在准备工具页启动 Blender，或在已开窗口的「课堂」面板接入。",

@@ -74,7 +74,7 @@ function ReadingSlide({ page }: { page: Extract<LearnPage, { kind: "reading" }> 
     return src ? [{ src, alt: plate.caption, caption: plate.caption }] : [];
   });
   return (
-    <Slide label="课件阅读" images={plates}>
+    <Slide label="课程阅读" images={plates}>
       <header className="reading-heading">
         <h1 className="slide-title">{item.title}</h1>
         <p className="slide-lead">{item.lead}</p>

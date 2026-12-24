@@ -8,8 +8,8 @@ export const blenderLessons = [
     source: {
       slides: "第 5、6、12 页",
       title: "结构与基本形体",
-      note: "看毕加索《公牛图》逐步简化的过程。删去表面细节后，哪些轮廓仍让你看出身体的体块与重心？再回到 Blender 的三个形体，试着找出各自最容易辨认的轮廓。",
-      images: [{ filename: "image29.jpeg", caption: "毕加索《公牛图》序列" }],
+      note: "看花瓶示范图逐步简化的过程。删去表面细节后，哪些轮廓仍让你看出瓶身的体块与重心？再回到 Blender 的三个形体，试着找出各自最容易辨认的轮廓。",
+      images: [{ filename: "vase-study.svg", caption: "花瓶的结构与轮廓" }],
     },
     steps: [
       "打开练习。按住鼠标中键拖动，绕 Cube、Sphere、Cylinder 观察一圈。",
@@ -31,9 +31,9 @@ export const blenderLessons = [
       title: "空间、消失点与构图",
       note: "沿着画面的平行边找消失点。比较正对物体、从角上看、再抬头或低头时，哪些方向的边逐渐聚拢。回到 Blender，先改焦距，再试着改变相机位置或朝向。",
       images: [
-        { filename: "image21.png", caption: "一点透视" },
-        { filename: "image22.png", caption: "两点透视" },
-        { filename: "image23.png", caption: "三点透视" },
+        { filename: "axis-1.svg", caption: "一点透视" },
+        { filename: "axis-2.svg", caption: "两点透视" },
+        { filename: "axis-3.svg", caption: "三点透视" },
       ],
     },
     steps: [
@@ -56,8 +56,8 @@ export const blenderLessons = [
       title: "用明暗交代结构",
       note: "比较伦勃朗的暗部与丢勒《枕头习作》较柔和的明暗。先指出最有助于辨认形体的明暗交界，再在 Blender 里只移动主光，看这种提示如何变化。",
       images: [
-        { filename: "image27.webp", caption: "伦勃朗的明暗" },
-        { filename: "image28.webp", caption: "丢勒《枕头习作》" },
+        { filename: "rembrandt-1942-874.jpg", caption: "伦勃朗的明暗" },
+        { filename: "durer-pillows.webp", caption: "丢勒《枕头习作》" },
       ],
     },
     steps: [

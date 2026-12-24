@@ -39,7 +39,7 @@ const BASE = {
 export function selfTest() {
   const failures = [];
   const check = (name, cond, detail) => {
-    if (!cond) failures.push(`${name} → ${detail}`);
+    if (!cond) failures.push(`${name} / ${detail}`);
   };
 
   // 投影：立方体底面角点投影后不动；顶面角点按 t 放大

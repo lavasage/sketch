@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="540" viewBox="0 0 1080 540"><title>三角形与 S 形构图</title><rect width="1080" height="540" fill="#f8f3e9"/><g stroke-linecap="round" stroke-linejoin="round"><path d="M540 50V490" stroke="#bfb6a9"/>
+<g fill="#e8d7b9" stroke="#544e40" stroke-width="3"><path d="M229 120h64v72q90 45 38 191H191q-46-136 38-191Z"/><circle cx="143" cy="359" r="64"/><circle cx="391" cy="341" r="84"/></g>
+<g fill="#9eab9f" stroke="#344a44" stroke-width="3"><ellipse cx="874" cy="126" rx="91" ry="59"/><ellipse cx="684" cy="161" rx="64" ry="56"/><ellipse cx="812" cy="278" rx="43" ry="36"/><ellipse cx="943" cy="378" rx="73" ry="65"/><ellipse cx="699" cy="417" rx="102" ry="62"/></g>
+<path d="M102 410L261 95 468 410ZM915 128C670 36 494 191 819 278S979 487 659 411" fill="none" stroke="#9b3822" stroke-width="6" stroke-dasharray="12 10"/>
+<g fill="#9b3822"><circle cx="261" cy="95" r="10"/><circle cx="102" cy="410" r="10"/><circle cx="468" cy="410" r="10"/><circle cx="915" cy="128" r="10"/><circle cx="659" cy="411" r="10"/></g></g></svg>

@@ -14,7 +14,7 @@ import {
 } from "../course/resume-page";
 import { blenderLaunchReady } from "../prepare-launch";
 import { courseTitle } from "../course/course-data";
-import { CourseTopbarUnit, useBlenderConnection } from "../course/topbar";
+import { CourseTopbarHome, useBlenderConnection } from "../course/topbar";
 import { PrepareArt } from "./prepare-art";
 import { prepareView } from "./connection-status";
 import { resetProgress } from "./reset-progress";
@@ -25,6 +25,28 @@ import {
   PLUGIN_FILENAME,
   usePrepareTools,
 } from "./use-prepare-tools";
+
+function SetupTag({ name }: { name: string }) {
+  const installer = name.startsWith("安装并启动助手");
+  return (
+    <span className="setup-tag">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+        {installer ? <>
+          <rect x="1" y="1" width="22" height="22" rx="3" fill="#a33824" stroke="none" />
+          <path d="M4 18 9 7l5 8 3-5 4 8Z" stroke="#fff5df" />
+          <circle cx="16" cy="6" r="2" fill="#fff5df" stroke="none" />
+        </> : <path d="M4 3h16v14H4zM8 21h8M12 17v4M8 10l3 3 5-6" />}
+      </svg>
+      {name}
+    </span>
+  );
+}
+
+function SetupHint({ text }: { text: string }) {
+  return <>{text.split(/「([^」]+)」/).map((part, i) =>
+    i % 2 ? <SetupTag key={i} name={part} /> : part
+  )}</>;
+}
 
 const FIRST_LESSON = "#/unit/studio/learn";
 
@@ -120,7 +142,7 @@ export function PrepareTools({
   const pluginGuideTitle = pluginNeedsUpdate ? "覆盖安装课堂插件" : "手动安装课堂插件";
   const view =
     checkingStatus && !status
-      ? { state: "checking", title: "正在检测本机助手", label: "检测中", hint: "请稍候。" }
+      ? { state: "checking", title: "正在检测课堂助手", label: "检测中", hint: "请稍候。" }
       : prepareView({
           status,
           online: onlineClassroom,
@@ -134,16 +156,16 @@ export function PrepareTools({
   const stage = canPractice ? 2 : status && blenderReady ? 1 : 0;
   return (
     <>
-      <header className="game-page-heading">
-        <h1>{welcome ? "开课准备" : "准备工具"}</h1>
-        {welcome && <ol className="setup-route" aria-label="开课准备进度">
-          {["准备本机助手", "启动 Blender", "开始第一课"].map((label, index) =>
+      {welcome && <header className="game-page-heading">
+        <h2>开课准备</h2>
+        <ol className="setup-route" aria-label="开课准备进度">
+          {["准备课堂助手", "启动 Blender", "开始第一课"].map((label, index) =>
             <li key={label} aria-current={stage === index ? "step" : undefined}>
               <span>0{index + 1}</span>{label}
             </li>
           )}
-        </ol>}
-      </header>
+        </ol>
+      </header>}
       <section className="game-prepare game-sheet" aria-label="连接 Blender">
         <div className="prepare-focus">
           <div className="game-connection" data-state={view.state}>
@@ -153,9 +175,9 @@ export function PrepareTools({
           <p className="game-setup-next" role="status">
             {welcome && canPractice
               ? "请保持 Blender 打开。第一课，我们从不同角度观察一组静物。"
-              : notice ?? (welcome && view.state === "ready"
+              : <SetupHint text={notice ?? (welcome && view.state === "ready"
                 ? "点击下方按钮，助手会启动 Blender 并连接课堂。窗口打开后，请回到此页。"
-                : view.hint)}
+                : view.hint)} />}
           </p>
           <div className="game-actions">
             {checkingStatus && !status ? (
@@ -168,7 +190,7 @@ export function PrepareTools({
                 href={welcome ? FIRST_LESSON : returnHash ?? (saved ? resumeHash(saved) : FIRST_LESSON)}
                 onClick={welcome ? undefined : resumeClass}
               >
-                {welcome ? "开始第一课 →" : "已连接，进入画室"}
+                {welcome ? "开始第一课" : "已连接，进入画室"}
               </a>
             ) : !status ? (
               <>
@@ -179,7 +201,7 @@ export function PrepareTools({
                     download
                     onClick={() => setDownloaded(true)}
                   >
-                    下载本机助手
+                    下载课堂助手
                   </a>
                 )}
                 {(waking || downloaded || (probeFailed && onlineClassroom)) && (
@@ -198,7 +220,7 @@ export function PrepareTools({
                     aria-disabled={waking || undefined}
                     onClick={(event) => (waking ? event.preventDefault() : wake())}
                   >
-                    {waking ? "正在唤醒…" : "唤醒已装助手"}
+                    {waking ? "正在唤醒…" : "启动已安装的助手"}
                   </a>
                 )}
                 {downloaded && !waking && (
@@ -226,6 +248,15 @@ export function PrepareTools({
                 {pairing ? "正在连接…" : launchLabel}
               </Action>
             )}
+          </div>
+          <div className="prepare-links">
+            {!welcome && !saved && !canPractice && <a href="#/">返回画室首页</a>}
+            {welcome && !canPractice && <a href={FIRST_LESSON}>先看第一课，稍后连接</a>}
+            {!welcome && saved && !canPractice && resetStage !== "done" && (
+              <a href={resumeHash(saved)} onClick={resumeClass}>
+                返回学习页面
+              </a>
+            )}
             <button
               type="button"
               className="prepare-help-toggle"
@@ -235,29 +266,27 @@ export function PrepareTools({
               aria-expanded={help}
               onClick={() => setHelp(!help)}
             >
-              <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <svg aria-hidden="true" width="23" height="23" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <circle cx="16" cy="16" r="13.5"/>
                 <path d="M11.9 12.1c.2-5 8.4-5.1 8.4-.1 0 3.6-4.3 3.3-4.3 6.6" strokeWidth="2.3" strokeLinecap="round"/>
                 <circle cx="16" cy="23" r="1.45" stroke="none" fill="currentColor"/>
               </svg>
+              {help ? "收起帮助" : "连接帮助"}
             </button>
-          </div>
-          <div className="prepare-links">
-            {welcome && !canPractice && <a href={FIRST_LESSON}>先看第一课，稍后连接 →</a>}
-            {!welcome && saved && !canPractice && resetStage !== "done" && (
-              <a href={resumeHash(saved)} onClick={resumeClass}>
-                返回学习页面
-              </a>
-            )}
           </div>
         </div>
         {!help && <PrepareArt connected={canPractice} waiting={waking || Boolean(autoPairUntil)} />}
         <div id="prepare-help" hidden={!help}>
-          <h2>连接帮助</h2>
-          <div className="game-actions">
-            <Action disabled={pairing} onClick={() => void check()}>
-              {pluginNeedsUpdate ? "重新连接" : "重新检测"}
+          <header className="help-heading">
+            <h2>连接帮助</h2>
+            <Action disabled={pairing || checking} onClick={() => void check()}>
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M17 8a7 7 0 1 0 0 5M17 3v5h-5" />
+              </svg>
+              {checking ? "检测中…" : pluginNeedsUpdate ? "重新连接" : "重新检测"}
             </Action>
+          </header>
+          <div className="game-actions">
             {status && !blenderReady && !canPractice && (
               <Action disabled={checking || picking} onClick={() => void chooseBlender()}>
                 选择 Blender 路径
@@ -276,7 +305,7 @@ export function PrepareTools({
           </div>
           {!status && (
             <p>
-              解压整个助手压缩包，双击「安装并启动助手.cmd」。浏览器询问本地网络权限时，确认是课程网站后允许访问。
+              如果文件名没有显示扩展名，请双击 <SetupTag name="安装并启动助手" />。
             </p>
           )}
           {status && (
@@ -293,12 +322,12 @@ export function PrepareTools({
                       ，默认在浏览器的「下载」文件夹里。
                     </li>
                     <li>
-                      在 Blender 顶部菜单打开「<strong>编辑 → 偏好设置 → 获取扩展</strong>
+                      在 Blender 顶部菜单打开「<strong>编辑 / 偏好设置 / 获取扩展</strong>
                       」（也可选「插件」），点右上角下拉菜单， 选「<strong>从磁盘安装…</strong>
                       」。选中刚才的 <code>{PLUGIN_FILENAME}</code>，保持勾选「安装后启用」，
                       {pluginNeedsUpdate ? "确认覆盖安装。" : "确认安装。"}
                       <span className="game-plugin-menu-en" lang="en">
-                        Edit → Preferences → Get Extensions → Install from Disk...
+                        Edit / Preferences / Get Extensions / Install from Disk...
                       </span>
                     </li>
                     <li>
@@ -313,7 +342,7 @@ export function PrepareTools({
                   </ol>
                 </>
               ) : (
-                <p>当前站点暂无匹配的插件包，请使用配套的本机助手。</p>
+                <p>当前站点暂无匹配的插件包，请使用配套的课堂助手。</p>
               )}
             </details>
           )}
@@ -323,7 +352,7 @@ export function PrepareTools({
               <ol className="game-attach-guide">
                 <li>切到要使用的 Blender 窗口，把鼠标移到 3D 视图上。</li>
                 <li>
-                  按 <kbd className="game-key">N</kbd> 打开侧栏，点「课堂 → 接入此窗口」。
+                  按 <kbd className="game-key">N</kbd> 打开侧栏，点「课堂 / 接入此窗口」。
                 </li>
               </ol>
               {!pair && !confirmPair && !connected && (
@@ -383,7 +412,7 @@ export function PrepareTools({
             name="prepare-connection-more"
             aria-labelledby="game-progress-title"
           >
-            <summary id="game-progress-title">管理学习进度与本地缓存</summary>
+            <summary id="game-progress-title">重置学习进度、收藏与本地缓存</summary>
             {resetStage === "confirm" ? (
               <div className="game-repair-confirm" role="group" aria-label="确认重置学习进度">
                 <p>
@@ -457,8 +486,8 @@ export function BlenderClassroom({ welcome = false }: { welcome?: boolean }) {
   }, [welcome]);
 
   return (
-    <main className="blender-game blender-course">
-      <CourseTopbarUnit />
+    <main className="blender-game blender-course studio-setup">
+      <CourseTopbarHome setup />
       <div className="game-wrap game-main">
         <PrepareTools welcome={welcome} status={connection.status} checkingStatus={connection.state === "checking"} />
       </div>

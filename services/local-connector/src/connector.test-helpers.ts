@@ -404,7 +404,7 @@ export function snapshotFor(
   };
 }
 
-/** 走完「建会话 → 配对 → 建练习 → 打开 → 回执」的公共前置。 */
+/** 走完「建会话 / 配对 / 建练习 / 打开 / 回执」的公共前置。 */
 export async function openConnectedExercise(
   test: Harness,
   options?: { lessonId?: string },
@@ -514,7 +514,7 @@ export interface CheckSceneOptions {
   ) => void;
 }
 
-/** 一次「检查」：排队 → 取指令 → 写图（可选）→ 回执。 */
+/** 一次「检查」：排队 / 取指令 / 写图（可选） / 回执。 */
 export async function checkScene(
   test: Harness,
   opened: Pick<OpenedLesson, "sessionId" | "attemptId" | "document">,

@@ -8,12 +8,12 @@ const source = file.toString("utf8");
 
 it("校验本版手册的文件字节，并将全文无损分成四个阅读分区", () => {
   expect(createHash("sha256").update(file).digest("hex")).toBe(
-    "f2fd9dcec35778357a51eff933cd79026c8d9e08f7f9c83b43afaea9c97ffe39",
+    "0e12de846cd37e0f8d230d3cc22330311d6e272d32cf5f1195d9fda661d17036",
   );
   const { prepare, shortcuts, units, album } = organizeStudentManual(source);
 
   expect(prepare).toContain("## 二、课前准备");
-  expect(prepare).toContain("安装并启动助手.cmd");
+  expect(prepare).toContain("安装并启动助手.exe");
   expect(prepare).toContain("助手会安装或更新课堂插件");
   expect(prepare).toContain("### 1. 网页和 Blender 各看哪里");
   expect(shortcuts).toContain("没有小键盘的替代方式");

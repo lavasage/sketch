@@ -1,3 +1,4 @@
+import { resumeThrough } from "./helpers";
 import { expect, test, type Page } from "@playwright/test";
 import type { HomeworkEntry } from "../apps/web/src/blender-classroom-live";
 import { openRecords, openClassroom, homeworkRow, mockArchive, viewports } from "./helpers";
@@ -43,6 +44,7 @@ for (const [width, height] of viewports) {
       page,
       cards.map((card, i) => original(card.lesson, i + 1)),
     );
+    await resumeThrough(page, "light", 5);
     for (const card of cards) {
       await openClassroom(page, `#/unit/${card.unit}/practice?step=${card.step}`);
       const select = page.locator(".udo-style-choice select");
@@ -54,8 +56,7 @@ for (const [width, height] of viewports) {
       for (const [choice, target, variantCaption] of card.choices) {
         await select.selectOption(choice);
         const guide = page.locator(".udo-guide-actions");
-        await expect(guide).toContainText(card.unit === "light" ? "功率" : card.step === 1 ? "焦距" : "旋转");
-        await expect(guide).not.toContainText(target);
+        await expect(guide).toContainText(card.unit === "light" ? target : card.step === 1 ? "焦距" : "留白");
         await expect(caption).toContainText(variantCaption);
         await expect(reference).not.toHaveAttribute("src", before!);
         await expect.poll(() => reference.evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

@@ -22,6 +22,7 @@ export type KnowledgeEvidence = {
   cameraView?: string;
   attemptId?: string;
   commandId?: string;
+  pointShadowCommandId?: string;
   homeworkId?: string;
   submissionId?: string;
   terms?: CriterionEvidence[];
@@ -85,6 +86,7 @@ export type HomeworkEvidenceSource = {
   attemptId: string;
   lessonId: string;
   commandId: string;
+  pointShadowCommandId?: string;
   passed: boolean;
   savedAt: string;
   stepId?: string;
@@ -113,6 +115,7 @@ export function evidenceFromHomework(records: ReadonlyArray<HomeworkEvidenceSour
         lessonId: record.lessonId,
         attemptId: record.attemptId,
         commandId: record.commandId,
+        ...(record.pointShadowCommandId && { pointShadowCommandId: record.pointShadowCommandId }),
         homeworkId: record.homeworkId,
         at: record.savedAt,
         ...(record.stepId && { stepId: record.stepId }),
@@ -179,6 +182,7 @@ export function previousMiss(earned: KnowledgeEvidence, evidence: readonly Knowl
 export function previousCheck(earned: KnowledgeEvidence, records: readonly KnowledgeEvidence[]) {
   const samePoint = records.filter((entry) => entry.kind === "score" && entry.pointId === earned.pointId);
   const before = earlierFrame(earned, samePoint);
+  if (earned.pointShadowCommandId) return before;
   return before ?? previousMiss(earned, samePoint.filter(row => !row.frameUrl));
 }
 

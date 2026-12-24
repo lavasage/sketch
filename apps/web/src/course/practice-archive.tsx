@@ -63,7 +63,7 @@ export function PracticeArchive({
             {rows.map((row, i) => {
               const style = styleFromRecord(row.lessonId, row.intentId);
               return <option key={row.homeworkId} value={row.homeworkId}>
-                第 {rows.length - i} 次 · {row.lessonId === "creation-01" ? "已记录" : row.passed ? "通过" : "未达标"}
+                第 {rows.length - i} 次 · {row.lessonId === "creation-01" ? "已记录" : row.pointShadowCommandId === row.commandId ? "点光对照" : row.passed ? "通过" : "未达标"}
                 {style && ` · ${style.label}`}
                 {row.frameUrl && row.available !== false ? "" : " · 缺原图"}
               </option>;
@@ -76,7 +76,7 @@ export function PracticeArchive({
         current={current}
         before={before}
         label={
-          related && !before ? `关联实练 · ${current.passed ? "已通过" : "未达标"}` : undefined
+          related && !before && current.lessonId !== "creation-01" ? `关联实练 · ${current.passed ? "已通过" : "未达标"}` : undefined
         }
         href={href}
       />

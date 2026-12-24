@@ -62,7 +62,7 @@ describe("八个单元的课程页序", () => {
   it("每张原有名作和结构细节都能在对应单元的讲义中打开", () => {
     const references: Record<string, string[]> = {
       studio: ["VIEW-01"], composition: ["CMP-01", "CMP-02"], perspective: ["PER-01", "PER-02", "PER-03"],
-      structure: ["structure-axis.svg"], light: ["LGT-04", "LGT-03"], space: ["SPC-01", "SPC-02"], creation: ["PRC-01"],
+      structure: ["saly-2016-58.jpg"], light: ["LGT-04", "LGT-03"], space: ["SPC-01", "SPC-02"], creation: ["PRC-01"],
     };
     for (const [id, required] of Object.entries(references)) {
       const plates = findUnit(id)!.steps.learn.readings.flatMap((item) => item.plates.map(p => "reference" in p ? p.reference : p.image));

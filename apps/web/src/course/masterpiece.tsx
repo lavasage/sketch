@@ -202,7 +202,7 @@ export function Masterpiece({
       <div className="gain-art-label">
         <span>本章名画</span>
         <a href="#/portfolio/collection">
-          名画收藏 {owned.size} / {units.length} →
+          名画收藏 {owned.size} / {units.length}
         </a>
       </div>
       <div className="gain-mount">

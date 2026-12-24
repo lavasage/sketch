@@ -104,8 +104,8 @@
       "phase": "B",
       "referenceSlides": [8, 9],
       "example": {
-        "image": "image21.png",
-        "caption": "顺着方体两条退深边向远处延长，找它们相遇的方向。"
+        "image": "axis-1.svg",
+        "caption": "顺着走廊两条退深边向远处延长，找它们相遇的方向。"
       },
       "points": [
         {
@@ -321,7 +321,7 @@
       "referenceSlides": [6, 7],
       "example": {
         "image": "SPC-01",
-        "caption": "在炭笔静物中，顺着浅色浮雕板被黑瓶截断的边线判断前后。"
+        "caption": "在静物画面中，顺着轮廓被遮住的位置判断前后。"
       },
       "points": [
         {

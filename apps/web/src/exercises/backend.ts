@@ -170,7 +170,7 @@ function buildTermAdvice(
     case "view.orthographic":
       return "当前视口仍为透视视图，请将鼠标移入三维视口按小键盘 5 切为「用户正交」";
     case "camera.aspect":
-      return `当前画幅比例 ${num !== undefined ? num.toFixed(2) : "未读取"}。在「输出 → 格式」选择横幅 1920×1080 或竖幅 1080×1920。`;
+      return `当前画幅比例 ${num !== undefined ? num.toFixed(2) : "未读取"}。在「输出 / 格式」选择横幅 1920×1080 或竖幅 1080×1920。`;
     case "camera.align":
       return `当前相机与视口偏差 ${num !== undefined ? `${num.toFixed(1)}°` : "偏大"}，请按 Ctrl + Alt + 小键盘 0 对齐当前视角`;
     case "light.type":

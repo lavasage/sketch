@@ -311,7 +311,7 @@ def draw_panel(layout, context):
     card = layout.box()
     card.label(text="本步指导", icon="BOOKMARKS")
     if not _guide:
-        card.label(text="连接后在「课堂 → 选择练习」开始。")
+        card.label(text="连接后在「课堂 / 选择练习」开始。")
         return
     _check_font()
     scale = context.preferences.system.ui_scale

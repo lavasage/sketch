@@ -78,8 +78,8 @@ export function CourseHome() {
                     <span className="print-caption">
                       <i>{number}</i>
                       <strong>{unit.title}</strong>
-                      {!locked && completed.includes(unit.id) && <span className="print-seal" role="img" aria-label="本章已通过" />}
-                      {current && <span className="print-resume">{label} →</span>}
+                      {!locked && completed.includes(unit.id) && <span className="print-seal" role="img" aria-label={unit.id === "creation" ? "作品已入册" : "本章已通过"} />}
+                      {current && <span className="print-resume">{label}</span>}
                     </span>
                     {collection.has(unit.id) && <small className="print-credit">{creditOf(unit)}</small>}
                   </span>

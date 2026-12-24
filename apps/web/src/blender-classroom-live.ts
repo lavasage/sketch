@@ -110,7 +110,7 @@ async function fetchWithSession(
   establish = Boolean(session.origin),
 ) {
   if (establish && !await establishSession(session)) {
-    throw new Error("本机助手尚未连接。");
+    throw new Error("课堂助手尚未连接。");
   }
   const token = session.token;
   let response = await once(token);
@@ -159,7 +159,7 @@ async function sendLocal<T>(
   });
   if (response.status === 401) throw new Error("请刷新页面后再试一次。");
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw new Error("暂时连不上本机课堂。请打开「启动课堂」，再试一次。");
+    throw new Error("暂时连不上课堂助手。请点击右上角的插头图标，重新连接。");
   }
   const data = (await response.json().catch((cause: unknown) => {
     throw new Error("本机课堂暂时没有返回可用的结果，请再试一次。", { cause });

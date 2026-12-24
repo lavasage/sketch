@@ -64,6 +64,8 @@ export function nextPracticeStep(
 export function checkFrame(row: HomeworkEntry) {
   const plan = findPlan(row.lessonId);
   return {
+    commandId: row.commandId,
+    pointShadowCommandId: row.pointShadowCommandId,
     at: row.savedAt,
     lessonId: row.lessonId,
     stepId: row.stepId ?? (plan && !plan.stepIds ? plan.lessonId : undefined),
@@ -79,6 +81,8 @@ export function checkFrame(row: HomeworkEntry) {
 }
 
 export type CheckFrame = {
+  commandId?: string | undefined;
+  pointShadowCommandId?: string | undefined;
   at: string;
   lessonId?: string | undefined;
   stepId?: string | undefined;
@@ -106,6 +110,9 @@ export function earlierFrame<T extends CheckFrame>(current: T, frames: readonly 
     )
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   const sameAttempt = eligible.filter((row) => row.attemptId === current.attemptId);
+  if (current.lessonId === "light-04-kinds" && current.pointShadowCommandId) {
+    return sameAttempt.find(row => row.commandId === current.pointShadowCommandId);
+  }
   const group = practiceStyleGroup(current.lessonId);
   if (group) {
     // A missing camera reading in an old record can still be reviewed individually.

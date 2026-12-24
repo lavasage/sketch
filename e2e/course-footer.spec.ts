@@ -1,3 +1,4 @@
+import { resumeThrough } from "./helpers";
 import { expect, test, type Locator } from "@playwright/test";
 import { mockConnector, openClassroom } from "./helpers";
 
@@ -26,7 +27,7 @@ async function expectPage(track: Locator, current: number, total: number) {
 }
 
 test("学、练、得共用真实页序，可跳段并用鼠标或方向键往返", async ({ page }) => {
-  await page.route("**/capabilities?include=progress", route => route.fulfill({ json: { capabilities: [], passedSteps: [] } }));
+  await page.route("**/capabilities?include=progress", route => route.fulfill({ json: { capabilities: [], passedSteps: [], limits:{studio:1}, cleared:["studio"] } }));
   await page.route("**/homework?lessonId=studio-02-identify", (route) =>
     route.fulfill({ json: { homework: [] } }),
   );
@@ -151,6 +152,7 @@ test("实练勾选采用作业记录，直达得页不会补记学习", async ({
 
 test("最后一课的得页进入作品集，减少动态效果时即时更新进度", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await resumeThrough(page,"creation",0);
   await openClassroom(page, "#/unit/creation/gain");
   const footer = page.getByRole("navigation", { name: "课件导航" });
   await expect(footer.getByRole("progressbar").locator("span")).toHaveCSS(
@@ -166,6 +168,7 @@ test("首次跳到第三单元的得，再回学的第二页，掌握数始终�
     if (request.method() !== "GET" && !pathname.endsWith("/browser/session")) writes.push(pathname);
     return reply({ homework: [], answers: [], capabilities: [], submissions: [] });
   });
+  await resumeThrough(page,"perspective",0);
   await openClassroom(page, "#/unit/perspective/learn");
   const directory = page.getByRole("navigation", { name: "课程单元目录" });
   await expect(directory.locator("[aria-current=page]")).toContainText("03");
@@ -192,7 +195,7 @@ test("首次跳到第三单元的得，再回学的第二页，掌握数始终�
   expect(writes).toEqual([]);
 });
 
-test("只完成透视与结业创作时，画册逐课呈现真实进度并可直达待练的一步", async ({ page }) => {
+test("透视显示练习完成，创作显示作品已入册和幅数", async ({ page }) => {
   await mockConnector(page, (_request, { pathname, searchParams }, _route, reply) => {
     const lessonId = searchParams.get("lessonId") ?? "";
     const row = {
@@ -222,23 +225,17 @@ test("只完成透视与结业创作时，画册逐课呈现真实进度并可�
         : { answers: [], submissions: [], capabilities: [] },
     );
   });
+  await page.route("**/capabilities?include=progress",r=>r.fulfill({json:{capabilities:[],cleared:["studio","composition","perspective","structure","light","material","space"],free:true}}));
   await openClassroom(page, "#/unit/composition/learn");
-  const directory = page.getByRole("navigation", { name: "课程单元目录" });
-  await expect(directory.locator(".unit-progress-tick")).toHaveCount(2);
-  await expect(directory.getByRole("link", { name: /03 透视/ })).toContainText("✓");
-  await expect(directory.getByRole("link", { name: /08 创作/ })).toContainText("✓");
+  const directory = page.getByRole("navigation", {name:"课程单元目录"});
+  await expect(directory.locator(".unit-progress-tick")).toHaveCount(1);
+  await expect(directory.getByRole("link",{name:/03 透视/})).toContainText("✓");
+  await expect(directory.getByRole("link",{name:/08 创作/})).toHaveAccessibleName(/作品已入册/);
   await openClassroom(page, "#/portfolio");
   await expect(page.getByText("已完成 2 / 8 个单元")).toBeVisible();
   const index = page.getByRole("navigation", { name: "作品集单元" });
-  await expect(index.getByRole("button", { name: /03.*透视/ })).toContainText("4 / 4");
-  await expect(index.getByRole("button", { name: /08.*创作/ })).toContainText("4 / 4 步");
-  await expect(index.getByRole("button").filter({ hasText: /0 \/ [1-9]/ })).toHaveCount(6);
-  await expect(index.getByRole("button", { name: /待练习/ })).toHaveCount(6);
-  await expect(index.getByRole("button", { name: /已完成/ })).toHaveCount(2);
-  const next = page.getByRole("link", { name: /下一项练习.*走进画室.*点选一件静物/ });
-  await next.click();
-  await expect(page).toHaveURL(/#\/unit\/studio\/practice\?step=0$/);
-  await expect(page.getByRole("heading", { name: "点选一件静物并核对名称" })).toBeVisible();
+  await expect(index.getByRole("button",{name:/08.*创作/})).toContainText("1 幅");
+  await expect(page.getByRole("link",{name:/下一项练习/})).toHaveCount(0);
 });
 
 test("看完全部课件才标记学，支持补看和刷新", async ({ page }) => {

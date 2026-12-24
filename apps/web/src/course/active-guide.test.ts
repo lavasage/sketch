@@ -44,7 +44,7 @@ it("从网页打开标注练习时，视口小窗也能独立指引操作", () =
 it("空间小窗指向前后虚线框、横移和斜上方视角", () => {
   const steps = unifiedDoSteps("space");
   const text = guideForStep({ index: 6, title: "空间" }, steps[0]!, 0, steps.length).tips.join(" ");
-  expect(text).toMatch(/G → Y.*书拉向台前.*花瓶推向台后.*陶罐留在中间/);
+  expect(text).toMatch(/G、Y.*书拉向台前.*花瓶推向台后.*陶罐留在中间/);
   expect(text).toMatch(/G、X.*鼠标中键.*小键盘 0/);
   expect(text).not.toMatch(/位置 Y|填为|0\.22/);
 });

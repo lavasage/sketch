@@ -17,13 +17,13 @@
 .gain-tools li {
   display: grid;
 }
-.blender-course :is(.art-caption, .album-header-actions) .course-primary,
+.blender-course .art-caption .course-primary,
 .blender-course .study-caption button {
   color: var(--paper);
   background: var(--pencil-8b);
   padding: 10px 20px;
 }
-.blender-course :is(.art-caption, .album-header-actions) .course-primary:hover:not(:disabled),
+.blender-course .art-caption .course-primary:hover:not(:disabled),
 .blender-course .study-caption button:hover:not(:disabled) {
   background: var(--pencil-4b);
   color: white;
@@ -413,3 +413,21 @@
     font: 600 18px/1.6 var(--font-body);
   }
 }
+
+.album-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.blender-course .album-header-actions .save-keepsake {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-left: 1px solid var(--pencil-2h);
+  padding: 0 0 0 24px;
+  background: transparent;
+  color: #913623;
+  font: 20px/1.6 var(--font-display);
+}
+.save-keepsake:hover { text-decoration: underline; text-underline-offset: 5px; }

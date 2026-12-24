@@ -66,6 +66,9 @@ export function nextUnit(completedUnitIds: readonly string[]): Unit | undefined 
  */
 const levelAssetsRoot = `${import.meta.env.BASE_URL}blender-lessons/levels`;
 const levelAssetNames = new Set([
+  "practice/03-1.jpg",
+  "practice/03-2.jpg",
+  "practice/03-3.jpg",
   "still-life-outline.jpg",
   "still-life-structure.jpg",
   "still-life-value.jpg",

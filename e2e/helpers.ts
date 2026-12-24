@@ -90,6 +90,17 @@ export function mockArchive(page: Page, rows: HomeworkEntry[]) {
   });
 }
 
+export async function resumeThrough(page: Page, unit: string, step: number) {
+  const order = ["studio","composition","perspective","structure","light","material","space","creation"];
+  await page.route("**/capabilities?include=progress", r => r.fulfill({ json: {
+    capabilities: [], cleared: order.slice(0, order.indexOf(unit)), limits: { ...Object.fromEntries(order.slice(0, order.indexOf(unit)).map((id,i) => [id,[3,2,3,3,5,4,4][i]])), [unit]: step }, passedSteps: [],
+  }}));
+}
+
+export async function returningStudent(page: Page) {
+  await page.addInitScript(() => localStorage.setItem("sketch.setup.ready", "1"));
+}
+
 export function openClassroom(page: Page, hash = "") {
   return page.goto(`/blender${hash}`);
 }

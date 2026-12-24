@@ -696,9 +696,9 @@ def _draw_pixel():
                             label = "竖向消失点 ↓" if ey < height / 2 else "竖向消失点 ↑"
                             vp_markers.append(((ex, ey), False, label, "center"))
                         elif vp_2d[0] < width * 0.5:
-                            vp_markers.append(((ex, ey), False, "← V.P. 消失点", "left"))
+                            vp_markers.append(((ex, ey), False, "左侧消失点", "left"))
                         else:
-                            vp_markers.append(((ex, ey), False, "V.P. 消失点 →", "right"))
+                            vp_markers.append(((ex, ey), False, "右侧消失点", "right"))
 
         def edge_coords(pairs, dashed=False):
             coords = []
@@ -722,7 +722,7 @@ def _draw_pixel():
         visible_solid_coords = edge_coords(
             (corners_2d[i], corners_2d[j]) for i, j in visible)
 
-        # 5. 按层级绘制（底层辅助线 → 内部结构 → 可见轮廓 → 消失点标记 → 文字标签）
+        # 5. 按层级绘制（底层辅助线 / 内部结构 / 可见轮廓 / 消失点标记 / 文字标签）
         with uniform_color("NONE") as shader:
             shader.bind()
 

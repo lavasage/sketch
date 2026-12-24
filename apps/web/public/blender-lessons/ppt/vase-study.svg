@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 555" width="1120" height="555" role="img" aria-labelledby="t d"><title id="t">保留一件静物的主要体块</title><desc id="d">用瓶子的整体外形与基本体做概括对照。</desc>
+<defs>
+<linearGradient id="paper" x2="0" y2="1"><stop stop-color="#fffdf7"/><stop offset="1" stop-color="#e9e5da"/></linearGradient>
+<linearGradient id="ceramic"><stop stop-color="#efeee5"/><stop offset=".55" stop-color="#c0c3b6"/><stop offset="1" stop-color="#6a746e"/></linearGradient>
+<linearGradient id="cavity" x2="0" y2="1"><stop stop-color="#797f73"/><stop offset="1" stop-color="#202b2b"/></linearGradient>
+</defs><style>text{font-family:"Microsoft YaHei",sans-serif;fill:#253430}.title{font-size:33px;font-weight:bold}.label{font-size:23px;font-weight:bold;text-anchor:middle}.hint{font-size:20px}.ink{stroke:#253430;stroke-width:3;stroke-linejoin:round;fill:none}.a{stroke:#aa4d2b;stroke-width:4;stroke-linejoin:round;fill:none}.axis{stroke:#2b6668;stroke-width:2;stroke-dasharray:8 6;fill:none}</style>
+<rect width="1120" height="555" fill="url(#paper)"/><text class="title" x="42" y="60">保留一件静物的主要体块</text><path d="M43 83H1077" stroke="#bdc5b9"/><text class="label" x="276" y="133">A · 静物轮廓</text><text class="label" x="835" y="133">B · 保留主要体块</text>
+<g transform="translate(276 0)"><path d="M-83 404Q-128 391-110 353Q-87 319-37 294V236Q-47 233-47 216Q-47 196 0 196Q47 196 47 216Q47 233 37 236V294Q87 319 110 353Q128 391 83 404Z" fill="url(#ceramic)" stroke="#253430" stroke-width="3"/><ellipse cy="215" rx="34" ry="8" fill="#65756a"/><path class="axis" d="M0 180V430"/></g>
+<g transform="translate(835 0)"><ellipse cy="345" rx="111" ry="78" fill="#becabb" stroke="#253430" stroke-width="3"/><path d="M-38 219H38V294Q0 310-38 294Z" fill="#ebece0" stroke="#253430" stroke-width="3"/><ellipse cy="219" rx="38" ry="12" fill="#f4f2e8" stroke="#253430" stroke-width="3"/><path class="axis" d="M0 180V430"/></g>
+<text class="hint" x="42" y="510">原创建模练习示意。用上窄下宽两个体块保留瓶子的形态，不复制瓶口细节。</text></svg>

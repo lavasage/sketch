@@ -21,32 +21,32 @@ type Lecture = {
 };
 
 const bull = {
-  image: "image29.jpeg",
-  alt: "毕加索公牛版画习作中不同程度的形体简化",
-  credit: "毕加索《公牛图》系列",
+  image: "vase-study.svg",
+  alt: "用基本体概括瓶身和瓶颈",
+  credit: "画室示范 · 花瓶的概括",
 };
 
 export const sketchLecture: Record<LessonId, Lecture> = {
   volume: {
     heading: "细节减少以后，体积还在吗？",
-    intro: "从《公牛图》找出让形体成立的几条线，再去 Blender 里绕基本形体观察。",
+    intro: "从花瓶示范图找出让形体成立的几条线，再去 Blender 里绕基本形体观察。",
     observations: [
       {
         ...bull,
         label: "看明暗体块",
-        cue: "先看躯干最大的明暗块，再看头、肩和四肢怎样连在躯干上。",
+        cue: "先看瓶腹占多大，再看瓶颈怎样接上瓶肩。",
         region: { left: "3%", top: "5%", width: "22%", height: "88%" },
       },
       {
         ...bull,
         label: "看结构线",
-        cue: "中间的习作把躯干拆成更简单的面。试着沿肩、背、臀走一遍，想象它们怎样转向。",
+        cue: "沿瓶颈、瓶肩、瓶腹走一遍，找出轮廓改变方向的位置。",
         region: { left: "28%", top: "5%", width: "45%", height: "88%" },
       },
       {
         ...bull,
         label: "看外轮廓",
-        cue: "右侧留下的轮廓、牛角和落地位置仍然提示哪些部分更重、体块怎样连接。",
+        cue: "看概括后的外形，比较瓶颈和瓶腹的宽度。",
         region: { left: "77%", top: "5%", width: "21%", height: "88%" },
       },
     ],
@@ -57,7 +57,7 @@ export const sketchLecture: Record<LessonId, Lecture> = {
   perspective: {
     heading: "沿着平行边，看视线在哪里相遇",
     beforeAnswer: "固定机位。只把主相机的焦距从短调长，对照近处和远处物体的大小比例、平行边收拢的方向。",
-    intro: "切换课件里的三组图，先追踪成组的平行边，再在 Blender 里固定机位，只改焦距观察。",
+    intro: "依次切换三幅透视图，先追踪成组的平行边，再在 Blender 里固定机位，只改焦距观察。",
     observations: [
       {
         label: "一点透视",
@@ -96,14 +96,14 @@ export const sketchLecture: Record<LessonId, Lecture> = {
     observations: [
       {
         label: "伦勃朗",
-        image: "image27.webp",
+        image: "rembrandt-1942-874.jpg",
         alt: "伦勃朗作品中的亮面、轮廓与大面积暗部",
         credit: "伦勃朗明暗案例",
         cue: "找最亮的面和紧挨着它的暗部。注意暗部并未抹去人物的整体轮廓。",
       },
       {
         label: "丢勒《枕头习作》",
-        image: "image28.webp",
+        image: "durer-pillows.webp",
         alt: "丢勒的枕头习作展示布料折叠和柔和的明暗",
         credit: "丢勒《枕头习作》",
         cue: "沿一条褶皱看明暗如何转折。即使对比柔和，转折仍然能交代凹凸。",

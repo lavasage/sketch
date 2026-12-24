@@ -1,3 +1,4 @@
+import { resumeThrough } from "./helpers";
 import { expect, test, type Locator } from "@playwright/test";
 import { openClassroom } from "./helpers";
 import manifest from "../curriculum/course/course.manifest.json" with { type: "json" };
@@ -12,6 +13,7 @@ async function displayedImageSize(image: Locator) {
 }
 
 test("构图名作可用键盘放大，保持原图与焦点，弹窗内方向键不会翻页", async ({ page }) => {
+  await resumeThrough(page,"composition",0);
   await openClassroom(page, "#/unit/composition/learn");
   const plate = page.locator("figure button:has(img)").first();
   const image = plate.getByRole("img");
@@ -44,6 +46,7 @@ for (const [unit, caption] of [
 ] as const) {
   test(`1366×768 下${caption}默认放大细节，可滚动、适应整图及返回原图`, async ({ page }) => {
     await page.setViewportSize({ width: 1366, height: 768 });
+    await resumeThrough(page,unit,0);
     await openClassroom(page, `#/unit/${unit}/learn/sheet-2`);
     const plate = page.getByRole("button", { name: new RegExp(`放大查看：${caption}`) });
     const thumbnail = await displayedImageSize(plate.getByRole("img"));

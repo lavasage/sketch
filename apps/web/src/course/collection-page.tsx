@@ -4,7 +4,7 @@ import { CourseTopbarUnit } from "./topbar";
 import { Masterpiece } from "./masterpiece";
 import { coverOf, creditOf, useCollection } from "./collection";
 import { loadProgress } from "./progress";
-const seal = new URL("./completion-seal.svg", import.meta.url).href;
+
 
 export function AlbumTabs({ collection = false }) {
   return (
@@ -25,38 +25,78 @@ async function keepsake() {
   canvas.height = 2200;
   const ctx = canvas.getContext("2d")!;
   const images = await Promise.all(
-    [...units.map(coverOf), seal].map(async (src) => {
+    units.map(coverOf).map(async (src) => {
       const img = new Image();
       img.src = src;
       await img.decode();
       return img;
     }),
   );
-  ctx.fillStyle = "#f3eee2";
-  ctx.fillRect(0, 0, 3200, 2200);
-  ctx.fillStyle = "#312920";
-  ctx.font = 'bold 92px "SimSun", serif';
-  ctx.fillText(courseTitle + "　·　名画鉴赏纪念藏页", 140, 190);
-  ctx.drawImage(images[units.length]!, 2870, 80, 145, 145);
-  ctx.fillRect(140, 262, 2920, 3);
+  const font = '"SimSun", "Songti SC", serif';
+  const ink = "#30281f";
+  const vermilion = "#a33926";
+  ctx.fillStyle = "#f3eee3";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.fillStyle = ink;
+  ctx.font = "bold 86px " + font;
+  ctx.fillText("名画鉴赏纪念藏页", 132, 173);
+  ctx.font = "44px " + font;
+  ctx.fillStyle = "#715c47";
+  ctx.fillText(courseTitle, 885, 170);
+  ctx.fillStyle = "#968269";
+  ctx.fillRect(136, 239, 2928, 3);
+  ctx.fillRect(136, 2064, 2928, 2);
+  // Draw the seal at export resolution so the fine edges stay sharp.
+  ctx.save();
+  ctx.translate(2990, 128);
+  ctx.rotate(-0.055);
+  ctx.strokeStyle = ctx.fillStyle = vermilion;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(-67, -67, 134, 134);
+  ctx.fillRect(-56, -56, 112, 112);
+  ctx.strokeStyle = "#fff8e9";
+  ctx.lineJoin = "round";
+  ctx.stroke(new Path2D("M-44 35 L-16 -23 L10 20 L26 -8 L45 35 Z"));
+  ctx.beginPath();
+  ctx.arc(22, -31, 10, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff8e9";
+  ctx.fill();
+  ctx.restore();
   units.forEach((unit, i) => {
     const img = images[i]!;
-    const x = 140 + (i % 4) * 742,
-      y = 350 + Math.floor(i / 4) * 890;
-    const ratio = Math.min(690 / img.width, 640 / img.height);
-    const w = img.width * ratio,
-      h = img.height * ratio;
-    ctx.fillStyle = "#fffdf8";
-    ctx.fillRect(x, y, 690, 640);
-    ctx.drawImage(img, x + (690 - w) / 2, y + (640 - h) / 2, w, h);
-    ctx.fillStyle = "#34291e";
-    ctx.font = 'bold 44px "SimSun", serif';
-    ctx.fillText("0" + (i + 1) + "　" + unit.title, x, y + 713);
-    ctx.font = '36px "SimSun", serif';
-    ctx.fillText(creditOf(unit), x, y + 773, 690);
+    const x = 136 + (i % 4) * 744;
+    const y = 306 + Math.floor(i / 4) * 890;
+    ctx.save();
+    ctx.shadowColor = "rgba(64,43,21,.18)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 9;
+    ctx.fillStyle = "#fffdf7";
+    ctx.fillRect(x, y, 696, 804);
+    ctx.restore();
+    ctx.fillStyle = "#ece6d9";
+    ctx.fillRect(x + 30, y + 30, 636, 590);
+    const scale = Math.min(636 / img.width, 590 / img.height);
+    const w = img.width * scale, h = img.height * scale;
+    ctx.drawImage(img, x + (696 - w) / 2, y + 30 + (590 - h) / 2, w, h);
+    ctx.strokeStyle = "#d7ccba";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 30, y + 30, 636, 590);
+    ctx.fillStyle = vermilion;
+    ctx.font = "italic 40px Georgia, serif";
+    ctx.fillText(String(i + 1).padStart(2, "0"), x + 32, y + 695);
+    ctx.fillStyle = ink;
+    ctx.font = "bold 46px " + font;
+    ctx.fillText(unit.title, x + 108, y + 695);
+    ctx.fillStyle = "#635441";
+    ctx.font = "36px " + font;
+    ctx.fillText(creditOf(unit), x + 32, y + 758, 632);
   });
-  ctx.font = '28px "SimSun", serif';
-  ctx.fillText("克利夫兰艺术博物馆　·　大都会艺术博物馆　　 Open Access / CC0", 140, 2140);
+  ctx.font = "32px " + font;
+  ctx.fillText("克利夫兰艺术博物馆　·　大都会艺术博物馆", 136, 2144);
+  ctx.textAlign = "right";
+  ctx.font = "30px Georgia, serif";
+  ctx.fillText("Open Access  /  CC0", 3064, 2144);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve));
   if (!blob) throw Error();
   const a = document.createElement("a");
@@ -98,7 +138,7 @@ export function CollectionPage() {
             {owned.size === units.length && (
               <button
                 type="button"
-                className="course-primary"
+                className="save-keepsake"
                 disabled={saving}
                 onClick={() => {
                   setSaving(true);
@@ -107,6 +147,9 @@ export function CollectionPage() {
                     .finally(() => setSaving(false));
                 }}
               >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                  <path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6" />
+                </svg>
                 {saving ? "正在制作…" : failed ? "重试保存纪念藏页" : "保存纪念藏页"}
               </button>
             )}
@@ -120,7 +163,7 @@ export function CollectionPage() {
               <a key={unit.id} href={"#/unit/" + unit.id + "/gain"} className="empty-print">
                 <i>0{unit.index + 1}</i>
                 <strong>{unit.title}</strong>
-                {completed.includes(unit.id) && <span>待收藏 →</span>}
+                {completed.includes(unit.id) && <span>待收藏</span>}
               </a>
             ),
           )}

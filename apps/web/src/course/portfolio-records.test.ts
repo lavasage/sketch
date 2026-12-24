@@ -145,3 +145,12 @@ it.each([
   expect(styleFromRecord(lessonId, "unknown")).toBeUndefined();
   expect(styleFromRecord(lessonId, undefined)).toBeUndefined();
 });
+
+it("点光对照只取同次记录的基准图，不拿失败的面光或其他副本替代", () => {
+  const base = {lessonId:"light-04-kinds", stepId:"light-04-kinds", attemptId:"a", passed:false,
+    commandId:"point", pointShadowCommandId:"point", at:"2026-01-01", homeworkId:"1", frameUrl:"hard"};
+  const wrong = {...base, commandId:"wrong", at:"2026-01-02", homeworkId:"2", frameUrl:"wrong"};
+  const final = {...base, commandId:"soft", at:"2026-01-03", homeworkId:"3", frameUrl:"soft", passed:true};
+  expect(earlierFrame(final,[wrong,base])).toBe(base);
+  expect(earlierFrame(final,[wrong,{...base,attemptId:"b"}])).toBeUndefined();
+});

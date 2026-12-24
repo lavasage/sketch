@@ -2,8 +2,9 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } 
 import { createRoot } from "react-dom/client";
 import { subscribeToProgressReset } from "./classroom/reset-progress";
 import { CourseHome } from "./course/course-home";
-import { findUnit } from "./course/course-data";
-import { readResume, placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
+import { previewFor } from "./course/course-preview";
+import { findUnit, imageForCourseImage, units } from "./course/course-data";
+import { placeFromHash, resumeHash, type ResumePlace } from "./course/resume-page";
 import { learnPages } from "./course/unit-sequence";
 // Keep the full classroom cascade in teaching order as route chunks load.
 import "./classroom/student-manual.css";
@@ -32,10 +33,38 @@ import "./course/studio-finish.css";
  * 地址栏也会变，但页面停在原地。
  */
 
+import { coverOf, workOf } from "./course/collection";
+
+function RouteLoading({ route }: { route: Route }) {
+  const unit = route.kind === "unit" ? route.unit : null;
+  const work = unit && workOf(unit);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 30000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div className="route-state" role="status">
+      {unit && work && (
+        <section className="unit-frontispiece">
+          <img alt={work.title} src={coverOf(unit)} />
+          <div>
+            <em>{String(unit.index + 1).padStart(2, "0")}</em>
+            <h1>{unit.title}</h1>
+            <p>{work.detail}</p>
+            <small>{work.artist}《{work.title}》<br />{work.date}　{work.medium}</small>
+          </div>
+        </section>
+      )}
+      <span className="studio-wait">{slow ? "今天的画室有点乱，再稍等一下哦~" : "正在准备画室"}</span>
+    </div>
+  );
+}
+
 function RouteFailure() {
   return (
     <div className="route-state" role="alert">
-      页面加载失败
+      今天画室好像没开门呢，请检查网络过后再刷新试试吧~
       <button onClick={() => window.location.reload()}>重新加载</button>
       <a href="#/">返回画室</a>
     </div>
@@ -136,18 +165,54 @@ function SlideStage({ children }: { children: ReactNode }) {
   );
 }
 
-function App() {
-  const [route, setRoute] = useState<Route>(() => {
-    const initial = readRoute();
-    if (initial.kind !== "home" || readResume()) return initial;
-    try {
-      if (localStorage.getItem("sketch.setup.ready")) return initial;
-    } catch {
-      // 禁用本地存储时仍可从开课页进入课程。
+function EntryReady({ route }: { route: Route }) {
+  useEffect(() => {
+    const entry = document.getElementById("studio-entry");
+    if (!entry || entry.dataset.failed) return;
+    let closed = false;
+    const finish = () => {
+      if (closed || entry.dataset.failed) return;
+      window.dispatchEvent(new Event("studio-ready"));
+      closed = true;
+      try { sessionStorage.setItem("sketch.entry.ready", "1"); } catch { /* Storage is optional. */ }
+      if (Number(getComputedStyle(entry).opacity) < 0.35 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        entry.remove();
+      } else {
+        entry.classList.add("done");
+        window.setTimeout(() => entry.remove(), 360);
+      }
+    };
+    const critical = Array.from(document.querySelectorAll<HTMLImageElement>("#root img:not([aria-hidden=true])"))
+      .filter((img) => !img.closest('[aria-hidden="true"]') && img.clientWidth > 0)
+      .map((img) => img.decode());
+    void Promise.allSettled(critical).then(finish);
+    return () => {
+      closed = true;
+    };
+  }, [route]);
+  useEffect(() => {
+    const welcome = route.kind === "home" || (route.kind === "classroom" && route.welcome);
+    if (!welcome && !(route.kind === "unit" && route.step === "learn")) return;
+    const unit = route.kind === "unit" ? route.unit : units[0];
+    const next = route.kind === "unit" ? route.page + 1 : 0;
+    const reading = unit?.steps.learn.readings[next];
+    if (!reading) return;
+    if (welcome) void loadUnit().catch(() => undefined);
+    for (const plate of reading.plates) {
+      if (!("image" in plate)) continue;
+      const src = imageForCourseImage(plate.image);
+      if (!src) continue;
+      const img = new Image();
+      img.fetchPriority = "low";
+      img.srcset = previewFor(src) ?? "";
+      img.src = src;
     }
-    window.history.replaceState(null, "", "#welcome");
-    return { kind: "classroom", welcome: true };
-  });
+  }, [route]);
+  return null;
+}
+
+function App() {
+  const [route, setRoute] = useState<Route>(readRoute);
   const [resetRevision, setResetRevision] = useState(0);
 
   useEffect(() => {
@@ -171,7 +236,8 @@ function App() {
   );
 
   return (
-    <Suspense fallback={<div className="route-state" role="status">正在加载…</div>}>
+    <Suspense fallback={<RouteLoading route={route} />}>
+      <EntryReady route={route} />
       <RouteContent route={route} resetRevision={resetRevision} />
     </Suspense>
   );

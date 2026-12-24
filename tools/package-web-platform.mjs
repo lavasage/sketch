@@ -1,4 +1,5 @@
-/** node tools/package-web-platform.mjs --web <dist> --origins <HTTPS 来源> --out <空目录> [--zip] */
+import { checkPlatformOrigins } from "./platform-origins.mjs";
+/** node tools/package-web-platform.mjs --web <dist> --origins platform --out <空目录> [--zip] */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -55,6 +56,7 @@ function deploymentReadme(archive, hash) {
   const originsText = origins.length ? origins.map((origin) => `\`${origin}\``).join("、")
     : config || override ? "无精确 HTTPS 来源" : "未读取到助手包的来源配置";
   const pna = override?.allowPrivateNetwork ?? config?.allowPrivateNetwork;
+  checkPlatformOrigins(origins, pna);
   const pnaText = typeof pna === "boolean" ? `\`allowPrivateNetwork: ${pna}\`` : "未读取到 PNA 配置";
   const blender = manifest?.bundledBlender?.version;
   const downloadVersion = blender ? undefined : manifest?.blenderDownload?.version;
@@ -80,7 +82,7 @@ function deploymentReadme(archive, hash) {
 
 - 课程为纯前端静态 SPA，使用哈希路由。首页 \`#/\`、准备页 \`#prepare\`、课堂 \`#/unit/...\`、我的画册 \`#/portfolio\`。站点无服务端 API，无需后端路由重写。
 - 网页构建使用 \`base: "./"\`，资源与下载链接均使用相对路径。可直接部署在任意子目录（例如 \`/courses/sketch-3d-studio/\`）或网站根目录。部署到子目录时无需占用站点根路径，请使用带末尾斜杠的子目录地址或直接访问该目录下的 \`index.html\`。
-- 学生进入 \`#prepare\` 后，网页检测本机助手，默认地址为 \`http://127.0.0.1:47821\`。首次使用时，学生从准备页下载助手 ZIP，解压后运行 \`安装并启动助手.cmd\`${install}
+- 学生进入 \`#prepare\` 后，网页检测本机助手，默认地址为 \`http://127.0.0.1:47821\`。首次使用时，学生从准备页下载助手 ZIP，解压后运行 \`安装并启动助手.exe\`${install}
 - 助手通过 \`app/connector/companion-config.json\` 配置精确 HTTPS 来源和私有网络访问（PNA）。网页向本机 \`POST /local-blender/v1/browser/session\` 获取会话令牌，后续请求携带 \`Authorization: Bearer <token>\`。若网页的最终 HTTPS 来源变化，在助手包根目录更新 \`allowed-origins.json\`，或使用 \`--origins\` 重打包。
 
 ## 本包构建信息

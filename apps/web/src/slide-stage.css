@@ -748,15 +748,49 @@ body {
 .prepare-photo img {display:block;height:570px; width:auto; margin-bottom:16px;}
 #prepare-help {
   grid-area:1 / 1;
+  align-self:start;
+  margin-top:clamp(24px, 8vh, 90px);
   padding:0 46px 0 8px;
   border-right:1px solid var(--pencil-2h);
   font:18px/1.6 var(--font-body);
 }
-#prepare-help h2 { margin:0 0 18px; }
-#prepare-help .game-repair {margin-top:6px; padding-top:3px;}
-#prepare-help .game-plugin-guide {margin-top:10px;}
-#prepare-help summary {font-size:18px;}
-#prepare-help summary:hover {color:var(--blue-pencil);}
+#prepare-help .help-heading {
+  display:flex; align-items:center; justify-content:space-between;
+  padding-bottom:14px;
+  border-bottom:2px solid var(--pencil-8b);
+}
+#prepare-help h2 {margin:0;}
+#prepare-help .help-heading button {
+  display:inline-flex; align-items:center; gap:7px;
+  border:none; background:none; box-shadow:none; padding:8px 0 8px 12px;
+  color:var(--blue-pencil); font:500 17px/1.5 var(--font-body);
+}
+#prepare-help .help-heading button:hover {text-decoration:underline;text-underline-offset:5px;}
+#prepare-help .game-actions:not(:empty) {margin:12px 0;}
+#prepare-help .game-repair {margin:0;padding:0;border:0;border-bottom:1px solid var(--pencil-2h);}
+#prepare-help .game-plugin-guide {margin-top:10px;font-size:17px;}
+#prepare-help .game-plugin-menu-en {font-size:18px;}
+#prepare-help .game-secondary:not(.help-heading button) {
+  display:inline-flex; align-items:center; min-height:36px; border-radius:0;
+  border:0; box-shadow:none; background:none; padding:4px 0;
+  font:500 17px/1.5 var(--font-body);
+  color:var(--blue-pencil);
+  text-decoration:underline; text-decoration-color:var(--pencil-2h); text-underline-offset:5px;
+}
+#prepare-help .game-secondary:hover {text-decoration-color:currentColor;}
+#prepare-help summary {
+  display:flex; align-items:center; justify-content:space-between;
+  min-height:56px; font:500 19px/1.5 var(--font-body); list-style:none;
+}
+#prepare-help summary::-webkit-details-marker {display:none;}
+#prepare-help summary::after {
+  content:""; width:9px; height:9px; margin:0 6px 4px 12px;
+  border:solid currentColor; border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);
+}
+#prepare-help details[open] summary::after {transform:rotate(225deg);margin-bottom:-4px;}
+#prepare-help summary:is(:hover,:focus-visible), #prepare-help details[open] summary {color:var(--blue-pencil);}
+#prepare-help details[open] {padding-bottom:12px;}
 
 /* Animated ink and paper states never change the stage or the text flow. */
 @media (prefers-reduced-motion: no-preference) {
