@@ -1,5 +1,10 @@
 {
   "name": "@sketch/realtime",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "description": "Sketch 跨设备多学生课堂协作服务（真实课堂数据与独立演示数据物理隔离）",
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  }
 }

@@ -135,6 +135,12 @@ async function main(): Promise<void> {
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+  process.on("uncaughtException", (error) => {
+    console.error(`本机连接器捕获未处理异常（已拦截防止闪退）：${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+  });
+  process.on("unhandledRejection", (reason) => {
+    console.error(`本机连接器捕获未处理 Promise 拒绝：${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`);
+  });
 }
 
 await main().catch((error: unknown) => {

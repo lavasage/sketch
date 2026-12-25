@@ -1,3 +1,9 @@
+import { bandForScore100, bandLabel, gradeSummaryOf } from "./grading";
+import {
+  sendHelpRequestToClassroom,
+  SNAPSHOT_SCOPE_NOTICE,
+  syncSubmissionToClassroom,
+} from "./classroom-sync";
 import { latestStepPassed } from "./portfolio-records";
 import { previewFor, retryOriginal } from "./course-preview";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
@@ -86,27 +92,77 @@ function belongsToStep(entry: HomeworkEntry, step: DoStep) {
 
 const realPhoto = (entry: HomeworkEntry | undefined) => originalShotOf(entry).url;
 
-type Evaluation = { ok: boolean; title: string; desc: string; advice?: string[] };
+type Evaluation = {
+  ok: boolean;
+  score100: number | null;
+  bandText: string;
+  source?: "teacher" | "auto" | "ungraded";
+  teacherComment?: string;
+  title: string;
+  desc: string;
+  advice?: string[];
+};
 
 function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined): Evaluation {
   const row = result?.homework ?? entry;
-  if (row?.pointShadowCommandId && row.pointShadowCommandId === row.commandId)
-    return { ok: false, title: "点光已记录", desc: "保持灯位不动，切换到面光，尺寸设为 0.3 米，再检查这一步。" };
-  const prefix = `第 ${index + 1} 步`;
-  if (result?.score?.passed ?? entry?.passed) {
-    return { ok: true, title: `${prefix}已到位`,
-      desc: "" };
+  if (row?.pointShadowCommandId && row.pointShadowCommandId === row.commandId) {
+    return {
+      ok: false,
+      score100: null,
+      bandText: "步骤进行中",
+      title: "点光已记录",
+      desc: "保持灯位不动，切换到面光，尺寸设为 0.3 米，再检查这一步。",
+    };
   }
-  if (!result?.score && !entry) return { ok: false, title: `${prefix}待完成`, desc: "" };
+  const prefix = `第 ${index + 1} 步`;
+  if (!result?.score && !entry) {
+    return { ok: false, score100: null, bandText: "未评价", title: `${prefix}待练习`, desc: "" };
+  }
+
+  const summary = gradeSummaryOf(row) ?? (result?.score ? {
+    score100: Math.round(Math.max(0, Math.min(1, result.score.score)) * 100),
+    band: bandForScore100(Math.round(Math.max(0, Math.min(1, result.score.score)) * 100)),
+    label: bandLabel(bandForScore100(Math.round(Math.max(0, Math.min(1, result.score.score)) * 100))),
+    source: "auto" as const,
+  } : undefined);
+
   const failed = (result?.score?.terms ?? entry?.terms ?? []).filter(term => term.hit < 1);
   const advice = failed.map(term => {
     const tip = "advice" in term && typeof term.advice === "string" ? term.advice.trim() : "";
     const label = "label" in term && typeof term.label === "string" ? term.label.trim() : criterionLabel(step.lessonId, term.id) ?? "";
-    if (tip && label && !tip.includes(label)) return `「${label}」还有待调整。${tip}`;
-    return tip || (label ? `「${label}」还没达标` : "");
+    if (tip && label && !tip.includes(label)) return `「${label}」可改进：${tip}`;
+    return tip || (label ? `「${label}」可继续优化` : "");
   });
-  return { ok: false, title: `${prefix} · ${failed.length ? `${failed.length} 项待调整` : "请再核对本步"}`,
-    desc: result?.recognition?.message ?? "请按上方指引核对本步，再检查一次。", advice: [...new Set(advice.filter(Boolean))] };
+  const uniqueAdvice = [...new Set(advice.filter(Boolean))];
+  const teacherComment = row?.teacherReview?.comment;
+
+  if (!summary || summary.score100 === null) {
+    return {
+      ok: false,
+      score100: null,
+      bandText: "暂无法评价",
+      source: "ungraded",
+      ...(teacherComment ? { teacherComment } : {}),
+      title: `${prefix} · 暂无法评价（不计低分）`,
+      desc: summary?.ungradedReason ?? "系统暂时无法自动识别当前做法，不计低分。你可以继续下一步，或请教师复核。",
+      advice: uniqueAdvice,
+    };
+  }
+
+  const reached = summary.score100 >= 60;
+  const sourceTag = summary.source === "teacher" ? "（教师复核）" : "";
+  return {
+    ok: reached,
+    score100: summary.score100,
+    bandText: summary.label,
+    source: summary.source,
+    ...(teacherComment ? { teacherComment } : {}),
+    title: `${prefix} · ${summary.score100} 分 · ${summary.label}${sourceTag}`,
+    desc: reached
+      ? (uniqueAdvice.length ? "已达到有效范围，可继续优化细节或进入下一步。" : "已充分达成目标，可继续下一步。")
+      : (result?.recognition?.message ?? "当前成果尚未进入有效范围，可按建议继续改进，也可自主进入下一步。"),
+    advice: uniqueAdvice,
+  };
 }
 
 function EvaluationFeedback({ evaluation }: { evaluation: Evaluation }) {
@@ -178,6 +234,11 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
   const connection = useBlenderConnection();
   const nativeChanged = useRef(false);
   const [scene, setScene] = useState<SceneState & { step: string; windowId: string }>();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [helpKind, setHelpKind] = useState<"help" | "review">("help");
+  const [helpMessage, setHelpMessage] = useState("");
+  const [helpStatus, setHelpStatus] = useState<string>("");
+  const [helpSending, setHelpSending] = useState(false);
   const [homework, setHomework] = useState<Record<string, HomeworkEntry[]>>({});
   const requested = practiceStep ?? readCurrent(unit.id, steps.length);
   const stepIndex = Math.min(requested, limit);
@@ -467,8 +528,10 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
   }, [unit.id, currentStepKey, frameForMarks]);
 
   const completed = steps.filter(stepPassed).length;
-  const evaluation = creating ? { ok: true, title: "", desc: "" } : evalCopy(current, stepIndex, entry, lastCheckResult);
-  const showFeedback = Boolean(group && latestEntry) || (!evaluation.ok && Boolean(evaluation.desc || evaluation.advice?.length));
+  const evaluation: Evaluation = creating
+    ? { ok: true, score100: null, bandText: "", title: "", desc: "" }
+    : evalCopy(current, stepIndex, entry, lastCheckResult);
+  const showFeedback = Boolean(group && latestEntry) || evaluation.score100 !== null || evaluation.source === "ungraded" || Boolean(evaluation.desc || evaluation.advice?.length);
   const placedLabels = new Set(marks.map((item) => item.label));
   const nextUnplacedIndex = currentMarkSpecs.findIndex(spec => !placedLabels.has(spec.label));
   const targetMarkIndex = activeMarkSlot !== null && currentMarkSpecs[activeMarkSlot] ? activeMarkSlot : nextUnplacedIndex;
@@ -554,6 +617,28 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
       }));
       onArchived();
       reloadHomework();
+      const summary = gradeSummaryOf(next.homework);
+      const terms = next.homework.terms?.map((term) => {
+        const label = criterionLabel(current.lessonId, term.id);
+        return {
+          id: term.id,
+          ...(label ? { label } : {}),
+          hit: term.hit,
+          ...(term.advice ? { advice: term.advice } : {}),
+        };
+      });
+      void syncSubmissionToClassroom({
+        homeworkId: next.homeworkId,
+        unitId: unit.id,
+        unitTitle: unit.title,
+        lessonId: current.lessonId,
+        stepId: current.stepId,
+        stepTitle: current.title,
+        score100: summary?.score100 ?? null,
+        gradeStatus: !summary || summary.score100 === null ? "ungraded" : "graded",
+        ungradedReason: summary?.ungradedReason ?? null,
+        ...(terms ? { terms } : {}),
+      });
     } catch (cause) {
       const message = errorText(cause, "请确认 Blender 已连接，再试一次。");
       if (mode === "open" && sameStep()) setStepScene({ ready: false, error: message });
@@ -734,9 +819,77 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
           {showFeedback && (
             <div className="udo-eval">
               <p className="udo-eval-title">{evaluation.title}</p>
+              {evaluation.teacherComment && (
+                <p className="udo-eval-desc" style={{ color: "#276749", fontWeight: 600 }}>
+                  教师指导：{evaluation.teacherComment}
+                </p>
+              )}
               <EvaluationFeedback
                 key={`${current.lessonId}/${current.stepId}/${lastCheckResult?.homeworkId ?? entry?.homeworkId ?? ""}`}
                 evaluation={evaluation} />
+            </div>
+          )}
+          <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="udo-link"
+              onClick={() => {
+                setHelpKind(evaluation.score100 === null ? "review" : "help");
+                setHelpStatus("");
+                setHelpOpen((v) => !v);
+              }}
+            >
+              {helpOpen ? "收起求助" : "求助 / 请教师复核"}
+            </button>
+          </div>
+          {helpOpen && (
+            <div style={{ marginTop: 8, padding: 10, borderRadius: 6, background: "#f8f5ef", border: "1px solid rgba(34,31,28,0.12)", fontSize: 12 }}>
+              <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
+                <label><input type="radio" name="help-kind" checked={helpKind === "help"} onChange={() => setHelpKind("help")} /> 遇到困难求助</label>
+                <label><input type="radio" name="help-kind" checked={helpKind === "review"} onChange={() => setHelpKind("review")} /> 请教师复核做法</label>
+              </div>
+              <textarea
+                aria-label="求助或复核说明"
+                placeholder="简述你遇到的问题，或说明你采用的替代操作方法…"
+                value={helpMessage}
+                onChange={(e) => setHelpMessage(e.target.value)}
+                style={{ width: "100%", minHeight: 56, padding: 6, fontSize: 12, borderRadius: 4, border: "1px solid rgba(34,31,28,0.18)" }}
+              />
+              <p style={{ margin: "4px 0 6px", fontSize: 11, color: "#6c655c" }}>{SNAPSHOT_SCOPE_NOTICE}</p>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  className="udo-secondary"
+                  disabled={helpSending || !helpMessage.trim()}
+                  onClick={async () => {
+                    setHelpSending(true);
+                    const res = await sendHelpRequestToClassroom({
+                      unitId: unit.id,
+                      unitTitle: `${String(unit.index + 1).padStart(2, "0")} ${unit.title}`,
+                      lessonId: current.lessonId,
+                      stepId: current.stepId,
+                      stepTitle: current.title,
+                      homeworkId: lastCheckResult?.homeworkId ?? entry?.homeworkId ?? null,
+                      kind: helpKind,
+                      message: helpMessage.trim(),
+                      systemScore100: evaluation.score100,
+                      gradeStatus: evaluation.score100 === null ? "ungraded" : "graded",
+                      ungradedReason: evaluation.source === "ungraded" ? evaluation.desc : null,
+                      snapshotDataUrl: null,
+                    });
+                    setHelpSending(false);
+                    if (res.ok) {
+                      setHelpMessage("");
+                      setHelpStatus("已发给老师，你可以继续下一步；老师回复后顶部「教师反馈」会提醒。");
+                    } else {
+                      setHelpStatus(res.error ?? "发送失败");
+                    }
+                  }}
+                >
+                  {helpSending ? "发送中…" : "发送给老师"}
+                </button>
+                {helpStatus && <span role="status" style={{ color: "#2c5282" }}>{helpStatus}</span>}
+              </div>
             </div>
           )}
         </section>
@@ -863,22 +1016,30 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
             {savedMarks ? <>
               <button className="udo-secondary" type="button" disabled={!canSubmit}
                 onClick={() => void runStepOperation("retake")}>重新标记</button>
-              {steps[stepIndex + 1] && <button className="udo-primary" type="button" disabled={disabled || stepIndex >= limit}
-                onClick={() => { window.location.hash = practiceHash(unit.id, stepIndex + 1); }}>下一步</button>}
-            </> : ([
-              { mode: "retake", className: "udo-secondary", label: readLabel, enabled: true },
-              { mode: "check", className: "udo-primary", label: actionLabel, enabled: annotateReady },
-            ] as const).map(({ mode, className, label, enabled }) => (
-              <button key={mode} type="button" className={className}
-                disabled={!canSubmit || !enabled}
-                onClick={() => {
-                  if (!creating || mode !== "check") return void runStepOperation(mode);
-                  if (!sheet.theme.trim()) return document.getElementById("work-theme")?.focus();
-                  void runStepOperation("retake", true);
-                }}>
-                {label}
-              </button>
-            ))}
+              {steps[stepIndex + 1] && <button className="udo-primary" type="button" disabled={disabled}
+                onClick={() => { window.location.hash = practiceHash(unit.id, stepIndex + 1); }}>进入下一步</button>}
+            </> : <>
+              {([
+                { mode: "retake", className: "udo-secondary", label: readLabel, enabled: true },
+                { mode: "check", className: "udo-primary", label: actionLabel, enabled: annotateReady },
+              ] as const).map(({ mode, className, label, enabled }) => (
+                <button key={mode} type="button" className={className}
+                  disabled={!canSubmit || !enabled}
+                  onClick={() => {
+                    if (!creating || mode !== "check") return void runStepOperation(mode);
+                    if (!sheet.theme.trim()) return document.getElementById("work-theme")?.focus();
+                    void runStepOperation("retake", true);
+                  }}>
+                  {label}
+                </button>
+              ))}
+              {steps[stepIndex + 1] && (
+                <button className="udo-secondary" type="button" disabled={disabled}
+                  onClick={() => { window.location.hash = practiceHash(unit.id, stepIndex + 1); }}>
+                  进入下一步
+                </button>
+              )}
+            </>}
           </div>
         </div>
       </section>

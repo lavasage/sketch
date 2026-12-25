@@ -486,7 +486,7 @@ class RoleTests(unittest.TestCase):
             self.assertIsNone(roles.template_document())
 
     def test_student_primitive_name_resolution(self):
-        cases = (("圆柱体.002", "cylinder"), ("UV Sphere.001", "uv_sphere"), ("Sphere Lamp", None))
+        cases = (("圆柱体.002", "cylinder"), ("UV Sphere.001", "uv_sphere"), ("Ico Sphere", "uv_sphere"), ("Sphere Lamp", None))
         for name, primitive in cases:
             with self.subTest(name=name):
                 result = student_objects.named_primitive(name)
@@ -494,3 +494,61 @@ class RoleTests(unittest.TestCase):
                     self.assertIsNone(result)
                 else:
                     self.assertEqual(result, primitive)
+
+    def test_primitive_type_adversarial_wrong_geometry_and_arbitrary_names(self):
+        def make_obj(name, v_count, face_counts):
+            verts = [SimpleNamespace() for _ in range(v_count)]
+            polys = []
+            for sides, cnt in face_counts.items():
+                for _ in range(cnt):
+                    polys.append(SimpleNamespace(vertices=tuple(range(sides))))
+            return SimpleNamespace(name=name, data=SimpleNamespace(vertices=verts, polygons=polys), get=lambda _k, d=None: d)
+
+        # 反向 1：错误几何体使用正确名称（立方体改名 Sphere/经纬球/Cone）绝不能误判为目标几何体
+        self.assertEqual(student_objects.primitive_type(make_obj("Sphere", 8, {4: 6})), "cube")
+        self.assertEqual(student_objects.primitive_type(make_obj("经纬球", 8, {4: 6})), "cube")
+        self.assertEqual(student_objects.primitive_type(make_obj("Cone", 8, {4: 6})), "cube")
+        self.assertEqual(student_objects.primitive_type(make_obj("Cube", 33, {3: 32, 32: 1})), "cone")
+        self.assertEqual(student_objects.primitive_type(make_obj("UV Sphere", 64, {4: 32, 32: 2})), "cylinder")
+        # 反向 2：细分方盒/自定义错误网格改名 Sphere，不得冒充球体
+        self.assertEqual(student_objects.primitive_type(make_obj("Sphere", 26, {4: 24})), "unknown")
+
+        # 正向 1：正确几何体任意命名（含默认经纬球、棱角球 Icosphere、自定义段数球/圆柱/圆锥）均可准确识别
+        self.assertEqual(student_objects.primitive_type(make_obj("随便起的名_01", 8, {4: 6})), "cube")
+        self.assertEqual(student_objects.primitive_type(make_obj("物体A", 482, {3: 64, 4: 448})), "uv_sphere")
+        self.assertEqual(student_objects.primitive_type(make_obj("我的自建球", 42, {3: 80})), "uv_sphere")
+        self.assertEqual(student_objects.primitive_type(make_obj("低模球", 114, {3: 32, 4: 96})), "uv_sphere")
+        self.assertEqual(student_objects.primitive_type(make_obj("灯柱子", 32, {4: 16, 16: 2})), "cylinder")
+        self.assertEqual(student_objects.primitive_type(make_obj("自定义灯罩", 17, {3: 16, 16: 1})), "cone")
+
+        # 复杂替代建模（如整合并挤出的单网格台灯）：不误判为任意基本体，交给上层判分走暂无法评价/人工复核
+        self.assertEqual(student_objects.primitive_type(make_obj("台灯整体", 120, {4: 118, 6: 2})), "unknown")
+
+    def test_material_readback_supports_static_nodes_and_rejects_unreadable_textures(self):
+        def make_socket(val, linked_node=None):
+            if linked_node is None:
+                return SimpleNamespace(is_linked=False, default_value=val, links=[])
+            return SimpleNamespace(is_linked=True, default_value=val, links=[SimpleNamespace(from_node=linked_node)])
+
+        rgb_node = SimpleNamespace(type="RGB", outputs=[SimpleNamespace(default_value=(0.2, 0.8, 0.4, 1.0))])
+        val_node = SimpleNamespace(type="VALUE", outputs=[SimpleNamespace(default_value=0.35)])
+        bsdf = SimpleNamespace(
+            type="BSDF_PRINCIPLED",
+            inputs={
+                "Base Color": make_socket((0, 0, 0, 1), rgb_node),
+                "Roughness": make_socket(0.5, val_node),
+                "Metallic": make_socket(0.9),
+                "Transmission Weight": make_socket(0.0),
+            },
+        )
+        out = SimpleNamespace(type="OUTPUT_MATERIAL", is_active_output=True, inputs={"Surface": make_socket(None, bsdf)})
+        mat = SimpleNamespace(use_nodes=True, node_tree=SimpleNamespace(nodes=[out, bsdf]))
+        poly = SimpleNamespace(material_index=0, area=1.0)
+        obj = SimpleNamespace(data=SimpleNamespace(polygons=[poly]), material_slots=[SimpleNamespace(material=mat), SimpleNamespace(material=None)])
+        read = student_objects.material_readback(obj)
+        self.assertEqual(read, {"value": 0.8, "roughness": 0.35, "metallic": 0.9, "transmission": 0.0})
+
+        # 反向测试：连了无法静态求值的纹理节点时，应返回 None 而非编造数值
+        tex_node = SimpleNamespace(type="TEX_IMAGE", outputs=[SimpleNamespace(default_value=(1, 1, 1, 1))])
+        bsdf.inputs["Base Color"] = make_socket((0, 0, 0, 1), tex_node)
+        self.assertIsNone(student_objects.material_readback(obj))

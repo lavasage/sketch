@@ -110,6 +110,16 @@ interface AttemptOutcome {
  * 不并入「我的作业」；作业只记「哪一次检查、多少分」。图片复制到 `homework/` 下，
  * **不参与检查图那 12 张的轮转**，学生重开练习后仍能打开。
  */
+export type GradeStatus = "graded" | "ungraded";
+export type GradeBand = "excellent" | "good" | "pass" | "below" | "ungraded";
+
+export interface TeacherReviewRecord {
+  score100?: number | null;
+  comment: string;
+  reviewedAt: string;
+  teacherName?: string;
+}
+
 export interface HomeworkRecord {
   pointShadowCommandId?: string;
   homeworkId: string;
@@ -133,6 +143,12 @@ export interface HomeworkRecord {
     files?: { render: string; project: string };
   };
   score: number;
+  /** 权威百分制分（0–100）；系统暂无法评价时为 null，绝不记低分。 */
+  score100?: number | null;
+  gradeStatus?: GradeStatus;
+  band?: GradeBand;
+  ungradedReason?: string | null;
+  teacherReview?: TeacherReviewRecord;
   stars: number | null;
   passed: boolean;
   savedAt: string;

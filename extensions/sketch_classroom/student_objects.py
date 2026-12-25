@@ -24,10 +24,10 @@ PRIMITIVE_TOPOLOGY = {
 
 # 名称 → 基本体：`contains` 用于改过名但保留关键词的对象，`exact` 用于默认名与去序号后的精确匹配。
 _PRIMITIVE_HINTS = (
-    ("cube", ("立方体", "cube"), ("cube", "立方体")),
-    ("uv_sphere", ("球体", "sphere"), ("uv sphere", "uv球体", "sphere", "球体")),
-    ("cylinder", ("圆柱", "cylinder"), ("cylinder", "柱体", "圆柱", "圆柱体")),
-    ("cone", ("圆锥", "cone"), ("cone", "锥体", "圆锥", "圆锥体")),
+    ("cube", ("立方体", "方盒", "方体", "cube", "box"), ("cube", "立方体")),
+    ("uv_sphere", ("球体", "球", "sphere", "icosphere"), ("uv sphere", "uv球体", "ico sphere", "棱角球", "经纬球", "sphere", "球体")),
+    ("cylinder", ("圆柱", "柱体", "cylinder"), ("cylinder", "柱体", "圆柱", "圆柱体")),
+    ("cone", ("圆锥", "锥体", "cone"), ("cone", "锥体", "圆锥", "圆锥体")),
 )
 
 
@@ -53,21 +53,57 @@ def named_primitive(name):
     return next((primitive for primitive, _, exact in _PRIMITIVE_HINTS if base in exact), None)
 
 
+def _topology_primitive(mesh):
+    """严格按网格拓扑识别基本体，禁止仅靠对象名称伪造几何类型。"""
+    v_count = len(mesh.vertices)
+    face_counts = Counter(len(face.vertices) for face in mesh.polygons)
+    if not face_counts:
+        return None
+    signature = PRIMITIVE_TOPOLOGY.get(v_count)
+    if signature is not None:
+        primitive, faces = signature
+        if face_counts == faces:
+            return primitive
+    # 任意段数圆锥：n 个侧面三角形 + 1 个 n 边形底面（共 n+1 顶点，n >= 5）
+    n_cone = v_count - 1
+    if n_cone >= 5 and face_counts == Counter({3: n_cone, n_cone: 1}):
+        return "cone"
+    # 任意段数圆柱：n 个侧面四边形 + 2 个 n 边形端面（共 2n 顶点，n >= 5）
+    if v_count >= 10 and v_count % 2 == 0:
+        n_cyl = v_count // 2
+        if face_counts == Counter({4: n_cyl, n_cyl: 2}):
+            return "cylinder"
+    # 棱角球（Icosphere 任意细分）：闭合全三角网格且满足欧拉公式 F = 2V - 4（V >= 12）
+    if v_count >= 12 and set(face_counts.keys()) == {3} and face_counts[3] == 2 * v_count - 4:
+        return "uv_sphere"
+    # 自定义段数经纬球（UV Sphere）：仅含极点三角形与中间四边形，两极对称
+    if set(face_counts.keys()) == {3, 4} and face_counts[3] >= 6 and face_counts[3] % 2 == 0:
+        seg = face_counts[3] // 2
+        if seg >= 3 and face_counts[4] % seg == 0:
+            rings = face_counts[4] // seg + 2
+            if v_count == seg * (rings - 1) + 2:
+                return "uv_sphere"
+    return None
+
+
 def primitive_type(obj):
-    from .still_life import ASSETS, ASSET_ATTR
+    try:
+        from .still_life import ASSETS, ASSET_ATTR
+    except ImportError:
+        ASSETS, ASSET_ATTR = (), "sketch_asset"
 
     asset_id = obj.get(ASSET_ATTR)
     if isinstance(asset_id, str) and asset_id in ASSETS:
         return asset_id
+    mesh = getattr(obj, "data", None)
+    if mesh is not None:
+        by_topology = _topology_primitive(mesh)
+        if by_topology is not None:
+            return by_topology
+        return "unknown"
     by_name = named_primitive(obj.name)
     if by_name is not None:
         return by_name
-    mesh = obj.data
-    signature = PRIMITIVE_TOPOLOGY.get(len(mesh.vertices))
-    if signature is not None:
-        primitive, faces = signature
-        if Counter(len(face.vertices) for face in mesh.polygons) == faces:
-            return primitive
     return "unknown"
 
 
@@ -140,18 +176,59 @@ def primary_material_slot(obj):
     return max(coverage, key=coverage.get) if coverage else None
 
 
+def _eval_float_socket(socket, depth=0):
+    if socket is None or depth > 4:
+        return None
+    if not socket.is_linked:
+        return float(socket.default_value)
+    link = socket.links[0]
+    node = link.from_node
+    if node.type == "VALUE":
+        return float(node.outputs[0].default_value)
+    if node.type == "RGB":
+        rgb = [float(node.outputs[0].default_value[c]) for c in range(3)]
+        return max(rgb)
+    if node.type == "MATH" and node.operation in ("ADD", "SUBTRACT", "MULTIPLY"):
+        a = _eval_float_socket(node.inputs[0], depth + 1)
+        b = _eval_float_socket(node.inputs[1], depth + 1)
+        if a is None or b is None:
+            return None
+        val = a + b if node.operation == "ADD" else (a - b if node.operation == "SUBTRACT" else a * b)
+        return max(0.0, min(1.0, val)) if getattr(node, "use_clamp", False) else val
+    return None
+
+
+def _eval_color_value(socket, depth=0):
+    if socket is None or depth > 4:
+        return None
+    if not socket.is_linked:
+        return max(float(socket.default_value[c]) for c in range(3))
+    node = socket.links[0].from_node
+    if node.type == "RGB":
+        return max(float(node.outputs[0].default_value[c]) for c in range(3))
+    if node.type == "VALUE":
+        return float(node.outputs[0].default_value)
+    if node.type in ("COMBINE_COLOR", "COMBRGB"):
+        channels = [_eval_float_socket(node.inputs[i], depth + 1) for i in range(3)]
+        return max(channels) if all(v is not None for v in channels) else None
+    if node.type == "HUE_SAT":
+        base = _eval_color_value(node.inputs.get("Color"), depth + 1)
+        val_scale = _eval_float_socket(node.inputs.get("Value"), depth + 1)
+        return base * val_scale if base is not None and val_scale is not None else None
+    return None
+
+
 def material_readback(obj, primary=False):
-    """原理化材质的四个教学旋钮。没有节点材质时不报，避免把缺省当成石膏。"""
-    if primary:
-        # 结业创作允许书脊、果梗等单独配色，按占表面积最多的材质读回。
+    """原理化材质的四个教学旋钮。支持多槽取主材质与常见静态节点求值，避免替代调法被误判无材质。"""
+    used_slots = {face.material_index for face in obj.data.polygons}
+    if primary or len(used_slots) > 1:
         slot = primary_material_slot(obj)
         if slot is None:
             return None
-    else:
-        used_slots = {face.material_index for face in obj.data.polygons}
-        if len(used_slots) != 1:
-            return None
+    elif len(used_slots) == 1:
         slot = next(iter(used_slots))
+    else:
+        return None
     if slot >= len(obj.material_slots):
         return None
     material = obj.material_slots[slot].material
@@ -167,12 +244,13 @@ def material_readback(obj, primary=False):
         return None
     color = _input(bsdf, _BASE_COLOR)
     inputs = {key: _input(bsdf, names) for key, names in _MATERIAL_INPUTS.items()}
-    if any(socket is None or socket.is_linked for socket in (color, *inputs.values())):
+    val = _eval_color_value(color)
+    params = {key: _eval_float_socket(socket) for key, socket in inputs.items()}
+    if val is None or any(v is None for v in params.values()):
         return None
-    rgb = [float(color.default_value[channel]) for channel in range(3)]
     return {
-        "value": round(max(rgb), 4),
-        **{key: round(float(socket.default_value), 4) for key, socket in inputs.items()},
+        "value": round(max(0.0, min(1.0, val)), 4),
+        **{key: round(max(0.0, min(1.0, v)), 4) for key, v in params.items()},
     }
 
 def cube_edges(obj):
@@ -527,12 +605,22 @@ def apply_isolate(scene):
         obj.hide_render = True
 
 
+def _world_bounds_center(bounds, fallback):
+    if isinstance(bounds, dict) and "min" in bounds and "max" in bounds:
+        return [(bounds["min"][axis] + bounds["max"][axis]) / 2.0 for axis in range(3)]
+    return [float(value) for value in fallback]
+
+
 def mesh_transform_readback(obj, location, rotation, scale):
+    bounds = object_world_bounds(obj)
+    # 当学生在编辑模式移动顶点或 Ctrl+A 应用位置后，原点与几何体中心分离；
+    # 始终以世界包围盒中心作为有效位置，确保替代操作手法得到一致读数。
+    center = _world_bounds_center(bounds, location)
     return {
-        "location": [round(float(value), 9) for value in location],
+        "location": [round(float(value), 9) for value in center],
         "rotationDeg": [round(math.degrees(value), 9) for value in rotation.to_euler("XYZ")],
         "dimensions": [round(value, 9) for value in object_dimensions(obj, scale)],
-        "bounds": object_world_bounds(obj),
+        "bounds": bounds,
         "renderVisible": not obj.hide_render and obj.visible_get(),
     }
 
@@ -594,6 +682,9 @@ def added_objects(scene, included, excluded):
                 )
             )
         ]
+        # 替代手法兜底：若学生用了不同基本体/改名/自由建模但确实摆到了目标区域内，按可见性和空间接近度接纳。
+        if not compatible and remaining:
+            compatible = [obj for obj in remaining if not obj.hide_render and obj.visible_get()]
         if not compatible:
             continue
         tagged = [obj for obj in compatible if obj.get(ROLE_ATTR) == role]
@@ -601,12 +692,12 @@ def added_objects(scene, included, excluded):
         wanted = requirement["primitive"]
 
         def rank(obj):
-            # 名字对上的优先于只是拓扑碰巧相同的方盒。
-            named = 0 if primitive_from_name(obj.name) == wanted else 1
+            # 名字或基本体对上的优先于未知形体，距离按几何中心算以兼容编辑模式移动与 Ctrl+A。
+            exact = 0 if (candidates.get(obj) == wanted or primitive_from_name(obj.name) == wanted) else 1
             if requirement.get("allowAssets"):
-                # 空间层次由摆放决定，方体和素材库静物可作同一层的候选。
-                named = 0
-            return (named, math.dist(obj.matrix_world.translation, target), obj.name)
+                exact = 0
+            center = _world_bounds_center(object_world_bounds(obj), obj.matrix_world.translation)
+            return (exact, math.dist(center, target), obj.name)
 
         bound = min(tagged or compatible, key=rank)
         assigned[bound] = role

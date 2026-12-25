@@ -187,18 +187,21 @@ def _watch():
 
 
 def draw():
-    scene = bpy.context.scene
-    if _hidden or scene is None or scene.as_pointer() != _scene:
-        return
-    guide_on = guide_visible(scene)
-    if not (_bounds or guide_on):
-        return
-    with uniform_color("LESS_EQUAL", initial_width=2.0) as shader:
-        shader.bind()
-        if _bounds:
-            draw_batch(shader, (0.48, 0.75, 0.86, 0.25), "LINES", _bounds)
-        if guide_on:
-            draw_batch(shader, (0.38, 0.38, 0.37, 0.67), "LINES", _guide_lines)
+    try:
+        scene = getattr(bpy.context, "scene", None)
+        if _hidden or scene is None or scene.as_pointer() != _scene:
+            return
+        guide_on = guide_visible(scene)
+        if not (_bounds or guide_on):
+            return
+        with uniform_color("LESS_EQUAL", initial_width=2.0) as shader:
+            shader.bind()
+            if _bounds:
+                draw_batch(shader, (0.48, 0.75, 0.86, 0.25), "LINES", _bounds)
+            if guide_on:
+                draw_batch(shader, (0.38, 0.38, 0.37, 0.67), "LINES", _guide_lines)
+    except Exception:
+        pass
 
 
 def clear():

@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $parent = Split-Path -Parent $root
 $installRoot = if ($env:SKETCH_COMPANION_HOME) { $env:SKETCH_COMPANION_HOME }
@@ -54,7 +54,16 @@ function Start-CompanionVersion($root, $build) {
         # main.ts writes this line only after it binds the port and announces the endpoint.
         for ($attempt = 0; $attempt -lt 240; $attempt++) {
             if ($process.HasExited) { throw "本机助手未能启动。请查看 $errorLog" }
-            if (Select-String -LiteralPath $log -Pattern "http://127.0.0.1:$port/local-blender/v1" -SimpleMatch -Quiet) {
+            $ready = $false
+            try {
+                if ((Test-Path -LiteralPath $log -PathType Leaf) -and
+                    (Select-String -LiteralPath $log -Pattern "http://127.0.0.1:$port/local-blender/v1" -SimpleMatch -Quiet)) {
+                    $ready = $true
+                }
+            } catch {
+                # 日志句柄在写入瞬间可能被占用，跳过本轮并在下一拍重试。
+            }
+            if ($ready) {
                 @{
                     pid = $process.Id; node = $node; started = $process.StartTime.Ticks.ToString()
                     build = $build

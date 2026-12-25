@@ -344,27 +344,15 @@ def clamp_into_work_area(hwnd, rect):
 
 
 def _focus(hwnd):
-    """置顶并抢前台。返回是否真的拿到前台（系统可能礼貌地拒绝）。"""
+    """置顶并请求前台。不使用跨进程 AttachThreadInput，避免与浏览器/系统安全策略冲突导致输入死锁或闪退。"""
     if not hwnd:
         return False
     user32 = _user32()
-    foreground = user32.GetForegroundWindow()
     user32.BringWindowToTop(hwnd)
     user32.SetForegroundWindow(hwnd)
     if user32.GetForegroundWindow() == hwnd:
         return True
-    # 前台锁：把本窗口的输入队列挂到当前前台线程上再试一次。
-    target_thread = user32.GetWindowThreadProcessId(hwnd, None)
-    foreground_thread = user32.GetWindowThreadProcessId(foreground, None) if foreground else 0
-    attached = False
-    if foreground_thread and target_thread and foreground_thread != target_thread:
-        attached = bool(user32.AttachThreadInput(foreground_thread, target_thread, True))
-    try:
-        user32.BringWindowToTop(hwnd)
-        user32.SetForegroundWindow(hwnd)
-    finally:
-        if attached:
-            user32.AttachThreadInput(foreground_thread, target_thread, False)
+    user32.SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
     return user32.GetForegroundWindow() == hwnd
 
 

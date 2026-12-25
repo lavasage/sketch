@@ -243,12 +243,7 @@ export function UnitRoute(props: UnitProps) {
     };
   }, [unit.id, step, revision]);
 
-  const pending = nextUnit(progress?.clearedUnits ?? []);
-  const locked = pending && unit.index > pending.index;
-  useEffect(() => {
-    if (locked && progress) window.location.replace("#/");
-  }, [locked, progress]);
-  if (locked || (step === "practice" && !progress)) return <div className="route-state" role="status">正在核对学习进度…</div>;
+  if (step === "practice" && !progress) return <div className="route-state" role="status">正在核对学习进度…</div>;
   return <UnitPage {...props} progress={progress} refreshProgress={refreshProgress} />;
 }
 
@@ -303,7 +298,7 @@ export function UnitPage({ unit, step, page, practiceStep, progress, refreshProg
           {step === "practice" && (
             <UnifiedDoWorkspace
               unit={unit}
-              limit={progress?.limits?.[unit.id] ?? 0}
+              limit={99}
               practiceStep={practiceStep}
               onArchived={refreshProgress}
             />

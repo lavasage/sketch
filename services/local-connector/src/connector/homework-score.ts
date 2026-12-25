@@ -5,9 +5,9 @@ import lightUnit from "../../../../curriculum/levels/light-unit.levels.json" wit
 import modeling from "../../../../curriculum/levels/modeling.levels.json" with { type: "json" };
 import studioFrame from "../../../../curriculum/levels/studio-frame.levels.json" with { type: "json" };
 // @ts-expect-error 参考判分由 Node 直接加载，当前没有声明文件。
-import { resolveLevel, scoreLevel } from "../../../../curriculum/levels/tools/score.mjs";
+import { resolveLevel, scoreBand, scoreLevel, toPercentScore } from "../../../../curriculum/levels/tools/score.mjs";
 import type { HomeworkBody, HomeworkTerm, Snapshot } from "../protocol.ts";
-import type { AttemptRecord, CommandRecord, ConnectorState, HomeworkRecord } from "../store.ts";
+import type { AttemptRecord, CommandRecord, ConnectorState, GradeBand, GradeStatus, HomeworkRecord } from "../store.ts";
 
 type Level = {
   id: string;
@@ -15,9 +15,27 @@ type Level = {
   scoring?: { terms?: Array<{ id: string }> };
   steps?: Array<{ id: string }>;
 };
-type Grade = Pick<HomeworkRecord, "score" | "passed" | "stars" | "terms">;
-type ReferenceGrade = { score: number; passed: boolean; stars: number; terms: HomeworkTerm[] };
-const unverifiedGrade: Grade = { score: 0, passed: false, stars: 0, terms: null };
+type Grade = Pick<HomeworkRecord, "score" | "score100" | "gradeStatus" | "band" | "ungradedReason" | "passed" | "stars" | "terms">;
+type ReferenceGrade = {
+  score: number;
+  score100?: number | null;
+  gradeStatus?: GradeStatus;
+  band?: GradeBand;
+  ungradedReason?: string | null;
+  passed: boolean;
+  stars: number;
+  terms: HomeworkTerm[];
+};
+const unverifiedGrade: Grade = {
+  score: 0,
+  score100: null,
+  gradeStatus: "ungraded",
+  band: "ungraded",
+  ungradedReason: "系统暂时无法自动评价当前场景，不计低分；你可以继续下一步或请教师复核。",
+  passed: false,
+  stars: 0,
+  terms: null,
+};
 
 function lessonLevel(lessonId: string): Level | undefined {
   for (const catalog of [batch3, batch4, modeling, studioFrame, lightUnit]) {
@@ -46,7 +64,16 @@ function gradeStudioSelection(snapshot: Snapshot | undefined): Grade {
   const passed = observation.selectedRole !== null &&
     observation.objects.some(({ role }) => role === observation.selectedRole);
   const score = Number(passed);
-  return { score, passed, stars: 0, terms: [{ id: "names", hit: score }] };
+  const score100 = passed ? 100 : 40;
+  return {
+    score,
+    score100,
+    gradeStatus: "graded",
+    band: scoreBand(score100) as GradeBand,
+    passed,
+    stars: 0,
+    terms: [{ id: "names", hit: score }],
+  };
 }
 
 export function gradeScene(
@@ -81,13 +108,21 @@ export function gradeScene(
       ...(stepId ? { stepId } : {}),
     }) as ReferenceGrade;
   } catch (error) {
-    // 保留学生图片，缺证据的快照不授分；配置错误仍由调用方报告。
+    // 保留学生图片，系统无法评价时不给学生记低分；配置错误仍由调用方报告。
     if (!(error instanceof Error) || !/^(快照缺少|影子尖不存在)/.test(error.message)) throw error;
     return unverifiedGrade;
   }
   if (!Number.isFinite(grade.score)) return unverifiedGrade;
 
-  return grade;
+  const gradeStatus: GradeStatus = grade.gradeStatus ?? "graded";
+  const score100 = gradeStatus === "ungraded" ? null : (grade.score100 ?? (toPercentScore(grade.score) as number));
+  return {
+    ...grade,
+    score100,
+    gradeStatus,
+    band: (grade.band ?? scoreBand(score100)) as GradeBand,
+    ...(grade.ungradedReason ? { ungradedReason: grade.ungradedReason } : {}),
+  };
 }
 
 export function reviewHomeworkScore(
@@ -99,9 +134,12 @@ export function reviewHomeworkScore(
 ): Grade | undefined {
   const grade = gradeScene(state, attempt, command, lessonId);
   if (!grade) return;
-  if (grade === unverifiedGrade || (lessonId === "studio-02-identify" && command.stepId === "select")) return grade;
+  if (grade === unverifiedGrade || grade.gradeStatus === "ungraded" || (lessonId === "studio-02-identify" && command.stepId === "select")) return grade;
   const passed = request.passed && grade.passed;
   const stars = passed ? grade.stars ?? 0 : 0;
+  const score = Math.min(request.score, grade.score);
+  const score100 = toPercentScore(score) as number;
+  const band = scoreBand(score100) as GradeBand;
   const termsDiffer = request.terms?.some((term) => {
     const checked = grade.terms?.find(({ id }) => id === term.id);
     return !checked || term.hit > checked.hit + 1e-6;
@@ -113,7 +151,15 @@ export function reviewHomeworkScore(
     !termsDiffer &&
     !starsDiffer
   ) {
-    return;
+    return {
+      score,
+      score100,
+      gradeStatus: "graded",
+      band,
+      passed,
+      stars,
+      terms: request.terms ?? null,
+    };
   }
 
   console.warn(`作业判分已按 Blender 回执复核：${command.commandId}（${lessonId}）`);
@@ -122,7 +168,10 @@ export function reviewHomeworkScore(
   }));
   return {
     passed,
-    score: Math.min(request.score, grade.score),
+    score,
+    score100,
+    gradeStatus: "graded",
+    band,
     stars,
     terms: termsDiffer ? (checkedTerms.length ? checkedTerms : null) : (request.terms ?? null),
   };

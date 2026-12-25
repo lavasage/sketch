@@ -61,13 +61,21 @@ function sizeNearTarget(dimensions, target) {
 
 export function snapshotObject(snapshot, role) {
   const added = snapshot.added?.find((object) => object.role === role);
-  if (added)
+  if (added) {
+    const box = added.tableBounds ?? added.bounds;
+    const rawLoc = added.tableLocation ?? added.location;
+    const hasFullBox = Array.isArray(box?.min) && box.min.length === 3 && Array.isArray(box?.max) && box.max.length === 3;
+    const originAtZero = Array.isArray(rawLoc) && rawLoc.length === 3 && Math.hypot(...rawLoc) < 1e-4;
+    const boundsCenter = hasFullBox && originAtZero
+      ? [0, 1, 2].map((axis) => (box.min[axis] + box.max[axis]) / 2)
+      : null;
     return {
       ...added,
-      location: added.tableLocation ?? added.location,
+      location: boundsCenter ?? rawLoc,
       scale: [1, 1, 1],
-      rotationQuaternion: fromEulerDeg(added.rotationDeg),
+      rotationQuaternion: fromEulerDeg(added.rotationDeg ?? [0, 0, 0]),
     };
+  }
   return snapshot.objects?.[role];
 }
 
