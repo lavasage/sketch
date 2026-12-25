@@ -1,4 +1,4 @@
-import { bandForScore100, bandLabel, gradeSummaryOf } from "./grading";
+import { bandForScore100, bandLabel, gradeSummaryOf, resolveEffectiveStepGrade, type EffectiveStepGrade } from "./grading";
 import {
   sendHelpRequestToClassroom,
   SNAPSHOT_SCOPE_NOTICE,
@@ -103,7 +103,13 @@ type Evaluation = {
   advice?: string[];
 };
 
-function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined, result: CheckResult | undefined): Evaluation {
+function evalCopy(
+  step: DoStep,
+  index: number,
+  entry: HomeworkEntry | undefined,
+  result: CheckResult | undefined,
+  effective?: EffectiveStepGrade,
+): Evaluation {
   const row = result?.homework ?? entry;
   if (row?.pointShadowCommandId && row.pointShadowCommandId === row.commandId) {
     return {
@@ -137,6 +143,19 @@ function evalCopy(step: DoStep, index: number, entry: HomeworkEntry | undefined,
   const teacherComment = row?.teacherReview?.comment;
 
   if (!summary || summary.score100 === null) {
+    if (effective && effective.latestUngraded && effective.score100 !== null) {
+      const sourceTag = effective.source === "teacher" ? "（教师复核）" : "";
+      return {
+        ok: effective.score100 >= 60,
+        score100: effective.score100,
+        bandText: `${effective.label} · 最新待评`,
+        source: effective.source,
+        ...(teacherComment ? { teacherComment } : {}),
+        title: `${prefix} · 历史有效成绩 ${effective.score100} 分（${effective.label}${sourceTag}）· 本次作品暂无法评价`,
+        desc: `本次最新提交暂无法自动识别（不计低分），当前仍保留历史有效成绩 ${effective.score100} 分。你可以继续下一步，或请教师复核最新作品。`,
+        advice: uniqueAdvice,
+      };
+    }
     return {
       ok: false,
       score100: null,
@@ -528,9 +547,13 @@ export function UnifiedDoWorkspace({ unit, practiceStep, onArchived, limit }: { 
   }, [unit.id, currentStepKey, frameForMarks]);
 
   const completed = steps.filter(stepPassed).length;
+  const stepEffective = useMemo(
+    () => resolveEffectiveStepGrade(exactEntries.filter(matchesStyle)),
+    [exactEntries, selectedStyle],
+  );
   const evaluation: Evaluation = creating
     ? { ok: true, score100: null, bandText: "", title: "", desc: "" }
-    : evalCopy(current, stepIndex, entry, lastCheckResult);
+    : evalCopy(current, stepIndex, entry, lastCheckResult, stepEffective);
   const showFeedback = Boolean(group && latestEntry) || evaluation.score100 !== null || evaluation.source === "ungraded" || Boolean(evaluation.desc || evaluation.advice?.length);
   const placedLabels = new Set(marks.map((item) => item.label));
   const nextUnplacedIndex = currentMarkSpecs.findIndex(spec => !placedLabels.has(spec.label));

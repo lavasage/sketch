@@ -373,14 +373,28 @@ describe("跨设备多学生课堂协作服务与权限/演示数据隔离", () 
       server = await ClassroomRealtimeServer.open({ dataFile, teachers: DEFAULT_TEACHERS });
       ({ url } = await server.listen(0, "127.0.0.1"));
 
-      // 4. 重启后再次重复同步 hw-persist-1，不得冲掉既有 teacherReview
+      // 4. 学生真正重新提交新作业 hw-persist-2（84 分），随后旧作业 hw-persist-1 发生延迟重复同步（带更新的 savedAt）
       await fetch(`${url}/api/v1/student/sync`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Student-Token": "tok-p1" },
-        body: JSON.stringify(syncBody),
+        body: JSON.stringify({
+          ...syncBody,
+          homeworkId: "hw-persist-2",
+          score100: 84,
+          savedAt: "2026-12-25T10:05:00.000Z",
+        }),
+      });
+      await fetch(`${url}/api/v1/student/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Student-Token": "tok-p1" },
+        body: JSON.stringify({
+          ...syncBody,
+          savedAt: "2026-12-25T12:00:00.000Z",
+        }),
       });
 
-      // 5. 学生恢复连接后拉取通知，完整收到教师离线回复且复核分 88 仍在
+      // 5. 学生恢复连接后拉取通知，完整收到教师离线回复且 hw-persist-1 的复核分 88 仍在；
+      // 同时当前步骤生效成绩应为最新真正重提的 hw-persist-2（84 分），不被旧重试打乱顺序
       const notifRes = await fetch(`${url}/api/v1/student/notifications?classId=class-2026-a&studentId=stu-p1`, {
         headers: { "X-Student-Token": "tok-p1" },
       });
@@ -394,13 +408,15 @@ describe("跨设备多学生课堂协作服务与权限/演示数据隔离", () 
       expect(notif.notifications[0]?.score100).toBe(88);
       expect(notif.reviews[0]?.teacherReview.score100).toBe(88);
 
-      // 验证教师侧仅 1 条作业与 1 条求助（零重复）
+      // 验证教师侧仅 1 条步骤记录（attempts=2，生效为最新重提的 84 分）与 1 条求助（零重复）
       const ov = (await (
         await fetch(`${url}/api/v1/teacher/overview?classId=class-2026-a`, {
           headers: { Authorization: "Bearer sketch-teacher-2026-a" },
         })
-      ).json()) as { students: Array<{ steps: unknown[]; requests: unknown[] }> };
+      ).json()) as { students: Array<{ steps: Array<{ score100: number; attempts: number }>; requests: unknown[] }> };
       expect(ov.students[0]?.steps.length).toBe(1);
+      expect(ov.students[0]?.steps[0]?.score100).toBe(84);
+      expect(ov.students[0]?.steps[0]?.attempts).toBe(2);
       expect(ov.students[0]?.requests.length).toBe(1);
     } finally {
       await server.close();
