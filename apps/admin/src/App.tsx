@@ -646,6 +646,11 @@ export function App() {
                         <span className="band-badge" data-band={activeStep.band}>
                           {activeStep.score100 === null ? "暂无法评价" : `${activeStep.score100} 分 · ${activeStep.bandLabel}`}
                         </span>
+                        {activeStep.latestUngraded && activeStep.score100 !== null && (
+                          <span style={{ marginLeft: 6, fontSize: 12, color: "var(--ungraded)" }}>
+                            （最新作品暂无法评价，当前沿用历史有效成绩）
+                          </span>
+                        )}
                       </div>
                       {activeStep.ungradedReason && (
                         <p style={{ margin: "6px 0", color: "var(--ungraded)", fontSize: 12 }}>{activeStep.ungradedReason}</p>

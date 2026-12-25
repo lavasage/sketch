@@ -341,11 +341,12 @@ export class ClassroomRealtimeServer {
         };
         const idx = draft.submissions.findIndex((s) => s.homeworkId === homeworkId);
         if (idx >= 0) {
-          // 保留既有教师复核记录，防止学生端重复同步或恶意入参篡改 teacherReview
+          // 保留既有教师复核记录与原始提交时间戳，防止延迟重试篡改 teacherReview 或打乱历史顺序
           const prev = draft.submissions[idx]!;
           draft.submissions[idx] = {
             ...prev,
             ...submission,
+            savedAt: prev.savedAt,
             ...(prev.teacherReview ? { teacherReview: prev.teacherReview } : {}),
           };
         } else {

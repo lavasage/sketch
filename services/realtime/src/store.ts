@@ -172,12 +172,15 @@ export class ClassroomStore {
   async mutate(updater: (draft: LiveClassroomState) => void): Promise<void> {
     updater(this.state);
     const snapshot = JSON.stringify(this.state, null, 2);
-    this.writeChain = this.writeChain.then(async () => {
-      await mkdir(dirname(this.filePath), { recursive: true });
-      const tmp = `${this.filePath}.tmp`;
-      await writeFile(tmp, snapshot, "utf8");
-      await rename(tmp, this.filePath);
-    });
-    await this.writeChain;
+    const writeTask = this.writeChain
+      .catch(() => undefined)
+      .then(async () => {
+        await mkdir(dirname(this.filePath), { recursive: true });
+        const tmp = `${this.filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
+        await writeFile(tmp, snapshot, "utf8");
+        await rename(tmp, this.filePath);
+      });
+    this.writeChain = writeTask;
+    await writeTask;
   }
 }

@@ -3,9 +3,11 @@ import {
   fetchStudentNotifications,
   flushClassroomOutbox,
   markNotificationsRead,
+  MAX_OUTBOX,
   pendingOutboxCount,
   readClassroomConfig,
   SNAPSHOT_SCOPE_NOTICE,
+  switchStudentIdentity,
   writeClassroomConfig,
   type ClassroomClientConfig,
   type StudentNotificationItem,
@@ -16,9 +18,15 @@ export function TeacherFeedbackInbox() {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<StudentNotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
-  const [pendingSync, setPendingSync] = useState(() => pendingOutboxCount());
+  const [pendingSync, setPendingSync] = useState(() => pendingOutboxCount("current"));
+  const [totalPending, setTotalPending] = useState(() => pendingOutboxCount("all"));
   const [showConfig, setShowConfig] = useState(false);
   const [config, setConfig] = useState<ClassroomClientConfig>(() => readClassroomConfig());
+  const [switchNotice, setSwitchNotice] = useState("");
+  const [draftName, setDraftName] = useState(config.studentName);
+  const [draftClassId, setDraftClassId] = useState(config.classId);
+  const [draftStudentId, setDraftStudentId] = useState("");
+  const [draftStudentToken, setDraftStudentToken] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -27,7 +35,8 @@ export function TeacherFeedbackInbox() {
       if (!active) return;
       setItems(res.notifications);
       setUnread(res.unreadCount);
-      setPendingSync(pendingOutboxCount());
+      setPendingSync(pendingOutboxCount("current"));
+      setTotalPending(pendingOutboxCount("all"));
     }
     const onOnline = () => {
       void flushClassroomOutbox().then(() => poll());
@@ -137,27 +146,22 @@ export function TeacherFeedbackInbox() {
 
           {showConfig && (
             <div style={{ padding: 8, background: "#f6f3ed", borderRadius: 6, marginBottom: 10, fontSize: 12 }}>
+              <div style={{ marginBottom: 6, color: "#4a453f", fontSize: 11 }}>
+                当前身份：<strong>{config.studentName}</strong>（ID: <code>{config.studentId}</code> · 班级 <code>{config.classId}</code>）
+              </div>
               <div style={{ marginBottom: 6 }}>
-                <label style={{ display: "block", marginBottom: 2 }}>学生姓名</label>
+                <label style={{ display: "block", marginBottom: 2 }}>学生姓名（公共机房换人请点下方「切换学生」）</label>
                 <input
-                  value={config.studentName}
-                  onChange={(e) => {
-                    const next = { ...config, studentName: e.target.value };
-                    setConfig(next);
-                    writeClassroomConfig(next);
-                  }}
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
                   style={{ width: "100%", padding: "4px 6px", fontSize: 12 }}
                 />
               </div>
               <div style={{ marginBottom: 6 }}>
                 <label style={{ display: "block", marginBottom: 2 }}>班级编号</label>
                 <input
-                  value={config.classId}
-                  onChange={(e) => {
-                    const next = { ...config, classId: e.target.value };
-                    setConfig(next);
-                    writeClassroomConfig(next);
-                  }}
+                  value={draftClassId}
+                  onChange={(e) => setDraftClassId(e.target.value)}
                   style={{ width: "100%", padding: "4px 6px", fontSize: 12 }}
                 />
               </div>
@@ -173,6 +177,61 @@ export function TeacherFeedbackInbox() {
                   style={{ width: "100%", padding: "4px 6px", fontSize: 12 }}
                 />
               </div>
+              <details style={{ marginBottom: 6 }}>
+                <summary style={{ cursor: "pointer", color: "#2c5282", fontSize: 11 }}>
+                  换电脑续学：查看/输入原学生识别码
+                </summary>
+                <div style={{ marginTop: 4, fontSize: 11, color: "#6c655c" }}>
+                  本机识别码：<code>{config.studentId}</code> / <code>{config.studentToken}</code>
+                </div>
+                <input
+                  placeholder="原学生 ID（留空则创建新身份）"
+                  value={draftStudentId}
+                  onChange={(e) => setDraftStudentId(e.target.value)}
+                  style={{ width: "100%", padding: "3px 6px", fontSize: 11, marginTop: 4 }}
+                />
+                <input
+                  placeholder="原学生令牌（换电脑恢复必填）"
+                  value={draftStudentToken}
+                  onChange={(e) => setDraftStudentToken(e.target.value)}
+                  style={{ width: "100%", padding: "3px 6px", fontSize: 11, marginTop: 4 }}
+                />
+              </details>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const res = switchStudentIdentity({
+                      studentName: draftName,
+                      classId: draftClassId,
+                      serverUrl: config.serverUrl,
+                      ...(draftStudentId.trim() ? { studentId: draftStudentId.trim() } : {}),
+                      ...(draftStudentToken.trim() ? { studentToken: draftStudentToken.trim() } : {}),
+                    });
+                    setConfig(res.config);
+                    setItems([]);
+                    setUnread(0);
+                    setPendingSync(pendingOutboxCount("current"));
+                    setTotalPending(pendingOutboxCount("all"));
+                    setDraftStudentId("");
+                    setDraftStudentToken("");
+                    setSwitchNotice(
+                      res.previousPendingCount > 0
+                        ? `已切换至 ${res.config.studentName}（新 ID ${res.config.studentId}）；前一位学生另有 ${res.previousPendingCount} 条待补传记录已按原身份隔离保留。`
+                        : `已切换至 ${res.config.studentName}（ID ${res.config.studentId}）。`,
+                    );
+                  }}
+                  style={{ padding: "4px 8px", fontSize: 12, borderRadius: 4, border: "1px solid #2c5282", background: "#2c5282", color: "#fff", cursor: "pointer" }}
+                >
+                  切换学生身份
+                </button>
+                {totalPending >= MAX_OUTBOX - 5 && (
+                  <span style={{ fontSize: 11, color: "#c53030" }}>
+                    待补传队列 {totalPending}/{MAX_OUTBOX}，请尽快联网
+                  </span>
+                )}
+              </div>
+              {switchNotice && <p style={{ margin: "0 0 6px", color: "#276749", fontSize: 11 }}>{switchNotice}</p>}
               <p style={{ margin: 0, color: "#6c655c", fontSize: 11 }}>{SNAPSHOT_SCOPE_NOTICE}</p>
             </div>
           )}
