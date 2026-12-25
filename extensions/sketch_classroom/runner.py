@@ -244,6 +244,9 @@ def _open_exercise(command):
                     code="unsaved_changes",
                     message="当前文件有未保存的改动，先保存或放弃，再打开练习。",
                 )
+        # 切换 .blend 前先注销视口 GPU 绘制回调，避免旧 handler 在释放旧场景瞬间触发闪退。
+        goal_ghost.clear()
+        guides_overlay.clear()
         result = bpy.ops.wm.open_mainfile(filepath=target)
         if "FINISHED" not in result or not roles.same_path(bpy.data.filepath, target):
             return Outcome(False, code="invalid_request", message="未切换到目标练习，请重新打开。")

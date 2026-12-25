@@ -5,6 +5,7 @@ import { isClassroomStatus, practiceWindow } from "../prepare-launch";
 import { StudentManualDialog } from "../classroom/student-manual-dialog";
 import { courseTitle, units } from "./course-data";
 import { clearReconnect, practiceHash, readResume, rememberReconnect } from "./resume-page";
+import { TeacherFeedbackInbox } from "./teacher-inbox";
 
 const topbarRoot = `${import.meta.env.BASE_URL}blender-lessons/topbar`;
 
@@ -186,6 +187,7 @@ function Toolbar({ home = false }: { home?: boolean }) {
         aria-label="课堂练习" data-tip="课堂练习" aria-current={hash.includes("/practice") ? "page" : undefined}>
         <PaletteIcon />
       </a>
+      <TeacherFeedbackInbox />
       <SetupLink home={home} />
     </>
   );

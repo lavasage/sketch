@@ -1015,3 +1015,143 @@ test("同台侧窗和台灯各有灯位、灯型及冷暖目标，切回默认�
   assert.equal(grade("desk-lamp").passed, false);
   assert.match(grade("desk-lamp").terms.find(term => term.id === "warmth").advice, /偏冷.*暖黄/);
 });
+
+test("替代操作手法正向认可与反向防误判：编辑模式/应用变换、自定义球体、倒扣灯罩与偏离目标拦截", () => {
+  const placeLevel = modeling.get("composition-00-place");
+  const [cubeTarget, sphereTarget] = placeLevel.sceneGuide.objects;
+  const makeBounds = (center, dims) => ({
+    min: center.map((c, i) => c - dims[i] / 2),
+    max: center.map((c, i) => c + dims[i] / 2),
+  });
+
+  // 正向 1：学生在编辑模式移动顶点或 Ctrl+A 应用位置，原点停在 [0,0,0]，但 tableBounds 准确落在目标范围
+  const editedSnap = snapshot([
+    {
+      ...placed("subject-cube", "subject-cube", "cube", [0, 0, 0], cubeTarget.dimensions),
+      tableLocation: [0, 0, 0],
+      tableBounds: makeBounds(cubeTarget.location, cubeTarget.dimensions),
+    },
+    {
+      ...placed("subject-sphere", "subject-sphere", "uv_sphere", [0, 0, 0], sphereTarget.dimensions),
+      tableLocation: [0, 0, 0],
+      tableBounds: makeBounds(sphereTarget.location, sphereTarget.dimensions),
+    },
+  ]);
+  const editedResult = scoreLevel(placeLevel, editedSnap);
+  assert.equal(editedResult.passed, true);
+  assert.equal(editedResult.gradeStatus, "graded");
+  assert.ok(editedResult.score100 >= 90);
+
+  // 反向 1：编辑模式/改名回退绑定的物体尺寸严重偏离或悬空，绝不能被错误认可
+  const badSizeSnap = structuredClone(editedSnap);
+  badSizeSnap.added[0].tableBounds = makeBounds([-.18, .02, .24], [.36, .12, .10]);
+  const badSizeResult = scoreLevel(placeLevel, badSizeSnap);
+  assert.equal(badSizeResult.passed, false);
+  assert.ok((badSizeResult.score100 ?? 0) < 60);
+
+  // 反向 2：物体在台面外或被隐藏时，绝不能借回退机制得分
+  const hiddenSnap = structuredClone(editedSnap);
+  hiddenSnap.added[1].renderVisible = false;
+  const hiddenResult = scoreLevel(placeLevel, hiddenSnap);
+  assert.equal(hiddenResult.passed, false);
+
+  // 正向 2 + 反向 3：台灯对称底座绕 Z 旋转 90° 外形吻合应通过，但圆锥灯罩倒扣必须不通过
+  const lampLevel = modeling.get("structure-01-lamp-frame");
+  const makeLamp = (shadeRot, baseRot = [0, 0, 0]) => snapshot(
+    lampLevel.lampGuide.objects.map(({ role, primitive, location, dimensions }, i) => {
+      const rot = role === "lamp-shade" ? shadeRot : role === "lamp-base" ? baseRot : [0, 0, 0];
+      return {
+        ...placed(role, role, primitive, location, dimensions, i ? { parent: "lamp-base" } : {}),
+        rotationDeg: rot,
+        tableBounds: makeBounds(location, dimensions),
+      };
+    }),
+  );
+  assert.equal(scoreLevel(lampLevel, makeLamp([0, 0, 0], [0, 0, 90])).passed, true);
+  assert.equal(scoreLevel(lampLevel, makeLamp([180, 0, 0])).passed, false);
+
+  // 暂无法评价：学生建了完全自定义物体导致所有项缺对象映射，不给学生记 0 分低分
+  const customOnlySnap = snapshot([
+    placed("custom-art", null, "unknown", [0, 0, .1], [.2, .2, .2]),
+  ]);
+  const ungraded = scoreLevel(placeLevel, customOnlySnap);
+  assert.equal(ungraded.gradeStatus, "ungraded");
+  assert.equal(ungraded.score100, null);
+  assert.equal(ungraded.band, "ungraded");
+});
+
+test("专项反向防误判：错几何体+正确名称/包围盒/位置必拦截；正几何体任意命名与多候选/复杂替代行为受控", () => {
+  const placeLevel = modeling.get("composition-00-place");
+  const [cubeTarget, sphereTarget] = placeLevel.sceneGuide.objects;
+  const lampLevel = modeling.get("structure-01-lamp-frame");
+  const makeBounds = (center, dims) => ({
+    min: center.map((c, i) => c - dims[i] / 2),
+    max: center.map((c, i) => c + dims[i] / 2),
+  });
+
+  // 1. 错误几何体（cube）冒用正确名称（经纬球）、正确角色、正确包围盒、正确空间位置 → 绝不能获高分
+  const spoofSphereSnap = snapshot([
+    {
+      ...placed("Cube", "subject-cube", "cube", cubeTarget.location, cubeTarget.dimensions),
+      tableBounds: makeBounds(cubeTarget.location, cubeTarget.dimensions),
+    },
+    {
+      ...placed("经纬球", "subject-sphere", "cube", sphereTarget.location, sphereTarget.dimensions),
+      tableBounds: makeBounds(sphereTarget.location, sphereTarget.dimensions),
+    },
+  ]);
+  const spoofSphereRes = scoreLevel(placeLevel, spoofSphereSnap);
+  assert.equal(spoofSphereRes.passed, false);
+  assert.ok((spoofSphereRes.score100 ?? 0) < 60, `错几何体冒充球体不得获高分，实得 ${spoofSphereRes.score100}`);
+
+  // 2. 台灯圆锥灯罩用 cube 冒充（即使名称、角色、包围盒、位置、直立朝向全对）→ 绝不能获高分
+  const spoofLampSnap = snapshot(
+    lampLevel.lampGuide.objects.map(({ role, primitive, location, dimensions }, i) => ({
+      ...placed(role === "lamp-shade" ? "圆锥灯罩" : role, role, role === "lamp-shade" ? "cube" : primitive, location, dimensions, i ? { parent: "lamp-base" } : {}),
+      rotationDeg: [0, 0, 0],
+      tableBounds: makeBounds(location, dimensions),
+    })),
+  );
+  const spoofLampRes = scoreLevel(lampLevel, spoofLampSnap);
+  assert.equal(spoofLampRes.passed, false);
+  assert.ok((spoofLampRes.score100 ?? 0) < 60, `方体冒充圆锥灯罩不得获高分，实得 ${spoofLampRes.score100}`);
+
+  // 3. 正确几何体任意命名（未预绑 role，完全自定义名称）→ 应按真实几何与位置正常获高分
+  const arbitraryNameSnap = snapshot([
+    {
+      ...placed("我的方盒_X", null, "cube", cubeTarget.location, cubeTarget.dimensions),
+      tableBounds: makeBounds(cubeTarget.location, cubeTarget.dimensions),
+    },
+    {
+      ...placed("随便起个名_99", null, "uv_sphere", sphereTarget.location, sphereTarget.dimensions),
+      tableBounds: makeBounds(sphereTarget.location, sphereTarget.dimensions),
+    },
+  ]);
+  const arbitraryNameRes = scoreLevel(placeLevel, arbitraryNameSnap);
+  assert.equal(arbitraryNameRes.passed, true);
+  assert.ok(arbitraryNameRes.score100 >= 90);
+
+  // 4. 多候选对象：台面上出现两个可见立方体时拒绝模糊匹配；若多出的是隐藏参考件则不阻断
+  const multiVisibleSnap = structuredClone(arbitraryNameSnap);
+  multiVisibleSnap.added.push({
+    ...placed("多余方盒", null, "cube", [0.1, 0.1, 0.1], cubeTarget.dimensions),
+    tableBounds: makeBounds([0.1, 0.1, 0.1], cubeTarget.dimensions),
+  });
+  assert.equal(scoreLevel(placeLevel, multiVisibleSnap).passed, false);
+
+  const hiddenExtraSnap = structuredClone(multiVisibleSnap);
+  hiddenExtraSnap.added[2].renderVisible = false;
+  assert.equal(scoreLevel(placeLevel, hiddenExtraSnap).passed, true);
+
+  // 5. 复杂替代建模（单网格挤出台灯，primitive="unknown"）→ 不误判高分，且进入暂无法评价（不记低分）供教师复核
+  const mergedLampSnap = snapshot([
+    {
+      ...placed("台灯整体挤出", null, "unknown", [0, 0, 0.22], [0.22, 0.22, 0.44]),
+      tableBounds: makeBounds([0, 0, 0.22], [0.22, 0.22, 0.44]),
+    },
+  ]);
+  const mergedLampRes = scoreLevel(lampLevel, mergedLampSnap);
+  assert.equal(mergedLampRes.passed, false);
+  assert.equal(mergedLampRes.gradeStatus, "ungraded");
+  assert.equal(mergedLampRes.score100, null);
+});

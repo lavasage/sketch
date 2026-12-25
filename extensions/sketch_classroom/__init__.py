@@ -218,15 +218,32 @@ def _pair_with(prefs, base_url, code):
     return True, "配对成功，课堂已连接。"
 
 
-def _connect_from_classroom():
-    """课堂启动 Blender 时交给子进程的三件东西（协议第 9.2 节）。
+_startup_pair_queue = SimpleQueue()
 
-    有一次性码就自己兑换：兑成功的这扇窗口就是本次选定的课堂窗口，学生不用手抄短码。
-    码只兑一次，所以先 pop 掉——重载插件、重开面板都不会拿旧码反复试。
-    没有码时只对齐地址（学生自己双击打开、或老连接器拉起的情况），接不接入由面板决定。
-    """
-    code = os.environ.pop("SKETCH_CLASSROOM_STARTUP_CODE", "")
-    address = os.environ.pop("SKETCH_CLASSROOM_CONNECTOR", "")
+
+def _finish_startup_pair():
+    try:
+        ok, address, token, message = _startup_pair_queue.get_nowait()
+    except Empty:
+        return 0.2
+    prefs = _prefs()
+    if prefs is not None:
+        if ok:
+            prefs.base_url = address
+            prefs.access_token = token
+            prefs.pairing_code = ""
+            prefs.last_error = ""
+            _sync_runner(prefs)
+        else:
+            prefs.last_error = message
+    classroom_view.redraw()
+    return None
+
+
+def _connect_from_classroom():
+    """课堂启动 Blender 时异步兑换一次性配对码，避免在启动 0.25s 阻塞主线程或调用 save_userpref 引发闪退。"""
+    code = os.environ.pop("SKETCH_CLASSROOM_STARTUP_CODE", "").strip()
+    address = os.environ.pop("SKETCH_CLASSROOM_CONNECTOR", "").strip()
     if not re.match(_LOOPBACK, address):
         address = _announced_base_url()
     prefs = _prefs()
@@ -236,11 +253,23 @@ def _connect_from_classroom():
         if address and not prefs.base_url:
             prefs.base_url = address
         return None
-    ok, message = _pair_with(prefs, address, code)
-    if ok:
-        bpy.ops.wm.save_userpref()
-    else:
-        prefs.last_error = message
+    if not re.fullmatch(r"\d{6}", code) or not address or not re.match(r"^https?://", address):
+        prefs.last_error = "启动配对参数无效，请在侧栏点「接入此窗口」。"
+        return None
+    instance_id = _ensure_instance_id(prefs)
+    version = _version_string()
+
+    def worker():
+        try:
+            result = api.pair(address, code, instance_id, version)
+            _startup_pair_queue.put((True, address, result.get("accessToken", ""), "配对成功"))
+        except api.ApiError as exc:
+            _startup_pair_queue.put((False, address, "", str(exc)))
+        except Exception as exc:
+            _startup_pair_queue.put((False, address, "", f"启动配对异常：{exc}"))
+
+    Thread(target=worker, name="sketch-classroom-startup-pair", daemon=True).start()
+    bpy.app.timers.register(_finish_startup_pair, first_interval=0.2, persistent=True)
     return None
 
 
@@ -851,7 +880,7 @@ def unregister():
         bpy.app.handlers.depsgraph_update_post.remove(_clamp_camera)
     except ValueError:
         pass
-    for timer in (_autoshow_classroom_panel, _connect_from_classroom, _restore_classroom_view, _finish_update):
+    for timer in (_autoshow_classroom_panel, _connect_from_classroom, _finish_startup_pair, _restore_classroom_view, _finish_update):
         if bpy.app.timers.is_registered(timer):
             bpy.app.timers.unregister(timer)
     try:

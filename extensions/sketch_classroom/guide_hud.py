@@ -219,8 +219,13 @@ def _measure(size, line):
 
 
 def _check_font():
-    if not _measure(16, "字"):
-        refresh_font()
+    # 严禁在 OpenGL/Vulkan 绘制回调里调用 blf.unload()，仅在未初始化时加载或安全回退字体 0。
+    global _font
+    try:
+        if _font is None:
+            _font_id()
+    except Exception:
+        _font = 0
 
 
 _feedback = _action = ""
@@ -270,39 +275,46 @@ def _layout(width, height, sidebar, scale, collapsed, top_overlap):
 
 
 def _draw():
-    context = bpy.context
-    if _suppressed or not _guide or _mode == "hidden" or not roles.template_identity():
-        return
-    region = context.region
-    sidebar = next((item for item in context.area.regions if item.type == "UI"), None)
-    overlap = max(0, region.x + region.width - sidebar.x) if (
-        sidebar and sidebar.width > 1 and context.space_data.show_region_ui
-    ) else 0
-    _check_font()
-    region_top = region.y + region.height
-    top_overlap = max((region_top - bar.y for bar in context.area.regions
-                       if bar.type in {"HEADER", "TOOL_HEADER"} and bar.height > 1
-                       and bar.y >= region.y + region.height / 2
-                       and bar.y < region_top), default=0)
-    layout = _layout(region.width, region.height, overlap, context.preferences.system.ui_scale,
-                     _mode == "collapsed", top_overlap)
-    if layout is None:
-        return
-    (x, y, w, h), rows = layout
-    with uniform_color() as shader:
-        _rectangle(shader, (x, y, w, h), CHARCOAL)
-        for border in ((x, y, w, 1), (x, y+h-1, w, 1), (x, y+1, 1, h-2),
-                       (x+w-1, y+1, 1, h-2)):
-            _rectangle(shader, border, EDGE)
-        # Small registration mark above the chapter line.
-        _rectangle(shader, (x+4, y+h-5, 14, 1), GRAPHITE)
-        _rectangle(shader, (x+4, y+h-11, 1, 6), GRAPHITE)
-        font = _font_id()
-        for tx, ty, size, line, color in rows:
-            blf.size(font, size)
-            blf.color(font, *color)
-            blf.position(font, tx, ty, 0)
-            blf.draw(font, line)
+    try:
+        context = bpy.context
+        if _suppressed or not _guide or _mode == "hidden" or not roles.template_identity():
+            return
+        region = getattr(context, "region", None)
+        area = getattr(context, "area", None)
+        space = getattr(context, "space_data", None)
+        if region is None or area is None or space is None:
+            return
+        sidebar = next((item for item in area.regions if item.type == "UI"), None)
+        overlap = max(0, region.x + region.width - sidebar.x) if (
+            sidebar and sidebar.width > 1 and getattr(space, "show_region_ui", False)
+        ) else 0
+        _check_font()
+        region_top = region.y + region.height
+        top_overlap = max((region_top - bar.y for bar in area.regions
+                           if bar.type in {"HEADER", "TOOL_HEADER"} and bar.height > 1
+                           and bar.y >= region.y + region.height / 2
+                           and bar.y < region_top), default=0)
+        layout = _layout(region.width, region.height, overlap, context.preferences.system.ui_scale,
+                         _mode == "collapsed", top_overlap)
+        if layout is None:
+            return
+        (x, y, w, h), rows = layout
+        with uniform_color() as shader:
+            _rectangle(shader, (x, y, w, h), CHARCOAL)
+            for border in ((x, y, w, 1), (x, y+h-1, w, 1), (x, y+1, 1, h-2),
+                           (x+w-1, y+1, 1, h-2)):
+                _rectangle(shader, border, EDGE)
+            # Small registration mark above the chapter line.
+            _rectangle(shader, (x+4, y+h-5, 14, 1), GRAPHITE)
+            _rectangle(shader, (x+4, y+h-11, 1, 6), GRAPHITE)
+            font = _font_id()
+            for tx, ty, size, line, color in rows:
+                blf.size(font, size)
+                blf.color(font, *color)
+                blf.position(font, tx, ty, 0)
+                blf.draw(font, line)
+    except Exception:
+        pass
 
 
 def draw_panel(layout, context):

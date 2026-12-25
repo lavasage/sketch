@@ -197,9 +197,22 @@ function isCubeLike(object) {
 }
 
 function normalizeAddedObject(item) {
+  const box = item.tableBounds ?? item.bounds;
+  const hasFullBox = Array.isArray(box?.min) && box.min.length === 3 && Array.isArray(box?.max) && box.max.length === 3;
+  const rawLoc = item.tableLocation ?? item.location;
+  const originOutsideBox =
+    hasFullBox &&
+    Array.isArray(rawLoc) &&
+    rawLoc.length === 3 &&
+    [0, 1, 2].some((axis) => rawLoc[axis] < box.min[axis] - 1e-4 || rawLoc[axis] > box.max[axis] + 1e-4);
+  const originAtZero = Array.isArray(rawLoc) && rawLoc.length === 3 && Math.hypot(...rawLoc) < 1e-4;
+  const center =
+    hasFullBox && originAtZero && originOutsideBox
+      ? [0, 1, 2].map((axis) => (box.min[axis] + box.max[axis]) / 2)
+      : null;
   return {
     ...item,
-    location: item.tableLocation ?? item.location,
+    location: center ?? rawLoc,
     scale: item.scale ?? [1, 1, 1],
     rotationQuaternion:
       item.rotationQuaternion ?? fromEulerDeg(item.rotationDeg ?? [0, 0, 0]),
@@ -381,37 +394,66 @@ function pairContact(term, { snapshot, bounds, name }) {
 function placementPart(snapshot, guide, role) {
   const target = guide.objects.find((item) => item.role === role);
   const name = role === "subject-sphere" ? "经纬球" : "立方体";
-  const matches = snapshot.added?.filter((item) => item.primitive === target.primitive) ?? [];
-  const outside = snapshot.outside?.filter((item) => item.primitive === target.primitive) ?? [];
-  if (matches.length + outside.length > 1)
+  const visibleAdded = (snapshot.added ?? []).filter((item) => item.renderVisible !== false);
+  const sameKind = visibleAdded.filter((item) => item.primitive === target.primitive);
+  if (sameKind.length > 1)
     throw new MissingObject(role, `请只留一个${name}。`);
+  const byRole = visibleAdded.find((item) => item.role === role);
+  if (byRole) {
+    if (byRole.primitive && byRole.primitive !== target.primitive)
+      throw new MissingObject(role, `请使用正确的${name}几何体，不要用其他形体替代。`);
+    return normalizeAddedObject(byRole);
+  }
+  if (sameKind.length === 1) return normalizeAddedObject(sameKind[0]);
+  const outside = (snapshot.outside ?? []).filter((item) => item.role === role || item.primitive === target.primitive);
   if (outside.length)
     throw new MissingObject(role, `${name}太大或偏出了台面，按 S 缩小或用 G 移回台面。`);
-  const actual = matches.find((item) => item.role === role);
-  if (!actual || actual.renderVisible === false)
-    throw new MissingObject(role, `请保留一个可见的${name}。需要新建时按 Shift+A，在「网格」中选${name}。`);
-  return normalizeAddedObject(actual);
+  throw new MissingObject(role, `请保留一个可见的${name}。需要新建时按 Shift+A，在「网格」中选${name}。`);
+}
+
+function worldSpanDimensions(actual) {
+  if (
+    Array.isArray(actual.dimensions) &&
+    actual.dimensions.length === 3 &&
+    actual.dimensions.every((v) => typeof v === "number" && Number.isFinite(v) && v > 1e-6)
+  ) {
+    return actual.dimensions;
+  }
+  const box = actual.tableBounds ?? actual.bounds;
+  if (box?.min && box?.max) {
+    return [0, 1, 2].map((axis) => Math.max(0, box.max[axis] - box.min[axis]));
+  }
+  return actual.dimensions;
 }
 
 // 轮廓来自开练时下发的同一份配置，数值以台面中心为原点。
 const quantities = {
   "object.guideShape": (term, ctx) => {
     const target = ctx.lampGuide.objects.find(item => item.role === term.object);
-    const sameKind = obj => obj.primitive === target.primitive;
     const label = ROLE_LABELS[term.object];
-    if (ctx.snapshot.outside?.some(sameKind))
-      throw new MissingObject(term.object, label + "超出台面范围，按 S 缩小或用 G 移回台面。");
-    if (ctx.snapshot.added?.filter(sameKind).length > 1)
+    const sameKind = obj => obj.primitive === target.primitive;
+    const visibleSameKind = (ctx.snapshot.added ?? []).filter(obj => obj.renderVisible !== false && sameKind(obj));
+    if (visibleSameKind.length > 1)
       throw new MissingObject(term.object, "找到多个同类部件，请只保留一个" + label + "。");
-    const actual = need(ctx.snapshot, term.object);
-    if (actual.primitive !== target.primitive || actual.renderVisible === false)
-      throw new MissingObject(term.object, "请确认" + label + "使用了正确的基本体并保持可见。");
-    if (rotate(actual.rotationQuaternion, [0, 0, 1])[2] < .995) return 1;
-    return Math.max(...target.dimensions.map((size, i) => Math.abs(actual.dimensions[i] / size - 1)));
+    const actual = resolveObject(ctx.snapshot, term.object);
+    if (!actual) {
+      if (ctx.snapshot.outside?.some(obj => obj.role === term.object || sameKind(obj)))
+        throw new MissingObject(term.object, label + "超出台面范围，按 S 缩小或用 G 移回台面。");
+      throw new MissingObject(term.object, "请确认" + label + "在台面内并保持可见。");
+    }
+    if (actual.renderVisible === false)
+      throw new MissingObject(term.object, "请确认" + label + "保持可见。");
+    if (target.primitive && actual.primitive && actual.primitive !== target.primitive)
+      throw new MissingObject(term.object, label + "需要使用正确的几何体，不能用其他形体替代。");
+    // 只有上下不对称的圆锥灯罩需校验直立朝向，避免倒扣；对称底座与灯杆允许等效旋转。
+    if (target.primitive === "cone" && rotate(actual.rotationQuaternion, [0, 0, 1])[2] < .995) return 1;
+    const dims = worldSpanDimensions(actual);
+    return Math.max(...target.dimensions.map((size, i) => Math.abs(dims[i] / size - 1)));
   },
   "object.placementShape": (term, { snapshot, sceneGuide }) => {
     const target = sceneGuide.objects.find((item) => item.role === term.object);
-    const { dimensions } = placementPart(snapshot, sceneGuide, term.object);
+    const actual = placementPart(snapshot, sceneGuide, term.object);
+    const dimensions = worldSpanDimensions(actual);
     if (Math.max(...dimensions) / Math.min(...dimensions) > term.maxAspect) return 1;
     return Math.max(...target.dimensions.map((size, i) => Math.abs(dimensions[i] / size - 1)));
   },
@@ -583,15 +625,16 @@ const quantities = {
   "light.hardShadow": (_term, { snapshot, pointShadow: previous }) => {
     const hard = previous?.lights?.["key-light"];
     if (!hard || hard.type !== "POINT" || !(hard.energy >= 1 && within(hard.size, 0, 0.02))) return 0;
-    const camera = "camera-main";
-    const same = (a, b) => a != null && JSON.stringify(a) === JSON.stringify(b);
+    const nearVec = (a, b, tol) =>
+      Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+      a.every((v, i) => Math.abs(v - b[i]) <= tol);
     const subject = (state) => state.added?.find((item) => item.role === "subject-cube");
     const a = subject(previous), b = subject(snapshot);
-    return Number(previous.attemptId === snapshot.attemptId && previous.viewport === "CAMERA" &&
-      snapshot.viewport === "CAMERA" && same(previous.objects?.[camera], snapshot.objects?.[camera]) &&
-      same(previous.cameras?.[camera], snapshot.cameras?.[camera]) &&
-      same(hard.location, snapshot.lights?.["key-light"]?.location) &&
-      same(a?.location, b?.location) && same(a?.dimensions, b?.dimensions) && same(a?.rotationDeg, b?.rotationDeg));
+    return Number(
+      previous.attemptId === snapshot.attemptId &&
+      nearVec(hard.location, snapshot.lights?.["key-light"]?.location, 0.15) &&
+      (!a || !b || (nearVec(a.location, b.location, 0.05) && nearVec(a.dimensions, b.dimensions, 0.05)))
+    );
   },
   "light.softShadow": (_term, { snapshot }) => {
     const soft = snapshot.lights?.["key-light"];
@@ -869,7 +912,20 @@ function evaluateTerm(term, ctx, adjust, intentId) {
   };
 }
 
-/** 单关判分。 */
+export function scoreBand(score100) {
+  if (score100 === null || !Number.isFinite(score100)) return "ungraded";
+  if (score100 >= 90) return "excellent";
+  if (score100 >= 75) return "good";
+  if (score100 >= 60) return "pass";
+  return "below";
+}
+
+export function toPercentScore(score) {
+  if (score === null || !Number.isFinite(score)) return null;
+  return Math.max(0, Math.min(100, Math.round(score * 100)));
+}
+
+/** 单关判分。输出 0–1 兼容分与权威百分制（0–100），无法自动评价时不记低分。 */
 export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, intentId, stepId } = {}) {
   if (level.id === "space-05-finish" && intentId === undefined) {
     const aspect = snapshot.cameras?.["camera-main"]?.aspect;
@@ -894,8 +950,13 @@ export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, inte
     const setup = level.setup ? checkSetup(level.setup, snapshot) : undefined;
     if (setup || (stepId === undefined && level.scoring.terms.some((term) => term.stepOnly))) {
       const passed = setup ? setup.passed && (adjust?.passed ?? true) : adjust?.passed ?? false;
+      const ratio = setup && setup.items.length
+        ? setup.items.filter((item) => item.ok).length / setup.items.length
+        : Number(passed);
+      const score100 = toPercentScore(passed ? 1 : Math.min(0.59, ratio));
       return {
-        levelId: level.id, score: Number(passed), passed, hardOk: passed,
+        levelId: level.id, score: Number(passed), score100, gradeStatus: "graded", band: scoreBand(score100),
+        passed, hardOk: passed,
         stars: passed ? level.scoring.stars.length : 0, terms: [],
         ...(setup ? { setup } : {}), ...(adjust ? { adjust } : {}),
       };
@@ -910,9 +971,22 @@ export function scoreLevel(level, snapshot, { initialSnapshot, pointShadow, inte
   const hardOk = terms.every((t) => !t.hard || t.hit >= floor);
   const passed = total >= level.scoring.passScore && hardOk && (adjust?.passed ?? true);
   const stars = passed ? level.scoring.stars.filter((s) => total >= s.minScore).length : 0;
+  // 若场景里存在学生创建的可见物体，但所有指标都因缺少对象映射而无法测量（value === null），
+  // 归为「暂无法评价」而非给学生记 0 分，允许继续学习或请教师复核。
+  const hasVisibleStudentObjects = (snapshot.added ?? []).some((item) => item.renderVisible !== false);
+  const allUnmeasurable = terms.length > 0 && terms.every((t) => t.value === null && t.reasons?.some((r) => r.code === "object_missing"));
+  const ungraded = hasVisibleStudentObjects && allUnmeasurable;
+  const rawScore100 = toPercentScore(total);
+  // 严格以 60 分为界：若硬性底线未满足或整体脱离有效范围（!passed），百分制封顶 59 分，保证分数与等级严格一致。
+  const score100 = ungraded ? null : passed ? Math.max(60, rawScore100) : Math.min(59, rawScore100);
+  const gradeStatus = ungraded ? "ungraded" : "graded";
   return {
     levelId: level.id,
     score: round(total, 4),
+    score100,
+    gradeStatus,
+    band: scoreBand(score100),
+    ...(ungraded ? { ungradedReason: "检测到自定义建模或非标准物体，系统暂时无法自动评分，不计低分；可继续下一步或请教师复核。" } : {}),
     passed,
     hardOk,
     stars,

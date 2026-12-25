@@ -1,6 +1,8 @@
 import { clearedUnits } from "../exercises/plan";
+import { computeThreeMetrics, type ThreeMetrics } from "./grading";
+import { unifiedDoSteps } from "./unified-do-steps";
 import { graduation, lessonPassed, practiceStepStates, type PassEvidence } from "./portfolio-records";
-import { ensureSession, listHomework, requestLocal } from "../blender-classroom-live";
+import { ensureSession, listHomework, requestLocal, type HomeworkEntry } from "../blender-classroom-live";
 import { furthestStage, openDoLevels, openLessonIds, units } from "./course-data";
 
 type LedgerEntry = {
@@ -20,6 +22,8 @@ export type Progress = {
   stageIndex: number;
   passedLessons: string[];
   unitSteps?: Record<string, boolean[]>;
+  unitMetrics?: Record<string, ThreeMetrics>;
+  courseMetrics?: ThreeMetrics;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -126,6 +130,16 @@ export async function loadProgress(): Promise<Progress> {
   const history = summary?.steps ?? [...evidence].reverse().sort((a, b) =>
     (a.savedAt ?? "").localeCompare(b.savedAt ?? ""));
   const cleared = new Set<string>([...(summary?.cleared ?? clearedUnits(history)), ...completedUnits]);
+  const allHomework = evidence as unknown as HomeworkEntry[];
+  const unitMetrics: Record<string, ThreeMetrics> = Object.fromEntries(
+    units.map((unit) => {
+      const lessonIds = new Set(openDoLevels(unit));
+      const totalSteps = Math.max(1, unifiedDoSteps(unit.id).length);
+      return [unit.id, computeThreeMetrics(allHomework.filter((row) => lessonIds.has(row.lessonId)), totalSteps)];
+    }),
+  );
+  const totalCourseSteps = units.reduce((sum, unit) => sum + Math.max(1, unifiedDoSteps(unit.id).length), 0);
+  const courseMetrics = computeThreeMetrics(allHomework, totalCourseSteps);
   return {
     ...(unavailable ? { unavailable: true } : {}),
     completedUnits,
@@ -134,6 +148,8 @@ export async function loadProgress(): Promise<Progress> {
     free: !!summary?.free,
     limits: summary?.limits,
     unitSteps: Object.fromEntries(units.map(unit => [unit.id, practiceStepStates(unit, passedLessons, evidence)])),
+    unitMetrics,
+    courseMetrics,
     ledger,
     stageIndex: furthestStage(completedUnits).index,
     passedLessons,

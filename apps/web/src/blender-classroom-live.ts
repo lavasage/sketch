@@ -242,6 +242,17 @@ export type HomeworkEntry = {
   stepId?: string;
   creation?: { theme?: string; title?: string; reflection?: string; renderUrl?: string; projectUrl?: string };
   annotation?: { frameId: string; marks: import("./exercises/contracts").ImageMark[] };
+  /** 百分制评分（0–100）；系统暂无法评价时为 null，绝不记低分。 */
+  score100?: number | null;
+  gradeStatus?: "graded" | "ungraded";
+  band?: "excellent" | "good" | "pass" | "below" | "ungraded";
+  ungradedReason?: string | null;
+  teacherReview?: {
+    score100?: number | null;
+    comment: string;
+    reviewedAt: string;
+    teacherName?: string;
+  };
 };
 
 /** 一次检查的判分项命中度，id 与关卡判分项同名。 */

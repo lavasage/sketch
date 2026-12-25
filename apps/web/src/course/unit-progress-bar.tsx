@@ -1,4 +1,4 @@
-import { nextUnit, openDoLevels, units, type Unit } from "./course-data";
+import { units, type Unit } from "./course-data";
 import type { Progress } from "./progress";
 
 export function UnitProgressBar({
@@ -8,26 +8,23 @@ export function UnitProgressBar({
   unit: Unit;
   progress: Progress | undefined;
 }) {
-  const pending = nextUnit(progress?.clearedUnits ?? []);
   return (
     <nav className="unit-progress" aria-label="课程单元目录">
       <ol>
         {units.map((item, order) => {
-          const locked = pending && item.index > pending.index;
           const current = item.id === unit.id;
           const completed = progress?.completedUnits.includes(item.id);
-          const levels = openDoLevels(item);
-          const passed = levels.filter((id) => progress?.passedLessons.includes(id)).length;
+          const um = progress?.unitMetrics?.[item.id];
           const number = String(item.index + 1).padStart(2, "0");
-          const status = locked ? `请先通过「${pending.title}」的实操` : item.id === "creation"
+          const status = item.id === "creation"
             ? (completed ? "作品已入册" : "自由创作")
-            : completed
-            ? "实练已完成"
-            : !progress
-              ? "正在读取练习记录"
-              : progress.unavailable
-                ? "练习记录待核实"
-                : `已通过 ${passed} / ${levels.length} 项练习`;
+            : um && um.attemptedSteps > 0
+              ? (um.attainmentScore === null ? `进度 ${um.progressPct}% · 暂无法评价` : `${um.attainmentScore} 分 · ${um.attainmentLabel}`)
+              : !progress
+                ? "正在读取练习记录"
+                : progress.unavailable
+                  ? "练习记录待核实"
+                  : "可随时开始";
           const label = `${number} ${item.title} · ${current ? "当前单元 · " : ""}${status}`;
           return (
             <li
@@ -35,8 +32,7 @@ export function UnitProgressBar({
               data-align={order >= units.length - 2 ? "end" : order === 0 ? "start" : "center"}
             >
               <a
-                href={locked ? undefined : `#/unit/${item.id}/learn`}
-                aria-disabled={locked || undefined} role={locked ? "link" : undefined}
+                href={`#/unit/${item.id}/learn`}
                 className="unit-progress-item"
                 aria-current={current ? "page" : undefined}
                 aria-label={label}
@@ -44,7 +40,7 @@ export function UnitProgressBar({
               >
                 <span className="unit-progress-index">{number}</span>
                 <span className="unit-progress-name">{item.title}</span>
-                {!locked && item.id !== "creation" && completed && (
+                {item.id !== "creation" && completed && (
                   <span className="unit-progress-tick" aria-hidden="true">
                     ✓
                   </span>

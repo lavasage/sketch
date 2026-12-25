@@ -49,6 +49,7 @@ export function CourseHome() {
   const resume = pending ?? units.find(unit => unit.id === last?.unitId) ?? units[0];
   const saved = last && (!completed.includes(last.unitId) || completed.length === units.length) ? last : undefined;
   const hasProgress = passedLessons.length > 0 || saved?.unitId === resume?.id;
+  const courseMetrics = progress?.courseMetrics;
 
   useEffect(() => {
     document.title = `${courseTitle} · 课程主页`;
@@ -58,19 +59,40 @@ export function CourseHome() {
     <main className="blender-course course-home">
       <CourseTopbarHome />
 
+      {courseMetrics && (courseMetrics.attemptedSteps > 0 || courseMetrics.gradedSteps > 0) && (
+        <section className="course-metrics-strip" aria-label="课程三维学习概况" style={{
+          display: "flex", gap: "20px", flexWrap: "wrap", alignItems: "center", justifyContent: "center",
+          padding: "8px 16px", margin: "4px auto 0", maxWidth: "960px", fontSize: "13px",
+          color: "#3f3831", borderBottom: "1px solid rgba(63,56,49,0.12)",
+        }}>
+          <span>学习进度 <strong>{courseMetrics.progressPct}%</strong>（{courseMetrics.attemptedSteps}/{courseMetrics.totalSteps} 步）</span>
+          <span>
+            目标达成度{" "}
+            <strong>
+              {courseMetrics.attainmentScore === null
+                ? "暂无法评价"
+                : `${courseMetrics.attainmentScore} 分 · ${courseMetrics.attainmentLabel}`}
+            </strong>
+          </span>
+          <span>评价覆盖率 <strong>{courseMetrics.coveragePct}%</strong>（{courseMetrics.gradedSteps}/{courseMetrics.totalSteps} 步）</span>
+        </section>
+      )}
+
       <nav className="print-desk" aria-label="课程目录">
         <ol>
           {units.map((unit) => {
-            const locked = pending && unit.index > pending.index;
+            // 低分与暂无法评价不阻断学习，所有单元均可自主探索进入。
             const current = resume?.id === unit.id;
             const number = String(unit.index + 1).padStart(2, "0");
             const label = current && hasProgress ? "继续学习" : "";
+            const um = progress?.unitMetrics?.[unit.id];
+            const scoreBadge = um && um.attemptedSteps > 0
+              ? (um.attainmentScore === null ? "暂无法评价" : `${um.attainmentScore}分 · ${um.attainmentLabel}`)
+              : "";
             return (
               <li key={unit.id} data-unit={unit.id}>
                 <a className="print-link" aria-current={current ? "step" : undefined}
-                  href={locked ? undefined : current && saved?.unitId === unit.id ? resumeHash(saved) : `#/unit/${unit.id}/learn`}
-                  aria-disabled={locked || undefined} role={locked ? "link" : undefined}
-                  title={locked ? `请先通过「${resume?.title}」的实操` : undefined}
+                  href={current && saved?.unitId === unit.id ? resumeHash(saved) : `#/unit/${unit.id}/learn`}
                   aria-description={unit.question}>
                   <span className="chapter-print">
                     <img src={coverOf(unit)}
@@ -78,7 +100,8 @@ export function CourseHome() {
                     <span className="print-caption">
                       <i>{number}</i>
                       <strong>{unit.title}</strong>
-                      {!locked && completed.includes(unit.id) && <span className="print-seal" role="img" aria-label={unit.id === "creation" ? "作品已入册" : "本章已通过"} />}
+                      {scoreBadge && <span className="print-score-tag" style={{ fontSize: "11px", opacity: 0.85, marginLeft: "6px" }}>{scoreBadge}</span>}
+                      {completed.includes(unit.id) && <span className="print-seal" role="img" aria-label={unit.id === "creation" ? "作品已入册" : "本章已达标"} />}
                       {current && <span className="print-resume">{label}</span>}
                     </span>
                     {collection.has(unit.id) && <small className="print-credit">{creditOf(unit)}</small>}
